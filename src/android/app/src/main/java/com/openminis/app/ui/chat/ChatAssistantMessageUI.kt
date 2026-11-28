@@ -515,7 +515,11 @@ internal fun AssistantMessageView(
         // [T-fold-consecutive-tools] 折叠判定放在这里，因为实际渲染走的是
         // 聚合路径（AGGREGATE_MESSAGE_ITEMS=true）——扁平路径里那套
         // AssistantToolRunGroup 在当前配置下根本不执行。
-        val foldGroups = remember(message.id, message.isStreaming) {
+        // 开关本身就是 remember 的 key：Compose 的重组不等于 remember 重算，
+        // key 不含开关时，改了开关也只会拿到那份缓存的空列表——功能看着像
+        // 没生效。读 enabled 同时完成订阅。
+        val foldEnabled = ToolFoldSettings.enabled
+        val foldGroups = remember(message.id, message.isStreaming, foldEnabled) {
             if (message.isStreaming || !ToolFoldSettings.enabled) {
                 emptyList()
             } else {
