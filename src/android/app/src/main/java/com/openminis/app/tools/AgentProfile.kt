@@ -61,6 +61,9 @@ internal object AgentProfiles {
             AgentCapability.SHELL,
             AgentCapability.BROWSER,
             AgentCapability.WEB_SEARCH,
+            // [T-subagent-ask-user] A profile may ask the user instead of
+            // guessing when the task is genuinely ambiguous.
+            AgentCapability.ASK_USER,
             AgentCapability.SELF_INSPECT,
         ),
         // [T-agent-profiles] 显式写死，不靠默认值。改造前并发键是 skill id，
@@ -84,6 +87,9 @@ internal object AgentProfiles {
             AgentCapability.FILE_READ,
             AgentCapability.BROWSER,
             AgentCapability.WEB_SEARCH,
+            // [T-subagent-ask-user] A profile may ask the user instead of
+            // guessing when the task is genuinely ambiguous.
+            AgentCapability.ASK_USER,
             AgentCapability.SELF_INSPECT,
         ),
         // 检索类留在 OFF：reasoning token 按输出计费且随轮次翻倍，而"找资料"
@@ -106,6 +112,9 @@ internal object AgentProfiles {
             AgentCapability.FILE_READ,
             AgentCapability.FILE_WRITE,
             AgentCapability.SHELL,
+            // [T-subagent-ask-user] A profile may ask the user instead of
+            // guessing when the task is genuinely ambiguous.
+            AgentCapability.ASK_USER,
             AgentCapability.SELF_INSPECT,
         ),
         thinking = ThinkingLevel.MEDIUM,
@@ -123,6 +132,9 @@ internal object AgentProfiles {
         """.trimIndent(),
         capabilities = setOf(
             AgentCapability.FILE_READ,
+            // [T-subagent-ask-user] A profile may ask the user instead of
+            // guessing when the task is genuinely ambiguous.
+            AgentCapability.ASK_USER,
             AgentCapability.SELF_INSPECT,
         ),
         // 复核的本质是找反例，属于多步推理；这是唯一值得为它付 reasoning
@@ -143,6 +155,9 @@ internal object AgentProfiles {
         capabilities = setOf(
             AgentCapability.FILE_READ,
             AgentCapability.SHELL,
+            // [T-subagent-ask-user] A profile may ask the user instead of
+            // guessing when the task is genuinely ambiguous.
+            AgentCapability.ASK_USER,
             AgentCapability.SELF_INSPECT,
         ),
     )

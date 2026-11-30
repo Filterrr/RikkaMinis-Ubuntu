@@ -627,6 +627,22 @@ class SkillRepository(private val context: Context) {
      */
     fun skillMdPath(id: String): String = "/var/minis/skills/$id/SKILL.md"
 
+    /**
+     * [T-subagent-soul-inheritance] The sub-agent's OWN SOUL.md, or null
+     * when it has none (or the file is blank).
+     *
+     * Lives next to SKILL.md inside the skill's directory, so it is covered
+     * by skill export / import / delete and never becomes a second global
+     * persona store. Rendered by the sub-agent runtime only; the main chat's
+     * SOUL.md is a different file (settings-level, shipped in backups).
+     */
+    fun readSkillSoul(id: String): String? = try {
+        val file = File(File(skillsDir, id), "SOUL.md")
+        if (file.isFile) file.readText().takeIf { it.isNotBlank() } else null
+    } catch (_: Exception) {
+        null
+    }
+
     // -- Import from Zip Archive --
 
     /**

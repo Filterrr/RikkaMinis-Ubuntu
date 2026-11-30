@@ -570,6 +570,12 @@ fun ChatScreen(
                     .map { it.id }
                     .toSet()
             },
+            // [T-subagent-ask-user] A child's question must be answerable
+            // from the run's detail page too (that route replaces this
+            // screen in the nav stack, so the dialog below is not composed).
+            asks = viewModel.askUserQueue.requests,
+            onAnswerAskUser = { id, index, text -> viewModel.answerAskUser(id, index, text) },
+            onDismissAskUser = { id -> viewModel.dismissAskUser(id) },
         )
     }
     val selectedGroupName by viewModel.selectedGroupName.collectAsState()

@@ -136,6 +136,29 @@ class SubagentRunner(
                 false,
             )
 
+        /**
+         * [T-subagent-ask-user] Park this run on a question to the user.
+         *
+         * The child reuses the parent chat's ask queue, so the dialog appears
+         * exactly where the main agent's questions appear and the answer
+         * resolves this child's await. A host that cannot show a dialog must
+         * say so in the tool result instead of hanging until the budget dies.
+         */
+        suspend fun executeAskUser(argsJson: String, agentLabel: String): ToolExecutionResult =
+            ToolExecutionResult(
+                "Error: ask_user is unavailable in this sub-agent host. " +
+                    "State the assumption you would have asked about and proceed, or report the gap.",
+                false,
+            )
+
+        /**
+         * [T-subagent-soul-inheritance] The persona block for this sub-agent:
+         * its own SOUL.md when the skill ships one, otherwise the main agent's
+         * SOUL.md persona. Empty = neither exists (default; keeps tests and
+         * hosts without SOUL support unchanged).
+         */
+        fun subagentPersonality(skillId: String): String = ""
+
         fun maybeReloadSkillsForPath(argsJson: String)
         fun unwrapFlowException(e: Throwable): Throwable
 
@@ -2066,7 +2089,7 @@ class SubagentRunner(
                 )
             }
         }
-        val systemPrompt = SubagentSkill.buildSystemPrompt(
+        val baseSystemPrompt = SubagentSkill.buildSystemPrompt(
             skill,
             runtimeContext = SubagentSkill.buildRuntimeContext(
                 runId = run.id,
@@ -2083,6 +2106,17 @@ class SubagentRunner(
             // work) and the mission (what to do) both survive.
             extraInstructions = extraInstructions,
         )
+        // [T-subagent-soul-inheritance] The user's persona travels with the
+        // delegation: the skill's own SOUL.md when it ships one, otherwise
+        // the main agent's SOUL.md. Appended AFTER the skill body so the
+        // runtime contract still leads; the block itself says the task and
+        // the skill win on conflict.
+        val personalitySection = deps.subagentPersonality(skill.id).trim()
+        val systemPrompt = if (personalitySection.isNotEmpty()) {
+            "$baseSystemPrompt\n\n$personalitySection"
+        } else {
+            baseSystemPrompt
+        }
         // [fix/subagent-plan-first] When the skill keeps plan_first on (the
         // default), the FIRST turn is a planning turn: the model must lay out
         // its intended flow in a <task-plan> block before touching any tool.
@@ -2748,6 +2782,10 @@ class SubagentRunner(
                                 callId = call.id,
                                 runId = run.id,
                                 artifacts = artifacts,
+                                // [T-subagent-ask-user] The label goes into the
+                                // user-facing question, so a batch of children
+                                // cannot make the user guess who is asking.
+                                agentLabel = skillName,
                                 // [feat/subagent-budget-hardening] The shell
                                 // branch caps its own timeout with this, so a
                                 // single command cannot eat the whole run.
@@ -3506,6 +3544,12 @@ class SubagentRunner(
          * no deliverable, so only report-landing tools stay allowed.
          */
         finalTurn: Boolean = false,
+        /**
+         * [T-subagent-ask-user] Human-readable name of the agent that issued
+         * this call. Used only to label an `ask_user` question ("coder asks: …")
+         * so a user watching several children knows which one is waiting.
+         */
+        agentLabel: String = "",
     ): ToolExecutionResult {
         if (name in SubagentSkill.FORBIDDEN_TOOLS) {
             return forbiddenToolResult(name)
@@ -3578,6 +3622,11 @@ class SubagentRunner(
             // (configured engine + render wait + readable extraction), so a
             // sub-agent's search behaves identically to the parent's.
             "web_search" -> deps.executeWebSearch(argsJson)
+            // [T-subagent-ask-user] Mirrors the main loop: the call parks this
+            // run on the SAME per-chat queue the chat dialog renders, so the
+            // answer resumes the child in place — no new turn boundary, no
+            // context reload.
+            "ask_user" -> deps.executeAskUser(argsJson, agentLabel)
             FileWriteTool.NAME, FileEditTool.NAME -> {
                 val result = executeFileTool(name, argsJson)
                 if (result.success) {

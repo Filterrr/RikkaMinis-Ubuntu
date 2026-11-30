@@ -513,22 +513,6 @@ object SystemPromptBuilder {
             .trim()
             .ifEmpty { SoulMetadata.DEFAULT.name }
 
-        val style = (file?.metadata?.style ?: "").trim()
-        // [T-soul-lang-wire] The `lang` frontmatter field (auto / zh / en) is
-        // now actually injected into the system prompt. Previously it was only
-        // parsed/serialized/displayed but never reached the model — switching
-        // "Chinese"/"English" in Settings had zero effect and replies stayed
-        // English because the default body is English + the base prompt default
-        // is match-the-user's-input. When `lang` is explicitly zh / en we emit a
-        // hard reply-language directive that overrides that default; auto keeps
-        // the existing follow-the-user behavior.
-        val lang = file?.metadata?.lang?.lowercase()?.trim().orEmpty()
-        val langDirective = when (lang) {
-            "zh" -> "\n\nReply in Chinese regardless of the user's input language; only switch when the user explicitly asks for another language."
-            "en" -> "\n\nReply in English regardless of the user's input language; only switch when the user explicitly asks for another language."
-            else -> "" // "auto" or unknown → follow the user's input (base prompt default)
-        }
-
         val identity = IDENTITY_TEMPLATE.replace("{name}", name)
         val identityTrimmed = identity.trimEnd()
 
@@ -544,53 +528,115 @@ object SystemPromptBuilder {
             "2. UI: ask the user to go to Settings → Soul to edit directly.\n" +
             "Pick whichever the user finds easier in context. Do not say you cannot change your personality."
 
-        // [T-soul-style-injection 2026-05-18, port iOS 0409e24f] The `style`
-        // frontmatter field (response voice / tone / formatting preference,
-        // e.g. a row of emojis or "concise, no markdown") was parsed and
-        // shown in the UI but never reached the model — only the Markdown
-        // body was injected. Render it as its own labeled paragraph so the
-        // model treats it as a hard constraint on response style rather
-        // than free-form context.
-        fun styleBlock(s: String): String {
-            if (s.isEmpty()) return ""
-            // [T-agent-prompt-consistency-pass] Mirrors iOS SoulStore: a user-authored
-            // style that prescribes a reply language is the more specific preference
-            // and wins over the base prompt's match-the-user's-language default.
-            return "\n\nResponse style (from SOUL.md `style` — apply to every reply unless the user explicitly asks otherwise; if it prescribes a reply language, it overrides the default match-the-user's-language rule):\n$s"
-        }
-
-        val body = file?.body
-        val trimmed = body?.trim().orEmpty()
-        if (trimmed.isEmpty()) {
-            return identityTrimmed + styleBlock(style) + langDirective + "\n\n" + soulEditHint + "\n\n"
-        }
-
-        // Reject (NOT truncate) bodies that exceed the language-aware
-        // limit. The old head/tail truncation silently dropped half the
-        // user's text — falling back to identity-only is the safer
-        // signal: the user notices the personality isn't taking effect,
-        // opens Settings, and sees the same red over-limit warning the
-        // Save button surfaces. Write paths already reject over-limit;
-        // this branch only triggers for an on-disk file written before
-        // this rule existed (or via shell / another device).
-        val check = SoulStore.isOverLimit(trimmed)
-        if (check.isOverLimit) {
-            AppLogger.warning(TAG, "personality body is over the language-aware limit ($check) — falling back to identity-only system prompt.")
-            return identityTrimmed + styleBlock(style) + langDirective + "\n\n" + soulEditHint + "\n\n"
-        }
-
-        val personality = scrubInjections(trimmed)
-
-        // Strip the trailing space we'd otherwise leave hanging at the
-        // end of the first paragraph when a personality block follows.
         return identityTrimmed +
-            "\n\nPersonality (from SOUL.md — your character and voice; defer to the user's latest message when it conflicts with anything here):\n" +
-            personality +
-            styleBlock(style) +
-            langDirective +
+            personalityBlock(
+                file,
+                "from SOUL.md — your character and voice; defer to the user's latest message when it conflicts with anything here",
+            ) +
             "\n\n" +
             soulEditHint +
             "\n\n"
+    }
+
+    /**
+     * [T-subagent-soul-inheritance] Persona-only section for a sub-agent
+     * that has NO SOUL.md of its own: the main agent's personality body,
+     * response style and reply-language directive, WITHOUT the app identity
+     * sentence ("You are <name>, a capable AI assistant…").
+     *
+     * Why not reuse [identitySection] wholesale: a sub-agent is not the main
+     * assistant. Giving it the main identity sentence would fight the skill's
+     * own "You are a research sub-agent…" preamble and the run would start by
+     * misidentifying itself. What SHOULD carry over is the part the user
+     * authored — character, voice, style, language — which is exactly this
+     * block.
+     *
+     * Returns "" when SOUL.md has no body (identity-only config), so callers
+     * can concatenate unconditionally without leaving empty paragraphs.
+     */
+    fun inheritedPersonalitySection(context: Context): String {
+        val file = SoulStore.load(context) ?: return ""
+        return personalityBlock(
+            file,
+            "inherited from the main agent's SOUL.md — this sub-agent has no SOUL.md of its own; " +
+                "it is your character and voice too, but this task and your own instructions win when they conflict",
+        ).trim()
+    }
+
+    /**
+     * [T-subagent-soul-inheritance] Persona-only section parsed from a
+     * sub-agent's OWN SOUL.md (a file next to its SKILL.md). Same rendering
+     * as [inheritedPersonalitySection], different provenance label.
+     */
+    fun personalitySectionFromText(text: String, label: String): String {
+        if (text.isBlank()) return ""
+        return personalityBlock(SoulMDParser.parse(text), label).trim()
+    }
+
+    /**
+     * [T-soul-lang-wire] The `lang` frontmatter field (auto / zh / en) is
+     * injected into the system prompt. Previously it was only
+     * parsed/serialized/displayed but never reached the model — switching
+     * "Chinese"/"English" in Settings had zero effect and replies stayed
+     * English because the default body is English + the base prompt default
+     * is match-the-user's-input. When `lang` is explicitly zh / en we emit a
+     * hard reply-language directive that overrides that default; auto keeps
+     * the existing follow-the-user behavior.
+     */
+    private fun languageDirective(file: SoulFile?): String {
+        val lang = file?.metadata?.lang?.lowercase()?.trim().orEmpty()
+        return when (lang) {
+            "zh" -> "\n\nReply in Chinese regardless of the user's input language; only switch when the user explicitly asks for another language."
+            "en" -> "\n\nReply in English regardless of the user's input language; only switch when the user explicitly asks for another language."
+            else -> "" // "auto" or unknown → follow the user's input (base prompt default)
+        }
+    }
+
+    // [T-soul-style-injection 2026-05-18, port iOS 0409e24f] The `style`
+    // frontmatter field (response voice / tone / formatting preference,
+    // e.g. a row of emojis or "concise, no markdown") was parsed and
+    // shown in the UI but never reached the model — only the Markdown
+    // body was injected. Render it as its own labeled paragraph so the
+    // model treats it as a hard constraint on response style rather
+    // than free-form context.
+    private fun styleBlock(s: String): String {
+        if (s.isEmpty()) return ""
+        // [T-agent-prompt-consistency-pass] Mirrors iOS SoulStore: a user-authored
+        // style that prescribes a reply language is the more specific preference
+        // and wins over the base prompt's match-the-user's-language default.
+        return "\n\nResponse style (from SOUL.md `style` — apply to every reply unless the user explicitly asks otherwise; if it prescribes a reply language, it overrides the default match-the-user's-language rule):\n$s"
+    }
+
+    /**
+     * The shared persona renderer: optional "Personality (…)" block + style +
+     * language directive. No leading identity sentence, no SOUL-edit hint —
+     * both are main-agent-only framing.
+     *
+     * Rejects (NOT truncates) over-limit bodies: head/tail truncation silently
+     * dropped half the user's text. Falling back to style/language only is the
+     * safer signal — the user notices the personality isn't taking effect and
+     * opens Settings, where the same red over-limit warning is shown. Write
+     * paths already reject over-limit; this branch only triggers for an
+     * on-disk file written before the rule existed (or via shell / another
+     * device).
+     */
+    private fun personalityBlock(file: SoulFile?, label: String): String {
+        if (file == null) return ""
+        val style = file.metadata.style.trim()
+        val body = file.body.trim()
+        val stylePart = styleBlock(style)
+        val langPart = languageDirective(file)
+        if (body.isEmpty()) return stylePart + langPart
+
+        val check = SoulStore.isOverLimit(body)
+        if (check.isOverLimit) {
+            AppLogger.warning(TAG, "personality body is over the language-aware limit ($check) — falling back to identity-only system prompt.")
+            return stylePart + langPart
+        }
+
+        // Strip the trailing space we'd otherwise leave hanging at the
+        // end of the first paragraph when a personality block follows.
+        return "\n\nPersonality ($label):\n" + scrubInjections(body) + stylePart + langPart
     }
 
     /**

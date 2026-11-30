@@ -48,17 +48,43 @@ object ChatSubagentRunsHolder {
         runs: StateFlow<List<SubagentRunRegistry.Run>>,
         onCancel: ((String) -> Unit)? = null,
         detachedIds: (() -> Set<String>)? = null,
+        /**
+         * [T-subagent-ask-user] The chat's pending `ask_user` requests and the
+         * two actions that resolve them. A child asking a question renders in
+         * the chat dialog; when the user is watching the run on the detail
+         * page (a nav-level route, so the ChatScreen is not composed), that
+         * page renders the SAME dialog from this flow. Published as a flow +
+         * two lambdas for the same reason as [cancelRun]: the nav layer holds
+         * no ViewModel reference.
+         */
+        asks: StateFlow<List<com.openminis.app.tools.AskUserRequest>>? = null,
+        onAnswerAskUser: ((String, Int, String?) -> Unit)? = null,
+        onDismissAskUser: ((String) -> Unit)? = null,
     ) {
         currentRuns = runs
         cancelRun = onCancel
         detachedRunIds = detachedIds
+        askUserRequests = asks
+        answerAskUser = onAnswerAskUser
+        dismissAskUser = onDismissAskUser
     }
+
+    /** [T-subagent-ask-user] See [push]. */
+    @Volatile
+    var askUserRequests: StateFlow<List<com.openminis.app.tools.AskUserRequest>>? = null
+    @Volatile
+    var answerAskUser: ((String, Int, String?) -> Unit)? = null
+    @Volatile
+    var dismissAskUser: ((String) -> Unit)? = null
 
     /** Clear everything (chat torn down) so no stale action outlives its VM. */
     fun clear() {
         currentRuns = null
         cancelRun = null
         detachedRunIds = null
+        askUserRequests = null
+        answerAskUser = null
+        dismissAskUser = null
     }
 
     /**
