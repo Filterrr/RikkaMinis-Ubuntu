@@ -124,7 +124,18 @@ fun SubAgentManagementScreen(
                                     stringResource(R.string.sub_agent_roster_no_description)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                // [T-subagent-description-editable] An empty
+                                // description is not a cosmetic gap: it is a
+                                // delegate the parent can never justify
+                                // picking, and the row still eats one of the
+                                // ten roster slots. Same wording as before,
+                                // now in the error colour so it reads as
+                                // "fix this" instead of as a subtitle.
+                                color = if (def.description.isBlank()) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             )
                         }
                         IconButton(onClick = { editing = def }) {
@@ -205,11 +216,61 @@ private fun SubAgentEditorDialog(
     var groupExpanded by remember { mutableStateOf(false) }
     var thinkingExpanded by remember { mutableStateOf(false) }
 
-    val nameError = when {
-        name.isBlank() -> stringResource(R.string.sub_agent_roster_name_required)
-        !name.matches(Regex("^[A-Za-z][A-Za-z0-9_-]*$")) ->
-            stringResource(R.string.sub_agent_roster_name_invalid)
+    // [T-subagent-description-editable] The built-in agent's name and
+    // description are canonical English constants: the name IS the
+    // `subagent_task.agent` enum value the model has to emit, and the
+    // description IS the roster line it reads. [SubAgentRoster.normalize]
+    // restores both on every load, so letting the user edit them produced a
+    // save that looked successful and silently reverted. Lock the two fields
+    // instead of pretending they are writable — instructions, model group
+    // and thinking level stay editable, which is everything that actually
+    // varies per user.
+    val locked = initial?.isBuiltIn == true
+
+    // [T-subagent-description-editable] `locked` short-circuits the name rules
+    // as well as the fields: the built-in's name is "General Sub Agent", which
+    // deliberately contains a space and would fail [name-invalid] — leaving
+    // Save disabled forever on a row the user can legitimately edit (its
+    // instructions, model group and thinking level).
+    val nameError = if (locked) {
+        null
+    } else {
+        when {
+            name.isBlank() -> stringResource(R.string.sub_agent_roster_name_required)
+            !name.matches(Regex("^[A-Za-z][A-Za-z0-9_-]*$")) ->
+                stringResource(R.string.sub_agent_roster_name_invalid)
+            else -> null
+        }
+    }
+    // [T-subagent-description-editable] `SubAgentsCollection.add` already
+    // refused an empty description ("it is what the assistant reads to decide
+    // when to use this sub agent"), so `minis-config add` and this dialog
+    // disagreed about what a valid record is. Align on the stricter rule: the
+    // description is the only field the parent model sees, and an empty one
+    // makes the entry unreachable by construction.
+    val descriptionError = if (description.isBlank()) {
+        stringResource(R.string.sub_agent_roster_description_required)
+    } else {
+        null
+    }
+    val canSave = nameError == null && name.isNotBlank() && (locked || descriptionError == null)
+
+    // [T-subagent-description-editable] Typed explicitly: `supportingText`
+    // takes a `@Composable (() -> Unit)?`, and a bare `when` returning
+    // nested lambdas has no annotation for the compiler to infer one from.
+    val nameSupport: (@Composable () -> Unit)? = when {
+        locked -> ({ Text(stringResource(R.string.sub_agent_roster_builtin_locked)) })
+        nameError != null -> ({ Text(nameError) })
         else -> null
+    }
+    val descriptionSupport: @Composable () -> Unit = {
+        Text(
+            when {
+                locked -> stringResource(R.string.sub_agent_roster_builtin_locked)
+                descriptionError != null -> descriptionError
+                else -> stringResource(R.string.sub_agent_roster_description_count, description.length)
+            },
+        )
     }
 
     AlertDialog(
@@ -229,8 +290,9 @@ private fun SubAgentEditorDialog(
                     onValueChange = { if (it.length <= SubAgentLimits.NAME_MAX_LENGTH) name = it },
                     label = { Text(stringResource(R.string.sub_agent_roster_name)) },
                     singleLine = true,
-                    isError = nameError != null,
-                    supportingText = nameError?.let { { Text(it) } },
+                    readOnly = locked,
+                    isError = !locked && nameError != null,
+                    supportingText = nameSupport,
                 )
                 OutlinedTextField(
                     value = description,
@@ -238,9 +300,9 @@ private fun SubAgentEditorDialog(
                         if (it.length <= SubAgentLimits.DESCRIPTION_MAX_LENGTH) description = it
                     },
                     label = { Text(stringResource(R.string.sub_agent_roster_description)) },
-                    supportingText = {
-                        Text(stringResource(R.string.sub_agent_roster_description_count, description.length))
-                    },
+                    readOnly = locked,
+                    isError = !locked && descriptionError != null,
+                    supportingText = descriptionSupport,
                 )
                 OutlinedTextField(
                     value = instructions,
@@ -354,7 +416,7 @@ private fun SubAgentEditorDialog(
                         ),
                     )
                 },
-                enabled = nameError == null && name.isNotBlank(),
+                enabled = canSave,
             ) {
                 Text(stringResource(R.string.common_save))
             }

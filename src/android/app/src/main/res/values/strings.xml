@@ -730,6 +730,8 @@
     <string name="sub_agent_roster_name_invalid">Use letters, digits, dashes and underscores, starting with a letter</string>
     <string name="sub_agent_roster_description">When to delegate here</string>
     <string name="sub_agent_roster_description_count">%1$d characters — this is the only part the main agent sees</string>
+    <string name="sub_agent_roster_builtin_locked">Name and description are fixed for the built-in agent</string>
+    <string name="sub_agent_roster_description_required">A description is required — it is what the main agent reads to decide when to use this sub-agent</string>
     <string name="sub_agent_roster_instructions">Instructions</string>
     <string name="sub_agent_roster_no_description">No description — the main agent has no reason to pick this</string>
     <string name="sub_agent_roster_limit">Up to %1$d sub-agents</string>
