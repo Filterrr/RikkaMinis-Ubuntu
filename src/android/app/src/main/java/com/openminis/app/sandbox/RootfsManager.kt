@@ -1545,6 +1545,122 @@ class RootfsManager private constructor(private val context: Context) {
         r.exitCode == 0
     }
 
+    // ── [T-bundled-python] Python runtime, shipped as debs ───────────────────
+    //
+    // The bundled Ubuntu base rootfs ships NO python at all. Before this, the
+    // first `python3` call in a fresh sandbox either failed or triggered a live
+    // `apt-get install` (the MCP CLI wrapper did exactly that on first use), so
+    // an offline/first-boot device simply had no Python until it reached the
+    // network. These are the same debs `apt-get install python3 python3-pip
+    // python3-venv` resolves on noble arm64, installed from the local archive:
+    // dpkg records them, so a later `apt` treats them as installed instead of
+    // unpacking over an overlay tarball.
+    //
+    // Idempotent and self-healing: the skip requires BOTH the interpreter and
+    // pip on disk (an interrupted dpkg can leave one without the other), and a
+    // failure leaves no marker, so the next boot retries. Non-fatal by design —
+    // a broken Python install must never block the sandbox.
+
+    /**
+     * [T-bundled-python] Boot-path gate. Cheap when installed (two stats).
+     * Serialized on [aptMutex]; runs after CA trust so `python3-pip`'s
+     * ca-certificates dependency is already satisfied.
+     */
+    suspend fun ensurePythonRuntime(): Boolean = withContext(Dispatchers.IO) {
+        aptMutex.withLock { ensurePythonRuntimeUnlocked() }
+    }
+
+    /** Lock-free core of [ensurePythonRuntime] — caller holds [aptMutex]. */
+    private suspend fun ensurePythonRuntimeUnlocked(): Boolean {
+        if (!isInstalled) return false
+        val interpreter = File(rootfsDir, "usr/bin/python3")
+        val pipDir = File(rootfsDir, "usr/lib/python3/dist-packages/pip")
+        if (interpreter.exists() && pipDir.exists()) return true
+
+        val prootFile = prootBinary
+        if (!prootFile.exists()) {
+            Log.w(TAG, "[PyBootstrap] proot binary not available, skip")
+            return false
+        }
+        val names = try {
+            context.assets.list(PYTHON_DEB_ASSET_DIR)
+                ?.filter { it.endsWith(".deb") }
+                ?.sorted()
+                .orEmpty()
+        } catch (t: Throwable) {
+            Log.w(TAG, "[PyBootstrap] cannot enumerate bundled debs: ${t.message}")
+            emptyList()
+        }
+        if (names.isEmpty()) {
+            Log.w(TAG, "[PyBootstrap] no bundled python debs, skip")
+            return false
+        }
+
+        val debDir = File(rootfsDir, "tmp/deb-python")
+        debDir.mkdirs()
+        try {
+            val guestPaths = mutableListOf<String>()
+            for (name in names) {
+                val dst = File(debDir, name)
+                try {
+                    context.assets.open("$PYTHON_DEB_ASSET_DIR/$name").use { input ->
+                        dst.outputStream().use { out -> input.copyTo(out) }
+                    }
+                } catch (t: Throwable) {
+                    // A partial set cannot satisfy the dependency graph; let the
+                    // next boot retry with a complete (re)installed APK.
+                    Log.w(TAG, "[PyBootstrap] asset missing: $name — aborting install")
+                    return false
+                }
+                guestPaths.add("/tmp/deb-python/$name")
+            }
+
+            val cmd = listOf(
+                prootFile.absolutePath, "-0", "--link2symlink", "--kill-on-exit",
+                "-r", rootfsDir.absolutePath,
+                "-b", "/dev", "-b", "/proc", "-b", "/sys", "-w", "/root",
+                "/bin/sh", "-c",
+                // TMPDIR pinned inside the guest for the same reason as the CA
+                // bootstrap: postinst scripts shell out to mktemp and must not
+                // inherit the app's host-side TMPDIR.
+                //
+                // --force-depends is required, not laziness: python3 and
+                // python3-minimal PRE-DEPEND on python3.12[-minimal], and
+                // dpkg -i only configures AFTER the whole unpack pass — so a
+                // plain `dpkg -i` can never satisfy that Pre-Depends in one
+                // invocation (measured: it took three passes, each failing on
+                // the same check). Forcing the unpack lets dpkg's topological
+                // `--configure -a` order the setup correctly in ONE pass.
+                //
+                // The trailing python import is the health check that matters:
+                // binaries existing is not the same as a working runtime.
+                "TMPDIR=/tmp/ DEBIAN_FRONTEND=noninteractive " +
+                    "dpkg --force-depends -i ${guestPaths.joinToString(" ")} ; " +
+                    "dpkg --configure -a ; " +
+                    "python3 -c 'import ssl,sqlite3,zlib,bz2,lzma' 2>/dev/null && echo MINIS_PYTHON_OK",
+            )
+            val r = runProotWithDeadline(cmd, prootLoaderEnv(), timeoutSec = 300)
+            Log.i(TAG, "[PyBootstrap] dpkg exit=${r.exitCode} output=${r.output.takeLast(400)}")
+            val runtimeWorks = r.output.contains("MINIS_PYTHON_OK")
+            val ok = runtimeWorks && pipDir.exists()
+            if (ok) {
+                Log.i(TAG, "[PyBootstrap] bundled python3 installed (${names.size} debs)")
+            } else {
+                Log.w(
+                    TAG,
+                    "[PyBootstrap] install incomplete " +
+                        "(import-ok=$runtimeWorks pip=${pipDir.exists()}) — will retry next boot",
+                )
+            }
+            return ok
+        } catch (t: Throwable) {
+            Log.e(TAG, "[PyBootstrap] bundled python install crashed", t)
+            return false
+        } finally {
+            debDir.deleteRecursively()
+        }
+    }
+
     /**
      * [T-tz-consistency] Point /etc/localtime at the device zone so guest
      * file mtimes, journal-less logs and anything else that reads localtime
@@ -1974,6 +2090,14 @@ class RootfsManager private constructor(private val context: Context) {
             "openssl_3.0.13-0ubuntu3_arm64.deb",
             "ca-certificates_20240203_all.deb",
         )
+
+        /**
+         * [T-bundled-python] Asset folder of the bundled Python runtime debs
+         * (python3 + pip + venv and their dependency closure for noble arm64).
+         * Enumerated from the APK at runtime — the list is not hardcoded, so
+         * adding a package to the bundle never requires editing Kotlin.
+         */
+        private const val PYTHON_DEB_ASSET_DIR = "deb-offline/python"
 
         /**
          * [T-ca-bootstrap-heal] Guest path of the CA trust bundle. Presence
