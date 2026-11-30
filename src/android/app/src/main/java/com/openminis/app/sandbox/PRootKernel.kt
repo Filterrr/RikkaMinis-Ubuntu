@@ -119,6 +119,15 @@ object PRootKernel {
         // original non-fatal intent.
         rootfsManager.ensureCaTrust()
 
+        // [T-bundled-python] Python is part of the sandbox image, not something
+        // the first script has to install: the bundled rootfs ships no python,
+        // and the MCP CLI wrapper used to `apt-get install python3` on first
+        // use (network required, minutes of wait). Local dpkg install of the
+        // bundled debs, serialized on aptMutex and gated on both python3 and
+        // pip, so a half-finished install heals on the next boot. One-time
+        // cost; afterwards this is two stats. Non-fatal on failure.
+        rootfsManager.ensurePythonRuntime()
+
         // [T-tz-consistency] Point the guest's /etc/localtime at the device
         // zone so file mtimes and localtime readers agree with the TZ env
         // var injected below (posixTz). Before this, a UTC+8 device showed
