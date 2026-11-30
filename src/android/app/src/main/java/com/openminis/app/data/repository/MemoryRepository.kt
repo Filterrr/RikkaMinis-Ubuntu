@@ -20,6 +20,12 @@ class MemoryRepository(private val memoryDir: File) {
     companion object {
         private const val TAG = "MemoryRepository"
         private const val GLOBAL_FILE = "GLOBAL.md"
+        // [T-memory-file-delete-entrypoint] SOUL.md lives in this same
+        // directory and is listed with the logs, but it is configuration,
+        // not a daily log: a trash button next to a date-named row must not
+        // be able to silently reset the user's personality. Edited in
+        // Settings › Soul.
+        private const val SOUL_FILE = "SOUL.md"
         // Rollup product file, living next to GLOBAL.md. Never treated as a
         // user-editable daily log; it is a distilled index owned by the
         // memory_rollup tool (see MemoryRollupEngine.ROLLUP_FILE).
@@ -417,6 +423,13 @@ class MemoryRepository(private val memoryDir: File) {
         val modifiedDate: String,
         val fileSize: String,
         val preview: String,
+        /**
+         * [T-memory-file-delete-entrypoint] False for files a generic memory
+         * delete must never remove (GLOBAL.md, SOUL.md). The list screen
+         * renders a trash button only when this is true, so the protection is
+         * visible instead of failing silently after a tap.
+         */
+        val deletable: Boolean = true,
     )
 
     /**
@@ -435,6 +448,7 @@ class MemoryRepository(private val memoryDir: File) {
             modifiedDate = globalModDate,
             fileSize = formatFileSize(globalFile.length()),
             preview = if (globalFile.exists()) firstContentLineFromFile(globalFile) else "",
+            deletable = false,
         ))
 
         // Daily logs sorted descending. Exclude the rollup product file —
@@ -455,6 +469,7 @@ class MemoryRepository(private val memoryDir: File) {
                 modifiedDate = dateFmt.format(Date(file.lastModified())),
                 fileSize = formatFileSize(file.length()),
                 preview = firstContentLineFromFile(file),
+                deletable = file.name != SOUL_FILE,
             ))
         }
 
@@ -480,7 +495,11 @@ class MemoryRepository(private val memoryDir: File) {
     }
 
     fun deleteFile(name: String): Boolean {
-        if (name == GLOBAL_FILE) return false // Cannot delete GLOBAL.md
+        // GLOBAL.md is the always-on instruction file; SOUL.md is the user's
+        // personality. Both are configuration, not logs — and both live in
+        // this directory, so the generic delete must refuse them even if a
+        // future caller forgets to check `deletable`.
+        if (name == GLOBAL_FILE || name == SOUL_FILE) return false
         return File(memoryDir, name).delete()
     }
 

@@ -139,7 +139,7 @@ fun MemoryManagementScreen(
                     MemoryFileRow(
                         file = file,
                         onClick = { onFileClick(file.name, file.isGlobal) },
-                        onDelete = if (!file.isGlobal) { { deleteFileName = file.name } } else null,
+                        onDelete = if (file.deletable) { { deleteFileName = file.name } } else null,
                     )
                     if (index < visibleFiles.size - 1) {
                         HorizontalDivider(
