@@ -85,10 +85,17 @@ enum class AgentCapability {
      * (`ask_user`).
      *
      * Exists as its own capability so the decision "can a sub-agent block on
-     * a human?" is explicit. It cannot: a child parked on a dialog holds a
-     * scheduler slot (the parent's inline wait burns its own budget), and a
-     * batch of children all asking at once turns one question into a queue.
-     * Only the main agent asks.
+     * a human?" is explicit.
+     *
+     * [T-subagent-ask-user] It is now GRANTED to sub-agents: a child that hit
+     * a genuine ambiguity either guessed (and burned its budget on the wrong
+     * branch) or ended its turn with a question the parent had to relay. The
+     * counters are handled rather than ignored — the queue is the chat's own
+     * (so a question cannot outlive the session), the dialog is labelled with
+     * the asking agent, and the wait is bounded by the caller's
+     * `timeout_seconds` (default 300 s) before the child proceeds on its best
+     * judgment. A detached run asking in the background therefore cannot hang
+     * anything: it times out and continues.
      */
     ASK_USER,
 
@@ -194,6 +201,10 @@ object AgentCapabilities {
         // search; without this they fall back to hand-rolled navigation.
         AgentCapability.WEB_SEARCH,
         AgentCapability.SELF_INSPECT,
+        // [T-subagent-ask-user] A child can ask the user instead of guessing.
+        // See AgentCapability.ASK_USER for why the old "parent only" rule was
+        // lifted and what bounds the wait.
+        AgentCapability.ASK_USER,
     )
 
     /**

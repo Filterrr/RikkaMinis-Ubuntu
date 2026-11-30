@@ -114,6 +114,15 @@ fun SubagentDetailScreen(
         emptyList()
     }
     val run = runs.firstOrNull { it.id == runId }
+    // [T-subagent-ask-user] A child that called ask_user parks until answered.
+    // This route replaces the chat in the nav stack (ChatScreen is not
+    // composed), so the question has to be rendered here from the same queue.
+    val asksFlow = remember { ChatSubagentRunsHolder.askUserRequests }
+    val askRequests: List<com.openminis.app.tools.AskUserRequest> = if (asksFlow != null) {
+        asksFlow.collectAsState().value
+    } else {
+        emptyList()
+    }
     // Hoisted: a @Composable call must not sit inside buildString's plain
     // lambda below. `let` is inline so the composable context is preserved.
     val elapsedMs = run?.let { rememberRunElapsedMs(it) } ?: 0L
@@ -309,6 +318,20 @@ fun SubagentDetailScreen(
                 },
             )
         }
+    }
+
+    // [T-subagent-ask-user] The child's question is answerable here too:
+    // this route replaces the chat in the nav stack, so ChatScreen's dialog
+    // is not composed while the user watches the run. Same queue, same
+    // dialog — the answer resumes the child in place.
+    askRequests.firstOrNull()?.let { ask ->
+        com.openminis.app.ui.chat.AskUserDialog(
+            request = ask,
+            onAnswer = { index, text ->
+                ChatSubagentRunsHolder.answerAskUser?.invoke(ask.id, index, text)
+            },
+            onDismiss = { ChatSubagentRunsHolder.dismissAskUser?.invoke(ask.id) },
+        )
     }
 }
 

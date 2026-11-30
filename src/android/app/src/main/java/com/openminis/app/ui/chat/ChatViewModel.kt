@@ -1340,6 +1340,34 @@ class ChatViewModel(
             // resolves against exactly what the user's URL bar would.
             override suspend fun executeWebSearch(argsJson: String) =
                 this@ChatViewModel.executeWebSearchTool(argsJson)
+
+            // [T-subagent-ask-user] The child parks on the SAME per-chat
+            // queue the main loop uses, so the dialog appears where the user
+            // already looks for questions and the answer resumes the child in
+            // place. The label rides in the question text — a batch of
+            // children must not make the user guess who is asking.
+            override suspend fun executeAskUser(argsJson: String, agentLabel: String) =
+                this@ChatViewModel.executeAskUserTool(
+                    this@ChatViewModel.annotateAskUserQuestion(argsJson, agentLabel),
+                )
+
+            // [T-subagent-soul-inheritance] Own SOUL.md when the skill ships
+            // one, else the main agent's persona. Parsed/rendered by
+            // SystemPromptBuilder so the two paths cannot drift.
+            override fun subagentPersonality(skillId: String): String {
+                val own = this@ChatViewModel.skillRepository?.readSkillSoul(skillId)
+                return if (!own.isNullOrBlank()) {
+                    com.openminis.app.agent.SystemPromptBuilder.personalitySectionFromText(
+                        own,
+                        "from this sub-agent's own SOUL.md — your character and voice; " +
+                            "this task and your own instructions win when they conflict",
+                    )
+                } else {
+                    com.openminis.app.agent.SystemPromptBuilder.inheritedPersonalitySection(
+                        this@ChatViewModel.context,
+                    )
+                }
+            }
             override fun maybeReloadSkillsForPath(argsJson: String) =
                 this@ChatViewModel.maybeReloadSkillsForPath(argsJson)
             override fun unwrapFlowException(e: Throwable) =
@@ -14435,6 +14463,21 @@ Environment variables:
         } catch (e: Exception) {
             ToolExecutionResult("Error running shell_job: ${e.message}", false)
         }
+    }
+
+    /**
+     * [T-subagent-ask-user] A sub-agent's question carries its own name, so a
+     * user with several children running knows which one is parked. The label
+     * is UI text only — the question itself is unchanged, and the child gets
+     * the bare answer back.
+     */
+    private fun annotateAskUserQuestion(argsJson: String, agentLabel: String): String {
+        if (agentLabel.isBlank()) return argsJson
+        val obj = try { JSONObject(argsJson) } catch (_: Exception) { return argsJson }
+        val question = obj.optString("question", "").trim()
+        if (question.isEmpty()) return argsJson
+        obj.put("question", "【$agentLabel】$question")
+        return obj.toString()
     }
 
     /**

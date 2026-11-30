@@ -102,6 +102,9 @@ object SubagentAllowedTools {
         "web_search",
         "memory_write",
         "memory_get",
+        // [T-subagent-ask-user] Grantable to a child; a skill's allowlist
+        // naming it must not be reported as a typo.
+        "ask_user",
     )
 
     /**
