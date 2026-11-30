@@ -5,6 +5,7 @@ import com.openminis.app.config.collections.EnvVarsCollection
 import com.openminis.app.config.collections.GroupsCollection
 import com.openminis.app.config.collections.ModelsCollection
 import com.openminis.app.config.collections.ProvidersCollection
+import com.openminis.app.config.collections.SubAgentsCollection
 import com.openminis.app.config.fields.ClosureField
 import com.openminis.app.config.fields.PrefsBoolField
 import com.openminis.app.config.fields.PrefsDoubleField
@@ -710,6 +711,14 @@ internal object ConfigBuiltins {
         r.register(ModelsCollection(providerRepo))
         r.register(GroupsCollection(providerRepo))
         r.register(EnvVarsCollection(envVarRepo))
+        // [T-minis-config-subagents] The sub-agent roster: add / edit /
+        // delete / reorder, including each agent's routing DESCRIPTION —
+        // the one field the parent model reads to decide when to delegate
+        // there. The Settings editor was the first (and only) way in, which
+        // left the assistant unable to configure its own delegation targets.
+        r.register(SubAgentsCollection(providerRepo))
+        r.register(SubAgentsCollection.orderField(providerRepo))
+        r.register(SubAgentsCollection.summaryField(providerRepo))
 
         val isoFormatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")

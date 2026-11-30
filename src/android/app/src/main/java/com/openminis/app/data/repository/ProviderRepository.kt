@@ -2941,6 +2941,35 @@ class ProviderRepository(private val context: Context) {
     }
 
     /**
+     * [T-minis-config-subagents] Reorder the roster. [orderedIds] is the
+     * desired order, built-in id optional (normalize pins it first anyway).
+     *
+     * A row the caller did not name keeps its relative order at the end —
+     * a partial list must never silently drop an agent. Unknown ids are
+     * ignored rather than failing the whole reorder, matching the bridge's
+     * "one bad id must not lose the valid ones" stance elsewhere.
+     */
+    fun reorderSubAgents(orderedIds: List<String>): Unit = synchronized(configLock) {
+        ensureConfigLoaded()
+        val config = _config.value
+        val byId = config.subAgents.associateBy { it.id }
+        val seen = mutableSetOf<String>()
+        val ordered = mutableListOf<SubAgentDefinition>()
+        for (id in orderedIds) {
+            val d = byId[id] ?: continue
+            if (seen.add(id)) ordered.add(d)
+        }
+        config.subAgents.filter { it.id !in seen }.forEach { ordered.add(it) }
+        // normalize() sorts by sortOrder, so the new order has to be stamped
+        // into the rows — a list order alone would be discarded.
+        val stamped = ordered.mapIndexed { index, d -> d.copy(sortOrder = index) }
+        val normalized = SubAgentRoster.normalize(stamped) { android.util.Log.i(SUB_AGENT_LOG, it) }
+        config.subAgents.clear()
+        config.subAgents.addAll(normalized)
+        saveConfig(config)
+    }
+
+    /**
      * Merge the custom sub agents a backup package carried in
      * `data/sub_agents.jsonl` (iOS writes them only there). Rules in
      * [SubAgentRoster.mergeBackup]. Returns (written, skipped).
