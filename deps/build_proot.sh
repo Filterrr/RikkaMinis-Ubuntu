@@ -394,6 +394,60 @@ do_distclean() {
     log_success "Distclean complete"
 }
 
+verify_artifacts() {
+    log_info "Verifying installed artifacts…"
+
+    local failed=0
+
+    # path:min_bytes:arch — the size floor catches a truncated or zero-length
+    # install, which a plain -f test would happily accept. `arch` is the
+    # expected ELF machine: the 32-bit loader really is 32-bit ARM (it exists
+    # to run 32-bit guest binaries), so demanding aarch64 of it is wrong.
+    local required=(
+        "$OUTPUT_BIN:100000:aarch64"
+        "$JNILIBS_BIN:100000:aarch64"
+        "$JNILIBS_DIR/libproot-loader.so:4000:aarch64"
+    )
+    # 32-bit loader is genuinely optional (Alpine aarch64 is pure 64-bit), so
+    # it is checked only when present rather than being required.
+    if [ -f "$JNILIBS_DIR/libproot-loader32.so" ]; then
+        required+=("$JNILIBS_DIR/libproot-loader32.so:2000:elf32-littlearm")
+    fi
+
+    for entry in "${required[@]}"; do
+        local path="${entry%%:*}"
+        local rest="${entry#*:}"
+        local min="${rest%%:*}"
+        local arch="${rest#*:}"
+        local name="${path##*/}"
+
+        if [ ! -f "$path" ]; then
+            log_warn "MISSING: $path"
+            failed=1
+            continue
+        fi
+        local size
+        size=$(wc -c < "$path" | tr -d ' ')
+        if [ "$size" -lt "$min" ]; then
+            log_warn "TOO SMALL: $name is $size bytes (expected >= $min) — truncated install?"
+            failed=1
+            continue
+        fi
+        if ! "$OBJDUMP" -a "$path" 2>/dev/null | grep -q "$arch"; then
+            log_warn "WRONG ARCH: $name is not $arch"
+            failed=1
+            continue
+        fi
+        log_success "  ✓ $name ($size bytes)"
+    done
+
+    if [ "$failed" -ne 0 ]; then
+        log_error "Artifact verification failed — the APK built from this tree would have a broken sandbox (shell commands would return '[Shell not running]'). Fix the errors above and rerun."
+    fi
+
+    log_success "All sandbox artifacts present and valid"
+}
+
 main() {
     case "${1:-}" in
         clean)     do_clean; FORCE_REBUILD=1 ;;
