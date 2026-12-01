@@ -616,7 +616,7 @@
     <string name="terminal_clear">清屏</string>
     <string name="terminal_show_keyboard">顯示</string>
     <string name="terminal_hide_keyboard">隱藏</string>
-    <string name="common_back">返回</string>
+
     <string name="common_cancel">取消</string>
     <string name="common_delete">刪除</string>
     <string name="common_save">儲存</string>
@@ -971,7 +971,7 @@
     <string name="usage_label_output">輸出 Token</string>
     <string name="usage_label_cache_read">快取讀取</string>
     <string name="usage_label_cache_creation">快取建立</string>
-    <string name="usage_label_cache_hit_rate">快取命中率</string>
+
     <string name="usage_detail_input">輸入</string>
     <string name="newer_db_title">您的資料來自較新的版本</string>
     <string name="newer_db_body">這個 Minis 版本比建立您資料的版本還舊，因此無法安全地開啟它。\n\n沒有任何資料被刪除——您的對話在這台裝置上完好無缺。重新安裝較新版的 Minis，一切就會回來。</string>
@@ -1057,7 +1057,7 @@
     <string name="provider_detail_export_confirm_text">導出檔案會包含明文（Base64 編碼）的 API Key，以便重新匯入後可直接使用。請僅分享給你信任的人。</string>
     <string name="provider_detail_export_confirm_action">導出</string>
     <string name="provider_detail_label">標籤</string>
-    <string name="common_save">保存</string>
+
     <string name="provider_detail_custom_api_base">自定義 API 地址</string>
     <string name="provider_detail_api_format">API Format</string>
     <string name="provider_detail_api_format_footer_chat">標準的 /v1/chat/completions 格式，相容於多數 OpenAI 相容服務。</string>
@@ -1088,7 +1088,7 @@
     <string name="provider_detail_add_custom_model">添加自定義模型</string>
     <string name="provider_detail_delete_provider">刪除 AI 服務商</string>
     <string name="provider_detail_delete_model">Delete Model</string>
-    <string name="common_cancel">取消</string>
+
     <string name="provider_detail_save_key">儲存金鑰</string>
     <string name="provider_detail_paste_bearer_token">貼上 bearer token</string>
     <string name="provider_detail_save_token">儲存 Token</string>
@@ -1523,9 +1523,9 @@
         <item quantity="other">%d 個模型</item>
     </plurals>
 
-    <string name="env_var_privacy_header">隱私</string>
-    <string name="env_var_privacy_toggle">隱私模式</string>
-    <string name="env_var_privacy_footer">開啟後，shell-execute 輸出中偵測到的環境變數值會在送達模型前被打碼（例如 `sk-1********ajhks`）。少於 8 個字元的值會被全部替換為 `*`。聊天中使用者可見的輸出維持不變。</string>
+
+
+
     <string name="env_var_platform_header">平台整合</string>
     <string name="env_var_platform_tier_2">完整</string>
     <string name="env_var_platform_tier_1">唯讀</string>
@@ -1566,12 +1566,12 @@
     <!-- Welcome / onboarding (T332) -->
     <string name="sessionlist_welcome_title">歡迎使用 RikkaMinis</string>
     <string name="sessionlist_welcome_subtitle">你的第一個端側 Agent 即將就緒。</string>
-    <string name="overlay_completion_completed">執行完成</string>
-    <string name="overlay_completion_failed">執行失敗</string>
-    <string name="overlay_completion_cancelled">已取消</string>
+
+
+
     <!-- [T-dedup-neutral-status] same-turn deduplicated tool pill content -->
     <string name="tool_dedup_skipped">已跳過 — 相同呼叫已執行過</string>
-    <string name="overlay_completion_timeout">已逾時</string>
+
     <string name="sessionlist_welcome_step1_title">新增供應商</string>
     <string name="sessionlist_welcome_step1_subtitle">設定 API Key 或使用 OAuth 登入</string>
     <string name="sessionlist_welcome_step2_title">選擇模型</string>
@@ -1584,38 +1584,38 @@
     <string name="sessionlist_welcome_step_done">已完成</string>
 
     <!-- T336 follow-up: ASK_ONCE 在進程生命週期內只問一次,改文案避免誤導 -->
-    <string name="perm_level_ask_once">本次啟動詢問</string>
+
 
     <!-- T336: dedicated SectionCard per integration CLI. -->
-    <string name="perm_tool_a11y_cli">android-a11y-cli</string>
-    <string name="perm_tool_shizuku_cli">android-shizuku-cli</string>
-    <string name="perm_section_a11y">無障礙</string>
-    <string name="perm_section_shizuku">Shizuku</string>
-    <string name="perm_a11y_section_footer">android-a11y-cli 讓 Agent 讀取螢幕 UI、模擬點擊與輸入、監聽系統事件。下方兩項都需配置:選擇 Agent 權限,並在系統設定啟用無障礙服務。</string>
-    <string name="perm_shizuku_section_footer">android-shizuku-cli 透過 Shizuku 服務呼叫 Android 高權限 API(安裝應用、settings put、強制停止等)。Shizuku 由無線 ADB 或 root 啟動。下方兩項都需配置。</string>
-    <string name="perm_a11y_cli_description">讓 Agent 讀取螢幕、點擊、輸入、監聽事件</string>
-    <string name="perm_shizuku_cli_description">透過 Shizuku 呼叫 Android 高權限 API</string>
-    <string name="perm_a11y_open_settings">前往無障礙設定</string>
-    <string name="perm_system_authorization">系統授權</string>
-    <string name="perm_agent_policy">Agent 權限</string>
-    <string name="perm_a11y_system_ready">已啟用</string>
-    <string name="perm_a11y_system_disabled">未啟用</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
     <!-- T-selection-add-to-input — 長按選擇選單「加到輸入框」動作 -->
-    <string name="selection_add_to_chat_input">加入到輸入框</string>
+
     <string name="selection_quote">引用</string>
     <!-- T-minis-textkit 選擇選單按鈕 -->
-    <string name="selection_copy">複製</string>
-    <string name="selection_copy_markdown">複製 Markdown</string>
-    <string name="selection_copy_rich_text">複製富文本</string>
-    <string name="selection_copied_toast">已複製：%1$s</string>
-    <string name="selection_copied_as_markdown_toast">已複製為 Markdown</string>
-    <string name="selection_copied_as_rich_text_toast">已複製為富文本</string>
+
+
+
+
+
+
     <!-- [T-android-markdown-table-copy-actions] 長按表格上下文選單 -->
-    <string name="markdown_table_copy_table">複製表格</string>
-    <string name="markdown_table_copy_table_image">複製表格圖片</string>
-    <string name="markdown_table_copied_toast">已複製表格</string>
-    <string name="markdown_table_image_copied_toast">已複製表格圖片</string>
-    <string name="markdown_table_image_copy_failed_toast">複製表格圖片失敗</string>
+
+
+
+
+
 
     <!-- T-imgsize: composer-side image-budget Snackbar messages -->
     <string name="image_budget_compressed">傳送前已壓縮 %1$d 張圖片</string>
@@ -1656,75 +1656,75 @@
     <string name="file_open_failed_toast">無法開啟檔案：%1$s</string>
     <string name="file_print_failed_toast">列印失敗：%1$s</string>
     <string name="debug_trigger_crash_menu">觸發閃退 (Debug)</string>
-    <string name="filebrowser_copy_abs_path">複製絕對路徑</string>
-    <string name="filebrowser_copy_abs_path_toast">路徑已複製</string>
+
+
     <!-- [T-mcp-i18n-android] MCP Integrations UI -->
-    <string name="settings_mcp">MCP 整合</string>
-    <string name="settings_mcp_subtitle">連接 Model Context Protocol 伺服器</string>
-    <string name="mcp_title">MCP 整合</string>
-    <string name="mcp_add">新增 MCP 伺服器</string>
-    <string name="mcp_edit">編輯 MCP 伺服器</string>
-    <string name="mcp_section_servers">伺服器</string>
-    <string name="mcp_section_footer">MCP 伺服器讓 AI 透過 RikkaMinis-mcp-cli 呼叫外部工具。設定儲存在 /var/minis/mcp-servers/servers.json（與 Claude Desktop 相容）。</string>
-    <string name="mcp_empty_title">尚無 MCP 伺服器</string>
-    <string name="mcp_empty_action">點擊 + 按鈕新增伺服器。</string>
-    <string name="mcp_transport_http">HTTP</string>
-    <string name="mcp_transport_sse">SSE</string>
-    <string name="mcp_transport_stdio">STDIO</string>
-    <string name="mcp_tab_form">表單</string>
-    <string name="mcp_tab_import">匯入 JSON</string>
-    <string name="mcp_form_name">名稱</string>
-    <string name="mcp_form_name_placeholder">例如 notion</string>
-    <string name="mcp_form_note">備註（顯示給 AI）</string>
-    <string name="mcp_form_note_placeholder">此伺服器的用途</string>
-    <string name="mcp_form_url">伺服器 URL</string>
-    <string name="mcp_form_url_placeholder">https://mcp.example.com/mcp</string>
-    <string name="mcp_form_headers">標頭（每行一個，Key: Value）</string>
-    <string name="mcp_form_headers_placeholder">Authorization: Bearer $TOKEN</string>
-    <string name="mcp_form_command">命令</string>
-    <string name="mcp_form_command_placeholder">npx</string>
-    <string name="mcp_form_args">參數（以空格分隔）</string>
-    <string name="mcp_form_args_placeholder">-y @modelcontextprotocol/server-github</string>
-    <string name="mcp_form_env">環境變數（每行一個，KEY=VALUE）</string>
-    <string name="mcp_form_env_placeholder">GITHUB_TOKEN=$GITHUB_TOKEN</string>
-    <string name="mcp_form_env_insert_app_var">插入應用程式變數</string>
-    <string name="mcp_form_env_clear">清除</string>
-    <string name="mcp_form_env_clear_confirm_title">清除環境變數？</string>
-    <string name="mcp_form_env_clear_confirm_message">這將移除此伺服器的所有環境變數。此操作無法復原。</string>
-    <string name="mcp_env_picker_title">應用程式環境變數</string>
-    <string name="mcp_env_picker_empty">沒有應用程式環境變數 —— 請在 設定 → 環境變數 中新增。</string>
-    <string name="mcp_form_save">儲存</string>
-    <string name="mcp_form_oauth_section">OAuth（選填）</string>
-    <string name="mcp_form_oauth_authorized">已授權</string>
-    <string name="mcp_form_oauth_client_id">用戶端 ID</string>
-    <string name="mcp_form_oauth_client_id_placeholder">OAuth 用戶端 ID</string>
-    <string name="mcp_form_oauth_client_secret">用戶端密鑰</string>
-    <string name="mcp_form_oauth_client_secret_placeholder">選填；加密儲存</string>
-    <string name="mcp_form_oauth_auth_endpoint">授權端點</string>
-    <string name="mcp_form_oauth_auth_endpoint_placeholder">https://…/authorize</string>
-    <string name="mcp_form_oauth_token_endpoint">權杖端點</string>
-    <string name="mcp_form_oauth_token_endpoint_placeholder">https://…/token</string>
-    <string name="mcp_form_oauth_scopes">授權範圍</string>
-    <string name="mcp_form_oauth_scopes_placeholder">空格分隔，如 openid email</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="mcp_form_oauth_redirect_uri">重新導向 URI</string>
     <string name="mcp_form_oauth_redirect_uri_placeholder">選用；預設回環位址 http://localhost:54546/callback</string>
-    <string name="mcp_form_oauth_authorize">授權</string>
-    <string name="mcp_form_oauth_reauthorize">重新授權</string>
-    <string name="mcp_form_oauth_sign_out">登出</string>
-    <string name="mcp_form_oauth_incomplete">請先填寫用戶端 ID、授權端點與權杖端點。</string>
-    <string name="mcp_form_error_no_name">必須填寫伺服器名稱。</string>
-    <string name="mcp_form_error_no_transport">請輸入 URL（HTTP）或命令（STDIO）。</string>
-    <string name="mcp_import_instruction">貼上 Claude Desktop / Cursor 的 mcpServers JSON 設定。</string>
-    <string name="mcp_import_placeholder">{"mcpServers": {"notion": {"url": "…"}}}</string>
-    <string name="mcp_import_found">發現 %1$d 個伺服器</string>
-    <string name="mcp_import_none">貼上的 JSON 中未發現有效伺服器。</string>
-    <string name="mcp_import_submit">匯入</string>
-    <string name="mcp_delete_title">刪除 %1$s？</string>
-    <string name="mcp_delete_message">這將從 servers.json 中移除該伺服器。此操作無法復原。</string>
-    <string name="session_mcps_title">工作階段中的 MCP</string>
-    <string name="session_mcps_footer">僅為此工作階段開關 MCP 伺服器。預設值來自 設定 → MCP 整合。</string>
-    <string name="session_mcps_empty_title">尚無 MCP 伺服器</string>
-    <string name="session_mcps_empty_subtitle">請在 設定 → MCP 整合 中新增伺服器。</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="system_permissions_a11y_oem_header">服務總是被終止？</string>
     <string name="system_permissions_a11y_oem_footer">%1$s 可能會提示「此服務出現故障」並在背景停止無障礙服務。請將本應用加入自啟動白名單，並取消省電限制，使其保持連線。</string>
     <string name="system_permissions_a11y_oem_autostart">加入自啟動白名單</string>
@@ -1789,7 +1789,7 @@
     <!-- [P4-i18n] Mirrors values/values-zh strings; zh-rTW previously lacked
          this key so the Delete-confirm dialog in Memory settings fell back to
          English hardcoded text. -->
-    <string name="memory_delete_confirm_title">刪除 %1$s？</string>
+
     <!-- 英文兜底 (2026-08-08) -->
     <string name="model_group_name_saved">Name saved</string>
     <string name="model_group_routing_fallback_footer">Try models in order. If one fails, advance to the next.</string>
@@ -1882,7 +1882,7 @@
 
     <!-- i18n-hardening-C -->
     <!-- common_share missing in zh-rTW; reuse default "Share" intent label style -->
-    <string name="common_share">分享</string>
+
     <string name="filepreview_truncated_kb">已顯示前 %1$d KB（共 %2$s）</string>
     <string name="filepreview_truncated_rows">已顯示前 %1$d 列（共 %2$s）</string>
     <string name="filepreview_no_app">沒有可開啟此檔案的應用程式。</string>
@@ -1894,392 +1894,392 @@
     <string name="rootfs_insufficient_space">空間不足：需要約 %1$d MB，可用僅 %2$d MB。請清理儲存空間後重試。</string>
 
     <!-- i18n-rtw-backfill -->
-    <string name="app_name">RikkaMinis</string>
-    <string name="new_chat">新對話</string>
-    <string name="settings">設定</string>
-    <string name="providers">AI 服務商</string>
-    <string name="add_provider">新增 AI 服務商</string>
-    <string name="appearance">外觀</string>
-    <string name="no_sessions">暫無會話</string>
+
+
+
+
+
+
+
     <string name="drawer_search_hint">搜尋對話…</string>
     <string name="drawer_search_empty">無符合結果</string>
-    <string name="no_providers">新增一個提供商以開始使用</string>
-    <string name="send">傳送</string>
-    <string name="type_message">輸入訊息…</string>
-    <string name="delete">刪除</string>
-    <string name="cancel">取消</string>
-    <string name="save">儲存</string>
-    <string name="api_key">API Key</string>
-    <string name="label">標籤</string>
-    <string name="enabled">已啟用</string>
-    <string name="select_model">選擇模型</string>
-    <string name="session_memory_title">會話中的記憶</string>
-    <string name="memory_section_auto_injected">自動注入</string>
-    <string name="memory_section_auto_injected_footer">在每個 agent 回合開始時載入到系統提示中。</string>
-    <string name="memory_section_tool_activity">工具活動</string>
-    <string name="memory_section_tool_activity_footer">代理在此會話期間執行的記憶讀寫操作。</string>
-    <string name="memory_section_written_content">寫入內容</string>
-    <string name="memory_section_tool_result">工具結果</string>
-    <string name="memory_section_keywords">關鍵詞</string>
-    <string name="memory_action_edit">編輯</string>
-    <string name="memory_action_save">儲存</string>
-    <string name="memory_action_revoke">撤銷</string>
-    <string name="memory_action_back">返回</string>
-    <string name="memory_revoke_dialog_title">撤銷記憶</string>
-    <string name="memory_revoke_dialog_message">從每日日誌中移除此記憶條目？此操作無法撤銷。</string>
-    <string name="memory_revoke_result_removed">已從 %1$s.md 移除</string>
-    <string name="memory_revoke_result_not_found">在最近的日誌中未找到該條目。</string>
-    <string name="memory_revoke_result_io_error">寫入檔案出錯：%1$s</string>
-    <string name="memory_save_toast">已儲存</string>
-    <string name="memory_save_error">儲存失敗：%1$s</string>
-    <string name="memory_global_footer">每個會話中對智慧體可見的持久指令和偏好。智慧體無法修改此檔案。</string>
-    <string name="permissions_title">權限</string>
-    <string name="permissions_reset_all">全部重置</string>
-    <string name="permissions_reset_dialog_title">重置全部權限？</string>
-    <string name="permissions_reset_dialog_message">將每項權限恢復為預設（始終允許）。逐工具的覆蓋配置將被清除。</string>
-    <string name="permissions_reset_confirm">重置</string>
-    <string name="permissions_level_always_allow">始終允許</string>
-    <string name="permissions_level_ask_once">每次詢問</string>
-    <string name="permissions_level_not_allowed">不允許</string>
-    <string name="permissions_category_privacy">隱私</string>
-    <string name="permissions_category_media">媒體</string>
-    <string name="permissions_category_system">跟隨系統</string>
-    <string name="mention_scanning">正在掃描檔案…</string>
-    <string name="mention_no_match">沒有匹配的檔案</string>
-    <string name="resume_banner_title">已中斷 - 點選「繼續」以恢復</string>
-    <string name="resume_action">繼續</string>
-    <string name="search_chats_placeholder">搜尋會話…</string>
-    <string name="search_no_results">未找到 \"%1$s\" 的結果</string>
-    <string name="stop_tool">停止工具</string>
-    <string name="mic_permission_title">需要麥克風權限</string>
-    <string name="mic_permission_message">語音輸入需要麥克風權限。點選「開啟設定」以為 RikkaMinis 授權。</string>
-    <string name="mic_permission_open_settings">開啟設定</string>
-    <string name="mic_permission_cancel">取消</string>
-    <string name="bg_section_header">後臺與通知</string>
-    <string name="bg_section_subtitle">電池最佳化與 OEM 自啟動</string>
-    <string name="bg_section_footer">長時間執行的 agent 任務需要權限以在螢幕熄滅時保持 CPU 喚醒。沒有這些設定，系統可能會在後臺幾分鐘後暫停推理。</string>
-    <string name="bg_service_channel_name">Agent 狀態</string>
-    <string name="bg_service_channel_description">顯示執行中 agent 會話的狀態。</string>
-    <string name="bg_overlay_nudge_channel_name">後臺浮窗權限</string>
-    <string name="bg_overlay_nudge_channel_description">提醒你授予系統懸浮窗權限，讓後臺任務浮窗可以正常顯示。</string>
-    <string name="bg_overlay_nudge_title">啟用後臺浮窗</string>
-    <string name="bg_overlay_nudge_body">需要授予"顯示在其他應用上層"權限，切換到其他應用時 RikkaMinis 才能顯示當前工具。點選進入授權頁面。</string>
-    <string name="overlay_dismiss">關閉</string>
-    <string name="bg_service_notification_title">RikkaMinis Agent 執行中</string>
-    <string name="bg_service_notification_text">%1$s | %2$s | %3$s</string>
-    <string name="bg_service_stop_action">停止</string>
-    <string name="battery_opt_section_title">電池最佳化</string>
-    <string name="battery_opt_section_footer">豁免後，Android 不會在任務執行中讓應用進入休眠。每次返回此頁面會重新檢查。</string>
-    <string name="battery_opt_row_title">允許後臺執行</string>
-    <string name="battery_opt_already_exempt">已允許</string>
-    <string name="battery_opt_request_subtitle">點選允許 RikkaMinis 不被中斷地執行</string>
-    <string name="rom_autostart_section_title">自啟動權限</string>
-    <string name="rom_autostart_section_footer">某些 Android 系統（%1$s）在標準系統設定之外還需要額外的自啟動權限。否則 RikkaMinis 可能在進入後臺幾分鐘內被殺掉。</string>
-    <string name="rom_autostart_row_title">開啟自啟動設定</string>
-    <string name="rom_autostart_row_subtitle">在 %1$s 上啟用 RikkaMinis</string>
-    <string name="browser_settings_ua_not_set">未設定</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="browser_settings_ua_scope">全域預設——對所有分頁、所有工作階段生效。智能體透過 set_user_agent 的切換是暫時的，下次啟動恢復為此預設。</string>
-    <string name="settings_title">設定</string>
-    <string name="settings_section_llm_providers">LLM 提供商</string>
-    <string name="settings_section_llm_providers_footer">配置 agent 使用的模型,管理每個提供商的 API key 與 OAuth,並建立模型組用於回退或負載均衡。</string>
-    <string name="settings_manage_providers">管理提供商</string>
-    <string name="settings_manage_providers_subtitle">API key 與 OAuth 登入</string>
-    <string name="settings_model_groups">模型組</string>
-    <string name="settings_model_groups_subtitle">回退與負載均衡</string>
-    <string name="settings_token_usage">Token 用量</string>
-    <string name="settings_token_usage_subtitle">跨提供商追蹤 API 使用情況</string>
-    <string name="settings_section_appearance">外觀</string>
-    <string name="settings_appearance_subtitle">主題、字號與顯示</string>
-    <string name="settings_section_agent_runtime">Agent 執行時</string>
-    <string name="settings_skills">技能</string>
-    <string name="settings_skills_subtitle">管理 AI agent 的技能與指令</string>
-    <string name="settings_memory">記憶</string>
-    <string name="settings_memory_subtitle">跨會話保留的持久化知識</string>
-    <string name="mcp_form_startup_timeout">啟動超時（秒）</string>
-    <string name="mcp_form_startup_timeout_placeholder">預設 60</string>
-    <string name="quicktest_no_audio">未返回任何音訊。</string>
-    <string name="quicktest_voice_unsupported">該模型的提供商無法提供此語音方向。</string>
-    <string name="quicktest_audio_play">播放</string>
-    <string name="quicktest_audio_replay">重播</string>
-    <string name="quicktest_transcript_result">聽到: "%1$s"\n識別: "%2$s"</string>
-    <string name="quicktest_clip_failed">無法合成本地測試片段。</string>
-    <string name="mcp_export_copy">複製 JSON</string>
-    <string name="mcp_export_share">分享 JSON</string>
-    <string name="mcp_export_copied">配置已複製到剪貼簿</string>
-    <string name="settings_soul">人格</string>
-    <string name="settings_soul_subtitle">持久化人格與身份（SOUL.md）</string>
-    <string name="soul_settings_title">人格</string>
-    <string name="soul_section_preview">預覽</string>
-    <string name="soul_section_identity">身份</string>
-    <string name="soul_section_personality">人格提示詞</string>
-    <string name="soul_personality_footer">編輯 SOUL.md 的 Markdown 正文。長度上限按語言判定：中文 ≤ 1600 字元 或 英文 ≤ 1000 詞（按正文主導語言選規則）。超長正文儲存時會被拒絕，構建系統提示詞時會被忽略。</string>
-    <string name="soul_field_name">名稱</string>
-    <string name="soul_field_style">風格</string>
-    <string name="soul_field_lang">語言</string>
-    <string name="soul_lang_auto">自動</string>
-    <string name="soul_lang_zh">中文</string>
-    <string name="soul_lang_en">English</string>
-    <string name="soul_body_placeholder">描述助手的語氣、思考方式和行為偏好…</string>
-    <string name="soul_length_indicator">%1$d 字元</string>
-    <string name="soul_count_zero">0 字元</string>
-    <string name="soul_count_chars">%1$d / %2$d 字元</string>
-    <string name="soul_count_words">%1$d / %2$d 詞</string>
-    <string name="soul_over_limit_chinese">超出限制：%1$d / %2$d 字元。中文 ≤ %2$d 字元或英文 ≤ %3$d 詞。</string>
-    <string name="soul_over_limit_english">超出限制：%1$d / %2$d 詞。中文 ≤ %3$d 字元或英文 ≤ %2$d 詞。</string>
-    <string name="soul_save">儲存</string>
-    <string name="soul_cancel">取消</string>
-    <string name="soul_ok">好</string>
-    <string name="soul_restore_default">恢復預設</string>
-    <string name="soul_restore_confirm_title">恢復預設 SOUL.md？</string>
-    <string name="soul_restore_confirm_body">當前修改將被覆蓋為預設人格檔案。該模板可作為出發點，隨時可再次修改。</string>
-    <string name="soul_save_error_title">儲存失敗</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="soul_injection_error">這看起來像是對模型的指令而不是人格引導。SOUL.md 中不允許出現「忽略之前的指令」之類的內容——請只寫真正的性格、語氣和行為描述。</string>
-    <string name="settings_env_vars">環境變數</string>
-    <string name="settings_env_vars_subtitle">注入到沙箱內的變數</string>
+
+
     <string name="settings_max_concurrent">併發會話數</string>
     <string name="settings_max_concurrent_subtitle">上限：%1$d · 執行中：%2$d · 排隊中：%3$d</string>
     <string name="settings_max_concurrent_dialog_title">最大併發會話數</string>
     <string name="settings_max_concurrent_restart_hint">下次啟動應用時生效。</string>
-    <string name="settings_section_storage">儲存</string>
-    <string name="settings_storage_subtitle">管理 Ubuntu Linux rootfs 並瀏覽檔案</string>
-    <string name="settings_section_permissions">權限</string>
-    <string name="settings_permissions_subtitle">控制 agent 對隱私敏感功能的訪問</string>
-    <string name="settings_section_logs">日誌</string>
-    <string name="settings_logs_subtitle">檢視與匯出應用日誌</string>
-    <string name="skills_search_placeholder">搜尋技能</string>
-    <string name="skills_search_no_match">沒有技能匹配 "%1$s"。</string>
-    <string name="browser_use_tab_busy_timeout">另一個工具正在操作瀏覽器標籤頁 %1$d，此請求在 %2$d 秒內未能獲得機會。不支援多個工具同時操作同一標籤頁。請開啟新標籤頁（操作：new_tab）並在那裡重試。</string>
-    <string name="filebrowser_more_action">更多</string>
-    <string name="filebrowser_show_hidden">顯示隱藏檔案</string>
-    <string name="filebrowser_hide_hidden">隱藏隱藏檔案</string>
-    <string name="filebrowser_sort_by">排序方式</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="export_empty_hint">這個對話還沒有內容可以匯出</string>
-    <string name="common_copy">複製</string>
-    <string name="appearance_title">外觀</string>
-    <string name="appearance_section_theme">主題</string>
-    <string name="appearance_theme_footer">覆蓋此應用的系統外觀設定。</string>
-    <string name="appearance_theme_system">跟隨系統</string>
-    <string name="appearance_theme_light">淺色</string>
-    <string name="appearance_theme_dark">深色</string>
-    <string name="appearance_section_launch">啟動會話</string>
-    <string name="appearance_launch_footer">選擇應用啟動時顯示的內容。\"自動\"會在上次會話超過 15 分鐘時開啟新對話。</string>
-    <string name="appearance_launch_auto">自動</string>
-    <string name="appearance_launch_last">上次會話</string>
-    <string name="appearance_launch_new">新對話</string>
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="appearance_launch_safe">安全啟動</string>
-    <string name="appearance_section_return_key">回車鍵</string>
-    <string name="appearance_return_key_footer">選擇聊天輸入框中回車鍵的行為：插入換行或傳送訊息。硬體鍵盤 Shift+Return 始終插入換行。</string>
-    <string name="appearance_return_key_newline">換行</string>
-    <string name="appearance_return_key_send">傳送</string>
-    <string name="appearance_section_keep_awake">螢幕常亮</string>
-    <string name="appearance_keep_awake_footer">有會話任務執行時保持螢幕不熄滅，可能增加電量損耗。</string>
-    <string name="appearance_keep_awake_title">螢幕常亮</string>
-    <string name="appearance_section_chat_title">會話標題</string>
-    <string name="appearance_show_chat_title">顯示會話標題</string>
-    <string name="appearance_show_chat_title_subtitle">滾動時顯示當前會話標題</string>
-    <string name="appearance_show_chat_title_footer">滾動瀏覽歷史訊息時，在聊天頂部以懸浮膠囊形式顯示當前會話標題。</string>
-    <string name="chat_title_pill_session_default">未命名會話</string>
-    <string name="appearance_section_tool_preview">工具狀態列</string>
-    <string name="appearance_tool_preview_footer">控制 Agent 呼叫工具時輸入框上方顯示的懸浮條：可隱藏整個狀態列，或僅隱藏實時預覽縮圖。</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="appearance_tool_status_bar_title">工具狀態列</string>
-    <string name="appearance_tool_preview_title">工具預覽視窗</string>
-    <string name="appearance_section_deep_thinking">深度思考</string>
-    <string name="appearance_auto_expand_thinking_title">流式輸出時展開思考</string>
-    <string name="appearance_auto_expand_thinking_footer">開啟後，模型思考時新的思考塊會自動展開，思考結束後自動摺疊。關閉後，思考塊保持摺疊狀態——點選即可檢視。</string>
-    <string name="appearance_section_font_size">字型大小</string>
-    <string name="appearance_font_size_footer">調整聊天輸入、訊息內容和應用文字的字型大小。更改立即生效。</string>
-    <string name="appearance_font_scale_title">字型縮放</string>
-    <string name="appearance_font_scale_subtitle">在下方調整大小</string>
-    <string name="appearance_font_chat_input">聊天輸入</string>
-    <string name="appearance_font_message">訊息文字</string>
-    <string name="appearance_font_app_base">應用基礎</string>
-    <string name="appearance_font_reset">恢復預設</string>
-    <string name="appearance_section_language">語言</string>
-    <string name="appearance_language_footer">自定義此 App 的顯示語言。選擇「系統」將跟隨裝置語言設定。</string>
-    <string name="env_var_title">環境變數</string>
-    <string name="env_var_add">新增</string>
-    <string name="env_var_section_header">變數</string>
-    <string name="env_var_section_footer">環境變數在會話開始時被注入到沙箱 shell。名稱將被轉為大寫，並且必須符合 POSIX shell 變數規則。</string>
-    <string name="env_var_empty_title">無環境變數</string>
-    <string name="env_var_empty_action">點選 + 新增。</string>
-    <string name="env_var_toggle_visibility">切換可見性</string>
-    <string name="env_var_delete_confirm_title">刪除 %1$s？</string>
-    <string name="env_var_delete_confirm_text">這將永久刪除該環境變數及其值。</string>
-    <string name="env_var_form_edit_title">編輯變數</string>
-    <string name="env_var_form_add_title">新增變數</string>
-    <string name="env_var_field_name">名稱</string>
-    <string name="env_var_field_value">值</string>
-    <string name="env_var_field_note">備註</string>
-    <string name="env_var_field_note_placeholder">可選備註</string>
-    <string name="env_var_error_invalid_key">必須以字母開頭，只能使用字母、數字、下劃線</string>
-    <string name="env_var_error_duplicate">同名變數已存在</string>
-    <string name="log_title">日誌</string>
-    <string name="log_share_all">全部分享</string>
-    <string name="log_section_logging">日誌</string>
-    <string name="log_section_logging_footer">啟用後，所有控制檯輸出將每天捕獲到應用私有儲存中的日誌檔案。</string>
-    <string name="log_enable_switch">啟用日誌</string>
-    <string name="log_section_files">日誌檔案</string>
-    <string name="log_section_files_footer">點選檔案檢視內容。日誌每天輪轉。</string>
-    <string name="log_no_files">無日誌檔案</string>
-    <string name="log_section_storage">儲存</string>
-    <string name="log_section_storage_footer">日誌儲存總量: %1$s</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="log_section_crash">崩潰日誌</string>
     <string name="log_section_crash_footer">最近 %1$d 條崩潰報告（Java/Kotlin + native）</string>
-    <string name="log_delete_all_title">刪除所有日誌</string>
-    <string name="log_delete_confirm_title">刪除所有日誌？</string>
-    <string name="log_delete_confirm_text">這將刪除 %1$s 的日誌檔案。此操作無法撤銷。</string>
-    <string name="log_delete_confirm">全部刪除</string>
-    <string name="log_truncated_marker">…（已截斷，共 %1$s）</string>
-    <string name="log_not_found">未找到日誌檔案。</string>
-    <string name="log_error_reading">讀取日誌出錯: %1$s</string>
-    <string name="log_share_chooser">分享日誌</string>
-    <string name="log_share_all_chooser">分享日誌</string>
-    <string name="memory_title">記憶</string>
-    <string name="settings_memory_global_header">預設</string>
-    <string name="settings_memory_global_footer">單個會話的開關（透過 /memory 斜槓命令或"會話記憶"面板設定）會覆蓋此預設值。切換此開關不會影響已有會話。</string>
-    <string name="settings_memory_global_enabled_title">預設啟用記憶</string>
-    <string name="settings_memory_global_enabled_subtitle">關閉後，新會話預設不載入 GLOBAL.md 和每日記憶</string>
-    <string name="memory_empty_title">暫無記憶檔案</string>
-    <string name="memory_empty_description">記憶檔案在會話之間持久儲存知識。編輯 GLOBAL.md 新增 agent 可見的指令。</string>
-    <string name="memory_section_files">檔案</string>
-    <string name="memory_section_footer">GLOBAL.md 包含 agent 可見的持久指令。每日日誌在對話期間自動建立。</string>
-    <string name="memory_delete_confirm_text">這將永久刪除該記憶日誌。</string>
-    <string name="memory_editor_placeholder">輸入內容…</string>
-    <string name="perm_title">權限</string>
-    <string name="perm_reset_all">全部重置</string>
-    <string name="perm_reset_confirm_title">重置所有權限？</string>
-    <string name="perm_reset_confirm_text">這將重置所有權限偏好。是否繼續？</string>
-    <string name="perm_reset_confirm">重置</string>
-    <string name="perm_level_bypass">自動允許</string>
-    <string name="perm_level_not_allowed">不允許</string>
-    <string name="perm_section_config_tool">配置工具</string>
-    <string name="perm_allow_minis_config">允許配置工具</string>
-    <string name="perm_minis_config_desc">關閉後，智慧體將無法主動讀取或修改你的設定。你仍可在 日誌 → 配置變更 中檢視過往的變更記錄。</string>
-    <string name="perm_section_privacy">隱私</string>
-    <string name="perm_section_media">媒體</string>
-    <string name="perm_section_system">系統</string>
-    <string name="perm_tool_calendar">日曆</string>
-    <string name="perm_tool_location">位置</string>
-    <string name="perm_tool_clipboard">剪貼簿</string>
-    <string name="perm_tool_contacts">通訊錄</string>
-    <string name="perm_tool_photos">照片</string>
-    <string name="shizuku_title">Shizuku</string>
-    <string name="shizuku_settings_subtitle">透過 Shizuku 或 AXManager 呼叫 Android 高權限 API</string>
-    <string name="shizuku_status_header">狀態</string>
-    <string name="shizuku_status_footer">Shizuku 透過無線 ADB 或 root 啟動一個本地服務，讓使用者應用無需 root 即可呼叫 Android 系統隱藏 API。支援兩款相容的管理器：Shizuku（RikkaApps）和 AXManager（Axeron），任意安裝一個即可。授權後，RikkaMinis 可使用 android-shizuku-cli 命令管理包、權限、設定、輸入、Activity 等。</string>
-    <string name="shizuku_actions_header">下一步</string>
-    <string name="shizuku_capabilities_header">可用能力</string>
-    <string name="shizuku_capabilities_footer">android-shizuku-cli 提供完整子命令：package, permission, activity, display, settings, user, network, input, notification, file, device, service。在終端中執行 `android-shizuku-cli --help` 檢視用法。</string>
-    <string name="shizuku_install_footer">兩款管理器協議完全相同、功能等價。選擇其中一款，從 GitHub Releases 下載 APK 安裝後返回此頁面即可。</string>
-    <string name="shizuku_start_footer">開啟管理器應用，透過無線 ADB（無需電腦）或 root 啟動服務，狀態變為執行後返回此頁面。\n\n使用 AXManager 時，還需在 AXManager 的"設定 → AX-Permission Intercept"中開啟開關，AXManager 才會向 RikkaMinis 推送 Shizuku 相容 binder。</string>
-    <string name="shizuku_grant_footer">服務已執行。點選「授權 RikkaMinis」會彈出管理器的系統授權對話方塊。</string>
-    <string name="shizuku_state_not_installed">未安裝管理器</string>
-    <string name="shizuku_state_not_installed_subtitle">安裝 Shizuku 或 AXManager 任意一款即可。</string>
-    <string name="shizuku_state_not_running">服務未執行</string>
-    <string name="shizuku_state_not_running_subtitle">請開啟管理器應用並啟動服務。</string>
-    <string name="shizuku_state_need_permission">需要授權</string>
-    <string name="shizuku_state_need_permission_subtitle">服務已執行，但 RikkaMinis 尚未獲得授權。</string>
-    <string name="shizuku_state_ready">已就緒</string>
-    <string name="shizuku_ready_subtitle">版本=%1$d，uid=%2$d</string>
-    <string name="shizuku_badge_not_installed">未安裝</string>
-    <string name="shizuku_badge_not_running">未啟動</string>
-    <string name="shizuku_badge_need_permission">待授權</string>
-    <string name="shizuku_badge_ready">就緒</string>
-    <string name="shizuku_install_btn">安裝 Shizuku</string>
-    <string name="shizuku_install_btn_subtitle">RikkaApps · 開啟 GitHub Releases 頁面</string>
-    <string name="shizuku_install_btn_axmanager">安裝 AXManager</string>
-    <string name="shizuku_install_btn_axmanager_subtitle">Axeron · 開啟 GitHub Releases 頁面</string>
-    <string name="shizuku_open_btn">開啟管理器應用</string>
-    <string name="shizuku_open_btn_subtitle">啟動已安裝的管理器以啟動或管理服務</string>
-    <string name="shizuku_recheck_btn">重新檢測</string>
-    <string name="shizuku_recheck_subtitle">啟動服務後重新檢查狀態</string>
-    <string name="shizuku_grant_btn">授權 RikkaMinis</string>
-    <string name="shizuku_grant_subtitle">彈出授權對話方塊</string>
-    <string name="perm_section_privileged_backend">特權後端</string>
-    <string name="perm_privileged_cli_description">允許 Agent 透過特權後端（Shizuku 或 AXManager）執行 ADB 級系統命令</string>
-    <string name="skill_title">技能</string>
-    <string name="skill_add">新增 Skill</string>
-    <string name="skill_section_installed">已安裝</string>
-    <string name="skill_section_footer">Skill 透過專門的指令和工作流擴展 AI agent。啟用後會被載入 system prompt。</string>
-    <string name="skill_empty_title">未安裝 Skill</string>
-    <string name="skill_empty_action">點選 + 匯入 SKILL.md 或瀏覽 RikkaMinis Skills。</string>
-    <string name="skill_import_modal_title">匯入技能</string>
-    <string name="skill_minis_skills_modal">RikkaMinis Skills</string>
-    <string name="skill_delete_confirm_title">刪除 %1$s？</string>
-    <string name="skill_delete_confirm_text">這將永久刪除該 skill 及其檔案。</string>
-    <string name="skill_import_sheet_title">匯入技能</string>
-    <string name="skill_import_tab_url">URL</string>
-    <string name="skill_import_tab_paste">貼上</string>
-    <string name="skill_import_tab_file">檔案</string>
-    <string name="skill_import_url_instruction">輸入 SKILL.md 檔案的 URL（支援 GitHub 連結）。</string>
-    <string name="skill_import_url_label">URL</string>
-    <string name="skill_import_url_placeholder">github.com/user/repo/blob/main/SKILL.md</string>
-    <string name="skill_import_paste_instruction">貼上 SKILL.md 檔案的內容。必須包含帶 \'name\' 欄位的 YAML frontmatter。</string>
-    <string name="skill_import_paste_label">SKILL.md 內容</string>
-    <string name="skill_import_file_instruction">從裝置中選擇 .md 或 .skill 檔案。</string>
-    <string name="skill_import_file_button">選擇檔案</string>
-    <string name="skill_import_error_no_url">請輸入 URL</string>
-    <string name="skill_import_error_invalid">SKILL.md 無效或 skill 已存在</string>
-    <string name="skill_import_error_format">SKILL.md 無效。請確認包含 \'name:\' 欄位的 YAML frontmatter。</string>
-    <string name="skill_import_in_progress">匯入中…</string>
-    <string name="skill_import_submit">匯入</string>
-    <string name="skill_detail_label_name">名稱</string>
-    <string name="skill_detail_label_version">版本</string>
-    <string name="skill_detail_label_modified">上次修改</string>
-    <string name="skill_detail_label_source">來源</string>
-    <string name="skill_detail_update_url">從 URL 更新</string>
-    <string name="skill_detail_update_file">從檔案更新…</string>
-    <string name="skill_detail_rescan">從磁碟重新掃描</string>
-    <string name="skill_export_share">匯出 Skill</string>
-    <string name="skill_export_failed">無法匯出此 Skill。</string>
-    <string name="skill_detail_updated">已更新</string>
-    <string name="skill_detail_delete">刪除 Skill</string>
-    <string name="skill_detail_edit_name_title">編輯名稱</string>
-    <string name="skill_detail_section_description">描述</string>
-    <string name="skill_detail_section_files">檔案</string>
-    <string name="skill_detail_section_meta">後設資料</string>
-    <string name="skill_detail_section_update">更新</string>
-    <string name="skill_file_save">儲存</string>
-    <string name="skill_file_edit">編輯</string>
-    <string name="skill_detail_status_reading">正在讀取檔案…</string>
-    <string name="skill_detail_error_empty">檔案為空或無法讀取</string>
-    <string name="skill_detail_error_invalid">不是有效的 SKILL.md（缺少 \'name:\' frontmatter）</string>
-    <string name="skill_detail_error_update_failed">更新失敗</string>
-    <string name="skill_detail_status_downloading">下載中…</string>
-    <string name="skill_detail_status_rescanning">重新掃描中…</string>
-    <string name="skill_detail_error_missing">磁碟上 SKILL.md 缺失或無效</string>
-    <string name="skill_detail_source_url">URL</string>
-    <string name="skill_detail_source_file">檔案匯入</string>
-    <string name="skill_detail_source_bundled">內建</string>
-    <string name="skill_detail_source_session">會話建立</string>
-    <string name="skills_browser_title">RikkaMinis Skills</string>
-    <string name="skills_browser_import_button">匯入此項</string>
-    <string name="skills_browser_hud_importing">匯入中…</string>
-    <string name="skills_browser_error_not_folder">請先選擇一個 skill 資料夾</string>
-    <string name="skills_browser_success_imported">%1$s 已匯入</string>
-    <string name="skills_browser_error_no_skillmd">未找到 SKILL.md。請先選擇一個 skill 資料夾。</string>
-    <string name="skills_browser_success_updated">%1$s 已更新</string>
-    <string name="skills_browser_error_invalid">SKILL.md 無效或已存在</string>
-    <string name="skills_browser_error_format">SKILL.md 內容無效</string>
-    <string name="storage_title">儲存</string>
-    <string name="storage_section_overview">概覽</string>
-    <string name="storage_overview_shell">Shell 容器</string>
-    <string name="storage_overview_database">對話資料庫</string>
-    <string name="storage_overview_sessions">會話檔案</string>
-    <string name="storage_section_sessions">會話</string>
-    <string name="storage_no_sessions">無會話</string>
-    <string name="storage_section_minis_files">RikkaMinis 檔案</string>
-    <string name="storage_no_minis_files">無 RikkaMinis 檔案</string>
-    <string name="storage_section_media">媒體檔案</string>
-    <string name="storage_no_media_files">無媒體檔案</string>
-    <string name="storage_clear_session_footer">刪除此會話生成的所有檔案。對話內容本身將保留。</string>
-    <string name="storage_browse_files">瀏覽檔案</string>
-    <string name="storage_clearing_status">清除中…</string>
-    <string name="storage_clear_session_button">清除會話檔案</string>
-    <string name="storage_clear_confirm_title">清除會話檔案？</string>
-    <string name="storage_clear_confirm_text">這將刪除 %1$s 的檔案。此操作無法撤銷。</string>
-    <string name="storage_clear_confirm_button">清除 %1$s</string>
-    <string name="usage_title">用量</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="provider_health_empty">還沒有記錄到模型呼叫。本次應用程式工作階段內首次呼叫後，這裡會顯示統計。</string>
     <string name="action_cancel">取消</string>
     <string name="provider_health_title">提供商健康</string>
@@ -2288,61 +2288,61 @@
     <string name="provider_health_ttfb">TTFB %d/%d ms · %d 次呼叫</string>
     <string name="provider_health_last_failure">最近失敗：%s</string>
     <string name="provider_health_footer">記憶體中統計每個模型最近 20 次呼叫 —— 應用程式重新啟動後歸零。</string>
-    <string name="usage_section_total">總用量</string>
-    <string name="usage_label_total_input">總輸入（含快取）</string>
-    <string name="usage_label_output">輸出 Token</string>
-    <string name="usage_label_cache_read">快取讀取</string>
-    <string name="usage_label_cache_creation">快取建立</string>
-    <string name="usage_detail_input">輸入</string>
-    <string name="usage_detail_output">輸出</string>
-    <string name="usage_detail_cache_read">快取讀取</string>
-    <string name="usage_detail_cache_creation">快取建立</string>
-    <string name="usage_detail_cache_hit_rate">快取命中率</string>
-    <string name="usage_detail_daily_avg">日均</string>
-    <string name="usage_detail_session_avg">會話均值</string>
-    <string name="usage_detail_sessions">會話</string>
-    <string name="usage_detail_active_days">活躍天數</string>
-    <string name="mirror_back">返回</string>
-    <string name="mirror_current_section">當前</string>
-    <string name="mirror_use_mirror_toggle">使用映象</string>
-    <string name="mirror_official_default">官方（預設）</string>
-    <string name="mirror_speed_test_results_section">速度測試結果</string>
-    <string name="mirror_mirrors_section">映象</string>
-    <string name="mirror_test_speed_testing">測試中…</string>
-    <string name="mirror_test_speed_label">測速</string>
-    <string name="mirror_detect_fast_testing">測試中…</string>
-    <string name="mirror_detect_fast_label">檢測最快映象</string>
-    <string name="mirror_official_badge">官方</string>
-    <string name="mirror_timeout_label">超時</string>
-    <string name="rootfs_management_title">Rootfs 管理</string>
-    <string name="rootfs_status_section">狀態</string>
-    <string name="rootfs_installed_label">已安裝</string>
-    <string name="rootfs_size_label">大小</string>
-    <string name="rootfs_path_label">路徑</string>
-    <string name="rootfs_browse_section">瀏覽</string>
-    <string name="rootfs_browse_files_label">瀏覽檔案</string>
-    <string name="rootfs_mirrors_section">映象</string>
-    <string name="rootfs_actions_section">操作</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="rootfs_repair_label">修復終端</string>
     <string name="rootfs_repair_description">恢復缺失/損壞的 bash、readline 和 ncurses</string>
-    <string name="rootfs_install_label">安裝 Rootfs</string>
-    <string name="rootfs_reset_label">重置 Rootfs</string>
-    <string name="rootfs_reset_description">刪除全部並重新安裝</string>
-    <string name="rootfs_reset_backup_label">重置並備份使用者資料</string>
-    <string name="rootfs_reset_backup_description">重置前儲存 /root</string>
-    <string name="rootfs_restore_label">恢復使用者資料</string>
-    <string name="rootfs_restore_description">恢復之前備份的 /root</string>
-    <string name="rootfs_progress_section">進度</string>
-    <string name="rootfs_result_section">結果</string>
-    <string name="rootfs_info_section">資訊</string>
-    <string name="rootfs_about_title">關於 Rootfs</string>
-    <string name="rootfs_about_description">rootfs 包含沙箱使用的 Ubuntu Linux 檔案系統。重置將刪除所有資料並恢復出廠狀態。</string>
-    <string name="rootfs_about_operations">重置：刪除全部 | 備份：儲存 /root 目錄 | 恢復：恢復已儲存的資料</string>
-    <string name="rootfs_reset_confirm_title">重置 Rootfs？</string>
-    <string name="rootfs_reset_confirm_message">這將刪除整個 rootfs。所有資料將丟失。</string>
-    <string name="rootfs_reset_backup_confirm_title">備份並重置？</string>
-    <string name="rootfs_reset_backup_confirm_message">這將備份您的 /root 目錄，然後重置 rootfs。您可以稍後恢復備份。</string>
-    <string name="rootfs_reset_backup_confirm_button">重置並備份</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="provider_detail_http_endpoint_warning">⚠ 該端點使用未加密的 HTTP。發往其中的 API 金鑰、訊息和工具結果可被網路中的任何人讀取。僅對可信的本地伺服器使用 HTTP。</string>
     <string name="provider_detail_custom_user_agent">自定義 User-Agent</string>
     <string name="provider_detail_custom_user_agent_placeholder">留空使用預設值</string>
@@ -2360,47 +2360,47 @@
     <string name="settings_network_doh_toggle_subtitle">對所有 LLM 用戶端的下一次網域解析生效</string>
     <string name="settings_network_doh_url">DoH 伺服器位址</string>
     <string name="settings_network_doh_invalid">必須是 https:// 開頭的 RFC 8484 dns-query 端點。修復前 DoH 保持關閉。</string>
-    <string name="add_provider_endpoint_anthropic_hint">按原樣使用官方 Anthropic 端點。對於第三方 Anthropic 相容服務（如 Mimo），基礎 URL 可能需要路徑字尾，如 "/anthropic" — 請查閱提供商文件。URL 會被原樣使用並追加 "/v1/messages"。</string>
-    <string name="modeldetail_video_output">影片輸出</string>
-    <string name="model_group_detail_session_defaults">會話預設值</string>
-    <string name="model_group_detail_session_defaults_footer">繫結到此分組的新會話將自動應用。</string>
-    <string name="model_group_detail_enable_reasoning">啟用思考</string>
-    <string name="model_group_detail_intensity">思考強度</string>
-    <string name="model_group_detail_thinking_low">低</string>
-    <string name="model_group_detail_thinking_medium">中</string>
-    <string name="model_group_detail_thinking_high">高</string>
-    <string name="model_group_detail_thinking_xhigh">超高</string>
-    <string name="model_group_detail_thinking_max">最高</string>
-    <string name="model_group_detail_thinking_ultra">至高</string>
-    <string name="model_group_detail_limit_context_window">限制上下文視窗</string>
-    <string name="model_group_detail_max_context">最大上下文</string>
-    <string name="model_group_detail_unlimited">不限</string>
-    <string name="model_group_detail_context_limit_unavailable">分組成員未宣告上下文視窗，無法啟用上限。請先新增模型或檢查模型後設資料。</string>
-    <string name="model_group_detail_context_limit_runtime_capped">當前分組成員最大 ctx=%1$s，配置值 %2$s 會被執行時裁剪。配置值已保留，新增更高上下文模型後會重新生效。</string>
-    <string name="model_group_no_usable_models_badge">無可用模型</string>
-    <string name="settings_section_notifications">通知</string>
-    <string name="settings_task_notifications">任務通知</string>
-    <string name="settings_task_notifications_footer">應用進入後臺時，agent 任務完成會透過通知中心和鎖屏提醒你。</string>
-    <string name="notif_one_task_running">1 個任務執行中</string>
-    <string name="notif_n_tasks_running">%1$d 個任務執行中</string>
-    <string name="notif_in_session">會話中</string>
-    <string name="notif_task_completed_channel_name">任務完成</string>
-    <string name="notif_task_completed_channel_description">在應用處於後臺且 agent 會話完成時彈出通知。</string>
-    <string name="notif_task_completed_default_title">任務已完成</string>
-    <string name="notif_task_completed_body">點選開啟聊天檢視回復。</string>
-    <string name="notif_config_confirm_channel_name">配置審批</string>
-    <string name="notif_config_confirm_channel_description">當有配置變更在應用後臺執行時等待你確認，會發出通知。</string>
-    <string name="notif_config_confirm_title">⚙️ 配置變更等待確認</string>
-    <string name="notif_config_confirm_body_single">有一項變更需要你確認 —— 開啟 RikkaMinis 批准或拒絕。</string>
-    <string name="notif_config_confirm_body_multi">有 %d 項變更需要你確認 —— 開啟 RikkaMinis 批准或拒絕。</string>
-    <string name="notif_task_failed_body">任務執行失敗。點選開啟聊天。</string>
-    <string name="settings_bg_overlay">後臺任務懸浮窗</string>
-    <string name="settings_bg_overlay_footer">RikkaMinis 處於後臺時，顯示一個小型懸浮膠囊展示當前工具。需要"顯示在其他應用上層"權限。點選懸浮窗回到 RikkaMinis；拖拽可移動位置。</string>
-    <string name="settings_bg_overlay_permission_needed">需先授予"顯示在其他應用上層"權限</string>
-    <string name="tool_longpress_rerun_from_here">從此處重新執行</string>
-    <string name="tool_longpress_copy_details">複製工具資訊</string>
-    <string name="tool_longpress_copied_toast">已複製工具資訊</string>
-    <string name="slash_clear_subtitle">清空當前會話的所有訊息</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="model_picker_modality_image">影象</string>
     <string name="model_picker_modality_audio">音訊</string>
     <string name="model_picker_modality_video">影片</string>
@@ -2450,13 +2450,13 @@
     <string name="import_zip_extract_failed">解壓壓縮包失敗</string>
     <string name="import_zip_no_supported">壓縮包中沒有可匯入的檔案</string>
     <string name="import_zip_summary">已匯入 %2$d 個檔案中的 %1$d 個</string>
-    <string name="chat_message_large_collapsed_title">內容較大（%1$s）</string>
-    <string name="chat_message_large_expand">點選展開</string>
-    <string name="chat_message_large_export">匯出為檔案</string>
-    <string name="chat_message_large_export_ok">已匯出</string>
+
+
+
+
     <string name="chat_stream_degraded_notice">效能保護：流式輸出時簡化渲染</string>
-    <string name="chat_resume_crash_warning">上次應用在流式輸出時無響應。再次點選仍要繼續。</string>
-    <string name="chat_message_large_export_fail">匯出失敗</string>
+
+
     <string name="crash_freq_email_body">附件為崩潰日誌壓縮包，已包含裝置型號、RikkaMinis 版本和時間戳。</string>
     <string name="crash_freq_pick_files_title">檢測到最近多次閃退，是否分享以下日誌給開發者</string>
     <string name="crash_freq_pick_continue">繼續</string>
@@ -2475,10 +2475,7 @@
     <string name="shortcut_camera_chat_long">拍照對話</string>
     <string name="ok">確定</string>
     <string name="chat_load_older_messages">↑ 載入更早的訊息</string>
-    <plurals name="bg_service_sessions">
-        <item quantity="one">%d 個會話</item>
-        <item quantity="other">%d 個會話</item>
-    </plurals>
+
     <plurals name="drawer_search_result_count">
         <item quantity="other">%d 筆符合</item>
     </plurals>
@@ -2687,7 +2684,7 @@
 <string name="backup_restore_servers_footer">選擇伺服器即可查看其中儲存的備份。</string>
 <string name="backup_restoring">復原中…</string>
 <string name="backup_restoring_category">正在復原 %1$s…</string>
-<string name="backup_restoring_percent">正在還原 %1$s %2$d%% (%3$d/%4$d)</string>
+
 <string name="backup_restoring_running">正在復原 %1$s %2$d</string>
 <string name="backup_result_delivered">已儲存在這台裝置，並複製到 %2$d 個目的地中的 %1$d 個。</string>
 <string name="backup_result_delivered_cleaned">已送達全部 %1$d 個目的地並完成驗證。為節省空間，已移除這台裝置上的副本。</string>
@@ -2728,20 +2725,20 @@
 <string name="restore_download_note">「%1$s」大小為 %2$s，復原前會先下載到這台裝置。</string>
 <string name="restore_download_title">要下載這份備份嗎？</string>
 <string name="restore_downloading">下載中</string>
-<string name="restore_eta_almost_done">即将完成…</string>
-<string name="restore_eta_minutes">預計剩餘 %1$d 分 %2$d 秒</string>
-<string name="restore_eta_seconds">預計剩餘約 %1$d 秒</string>
+
+
+
 <string name="restore_open_progress">%1$d 個檔案 · 已解開 %2$s</string>
 <string name="restore_opening">開啟備份中</string>
 <string name="restore_stage_almost">快好了…</string>
 <string name="restore_stage_checking">檢查內容中…</string>
 <string name="restore_stage_expanding">解開檔案中…</string>
 <string name="restore_stage_reading">讀取備份包中…</string>
-<string name="restore_stop_action">停止還原</string>
-<string name="restore_stop_cancel">继续</string>
-<string name="restore_stop_confirm">停止還原</string>
-<string name="restore_stop_message">確定要停止目前的還原過程嗎？已還原的內容將保留，未還原的內容將中止。</string>
-<string name="restore_stop_title">停止還原</string>
+
+
+
+
+
 <string name="restore_time_left">大約還剩 %1$s</string>
 
 
@@ -3506,4 +3503,490 @@
         <string name="mcp_dcr_http_status">%1$s 回傳了 HTTP %2$d。</string>
         <string name="mcp_dcr_unreadable">%1$s 回傳的資料無法讀取。</string>
         <string name="image_budget_request_elided">為配合 25MB 請求額度，已省略 %1$d 張歷史圖片</string>
+        <string name="backup_history_log_omitted">已省略較早的日誌：%1$d 行</string>
+        <string name="backup_history_log_show_all">顯示全部（共 %1$d 行）</string>
+        <string name="backup_restore_merge_footer">復原會把備份合併到這台裝置。同一個項目在兩邊都存在時（供應商、模型的設定，或同名的模型群組），會使用備份中的版本，即使這台裝置上的比較新。API 金鑰也一樣；這台裝置上已登入的帳號會保留，除非其登入已失效。只存在於這台裝置的項目不會被刪除。</string>
+        <string name="backup_restore_creds_restored">已從備份為 %1$d 個供應商復原憑證。備份中的 API 金鑰會取代這台裝置上的金鑰；這台裝置上已登入的帳號會保留，除非其登入已失效。</string>
+        <string name="backup_restore_creds_kept">沒有變更任何憑證：這台裝置上的 API 金鑰與備份一致，已登入的帳號未被標記為登入失效，因此予以保留。</string>
+        <string name="bg_service_notification_text_completed_no_count">耗時 %1$s 完成</string>
+        <string name="notif_task_paused_body">任務已暫停。開啟工作階段以繼續。</string>
+        <string name="chat_search_in_chat">在對話中搜尋</string>
+        <string name="chat_search_placeholder">搜尋對話內容</string>
+        <string name="chat_search_wrapped_first">已從頭開始</string>
+        <string name="chat_search_wrapped_last">已到最後</string>
+        <string name="chat_search_previous">上一個</string>
+        <string name="chat_search_next">下一個</string>
+        <string name="chat_search_result_of">第 %1$d 筆，共 %2$d 筆</string>
+        <string name="chat_search_no_results">無結果</string>
+        <string name="chat_search_clear">清除</string>
+        <string name="chat_search_done">完成</string>
+        <string name="config_audit_summary_header">已勾選修改彙總</string>
+        <string name="config_audit_detail_title">變更詳情</string>
+        <string name="config_audit_detail_status">狀態</string>
+        <string name="config_audit_detail_changed_by">修改者</string>
+        <string name="config_audit_detail_requested">發起時間</string>
+        <string name="config_audit_detail_resolved">處理時間</string>
+        <string name="config_audit_detail_note">助手的說明</string>
+        <string name="config_audit_detail_what_changed">改了什麼</string>
+        <string name="config_audit_detail_predates">此記錄早於可讀描述功能，僅顯示原始變更。</string>
+        <string name="config_audit_detail_raw">原始變更</string>
+        <string name="config_audit_detail_setting">設定項</string>
+        <string name="config_audit_detail_before">修改前</string>
+        <string name="config_audit_detail_after">修改後</string>
+        <string name="config_audit_detail_revert">撤銷此變更</string>
+        <string name="config_audit_detail_reverted">已還原</string>
+        <string name="config_audit_revert_undoes">將撤銷：</string>
+        <string name="config_audit_actor_assistant">助手</string>
+        <string name="config_audit_actor_you">你</string>
+        <string name="config_audit_actor_assistant_revert">助手（撤銷）</string>
+        <string name="config_audit_actor_you_revert">你（撤銷）</string>
+        <string name="config_confirm_title_one">確認變更</string>
+        <string name="config_confirm_title_many">確認 %1$d 項變更</string>
+        <string name="config_confirm_cancel">取消</string>
+        <string name="config_confirm_apply">套用</string>
+        <string name="config_confirm_reject_all">全部拒絕</string>
+        <string name="config_confirm_risk_destructive">此操作可能影響後續工具呼叫。</string>
+        <string name="config_confirm_risk_sensitive">可撤銷，但建議快速確認一下。</string>
+        <string name="cfgr_x_and_x_more">%1$s，另有 %2$s 項</string>
+        <string name="cfgr_x_x">%1$s ×%2$s</string>
+        <string name="cfgr_x_x_2">%1$s：%2$s</string>
+        <string name="cfgr_x_x_unchanged">%1$s：%2$s（未變）</string>
+        <string name="cfgr_x_x_x">%1$s：%2$s → %3$s</string>
+        <string name="cfgr_x_edited_x_x_lines_x_characters_now">%1$s：已修改（+%2$s / −%3$s 行，現共 %4$s 字）</string>
+        <string name="cfgr_x_now_uses_the_environment_variable_x">%1$s：改為使用環境變量 $%2$s</string>
+        <string name="cfgr_x_removed_x">%1$s：刪除 %2$s</string>
+        <string name="cfgr_x_items">%1$s 項</string>
+        <string name="cfgr_x_pt">%1$s pt</string>
+        <string name="cfgr_x_s">%1$s 秒</string>
+        <string name="cfgr_x_tokens">%1$s tokens</string>
+        <string name="cfgr_x_cleared">%1$s：已清空</string>
+        <string name="cfgr_x_new_entry_added">%1$s：新增一項</string>
+        <string name="cfgr_x_unchanged">%1$s：無變化</string>
+        <string name="cfgr_x_updated_value_hidden">%1$s：已更新（內容已隱藏）</string>
+        <string name="cfgr_empty">（空）</string>
+        <string name="cfgr_none">（無）</string>
+        <string name="cfgr_settings_object">（設定物件）</string>
+        <string name="cfgr_list_separator">、</string>
+        <string name="cfgr_clause_separator">；</string>
+        <string name="cfgr_api_key">API Key</string>
+        <string name="cfgr_api_key_from_the_environment_variable_x">API Key 取自環境變量 $%1$s</string>
+        <string name="cfgr_api_key_provided_value_hidden">已提供 API Key（內容已隱藏）</string>
+        <string name="cfgr_add_custom_model_x_to_x">為「%2$s」新增自訂模型 %1$s</string>
+        <string name="cfgr_add_provider_x_x">新增服務商「%1$s」（%2$s）</string>
+        <string name="cfgr_add_thinking_rule_x_to_x">為「%2$s」新增思考規則「%1$s」</string>
+        <string name="cfgr_agent_loop_groups">可供子任務調用的分組</string>
+        <string name="cfgr_agent_loop_model_entries">可供子任務調用的模型</string>
+        <string name="cfgr_all_models">所有模型</string>
+        <string name="cfgr_allow_minis_config">允許 minis-config</string>
+        <string name="cfgr_also_on_transient_errors">暫時性錯誤時也回退</string>
+        <string name="cfgr_app_language">應用語言</string>
+        <string name="cfgr_append_v1_suffix">追加 /v1 後綴</string>
+        <string name="cfgr_applies_to">套用對象</string>
+        <string name="cfgr_audio_input">音頻輸入</string>
+        <string name="cfgr_audio_output">音頻輸出</string>
+        <string name="cfgr_auto_focus_input_after_reply">回覆後自動聚焦輸入框</string>
+        <string name="cfgr_automatic">自動</string>
+        <string name="cfgr_automatic_system">自動（跟隨系統）</string>
+        <string name="cfgr_azure_openai_mode">Azure OpenAI 模式</string>
+        <string name="cfgr_background_notifications">背景通知</string>
+        <string name="cfgr_base_url_x">介面位址：%1$s</string>
+        <string name="cfgr_chinese">中文</string>
+        <string name="cfgr_container_dns_mode">容器 DNS 模式</string>
+        <string name="cfgr_container_custom_dns_servers">容器自訂 DNS 伺服器</string>
+        <string name="cfgr_context_limit_tokens">上下文上限</string>
+        <string name="cfgr_context_window_override_tokens">上下文視窗（自訂）</string>
+        <string name="cfgr_create_group_x_with_x_models">新建分組「%1$s」，包含 %2$s 個模型</string>
+        <string name="cfgr_custom">自訂</string>
+        <string name="cfgr_custom_user_agent">自訂 User-Agent</string>
+        <string name="cfgr_custom_base_url">自訂介面位址</string>
+        <string name="cfgr_custom_image">自訂圖片</string>
+        <string name="cfgr_dark">深色</string>
+        <string name="cfgr_default">預設</string>
+        <string name="cfgr_default_icon">預設圖示</string>
+        <string name="cfgr_default_primary_group">新會話預設主分組</string>
+        <string name="cfgr_default_sub_group">新會話預設副分組</string>
+        <string name="cfgr_default_thinking_level">預設思考強度</string>
+        <string name="cfgr_delete_custom_model_x">刪除自訂模型 %1$s</string>
+        <string name="cfgr_delete_environment_variable_x_its_value_is_remov">刪除環境變量 $%1$s（其值會從鑰匙圈中移除）</string>
+        <string name="cfgr_delete_group_x_x_models">刪除分組「%1$s」（含 %2$s 個模型）</string>
+        <string name="cfgr_delete_provider_x_and_its_x_models">刪除服務商「%1$s」及其 %2$s 個模型</string>
+        <string name="cfgr_delete_thinking_rule_x_from_x">刪除「%2$s」的思考規則「%1$s」</string>
+        <string name="cfgr_disabled">已停用</string>
+        <string name="cfgr_display_name">顯示名稱</string>
+        <string name="cfgr_enabled">已啟用</string>
+        <string name="cfgr_english">英語</string>
+        <string name="cfgr_enhanced_background_execution">增強背景執行</string>
+        <string name="cfgr_environment_variable_x_x">環境變量 $%1$s 的%2$s</string>
+        <string name="cfgr_environment_variables">環境變量</string>
+        <string name="cfgr_extra_large">特大</string>
+        <string name="cfgr_extra_small">特小</string>
+        <string name="cfgr_fallback_in_order">故障轉移（依順序）</string>
+        <string name="cfgr_fallback_policy">回退策略</string>
+        <string name="cfgr_group_x_x">分組「%1$s」的%2$s</string>
+        <string name="cfgr_hidden">隱藏</string>
+        <string name="cfgr_high">高</string>
+        <string name="cfgr_image_input">圖片輸入</string>
+        <string name="cfgr_image_output">圖片輸出</string>
+        <string name="cfgr_input_font_size">輸入框字號</string>
+        <string name="cfgr_it_is_also_in_x">它也在這些分組中：%1$s</string>
+        <string name="cfgr_keep_screen_awake_during_tasks">任務期間保持螢幕常亮</string>
+        <string name="cfgr_llm_models">模型</string>
+        <string name="cfgr_llm_provider_instances">服務商</string>
+        <string name="cfgr_label">標籤</string>
+        <string name="cfgr_large">大</string>
+        <string name="cfgr_light">淺色</string>
+        <string name="cfgr_live_updates_dynamic_island">靈動島（即時更新）</string>
+        <string name="cfgr_load_balance">負載均衡</string>
+        <string name="cfgr_logging_enabled">日誌記錄</string>
+        <string name="cfgr_low">低</string>
+        <string name="cfgr_max">最大</string>
+        <string name="cfgr_max_output_tokens">最大輸出</string>
+        <string name="cfgr_med">中</string>
+        <string name="cfgr_medium">中等</string>
+        <string name="cfgr_memory_enabled_global_default">記憶功能（新會話預設）</string>
+        <string name="cfgr_message_font_size">訊息字號</string>
+        <string name="cfgr_modalities_override">輸入輸出類型（自訂）</string>
+        <string name="cfgr_model_x_x">模型 %1$s 的%2$s</string>
+        <string name="cfgr_model_groups">模型分組</string>
+        <string name="cfgr_models">模型</string>
+        <string name="cfgr_name">名稱</string>
+        <string name="cfgr_new_line">換行</string>
+        <string name="cfgr_no_api_key_yet">暫未提供 API Key</string>
+        <string name="cfgr_no_limit">無上限</string>
+        <string name="cfgr_not_set">未設定</string>
+        <string name="cfgr_note">備註</string>
+        <string name="cfgr_off">關閉</string>
+        <string name="cfgr_on">開啟</string>
+        <string name="cfgr_only_when_the_provider_rejects">僅在服務商拒絕時</string>
+        <string name="cfgr_pdf_input">PDF 輸入</string>
+        <string name="cfgr_primary_model_current_session">目前會話主模型</string>
+        <string name="cfgr_primary_model_x">首選模型：%1$s</string>
+        <string name="cfgr_privacy_mode">隱私模式</string>
+        <string name="cfgr_provider_x_x">服務商「%1$s」的%2$s</string>
+        <string name="cfgr_request_format">請求格式</string>
+        <string name="cfgr_request_format_x">請求格式：%1$s</string>
+        <string name="cfgr_return_key_behavior">Return 鍵行為</string>
+        <string name="cfgr_routing_strategy">路由策略</string>
+        <string name="cfgr_send">傳送</string>
+        <string name="cfgr_show_chat_title_pill">顯示對話標題</string>
+        <string name="cfgr_shown">顯示</string>
+        <string name="cfgr_small">小</string>
+        <string name="cfgr_soul_icon">助手頭像</string>
+        <string name="cfgr_soul_language_preference">助手回覆語言</string>
+        <string name="cfgr_soul_name">助手名字</string>
+        <string name="cfgr_soul_personality_body">SOUL.md 正文</string>
+        <string name="cfgr_soul_style">助手風格</string>
+        <string name="cfgr_status">狀態</string>
+        <string name="cfgr_system">跟隨系統</string>
+        <string name="cfgr_text_input">文字輸入</string>
+        <string name="cfgr_text_output">文字輸出</string>
+        <string name="cfgr_theme">主題</string>
+        <string name="cfgr_thinking_level_current_session">目前會話思考強度</string>
+        <string name="cfgr_thinking_rule_x_x">思考規則「%1$s」的%2$s</string>
+        <string name="cfgr_thinking_rules">思考規則</string>
+        <string name="cfgr_tool_preview">工具即時預覽</string>
+        <string name="cfgr_fold_consecutive_tool_calls">摺疊連續的工具呼叫</string>
+        <string name="cfgr_ultra">極限</string>
+        <string name="cfgr_use_openai_responses_api">使用 OpenAI Responses API</string>
+        <string name="cfgr_video_input">影片輸入</string>
+        <string name="cfgr_video_output">影片輸出</string>
+        <string name="cfgr_visibility">可見性</string>
+        <string name="cfgr_xhigh">極高</string>
+        <string name="cfgr_added_x">新增 %1$s</string>
+        <string name="cfgr_confirm_before_stopping">停止前確認</string>
+        <string name="cfgr_first_is_now_x">首位變為 %1$s</string>
+        <string name="cfgr_group_x">分組「%1$s」</string>
+        <string name="cfgr_now_empty">現為空</string>
+        <string name="cfgr_order_changed">順序已調整</string>
+        <string name="cfgr_primary_is_now_x">首選變為 %1$s</string>
+        <string name="cfgr_removed_x">移除 %1$s</string>
+        <string name="cfgr_rest_of_the_order_unchanged">其餘順序不變</string>
+        <string name="cfgr_unknown_group_x">未知分組 %1$s</string>
+        <string name="cfgr_unknown_model_x">未知模型 %1$s</string>
+        <string name="cfgr_unknown_provider_x">未知服務商 %1$s</string>
+        <string name="cfgr_unknown_rule_x">未知規則 %1$s</string>
+        <string name="cfgr_user_interaction_tool_user_ask">使用者互動工具（user_ask）</string>
+        <string name="cfgr_question_timeout_minutes">提問逾時（分鐘）</string>
+        <string name="cfgr_wait_indefinitely">一直等</string>
+        <string name="cfgr_notify_about_questions_in_the_background">背景時為問題發通知</string>
+        <string name="cfgr_browser_use_tool">Browser Use 工具</string>
+        <string name="cfgr_sub_agents_tool">子 Agent 工具</string>
+        <string name="cfgr_expand_thinking_while_streaming">串流輸出時展開思考</string>
+        <string name="cfgr_speech_volume">朗讀音量</string>
+        <string name="cfgr_show_scheduled_task_count_on_home">首頁圖示顯示排程任務數量</string>
+        <string name="cfgr_update_channel">更新頻道</string>
+        <string name="cfgr_stable">正式版</string>
+        <string name="cfgr_beta">測試版</string>
+        <string name="cfgr_check_for_updates_automatically">自動檢查更新</string>
+        <string name="cfgr_backup_device_name">備份裝置名稱</string>
+        <string name="cfgr_app_font_size">應用字號</string>
+        <string name="cfgr_response_idle_timeout">回應閒置逾時</string>
+        <string name="cfgr_temperature">溫度</string>
+        <string name="cfgr_top_p">Top P</string>
+        <string name="cfgr_sub_agents">子 Agent</string>
+        <string name="cfgr_sub_agent_x_x">子 Agent「%1$s」的%2$s</string>
+        <string name="cfgr_create_sub_agent_x">新建子 Agent「%1$s」</string>
+        <string name="cfgr_model_group_x">模型分組：%1$s</string>
+        <string name="cfgr_delete_sub_agent_x">刪除子 Agent「%1$s」</string>
+        <string name="cfgr_auto">自動</string>
+        <string name="cfgr_description">描述</string>
+        <string name="cfgr_instructions">指令</string>
+        <string name="cfgr_model_group">模型群組</string>
+        <string name="cfgr_reasoning_override">思考強度</string>
+        <string name="cfgr_sub_agent_order">子 Agent 順序</string>
+        <string name="cfgr_unknown_sub_agent_x">未知子 Agent %1$s</string>
+        <string name="cfgr_auto_grouping">自動分組</string>
+        <string name="cfgr_speed">速度</string>
+        <string name="cfgr_standard">標準</string>
+        <string name="cfgr_fast">快速</string>
+        <string name="cfgr_ultrafast">Ultrafast</string>
+        <string name="cfgr_show_hidden_files">顯示隱藏檔案</string>
+        <string name="cfgr_network_routing">網路路由</string>
+        <string name="cfgr_default_route">預設路由</string>
+        <string name="cfgr_route_for_shell">Shell 的路由</string>
+        <string name="cfgr_route_for_browser">瀏覽器的路由</string>
+        <string name="cfgr_route_for_mcp">MCP 的路由</string>
+        <string name="cfgr_route_for_backup">備份的路由</string>
+        <string name="cfgr_use_tailscale">使用 Tailscale</string>
+        <string name="cfgr_device_name">裝置名稱</string>
+        <string name="cfgr_use_subnet_routes">使用子網路由</string>
+        <string name="cfgr_exit_node">出口節點</string>
+        <string name="cfgr_exit_node_dns">出口節點 DNS</string>
+        <string name="cfgr_exit_node_fail_closed">無法經出口節點時阻斷終端流量</string>
+        <string name="cfgr_tailscale_login">Tailscale 登入狀態</string>
+        <string name="cfgr_tailscale_auth_key">Tailscale Auth Key</string>
+        <string name="cfgr_sign_out_and_clear">登出並清除</string>
+        <string name="cfgr_logged_in">已登入</string>
+        <string name="cfgr_signed_out">已登出</string>
+        <string name="cfgr_sign_out_and_delete_the_device_key">登出並刪除裝置金鑰</string>
+        <string name="cfgr_no_change">不變</string>
+        <string name="cfgr_follow_default">跟隨預設</string>
+        <string name="cfgr_direct">直接連線</string>
+        <string name="cfgr_none_value">無</string>
+        <string name="cfgr_network">網路</string>
+        <string name="cfgr_proxies">代理伺服器</string>
+        <string name="cfgr_type">類型</string>
+        <string name="cfgr_server">伺服器</string>
+        <string name="cfgr_port">連接埠</string>
+        <string name="cfgr_username">使用者名稱</string>
+        <string name="cfgr_password">密碼</string>
+        <string name="cfgr_bypass_hosts">不經代理伺服器的位址</string>
+        <string name="cfgr_socks5">SOCKS5</string>
+        <string name="cfgr_http">HTTP</string>
+        <string name="cfgr_https">HTTPS</string>
+        <string name="cfgr_add_x_proxy_x">加入 %1$s 代理伺服器 %2$s</string>
+        <string name="cfgr_password_provided_value_hidden">已提供密碼（內容已隱藏）</string>
+        <string name="cfgr_delete_proxy_x_routes_that_used_it_connect_directly">刪除代理伺服器「%1$s」；使用它的路由改為直接連線</string>
+        <string name="cfgr_proxy_x_x">代理伺服器「%1$s」– %2$s</string>
+        <string name="cfgr_scheduled_task_countdown">定時任務倒數</string>
+        <string name="cfgr_1_minute_before">提前 1 分鐘</string>
+        <string name="cfgr_5_minutes_before">提前 5 分鐘</string>
+        <string name="cfgr_15_minutes_before">提前 15 分鐘</string>
+        <string name="cfgr_whole_wait">整段等待期間</string>
+        <string name="copy_code_block">複製代碼</string>
+        <string name="env_var_status_disabled">已停用</string>
+        <string name="env_var_status_duplicate">名稱重複</string>
+        <string name="env_var_enabled_toggle">啟用</string>
+        <string name="env_var_enabled_footer">關閉後，變數的值和備註都會保留，但不會傳給 Shell、終端機和 MCP 伺服器。</string>
+        <string name="env_var_disabled_highlight">此變數已停用，開啟開關即可重新啟用。</string>
+        <string name="env_var_action_disable">停用</string>
+        <string name="env_var_action_enable">啟用</string>
+        <string name="mcp_form_env_disabled_warning">%1$s 已停用，將以空值傳入。</string>
+        <string name="filebrowser_delete_mount_point_refused">「%1$s」是 Minis 掛載到這裡的資料夾，無法在檔案瀏覽器中刪除。沒有刪除任何內容。要移除外部資料夾，請前往「設定 › 掛載外部資料夾」。</string>
+        <string name="sessionlist_folder_show_more">展開更多 %1$d 個（還剩 %2$d 個）</string>
+        <string name="provider_detail_hidden_models_group">已隱藏模型 (%1$d)</string>
+        <string name="provider_detail_delete_api_model_confirm">確定要刪除 \"%1$s\" 嗎？若服務商再次回傳該模型，重新拉取模型列表可能會恢復。</string>
+        <string name="network_title">網路</string>
+        <string name="network_settings_subtitle">Tailscale、代理與路由</string>
+        <string name="network_default_route">預設路由</string>
+        <string name="network_default_route_footer">所有設為「跟隨預設」的部分都使用此路由。Tailscale 開啟時，tailnet 內的位址一律經 Tailscale 連線，與路由設定無關。</string>
+        <string name="network_default_route_covers">App 自己發出的請求也使用此路由：檢查更新、下載技能、語音、天氣和聊天中的圖片。服務商的模型列表、用量和登入跟隨該服務商的路由。鏡像測速一律直連，測的是本機網路本身。</string>
+        <string name="network_tailscale_footer">在 Minis 內部執行，不安裝 VPN 設定檔：只有 Minis 自己的連線能存取你的 tailnet，且僅在 Minis 執行時有效。「使用子網路由」會讓其他裝置分享的網段（例如家用網路）經 Tailscale 連線。</string>
+        <string name="network_status">狀態</string>
+        <string name="network_status_starting">正在啟動…</string>
+        <string name="network_status_connected">已連線</string>
+        <string name="network_status_not_logged_in">未登入</string>
+        <string name="network_status_connecting">連線中…</string>
+        <string name="network_status_off">關閉</string>
+        <string name="network_login_browser">在瀏覽器中登入</string>
+        <string name="network_copy_login_link">拷貝登入連結</string>
+        <string name="network_login_opening">正在開啟登入頁面…</string>
+        <string name="network_login_in_browser">請在瀏覽器中完成登入，完成後會自動回到 Minis。</string>
+        <string name="network_login_no_page">Tailscale 沒有回傳登入頁面，請檢查網路後重試。</string>
+        <string name="network_login_no_browser">沒有可以開啟登入頁面的瀏覽器。請複製連結，在瀏覽器中開啟。</string>
+        <string name="network_login_auth_key">使用 Auth Key 登入</string>
+        <string name="network_device_name">裝置名稱</string>
+        <string name="network_device_name_automatic">自動</string>
+        <string name="network_use_subnet_routes">使用子網路由</string>
+        <string name="network_exit_node">出口節點</string>
+        <string name="network_exit_node_none">無</string>
+        <string name="network_exit_node_dns">出口節點 DNS</string>
+        <string name="network_exit_node_fail_closed">無法經出口節點時阻斷終端流量</string>
+        <string name="network_exit_node_privacy_footer">出口節點 DNS：終端查詢網域也經過出口節點。關閉時向本機自己的 DNS 伺服器查詢，它會看到查詢的網域和你的真實網路，但只在本機有效的 DNS（VPN App、公司內網的）仍然可用。tailnet 名字始終經 Tailscale 解析。\n無法經出口節點時阻斷終端流量：終端裡無法經 Tailscale 發出的連線直接失敗，而不是從你的真實位址直連出去。</string>
+        <string name="network_peer_offline">%1$s（離線）</string>
+        <string name="network_devices">裝置</string>
+        <string name="network_sign_out">退出登入</string>
+        <string name="network_sign_out_clear_ellipsis">登出並清除⋯</string>
+        <string name="network_sign_out_clear_title">要登出並將此裝置從 Tailscale 中移除嗎？</string>
+        <string name="network_sign_out_clear">登出並清除</string>
+        <string name="network_sign_out_clear_message">裝置金鑰將被刪除。再次開啟 Tailscale 時，此裝置會作為新機器加入。</string>
+        <string name="network_proxies">代理伺服器</string>
+        <string name="network_proxies_footer">HTTP、HTTPS 或 SOCKS5 代理。密碼以 Android Keystore 加密保存。</string>
+        <string name="network_add_proxy">加入代理伺服器</string>
+        <string name="network_edit_proxy">編輯代理伺服器</string>
+        <string name="network_used_by">套用範圍</string>
+        <string name="network_scope_shell">終端機</string>
+        <string name="network_scope_browser">瀏覽器</string>
+        <string name="network_scope_backup">備份</string>
+        <string name="network_used_by_footer">Shell：變更會從下一個指令起套用到已開啟的 Shell；已在執行的程式保持啟動時的設定。備份：WebDAV、S3、SFTP 和 FTP 伺服器使用此路由；SMB 伺服器一律直連。MCP：HTTP 類 MCP 伺服器和 MCP 登入使用此路由；stdio 類伺服器在本機執行，不受影響。</string>
+        <string name="network_shell_limits">Shell：TCP、UDP 連線和 DNS 都使用此路由（變更前已開啟的 Shell 在重開前保持原來的路由）。ping 以及 tailnet 裝置連入 Shell 的連線不支援。</string>
+        <string name="network_browser_no_proxy">此裝置的 WebView 不支援代理，瀏覽器將直連。</string>
+        <string name="network_route_follow_default">跟隨預設</string>
+        <string name="network_route_direct">直接連線</string>
+        <string name="network_proxy_name">名稱（選填）</string>
+        <string name="network_proxy_type">類型</string>
+        <string name="network_proxy_server">伺服器</string>
+        <string name="network_proxy_port">連接埠</string>
+        <string name="network_proxy_authentication">認證</string>
+        <string name="network_proxy_username">使用者名稱</string>
+        <string name="network_proxy_password">密碼</string>
+        <string name="network_proxy_bypass">自動允許</string>
+        <string name="network_proxy_bypass_footer">這些主機直接連線。多個項目以逗號或換行分隔；「*.example.com」也符合子網域。本機位址一律不經代理伺服器。</string>
+        <string name="network_proxy_test">測試連線</string>
+        <string name="network_proxy_test_ok">連線成功，耗時 %1$d 毫秒</string>
+        <string name="network_proxy_delete">刪除代理伺服器</string>
+        <string name="network_cancel">取消</string>
+        <string name="network_save">儲存</string>
+        <string name="network_auth_key_footer">在 Tailscale 管理主控台的「設定 &gt; 金鑰」中建立 Auth Key。它只用來加入這台裝置一次，不會被儲存。</string>
+        <string name="network_log_in">登入</string>
+        <string name="network_provider_route">網路</string>
+        <string name="network_provider_route_footer">此供應商的請求如何連線。請在「設定 &gt; 網路」中設定 Tailscale 和代理伺服器。</string>
+        <string name="network_restore_direct">一鍵恢復直連</string>
+        <string name="network_restore_direct_footer">立即關閉 Tailscale 和所有代理路由，無需重新啟動：Minis 的所有連線恢復為未設定任何網路選項時的樣子。你的設定會保留。</string>
+        <string name="network_paused_title">網路設定已關閉</string>
+        <string name="network_paused_message">所有連線都是直連。重新開啟後才會再使用 Tailscale 和你的代理。</string>
+        <string name="network_turn_back_on">重新開啟</string>
+        <string name="network_diagnostics">網路診斷</string>
+        <string name="network_diagnostics_footer">逐項檢查連線經過的每一步，並指出在哪一步失敗。結果中不含密碼或金鑰。</string>
+        <string name="network_diagnostics_running">正在檢查…</string>
+        <string name="network_diagnostics_copy">複製結果</string>
+        <string name="network_copied">已複製</string>
+        <string name="network_entry_note">Minis 會在 127.0.0.1 上為自身連線開一個本機入口。本機其他 App 也能連到這個連接埠，但沒有口令就無法使用；口令在每次 Minis 啟動時更換。</string>
+        <string name="network_routing_title">網路路由</string>
+        <string name="network_container_dns">Shell 容器 DNS</string>
+        <string name="network_add_providers">新增服務商</string>
+        <string name="network_route">路由</string>
+        <string name="network_add">新增</string>
+        <string name="network_providers_unlisted_footer">未列出的服務商使用預設路由（未變更時為直連）。也可在「設定 &gt; AI 服務商」中該服務商的頁面裡設定路由。</string>
+        <string name="network_alert_proxy_title">代理「%1$s」連線持續失敗</string>
+        <string name="network_alert_tailscale_title">Tailscale 連線持續失敗</string>
+        <string name="network_alert_banner_body">已連續 %1$d 次連線失敗（%2$s）。點一下以決定是否繼續使用。</string>
+        <string name="network_alert_note">已連續 %1$d 次連線失敗（%2$s）。</string>
+        <string name="network_alert_dismiss">關閉</string>
+        <string name="network_alert_keeps_failing">持續失敗</string>
+        <string name="network_stop_using_proxy">停止使用此代理</string>
+        <string name="network_stop_using_proxy_footer">原本經過此代理的流量都會改為直連。代理會保留在清單中，重新把它選為路由即可再次使用。</string>
+        <string name="network_proxy_not_in_use">目前已沒有流量經過此代理。</string>
+        <string name="network_tailscale_failing_footer">在上方關閉 Tailscale 即可恢復直連；保持開啟則 Minis 會繼續嘗試。</string>
+        <string name="network_reason_timeout">連線逾時</string>
+        <string name="network_reason_dns">找不到伺服器名稱</string>
+        <string name="network_reason_refused">連線被拒絕</string>
+        <string name="network_reason_unreachable">無法連到伺服器</string>
+        <string name="network_reason_proxy_auth">使用者名稱或密碼被拒絕</string>
+        <string name="network_reason_tls">安全連線失敗</string>
+        <string name="network_reason_closed">連線被關閉</string>
+        <string name="network_reason_other">連線失敗</string>
+        <string name="network_badge_not_connected">未連線</string>
+        <string name="network_badge_unavailable">無法使用</string>
+        <string name="network_badge_awaiting_approval">等待核准</string>
+        <string name="network_badge_available">可用</string>
+        <string name="picker_unavailable">此裝置不支援系統檔案選擇器。</string>
+        <string name="retry_badge_a11y">正在重試，第 %1$d 次，共 %2$d 次。點按查看重試紀錄。</string>
+        <string name="retry_sheet_title">自動重試紀錄</string>
+        <string name="retry_sheet_subtitle">本次任務中自動重試過的請求，回覆結束後清除。</string>
+        <string name="retry_sheet_empty">本次任務沒有重試。</string>
+        <string name="retry_record_title">第 %1$d/%2$d 次重試</string>
+        <string name="retry_record_error">錯誤：%1$s</string>
+        <string name="retry_record_model">模型：%1$s</string>
+        <string name="retry_record_endpoint">接入點：%1$s</string>
+        <string name="retry_record_delay">等待 %1$d 秒後重試</string>
+        <string name="retry_record_switched">與上次重試相比已切換模型</string>
+        <string name="sched_pill_running">運行中</string>
+        <string name="sched_pill_waiting">等待中</string>
+        <string name="sched_pill_run_now">立即執行</string>
+        <string name="sched_pill_hide">不顯示本次倒數</string>
+        <string name="sched_pill_cancel_all">取消接下來所有排程任務</string>
+        <string name="sched_pill_cancel_all_title">取消所有排程任務？</string>
+        <string name="sched_pill_cancel_all_confirm">全部取消</string>
+        <string name="sched_pill_not_now">暫不</string>
+        <string name="sched_pill_cancel_all_message">本對話中尚未執行的排程任務都將被取消。</string>
+        <string name="sched_pill_a11y_title">即將執行的定時任務</string>
+        <string name="sched_pill_a11y_running">正在執行</string>
+        <string name="sched_pill_a11y_waiting">等待上游任務完成</string>
+        <string name="sched_pill_a11y_upcoming_left">即將執行 · 剩餘 %1$d 次</string>
+        <string name="sched_pill_a11y_upcoming">即將執行</string>
+        <string name="sched_pill_a11y_run_of">第 %1$d 次，共 %2$d 次</string>
+        <string name="sched_pill_a11y_run">第 %1$d 次</string>
+        <string name="sched_pill_a11y_next_in">%1$s後執行</string>
+        <string name="sched_pill_a11y_more">另有 %1$d 個</string>
+        <string name="sched_pill_a11y_hint">打開任務詳情</string>
+        <string name="sessionlist_folder_matching_chats">%1$d 個符合的工作階段</string>
+        <string name="sessionlist_folder_matches_hidden">已收合 %1$d 個符合的工作階段</string>
+        <string name="terminal_copy_all">全部複製</string>
+        <string name="terminal_copied_all">已複製</string>
+        <string name="thinking_show_full">顯示全部思考</string>
+        <string name="thinking_full_title">完整思考</string>
+        <string name="thinking_full_char_count">%1$s 個字元</string>
+        <string name="thinking_full_load_more">載入更多</string>
+        <string name="thinking_full_copy_failed">內容太長，無法複製</string>
+        <string name="tool_fold_setting_title">摺疊連續的工具呼叫</string>
+        <string name="tool_fold_section">工具呼叫</string>
+        <string name="tool_fold_setting_footer">連續的工具呼叫會合併為一行顯示。輕點即可查看每次呼叫。</string>
+        <string name="tool_fold_ran_n_tools">已執行 %1$d 個工具</string>
+        <string name="tool_fold_n_failed">%1$d 個失敗</string>
+        <string name="tool_fold_n_cancelled">%1$d 個已取消</string>
+        <string name="tool_fold_expand_hint">顯示每次工具呼叫</string>
+        <string name="tool_fold_collapse_hint">收合工具呼叫</string>
+        <string name="usage_range_today">今日</string>
+        <string name="usage_range_7d">7 天</string>
+        <string name="usage_range_30d">30 天</string>
+        <string name="usage_range_all">全部</string>
+        <string name="usage_range_caption_fmt">%1$s · 本地時間</string>
+        <string name="usage_total_tokens">總 token（含快取）</string>
+        <string name="usage_non_cached_fmt">不含快取讀取 %1$s</string>
+        <string name="usage_daily_avg_fmt">日均 %1$s</string>
+        <string name="usage_active_days_fmt">活躍 %1$d/%2$d 天</string>
+        <string name="usage_seg_input">輸入</string>
+        <string name="usage_seg_cache_write">快取寫入</string>
+        <string name="usage_seg_cache_read">快取讀取</string>
+        <string name="usage_seg_output">輸出</string>
+        <string name="usage_cache_hit">快取命中率</string>
+        <string name="usage_cache_basis_fmt">基於 %1$s 的輸入</string>
+        <string name="usage_trend">趨勢</string>
+        <string name="usage_trend_peak_fmt">最高 %1$s</string>
+        <string name="usage_today_short">今</string>
+        <string name="usage_a11y_chart_fmt">用量圖表。總計 %1$s token，最高 %2$s，在 %3$s</string>
+        <string name="usage_dim_provider">服務商</string>
+        <string name="usage_dim_model">模型</string>
+        <string name="usage_merge_models">合併同名</string>
+        <plurals name="usage_n_models">
+        <item quantity="other">%1$d 個模型</item>
+    </plurals>
+        <plurals name="usage_n_providers">
+        <item quantity="other">%1$d 個服務商</item>
+    </plurals>
+        <string name="usage_other_fmt">其他 %1$d 項</string>
+        <string name="usage_removed_instances">已移除的實例</string>
+        <string name="usage_instance_unknown">未記錄實例</string>
+        <string name="usage_unknown_provider">未知</string>
+        <string name="usage_unknown_model">模型未知</string>
+        <string name="usage_raw_ids_fmt">原始 ID：%1$s</string>
+        <string name="usage_detail_fresh_input">新鮮輸入</string>
+        <string name="usage_empty_all">還沒有用量資料。聊天後這裡會顯示 token 用量。</string>
+        <string name="usage_empty_range">這段時間沒有用量</string>
+        <string name="usage_show_all">查看全部</string>
+        <string name="usage_error">無法讀取用量</string>
+        <string name="usage_retry">重試</string>
+        <string name="usage_note_retained">統計基於目前保留的聊天紀錄；刪除的對話不計。</string>
+        <string name="usage_note_background">不含標題生成、上下文壓縮等背景呼叫。</string>
 </resources>

@@ -1484,72 +1484,72 @@
     <string name="file_print_failed_toast">Не удалось напечатать: %1$s</string>
     <string name="debug_trigger_crash_menu">Вызвать сбой (Отладка)</string>
     <!-- [T-mcp-i18n-android] MCP Integrations UI -->
-    <string name="settings_mcp">Интеграции MCP</string>
-    <string name="settings_mcp_subtitle">Подключение серверов Model Context Protocol</string>
-    <string name="mcp_title">Интеграции MCP</string>
-    <string name="mcp_add">Добавить сервер MCP</string>
-    <string name="mcp_edit">Изменить сервер MCP</string>
-    <string name="mcp_section_servers">Серверы</string>
-    <string name="mcp_section_footer">Серверы MCP позволяют агенту вызывать внешние инструменты через RikkaMinis-mcp-cli. Конфигурация хранится в /var/minis/mcp-servers/servers.json (совместимо с Claude Desktop).</string>
-    <string name="mcp_empty_title">Нет серверов MCP</string>
-    <string name="mcp_empty_action">Добавьте сервер кнопкой +.</string>
-    <string name="mcp_transport_http">HTTP</string>
-    <string name="mcp_transport_sse">SSE</string>
-    <string name="mcp_transport_stdio">STDIO</string>
-    <string name="mcp_tab_form">Форма</string>
-    <string name="mcp_tab_import">Импорт JSON</string>
-    <string name="mcp_form_name">Имя</string>
-    <string name="mcp_form_name_placeholder">например, notion</string>
-    <string name="mcp_form_note">Заметка (видна агенту)</string>
-    <string name="mcp_form_note_placeholder">Для чего этот сервер</string>
-    <string name="mcp_form_url">URL сервера</string>
-    <string name="mcp_form_url_placeholder">https://mcp.example.com/mcp</string>
-    <string name="mcp_form_headers">Заголовки (по одному в строке, Key: Value)</string>
-    <string name="mcp_form_headers_placeholder">Authorization: Bearer $TOKEN</string>
-    <string name="mcp_form_command">Команда</string>
-    <string name="mcp_form_command_placeholder">npx</string>
-    <string name="mcp_form_args">Аргументы (через пробел)</string>
-    <string name="mcp_form_args_placeholder">-y @modelcontextprotocol/server-github</string>
-    <string name="mcp_form_env">Переменные окружения (по одной в строке, KEY=VALUE)</string>
-    <string name="mcp_form_env_placeholder">GITHUB_TOKEN=$GITHUB_TOKEN</string>
-    <string name="mcp_form_env_insert_app_var">Вставить переменную приложения</string>
-    <string name="mcp_form_env_clear">Очистить</string>
-    <string name="mcp_form_env_clear_confirm_title">Очистить переменные окружения?</string>
-    <string name="mcp_form_env_clear_confirm_message">Это удалит все переменные окружения для этого сервера. Действие необратимо.</string>
-    <string name="mcp_env_picker_title">Переменные окружения приложения</string>
-    <string name="mcp_env_picker_empty">Нет переменных окружения приложения — добавьте их в Настройки → Переменные окружения.</string>
-    <string name="mcp_form_save">Сохранить</string>
-    <string name="mcp_form_oauth_section">OAuth (необязательно)</string>
-    <string name="mcp_form_oauth_authorized">Авторизовано</string>
-    <string name="mcp_form_oauth_client_id">ID клиента</string>
-    <string name="mcp_form_oauth_client_id_placeholder">OAuth client ID</string>
-    <string name="mcp_form_oauth_client_secret">Секрет клиента</string>
-    <string name="mcp_form_oauth_client_secret_placeholder">Необязательно; хранится в зашифрованном виде</string>
-    <string name="mcp_form_oauth_auth_endpoint">Endpoint авторизации</string>
-    <string name="mcp_form_oauth_auth_endpoint_placeholder">https://…/authorize</string>
-    <string name="mcp_form_oauth_token_endpoint">Endpoint токена</string>
-    <string name="mcp_form_oauth_token_endpoint_placeholder">https://…/token</string>
-    <string name="mcp_form_oauth_scopes">Области (scopes)</string>
-    <string name="mcp_form_oauth_scopes_placeholder">Через пробел, напр. openid email</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="mcp_form_oauth_redirect_uri">URI перенаправления</string>
     <string name="mcp_form_oauth_redirect_uri_placeholder">Необязательно; по умолчанию loopback http://localhost:54546/callback</string>
-    <string name="mcp_form_oauth_authorize">Авторизовать</string>
-    <string name="mcp_form_oauth_reauthorize">Повторная авторизация</string>
-    <string name="mcp_form_oauth_sign_out">Выйти</string>
-    <string name="mcp_form_oauth_incomplete">Сначала укажите ID клиента, endpoint авторизации и токена.</string>
-    <string name="mcp_form_error_no_name">Имя сервера обязательно.</string>
-    <string name="mcp_form_error_no_transport">Введите URL (HTTP) или команду (STDIO).</string>
-    <string name="mcp_import_instruction">Вставьте JSON-конфигурацию mcpServers из Claude Desktop / Cursor.</string>
-    <string name="mcp_import_placeholder">{"mcpServers": {"notion": {"url": "…"}}}</string>
-    <string name="mcp_import_found">Найдено серверов: %1$d</string>
-    <string name="mcp_import_none">В этом JSON не найдено корректных серверов.</string>
-    <string name="mcp_import_submit">Импортировать</string>
-    <string name="mcp_delete_title">Удалить %1$s?</string>
-    <string name="mcp_delete_message">Это удалит сервер из servers.json. Действие необратимо.</string>
-    <string name="session_mcps_title">MCP в сессии</string>
-    <string name="session_mcps_footer">Включайте серверы MCP только для этой сессии. Значения по умолчанию берутся из Настройки → Интеграции MCP.</string>
-    <string name="session_mcps_empty_title">Нет серверов MCP</string>
-    <string name="session_mcps_empty_subtitle">Добавьте серверы в Настройки → Интеграции MCP.</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="error_empty_response_generic">Модель вернула пустой ответ. Попробуйте ещё раз или смените модель.</string>
     <string name="error_all_models_failed">Соединение не удалось — опробовано моделей: %1$d, ни одна недоступна.</string>
     <string name="error_tech_detail">Технические детали</string>
@@ -2377,4 +2377,166 @@
         <string name="image_budget_compressed">Сжато изображений перед отправкой: %1$d</string>
         <string name="image_budget_dropped">Пропущено URL-адресов слишком большого размера: %1$d (&gt;5 МБ)</string>
         <string name="image_budget_request_elided">Старых изображений исключено из запроса для соблюдения лимита 25 МБ: %1$d</string>
+        <string name="backup_history_log_omitted">Пропущено более ранних строк: %1$d</string>
+        <string name="backup_history_log_show_all">Показать всё (строк: %1$d)</string>
+        <string name="backup_restore_merge_footer">При восстановлении копия объединяется с данными на этом устройстве. Если элемент есть в обоих местах — провайдер, настройки модели или группа моделей с тем же названием, — используется версия из копии, даже если на этом устройстве она новее. Это относится и к ключам API; аккаунт, в который выполнен вход на этом устройстве, сохраняется, если только срок входа не истёк. То, что есть только на этом устройстве, не удаляется.</string>
+        <string name="backup_restore_creds_restored">Учётные данные восстановлены из копии для провайдеров: %1$d. Ключи API из копии заменяют ключи на этом устройстве; аккаунт, в который выполнен вход на этом устройстве, сохраняется, если только срок входа не истёк.</string>
+        <string name="backup_restore_creds_kept">Учётные данные не изменены: ключи API на этом устройстве уже совпадают с копией, а аккаунты с выполненным входом сохранены, так как их вход не отмечен как истёкший.</string>
+        <string name="bg_service_notification_text_completed_no_count">Выполнено за %1$s</string>
+        <string name="chat_search_no_results">Нет результатов</string>
+        <string name="chat_search_clear">Очистить</string>
+        <string name="chat_search_done">Готово</string>
+        <string name="config_audit_detail_status">Статус</string>
+        <string name="config_audit_detail_reverted">Изменение отменено</string>
+        <string name="config_confirm_title_one">Подтвердить изменение</string>
+        <string name="config_confirm_title_many">Подтвердить изменения: %1$d</string>
+        <string name="config_confirm_cancel">Отмена</string>
+        <string name="config_confirm_apply">Применить</string>
+        <string name="config_confirm_reject_all">Отклонить все</string>
+        <string name="config_confirm_risk_destructive">Это может повлиять на последующие вызовы инструментов.</string>
+        <string name="config_confirm_risk_sensitive">Обратимо, но стоит быстро проверить.</string>
+        <string name="cfgr_api_key">Ключ API</string>
+        <string name="cfgr_all_models">Все модели</string>
+        <string name="cfgr_allow_minis_config">Разрешить minis-config</string>
+        <string name="cfgr_applies_to">Применяется к</string>
+        <string name="cfgr_audio_input">Аудиовход</string>
+        <string name="cfgr_audio_output">Аудиовыход</string>
+        <string name="cfgr_automatic">Автоматически</string>
+        <string name="cfgr_chinese">Китайский</string>
+        <string name="cfgr_custom">Свой</string>
+        <string name="cfgr_custom_user_agent">Пользовательский User-Agent</string>
+        <string name="cfgr_dark">Тёмная</string>
+        <string name="cfgr_default">По умолчанию</string>
+        <string name="cfgr_disabled">Отключено</string>
+        <string name="cfgr_display_name">Отображаемое имя</string>
+        <string name="cfgr_enabled">Включено</string>
+        <string name="cfgr_english">Английский</string>
+        <string name="cfgr_hidden">Скрыто</string>
+        <string name="cfgr_high">Высокий</string>
+        <string name="cfgr_image_input">Ввод изображений</string>
+        <string name="cfgr_image_output">Вывод изображений</string>
+        <string name="cfgr_label">Метка</string>
+        <string name="cfgr_light">Светлая</string>
+        <string name="cfgr_low">Низкий</string>
+        <string name="cfgr_max">Макс.</string>
+        <string name="cfgr_med">Сред.</string>
+        <string name="cfgr_medium">Средний</string>
+        <string name="cfgr_models">Модели</string>
+        <string name="cfgr_name">Имя</string>
+        <string name="cfgr_not_set">Не задано</string>
+        <string name="cfgr_note">Примечание</string>
+        <string name="cfgr_off">Выкл.</string>
+        <string name="cfgr_on">Включено</string>
+        <string name="cfgr_pdf_input">Ввод PDF</string>
+        <string name="cfgr_privacy_mode">Режим конфиденциальности</string>
+        <string name="cfgr_send">Отправить</string>
+        <string name="cfgr_status">Статус</string>
+        <string name="cfgr_system">Система</string>
+        <string name="cfgr_theme">Тема</string>
+        <string name="cfgr_ultra">Ультра</string>
+        <string name="cfgr_video_input">Видеовход</string>
+        <string name="cfgr_video_output">Вывод видео</string>
+        <string name="cfgr_xhigh">Макс.+</string>
+        <string name="cfgr_fold_consecutive_tool_calls">Сворачивать подряд идущие вызовы инструментов</string>
+        <string name="copy_code_block">Скопировать код</string>
+        <string name="env_var_status_disabled">Отключено</string>
+        <string name="env_var_status_duplicate">Повторяющееся имя</string>
+        <string name="env_var_enabled_toggle">Включено</string>
+        <string name="env_var_enabled_footer">Отключённая переменная сохраняет значение и заметку, но не передаётся в оболочки, терминалы и MCP-серверы.</string>
+        <string name="env_var_disabled_highlight">Эта переменная отключена. Включите её, чтобы снова использовать.</string>
+        <string name="env_var_action_disable">Отключить</string>
+        <string name="env_var_action_enable">Включить</string>
+        <string name="mcp_form_env_disabled_warning">%1$s отключена и будет передана как пустое значение.</string>
+        <string name="filebrowser_delete_mount_point_refused">«%1$s» — папка, которую Minis подключает здесь, поэтому её нельзя удалить из браузера файлов. Ничего не удалено. Чтобы убрать внешнюю папку, откройте Настройки › Подключить внешние папки.</string>
+        <string name="sessionlist_folder_show_more">Показать ещё %1$d (осталось: %2$d)</string>
+        <string name="provider_detail_hidden_models_group">Скрытые модели (%1$d)</string>
+        <string name="provider_detail_delete_api_model_confirm">Удалить \"%1$s\"? Если провайдер снова вернёт эту модель, она может появиться после обновления списка моделей.</string>
+        <string name="network_title">Сеть</string>
+        <string name="network_default_route">Маршрут по умолчанию</string>
+        <string name="network_default_route_footer">Используется всеми частями приложения с настройкой «Как по умолчанию». Пока Tailscale включён, адреса вашей tailnet всегда идут через Tailscale независимо от маршрута.</string>
+        <string name="network_tailscale_footer">Работает внутри Minis, без профиля VPN: к вашей tailnet подключаются только соединения самого Minis и только пока Minis запущен. «Использовать маршруты подсетей» направляет через Tailscale адреса, которыми делятся другие устройства (например, домашняя сеть).</string>
+        <string name="network_status">Статус</string>
+        <string name="network_status_starting">Запуск…</string>
+        <string name="network_status_connected">Подключено</string>
+        <string name="network_status_not_logged_in">Вход не выполнен</string>
+        <string name="network_status_connecting">Подключение…</string>
+        <string name="network_status_off">Выкл.</string>
+        <string name="network_login_browser">Войти через браузер</string>
+        <string name="network_copy_login_link">Скопировать ссылку для входа</string>
+        <string name="network_login_auth_key">Войти с Auth Key</string>
+        <string name="network_device_name">Имя устройства</string>
+        <string name="network_device_name_automatic">Автоматически</string>
+        <string name="network_use_subnet_routes">Использовать маршруты подсетей</string>
+        <string name="network_exit_node">Выходной узел</string>
+        <string name="network_exit_node_none">Нет</string>
+        <string name="network_peer_offline">%1$s (не в сети)</string>
+        <string name="network_devices">Устройства</string>
+        <string name="network_sign_out">Выйти</string>
+        <string name="network_sign_out_clear_ellipsis">Выйти и очистить…</string>
+        <string name="network_sign_out_clear_title">Выйти и удалить это устройство из Tailscale?</string>
+        <string name="network_sign_out_clear">Выйти и очистить</string>
+        <string name="network_sign_out_clear_message">Ключ устройства будет удалён. При повторном включении Tailscale это устройство добавится как новая машина.</string>
+        <string name="network_proxies">Прокси</string>
+        <string name="network_add_proxy">Добавить прокси</string>
+        <string name="network_edit_proxy">Изменить прокси</string>
+        <string name="network_used_by">Где используется</string>
+        <string name="network_scope_shell">Терминал</string>
+        <string name="network_scope_browser">Браузер</string>
+        <string name="network_scope_backup">Резервная копия</string>
+        <string name="network_route_follow_default">Как по умолчанию</string>
+        <string name="network_route_direct">Напрямую</string>
+        <string name="network_proxy_name">Название (необязательно)</string>
+        <string name="network_proxy_type">Тип</string>
+        <string name="network_proxy_server">Сервер</string>
+        <string name="network_proxy_authentication">Аутентификация</string>
+        <string name="network_proxy_password">Пароль</string>
+        <string name="network_proxy_bypass">В обход</string>
+        <string name="network_proxy_bypass_footer">Эти узлы подключаются напрямую. Разделяйте записи запятыми или переводом строки; «*.example.com» охватывает и поддомены. Локальные адреса всегда идут мимо прокси.</string>
+        <string name="network_proxy_test">Проверить подключение</string>
+        <string name="network_proxy_test_ok">Подключено за %1$d мс</string>
+        <string name="network_proxy_delete">Удалить прокси</string>
+        <string name="network_cancel">Отмена</string>
+        <string name="network_save">Сохранить</string>
+        <string name="network_auth_key_footer">Создайте Auth Key в консоли администратора Tailscale в разделе «Настройки &gt; Ключи». Он используется один раз для добавления этого устройства и не сохраняется.</string>
+        <string name="network_log_in">Войти</string>
+        <string name="network_provider_route">Сеть</string>
+        <string name="network_provider_route_footer">Как подключаются запросы этого провайдера. Tailscale и прокси настраиваются в «Настройки &gt; Сеть».</string>
+        <string name="network_routing_title">Маршрутизация сети</string>
+        <string name="picker_unavailable">This device has no system file picker.</string>
+        <string name="sched_pill_running">Выполняется</string>
+        <string name="sched_pill_waiting">Ожидание</string>
+        <string name="sched_pill_run_now">Выполнить сейчас</string>
+        <string name="sched_pill_hide">Скрыть этот отсчёт</string>
+        <string name="sched_pill_cancel_all">Отменить все запланированные задачи</string>
+        <string name="sched_pill_cancel_all_title">Отменить все запланированные задачи?</string>
+        <string name="sched_pill_cancel_all_confirm">Отменить все</string>
+        <string name="sched_pill_not_now">Не сейчас</string>
+        <string name="sched_pill_cancel_all_message">Все ещё запланированные в этом разговоре задачи будут отменены.</string>
+        <string name="sched_pill_a11y_title">Предстоящая запланированная задача</string>
+        <string name="sched_pill_a11y_running">Выполняется</string>
+        <string name="sched_pill_a11y_waiting">Ожидает завершения другой задачи</string>
+        <string name="sched_pill_a11y_upcoming_left">Следующий запуск · осталось %1$d</string>
+        <string name="sched_pill_a11y_upcoming">Следующий запуск</string>
+        <string name="sched_pill_a11y_run_of">Запуск %1$d из %2$d</string>
+        <string name="sched_pill_a11y_run">Запуск %1$d</string>
+        <string name="sched_pill_a11y_next_in">Следующий запуск через %1$s</string>
+        <string name="sched_pill_a11y_more">ещё %1$d</string>
+        <string name="sched_pill_a11y_hint">Открывает сведения о задаче</string>
+        <string name="sessionlist_folder_matching_chats">Подходящих чатов: %1$d</string>
+        <string name="sessionlist_folder_matches_hidden">Скрыто совпадений: %1$d</string>
+        <string name="terminal_copy_all">Копировать всё</string>
+        <string name="terminal_copied_all">Скопировано</string>
+        <string name="thinking_show_full">Показать все рассуждения</string>
+        <string name="thinking_full_title">Полные рассуждения</string>
+        <string name="thinking_full_char_count">%1$s символов</string>
+        <string name="thinking_full_load_more">Загрузить ещё</string>
+        <string name="thinking_full_copy_failed">Слишком длинно для копирования</string>
+        <string name="tool_fold_setting_title">Сворачивать подряд идущие вызовы инструментов</string>
+        <string name="tool_fold_section">Вызовы инструментов</string>
+        <string name="tool_fold_setting_footer">Идущие подряд вызовы инструментов показываются одной строкой. Нажмите на неё, чтобы увидеть каждый вызов.</string>
+        <string name="tool_fold_ran_n_tools">Выполнено инструментов: %1$d</string>
+        <string name="tool_fold_n_failed">с ошибкой: %1$d</string>
+        <string name="tool_fold_n_cancelled">отменено: %1$d</string>
+        <string name="tool_fold_expand_hint">Показывает каждый вызов инструмента</string>
+        <string name="tool_fold_collapse_hint">Скрывает вызовы инструментов</string>
 </resources>

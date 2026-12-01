@@ -947,144 +947,144 @@
     <string name="rootfs_reset_backup_confirm_button">초기화 및 백업</string>
 
     <!-- T172 — components / onboarding / preview i18n -->
-    <string name="common_back">뒤로</string>
-    <string name="common_close">닫기</string>
-    <string name="common_skip">건너뛰기</string>
-    <string name="common_next">다음</string>
-    <string name="onboarding_welcome_title">RikkaMinis에 오신 것을 환영합니다</string>
-    <string name="onboarding_welcome_subtitle">터미널, 브라우저, 네이티브 장치 액세스를 갖춘 AI 에이전트입니다.</string>
-    <string name="onboarding_get_started">시작하기</string>
-    <string name="onboarding_provider_title">제공자 추가</string>
-    <string name="onboarding_provider_subtitle">시작하려면 최소 한 제공자의 API 키를 입력하세요.</string>
-    <string name="onboarding_provider_api_key_label">%1$s API 키</string>
-    <string name="onboarding_save_api_key">API 키 저장</string>
-    <string name="onboarding_saved">저장됨</string>
-    <string name="onboarding_select_models_title">모델 선택</string>
-    <string name="onboarding_select_models_subtitle">기본 그룹에 최대 3개 모델을 선택하세요.</string>
-    <string name="onboarding_search_models">모델 검색</string>
-    <string name="onboarding_filter_models">모델 필터링</string>
-    <string name="onboarding_done_count">완료 (%1$d/3)</string>
-    <string name="onboarding_loading_models">모델을 불러오는 중…</string>
-    <string name="webpreview_close">닫기</string>
-    <string name="webpreview_stop">로딩 중지</string>
-    <string name="webpreview_reload">새로 고침</string>
-    <string name="webpreview_share">공유</string>
-    <string name="webpreview_open_external">외부 브라우저에서 열기</string>
-    <string name="webpreview_open_in_browser">브라우저에서 열기</string>
-    <string name="webpreview_open_fullscreen">전체 화면으로 열기</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     <!-- T172 — sandbox / sessions / browser / terminal i18n -->
-    <string name="filebrowser_title">파일</string>
-    <string name="filebrowser_empty_folder">빈 폴더</string>
-    <string name="filebrowser_delete_title">“%1$s” 삭제하시겠습니까?</string>
-    <string name="filebrowser_delete_message">이 작업은 되돌릴 수 없습니다.</string>
-    <string name="filebrowser_error_title">오류</string>
-    <string name="filebrowser_sort_action">정렬</string>
-    <string name="filebrowser_sort_ascending">오름차순</string>
-    <string name="filebrowser_sort_descending">내림차순</string>
-    <string name="filebrowser_sort_folders_first">폴더 우선</string>
-    <string name="filebrowser_sort_name">이름</string>
-    <string name="filebrowser_sort_modified">수정일</string>
-    <string name="filebrowser_sort_size">크기</string>
-    <string name="filebrowser_sort_kind">종류</string>
-    <string name="filepreview_share">공유</string>
-    <string name="action_print">인쇄</string>
-    <string name="filepreview_save_to_gallery">갤러리에 저장</string>
-    <string name="filepreview_save_as">다른 이름으로 저장…</string>
-    <string name="filepreview_loading">로딩 중…</string>
-    <string name="filepreview_loading_pdf">PDF 로딩 중…</string>
-    <string name="filepreview_loading_archive">아카이브 읽는 중…</string>
-    <string name="filepreview_open_externally">외부 앱으로 열기</string>
-    <string name="filepreview_office_subtitle">Office 문서는 외부 뷰어에서 미리 봅니다.</string>
-    <string name="filepreview_pdf_render_failed">PDF를 렌더링할 수 없습니다: %1$s</string>
-    <string name="filepreview_pdf_empty">빈 문서</string>
-    <string name="filepreview_image_decode_error">이미지를 디코딩할 수 없음</string>
-    <string name="filepreview_image_load_error">이미지 로드 실패</string>
-    <string name="filepreview_file_read_error">파일 읽기 실패</string>
-    <string name="filepreview_csv_parse_error">CSV 파싱 실패</string>
-    <string name="filepreview_archive_read_error">아카이브 읽기 실패</string>
-    <string name="filepreview_pdf_render_error">PDF 렌더링 실패</string>
-    <string name="filepreview_page_n">%1$d페이지</string>
-    <string name="sessionlist_section_pinned">고정됨</string>
-    <string name="sessionlist_section_today">오늘</string>
-    <string name="sessionlist_section_yesterday">어제</string>
-    <string name="sessionlist_section_this_week">이번 주</string>
-    <string name="sessionlist_section_this_month">이번 달</string>
-    <string name="sessionlist_section_earlier">이전</string>
-    <string name="sessionlist_select_title">세션 선택</string>
-    <string name="sessionlist_n_selected">%1$d개 선택됨</string>
-    <string name="sessionlist_select_all">모두 선택</string>
-    <string name="sessionlist_deselect_all">모두 선택 해제</string>
-    <string name="sessionlist_select_action">선택</string>
-    <string name="sessionlist_settings">설정</string>
-    <string name="sessionlist_shell">셸</string>
-    <string name="sessionlist_shell_terminal">셸 터미널</string>
-    <string name="sessionlist_rootfs_management">Rootfs 관리</string>
-    <string name="sessionlist_open_browser">브라우저 열기</string>
-    <string name="sessionlist_browser_settings">브라우저 설정</string>
-    <string name="sessionlist_pin">고정</string>
-    <string name="sessionlist_unpin">고정 해제</string>
-    <string name="sessionlist_export">내보내기</string>
-    <string name="sessionlist_export_json">JSON</string>
-    <string name="sessionlist_export_plain">일반 텍스트</string>
-    <string name="sessionlist_edit_title_category">제목 및 카테고리 편집</string>
-    <string name="sessionlist_regenerate_title">제목 다시 생성</string>
-    <string name="sessionlist_regenerating_title">제목 재생성 중…</string>
-    <string name="sessionlist_duplicate">복제</string>
-    <string name="sessionlist_search_action">검색</string>
-    <string name="sessionlist_dismiss">닫기</string>
-    <string name="sessionlist_delete_one_title">이 대화를 삭제하시겠습니까?</string>
-    <string name="sessionlist_delete_n_title">%1$d개의 대화를 삭제하시겠습니까?</string>
-    <string name="sessionlist_delete_message">이 작업은 되돌릴 수 없습니다.</string>
-    <string name="browser_title">브라우저</string>
-    <string name="browser_settings_title">브라우저 설정</string>
-    <string name="browser_new_tab">새 탭</string>
-    <string name="browser_history_action">기록</string>
-    <string name="browser_close_tab">탭 닫기</string>
-    <string name="browser_search_placeholder">검색 또는 URL 입력</string>
-    <string name="browser_no_tab_open">열린 탭이 없습니다</string>
-    <string name="browser_enter_url_hint">위에 URL을 입력하여 시작하세요</string>
-    <string name="browser_nav_back">뒤로</string>
-    <string name="browser_nav_forward">앞으로</string>
-    <string name="browser_stop">정지</string>
-    <string name="browser_reload">새로 고침</string>
-    <string name="browser_minis_browsing">RikkaMinis가 브라우징 중</string>
-    <string name="chat_typing_indicator">%1$s가 생각하는 중</string>
-    <string name="chat_input_placeholder">%1$s에게 메시지 (@로 파일 참조)</string>
-    <string name="browser_takeover">제어 인계</string>
-    <string name="browser_settings_done">완료</string>
-    <string name="browser_settings_user_agent">사용자 에이전트</string>
-    <string name="browser_settings_ua_mobile_chrome">모바일 Chrome (Android)</string>
-    <string name="browser_settings_ua_desktop_chrome">데스크톱 Chrome (Linux)</string>
-    <string name="browser_settings_ua_custom">사용자 지정</string>
-    <string name="browser_settings_custom_ua_label">사용자 지정 User-Agent 문자열</string>
-    <string name="browser_settings_apply">적용</string>
-    <string name="browser_settings_idle_timeout">유휴 탭 타임아웃</string>
-    <string name="browser_settings_idle_timeout_desc">메모리 절약을 위해 미사용 탭은 이 시간 후 닫힙니다.</string>
-    <string name="browser_settings_minutes_label">분</string>
-    <string name="browser_settings_cookies_title">쿠키 및 웹사이트 데이터</string>
-    <string name="browser_settings_filter_by_domain">도메인으로 필터링</string>
-    <string name="browser_settings_no_domains_match">“%1$s”와 일치하는 도메인 없음</string>
-    <string name="browser_settings_cookies_stored">쿠키가 이 기기에 저장되었습니다</string>
-    <string name="browser_settings_no_cookies">저장된 쿠키 없음</string>
-    <string name="browser_settings_clear_cookies_for">%1$s 쿠키 지우기</string>
-    <string name="browser_settings_clear_all_cookies">모든 쿠키 및 데이터 지우기</string>
-    <string name="browser_settings_clear_all_dialog_title">모든 웹사이트 데이터를 지우시겠습니까?</string>
-    <string name="browser_settings_clear_all_dialog_message">모든 쿠키와 웹사이트 데이터가 삭제되며 모든 웹사이트에서 로그아웃됩니다.</string>
-    <string name="browser_settings_clear">지우기</string>
-    <string name="browser_history_title">기록</string>
-    <string name="browser_history_clear">지우기</string>
-    <string name="browser_history_done">완료</string>
-    <string name="browser_history_search">기록 검색</string>
-    <string name="browser_history_empty_title">브라우징 기록 없음</string>
-    <string name="browser_history_empty_subtitle">기록은 7일 동안 보관됩니다</string>
-    <string name="browser_history_results">결과</string>
-    <string name="browser_history_clear_dialog_title">브라우징 기록을 지우시겠습니까?</string>
-    <string name="browser_history_clear_dialog_message">모든 브라우징 기록이 삭제됩니다. 이 작업은 되돌릴 수 없습니다.</string>
-    <string name="terminal_title">RikkaMinis 셸</string>
-    <string name="terminal_clear">지우기</string>
-    <string name="terminal_show_keyboard">표시</string>
-    <string name="terminal_hide_keyboard">숨기기</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     <!-- T172-A providers / models / settings i18n -->
     <string name="provider_list_providers">AI 공급자</string>
@@ -1531,15 +1531,15 @@
     <string name="sessionlist_welcome_step3_locked">먼저 2단계를 완료하세요</string>
     <string name="sessionlist_welcome_step_done">완료</string>
     <!-- T-selection-add-to-input — 길게 누르기 선택 메뉴 "입력란에 추가" -->
-    <string name="selection_add_to_chat_input">입력란에 추가</string>
+
     <string name="selection_quote">인용</string>
     <!-- T-minis-textkit 선택 메뉴 버튼 -->
-    <string name="selection_copy">복사</string>
-    <string name="selection_copy_markdown">Markdown 복사</string>
-    <string name="selection_copy_rich_text">서식 있는 텍스트 복사</string>
-    <string name="selection_copied_toast">복사됨: %1$s</string>
-    <string name="selection_copied_as_markdown_toast">Markdown으로 복사됨</string>
-    <string name="selection_copied_as_rich_text_toast">서식 있는 텍스트로 복사됨</string>
+
+
+
+
+
+
     <string name="composer_swipe_release_to_send">놓으면 전송</string>
     <string name="composer_swipe_release_to_queue">놓으면 대기열에 추가</string>
     <string name="chat_message_large_collapsed_title">큰 내용(%1$s)</string>
@@ -1579,75 +1579,75 @@
     <string name="file_share_failed_toast">공유 실패: %1$s</string>
     <string name="file_print_failed_toast">인쇄 실패: %1$s</string>
     <string name="debug_trigger_crash_menu">크래시 트리거 (Debug)</string>
-    <string name="filebrowser_copy_abs_path">절대 경로 복사</string>
-    <string name="filebrowser_copy_abs_path_toast">경로가 복사됨</string>
+
+
     <!-- [T-mcp-i18n-android] MCP Integrations UI -->
-    <string name="settings_mcp">MCP 통합</string>
-    <string name="settings_mcp_subtitle">Model Context Protocol 서버 연결</string>
-    <string name="mcp_title">MCP 통합</string>
-    <string name="mcp_add">MCP 서버 추가</string>
-    <string name="mcp_edit">MCP 서버 편집</string>
-    <string name="mcp_section_servers">서버</string>
-    <string name="mcp_section_footer">MCP 서버를 사용하면 에이전트가 RikkaMinis-mcp-cli를 통해 외부 도구를 호출할 수 있습니다. 구성은 /var/minis/mcp-servers/servers.json에 저장됩니다(Claude Desktop 호환).</string>
-    <string name="mcp_empty_title">MCP 서버 없음</string>
-    <string name="mcp_empty_action">+ 버튼으로 서버를 추가하세요.</string>
-    <string name="mcp_transport_http">HTTP</string>
-    <string name="mcp_transport_sse">SSE</string>
-    <string name="mcp_transport_stdio">STDIO</string>
-    <string name="mcp_tab_form">양식</string>
-    <string name="mcp_tab_import">JSON 가져오기</string>
-    <string name="mcp_form_name">이름</string>
-    <string name="mcp_form_name_placeholder">예: notion</string>
-    <string name="mcp_form_note">메모(에이전트에 표시)</string>
-    <string name="mcp_form_note_placeholder">이 서버의 용도</string>
-    <string name="mcp_form_url">서버 URL</string>
-    <string name="mcp_form_url_placeholder">https://mcp.example.com/mcp</string>
-    <string name="mcp_form_headers">헤더(한 줄에 하나, Key: Value)</string>
-    <string name="mcp_form_headers_placeholder">Authorization: Bearer $TOKEN</string>
-    <string name="mcp_form_command">명령</string>
-    <string name="mcp_form_command_placeholder">npx</string>
-    <string name="mcp_form_args">인수(공백으로 구분)</string>
-    <string name="mcp_form_args_placeholder">-y @modelcontextprotocol/server-github</string>
-    <string name="mcp_form_env">환경 변수(한 줄에 하나, KEY=VALUE)</string>
-    <string name="mcp_form_env_placeholder">GITHUB_TOKEN=$GITHUB_TOKEN</string>
-    <string name="mcp_form_env_insert_app_var">앱 변수 삽입</string>
-    <string name="mcp_form_env_clear">지우기</string>
-    <string name="mcp_form_env_clear_confirm_title">환경 변수를 지울까요?</string>
-    <string name="mcp_form_env_clear_confirm_message">이 서버의 모든 환경 변수를 제거합니다. 이 작업은 되돌릴 수 없습니다.</string>
-    <string name="mcp_env_picker_title">앱 환경 변수</string>
-    <string name="mcp_env_picker_empty">앱 환경 변수가 없습니다 — 설정 → 환경 변수에서 추가하세요.</string>
-    <string name="mcp_form_save">저장</string>
-    <string name="mcp_form_oauth_section">OAuth (선택)</string>
-    <string name="mcp_form_oauth_authorized">인증됨</string>
-    <string name="mcp_form_oauth_client_id">클라이언트 ID</string>
-    <string name="mcp_form_oauth_client_id_placeholder">OAuth 클라이언트 ID</string>
-    <string name="mcp_form_oauth_client_secret">클라이언트 시크릿</string>
-    <string name="mcp_form_oauth_client_secret_placeholder">선택 사항, 암호화 저장</string>
-    <string name="mcp_form_oauth_auth_endpoint">인증 엔드포인트</string>
-    <string name="mcp_form_oauth_auth_endpoint_placeholder">https://…/authorize</string>
-    <string name="mcp_form_oauth_token_endpoint">토큰 엔드포인트</string>
-    <string name="mcp_form_oauth_token_endpoint_placeholder">https://…/token</string>
-    <string name="mcp_form_oauth_scopes">범위</string>
-    <string name="mcp_form_oauth_scopes_placeholder">공백으로 구분, 예: openid email</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="mcp_form_oauth_redirect_uri">리디렉션 URI</string>
     <string name="mcp_form_oauth_redirect_uri_placeholder">선택 사항. 기본 루프백 http://localhost:54546/callback</string>
-    <string name="mcp_form_oauth_authorize">인증</string>
-    <string name="mcp_form_oauth_reauthorize">재인증</string>
-    <string name="mcp_form_oauth_sign_out">로그아웃</string>
-    <string name="mcp_form_oauth_incomplete">먼저 클라이언트 ID, 인증 및 토큰 엔드포인트를 입력하세요.</string>
-    <string name="mcp_form_error_no_name">서버 이름은 필수입니다.</string>
-    <string name="mcp_form_error_no_transport">URL(HTTP) 또는 명령(STDIO)을 입력하세요.</string>
-    <string name="mcp_import_instruction">Claude Desktop / Cursor의 mcpServers JSON 구성을 붙여넣으세요.</string>
-    <string name="mcp_import_placeholder">{"mcpServers": {"notion": {"url": "…"}}}</string>
-    <string name="mcp_import_found">서버 %1$d개를 찾았습니다</string>
-    <string name="mcp_import_none">붙여넣은 JSON에서 유효한 서버를 찾을 수 없습니다.</string>
-    <string name="mcp_import_submit">가져오기</string>
-    <string name="mcp_delete_title">%1$s을(를) 삭제할까요?</string>
-    <string name="mcp_delete_message">서버를 servers.json에서 제거합니다. 이 작업은 되돌릴 수 없습니다.</string>
-    <string name="session_mcps_title">세션의 MCP</string>
-    <string name="session_mcps_footer">이 세션에서만 MCP 서버를 켜고 끕니다. 기본값은 설정 → MCP 통합에서 가져옵니다.</string>
-    <string name="session_mcps_empty_title">MCP 서버 없음</string>
-    <string name="session_mcps_empty_subtitle">설정 → MCP 통합에서 서버를 추가하세요.</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="error_empty_response_generic">모델이 빈 응답을 반환했습니다. 다시 시도하거나 모델을 변경하세요.</string>
     <string name="error_all_models_failed">연결에 실패했습니다. %1$d개 모델을 시도했지만 사용할 수 없습니다.</string>
     <string name="error_tech_detail">기술 세부 정보</string>
@@ -2549,4 +2549,166 @@
         <string name="mcp_signin_not_signed_in">로그인되지 않음</string>
         <string name="mcp_signin_sign_in">로그인</string>
         <string name="mcp_signin_reset_confirm">초기화</string>
+        <string name="backup_history_log_omitted">이전 로그 생략: %1$d줄</string>
+        <string name="backup_history_log_show_all">모두 보기(%1$d줄)</string>
+        <string name="backup_restore_merge_footer">복원하면 백업이 이 기기에 병합됩니다. 같은 항목이 양쪽에 모두 있으면(제공자, 모델 설정, 이름이 같은 모델 그룹) 이 기기의 것이 더 최신이어도 백업의 버전을 사용합니다. API 키도 마찬가지이며, 이 기기에 로그인된 계정은 로그인이 만료되지 않은 한 유지됩니다. 이 기기에만 있는 항목은 삭제되지 않습니다.</string>
+        <string name="backup_restore_creds_restored">백업에서 제공자 %1$d개의 인증 정보를 복원했습니다. 백업의 API 키가 이 기기의 키를 대체하며, 이 기기에 로그인된 계정은 로그인이 만료되지 않은 한 유지됩니다.</string>
+        <string name="backup_restore_creds_kept">인증 정보는 변경되지 않았습니다. 이 기기의 API 키가 이미 백업과 같고, 로그인된 계정은 만료 표시가 없어 그대로 유지했습니다.</string>
+        <string name="bg_service_notification_text_completed_no_count">%1$s 만에 완료</string>
+        <string name="chat_search_no_results">결과 없음</string>
+        <string name="chat_search_clear">지우기</string>
+        <string name="chat_search_done">완료</string>
+        <string name="config_audit_detail_status">상태</string>
+        <string name="config_audit_detail_reverted">되돌림</string>
+        <string name="config_confirm_title_one">변경 확인</string>
+        <string name="config_confirm_title_many">%1$d 건의 변경 확인</string>
+        <string name="config_confirm_cancel">취소</string>
+        <string name="config_confirm_apply">적용</string>
+        <string name="config_confirm_reject_all">모두 거부</string>
+        <string name="config_confirm_risk_destructive">이후 도구 호출에 영향을 줄 수 있습니다.</string>
+        <string name="config_confirm_risk_sensitive">되돌릴 수 있지만 한번 확인해 보세요.</string>
+        <string name="cfgr_api_key">API Key</string>
+        <string name="cfgr_all_models">모든 모델</string>
+        <string name="cfgr_allow_minis_config">minis-config 허용</string>
+        <string name="cfgr_applies_to">적용 대상</string>
+        <string name="cfgr_audio_input">오디오 입력</string>
+        <string name="cfgr_audio_output">오디오 출력</string>
+        <string name="cfgr_automatic">자동</string>
+        <string name="cfgr_chinese">중국어</string>
+        <string name="cfgr_custom">사용자 정의</string>
+        <string name="cfgr_custom_user_agent">사용자 지정 User-Agent</string>
+        <string name="cfgr_dark">다크</string>
+        <string name="cfgr_default">기본값</string>
+        <string name="cfgr_disabled">비활성화됨</string>
+        <string name="cfgr_display_name">표시 이름</string>
+        <string name="cfgr_enabled">활성화됨</string>
+        <string name="cfgr_english">영어</string>
+        <string name="cfgr_hidden">숨김</string>
+        <string name="cfgr_high">높음</string>
+        <string name="cfgr_image_input">이미지 입력</string>
+        <string name="cfgr_image_output">이미지 출력</string>
+        <string name="cfgr_label">라벨</string>
+        <string name="cfgr_light">라이트</string>
+        <string name="cfgr_low">낮음</string>
+        <string name="cfgr_max">최대</string>
+        <string name="cfgr_med">중</string>
+        <string name="cfgr_medium">보통</string>
+        <string name="cfgr_models">모델</string>
+        <string name="cfgr_name">이름</string>
+        <string name="cfgr_not_set">설정되지 않음</string>
+        <string name="cfgr_note">메모</string>
+        <string name="cfgr_off">끔</string>
+        <string name="cfgr_on">켜짐</string>
+        <string name="cfgr_pdf_input">PDF 입력</string>
+        <string name="cfgr_privacy_mode">프라이버시 모드</string>
+        <string name="cfgr_send">보내기</string>
+        <string name="cfgr_status">상태</string>
+        <string name="cfgr_system">시스템</string>
+        <string name="cfgr_theme">테마</string>
+        <string name="cfgr_ultra">울트라</string>
+        <string name="cfgr_video_input">동영상 입력</string>
+        <string name="cfgr_video_output">비디오 출력</string>
+        <string name="cfgr_xhigh">최고</string>
+        <string name="cfgr_fold_consecutive_tool_calls">연속된 도구 호출 접기</string>
+        <string name="copy_code_block">코드 복사</string>
+        <string name="env_var_status_disabled">비활성화됨</string>
+        <string name="env_var_status_duplicate">이름 중복</string>
+        <string name="env_var_enabled_toggle">활성화</string>
+        <string name="env_var_enabled_footer">끄면 값과 메모는 유지되지만 셸, 터미널, MCP 서버에는 전달되지 않습니다.</string>
+        <string name="env_var_disabled_highlight">이 변수는 비활성화되어 있습니다. 켜면 다시 사용할 수 있습니다.</string>
+        <string name="env_var_action_disable">비활성화</string>
+        <string name="env_var_action_enable">활성화</string>
+        <string name="mcp_form_env_disabled_warning">%1$s 변수는 비활성화되어 있어 빈 값으로 전달됩니다.</string>
+        <string name="filebrowser_delete_mount_point_refused">\"%1$s\"은(는) Minis가 이곳에 마운트한 폴더이므로 파일 브라우저에서 삭제할 수 없습니다. 아무것도 삭제되지 않았습니다. 외부 폴더를 제거하려면 설정 › 외부 폴더 마운트를 사용하세요.</string>
+        <string name="sessionlist_folder_show_more">%1$d개 더 보기(%2$d개 남음)</string>
+        <string name="provider_detail_hidden_models_group">숨긴 모델 (%1$d)</string>
+        <string name="provider_detail_delete_api_model_confirm">\"%1$s\" 을(를) 삭제하시겠습니까? 제공업체가 이 모델을 다시 제공하면 모델 목록을 새로 고칠 때 복원될 수 있습니다.</string>
+        <string name="network_title">네트워크</string>
+        <string name="network_default_route">기본 경로</string>
+        <string name="network_default_route_footer">“기본값 따르기”로 설정된 모든 기능이 이 경로를 사용합니다. Tailscale이 켜져 있으면 tailnet 안의 주소는 경로와 관계없이 항상 Tailscale을 통해 연결됩니다.</string>
+        <string name="network_tailscale_footer">VPN 프로필 없이 Minis 안에서 실행됩니다. tailnet에는 Minis 자체의 연결만, Minis가 실행 중일 때만 접근할 수 있습니다. “서브넷 경로 사용”을 켜면 다른 기기가 공유하는 주소(예: 집 네트워크)도 Tailscale을 거칩니다.</string>
+        <string name="network_status">상태</string>
+        <string name="network_status_starting">시작 중…</string>
+        <string name="network_status_connected">연결됨</string>
+        <string name="network_status_not_logged_in">로그인 안 됨</string>
+        <string name="network_status_connecting">연결 중…</string>
+        <string name="network_status_off">끔</string>
+        <string name="network_login_browser">브라우저로 로그인</string>
+        <string name="network_copy_login_link">로그인 링크 복사</string>
+        <string name="network_login_auth_key">Auth Key로 로그인</string>
+        <string name="network_device_name">기기 이름</string>
+        <string name="network_device_name_automatic">자동</string>
+        <string name="network_use_subnet_routes">서브넷 경로 사용</string>
+        <string name="network_exit_node">출구 노드</string>
+        <string name="network_exit_node_none">없음</string>
+        <string name="network_peer_offline">%1$s (오프라인)</string>
+        <string name="network_devices">기기</string>
+        <string name="network_sign_out">로그아웃</string>
+        <string name="network_sign_out_clear_ellipsis">로그아웃하고 지우기…</string>
+        <string name="network_sign_out_clear_title">로그아웃하고 이 기기를 Tailscale에서 제거하시겠습니까?</string>
+        <string name="network_sign_out_clear">로그아웃하고 지우기</string>
+        <string name="network_sign_out_clear_message">기기 키가 삭제됩니다. Tailscale을 다시 켜면 이 기기는 새 머신으로 추가됩니다.</string>
+        <string name="network_proxies">프록시</string>
+        <string name="network_add_proxy">프록시 추가</string>
+        <string name="network_edit_proxy">프록시 편집</string>
+        <string name="network_used_by">적용 범위</string>
+        <string name="network_scope_shell">셸</string>
+        <string name="network_scope_browser">브라우저</string>
+        <string name="network_scope_backup">백업</string>
+        <string name="network_route_follow_default">기본값 따르기</string>
+        <string name="network_route_direct">직접 연결</string>
+        <string name="network_proxy_name">이름(선택 사항)</string>
+        <string name="network_proxy_type">유형</string>
+        <string name="network_proxy_server">서버</string>
+        <string name="network_proxy_authentication">인증</string>
+        <string name="network_proxy_password">암호</string>
+        <string name="network_proxy_bypass">건너뛰기</string>
+        <string name="network_proxy_bypass_footer">이 호스트들은 직접 연결합니다. 항목은 쉼표나 줄바꿈으로 구분하세요. “*.example.com”은 하위 도메인도 포함합니다. 로컬 주소는 항상 프록시를 거치지 않습니다.</string>
+        <string name="network_proxy_test">연결 테스트</string>
+        <string name="network_proxy_test_ok">%1$dms 만에 연결됨</string>
+        <string name="network_proxy_delete">프록시 삭제</string>
+        <string name="network_cancel">취소</string>
+        <string name="network_save">저장</string>
+        <string name="network_auth_key_footer">Tailscale 관리 콘솔의 설정 &gt; 키에서 Auth Key를 만드세요. 이 기기를 추가할 때 한 번만 쓰이며 저장되지 않습니다.</string>
+        <string name="network_log_in">로그인</string>
+        <string name="network_provider_route">네트워크</string>
+        <string name="network_provider_route_footer">이 제공자의 요청이 연결되는 방식입니다. Tailscale과 프록시는 설정 &gt; 네트워크에서 설정하세요.</string>
+        <string name="network_routing_title">네트워크 라우팅</string>
+        <string name="picker_unavailable">This device has no system file picker.</string>
+        <string name="sched_pill_running">실행 중</string>
+        <string name="sched_pill_waiting">대기 중</string>
+        <string name="sched_pill_run_now">지금 실행</string>
+        <string name="sched_pill_hide">이 카운트다운 숨기기</string>
+        <string name="sched_pill_cancel_all">예약된 작업 모두 취소</string>
+        <string name="sched_pill_cancel_all_title">예약된 작업을 모두 취소할까요?</string>
+        <string name="sched_pill_cancel_all_confirm">모두 취소</string>
+        <string name="sched_pill_not_now">나중에</string>
+        <string name="sched_pill_cancel_all_message">이 대화에 아직 예약된 모든 작업이 취소됩니다.</string>
+        <string name="sched_pill_a11y_title">다가오는 예약 작업</string>
+        <string name="sched_pill_a11y_running">실행 중</string>
+        <string name="sched_pill_a11y_waiting">다른 작업이 끝나기를 기다리는 중</string>
+        <string name="sched_pill_a11y_upcoming_left">다음 실행 · %1$d회 남음</string>
+        <string name="sched_pill_a11y_upcoming">다음 실행</string>
+        <string name="sched_pill_a11y_run_of">%2$d회 중 %1$d회차</string>
+        <string name="sched_pill_a11y_run">%1$d회차</string>
+        <string name="sched_pill_a11y_next_in">다음 실행까지 %1$s</string>
+        <string name="sched_pill_a11y_more">외 %1$d개</string>
+        <string name="sched_pill_a11y_hint">작업 세부 정보를 엽니다</string>
+        <string name="sessionlist_folder_matching_chats">일치하는 채팅 %1$d개</string>
+        <string name="sessionlist_folder_matches_hidden">일치 항목 %1$d개 숨김</string>
+        <string name="terminal_copy_all">모두 복사</string>
+        <string name="terminal_copied_all">복사됨</string>
+        <string name="thinking_show_full">전체 생각 보기</string>
+        <string name="thinking_full_title">전체 생각</string>
+        <string name="thinking_full_char_count">%1$s자</string>
+        <string name="thinking_full_load_more">더 불러오기</string>
+        <string name="thinking_full_copy_failed">너무 길어 복사할 수 없습니다</string>
+        <string name="tool_fold_setting_title">연속된 도구 호출 접기</string>
+        <string name="tool_fold_section">도구 호출</string>
+        <string name="tool_fold_setting_footer">연속된 도구 호출을 한 줄로 표시합니다. 탭하면 각 호출을 볼 수 있습니다.</string>
+        <string name="tool_fold_ran_n_tools">도구 %1$d개 실행</string>
+        <string name="tool_fold_n_failed">%1$d개 실패</string>
+        <string name="tool_fold_n_cancelled">%1$d개 취소됨</string>
+        <string name="tool_fold_expand_hint">각 도구 호출을 표시합니다</string>
+        <string name="tool_fold_collapse_hint">도구 호출을 숨깁니다</string>
 </resources>

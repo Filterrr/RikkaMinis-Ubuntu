@@ -948,144 +948,144 @@
     <string name="rootfs_reset_backup_confirm_button">Zurücksetzen &amp; Sichern</string>
 
     <!-- T172 — components / onboarding / preview i18n -->
-    <string name="common_back">Zurück</string>
-    <string name="common_close">Schließen</string>
-    <string name="common_skip">Überspringen</string>
-    <string name="common_next">Weiter</string>
-    <string name="onboarding_welcome_title">Willkommen bei RikkaMinis</string>
-    <string name="onboarding_welcome_subtitle">Ihr KI-Agent mit Terminal-, Browser- und nativem Gerätezugriff.</string>
-    <string name="onboarding_get_started">Loslegen</string>
-    <string name="onboarding_provider_title">Anbieter hinzufügen</string>
-    <string name="onboarding_provider_subtitle">Geben Sie einen API-Schlüssel für mindestens einen Anbieter ein, um zu beginnen.</string>
-    <string name="onboarding_provider_api_key_label">%1$s API-Schlüssel</string>
-    <string name="onboarding_save_api_key">API-Schlüssel speichern</string>
-    <string name="onboarding_saved">Gespeichert</string>
-    <string name="onboarding_select_models_title">Modelle auswählen</string>
-    <string name="onboarding_select_models_subtitle">Wählen Sie bis zu 3 Modelle für Ihre Standardgruppe.</string>
-    <string name="onboarding_search_models">Modelle suchen</string>
-    <string name="onboarding_filter_models">Modelle filtern</string>
-    <string name="onboarding_done_count">Fertig (%1$d/3)</string>
-    <string name="onboarding_loading_models">Modelle werden geladen…</string>
-    <string name="webpreview_close">Schließen</string>
-    <string name="webpreview_stop">Laden stoppen</string>
-    <string name="webpreview_reload">Neu laden</string>
-    <string name="webpreview_share">Teilen</string>
-    <string name="webpreview_open_external">Im externen Browser öffnen</string>
-    <string name="webpreview_open_in_browser">Im Browser öffnen</string>
-    <string name="webpreview_open_fullscreen">Vollbild öffnen</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     <!-- T172 — sandbox / sessions / browser / terminal i18n -->
-    <string name="filebrowser_title">Dateien</string>
-    <string name="filebrowser_empty_folder">Leerer Ordner</string>
-    <string name="filebrowser_delete_title">„%1$s“ löschen?</string>
-    <string name="filebrowser_delete_message">Diese Aktion kann nicht rückgängig gemacht werden.</string>
-    <string name="filebrowser_error_title">Fehler</string>
-    <string name="filebrowser_sort_action">Sortieren</string>
-    <string name="filebrowser_sort_ascending">Aufsteigend</string>
-    <string name="filebrowser_sort_descending">Absteigend</string>
-    <string name="filebrowser_sort_folders_first">Ordner zuerst</string>
-    <string name="filebrowser_sort_name">Name</string>
-    <string name="filebrowser_sort_modified">Änderungsdatum</string>
-    <string name="filebrowser_sort_size">Größe</string>
-    <string name="filebrowser_sort_kind">Art</string>
-    <string name="filepreview_share">Teilen</string>
-    <string name="action_print">Drucken</string>
-    <string name="filepreview_save_to_gallery">In Galerie speichern</string>
-    <string name="filepreview_save_as">Speichern unter…</string>
-    <string name="filepreview_loading">Wird geladen…</string>
-    <string name="filepreview_loading_pdf">PDF wird geladen…</string>
-    <string name="filepreview_loading_archive">Archiv wird gelesen…</string>
-    <string name="filepreview_open_externally">Extern öffnen</string>
-    <string name="filepreview_office_subtitle">Office-Dokumente werden in einem externen Viewer angezeigt.</string>
-    <string name="filepreview_pdf_render_failed">PDF konnte nicht gerendert werden: %1$s</string>
-    <string name="filepreview_pdf_empty">Leeres Dokument</string>
-    <string name="filepreview_image_decode_error">Bild konnte nicht dekodiert werden</string>
-    <string name="filepreview_image_load_error">Bild konnte nicht geladen werden</string>
-    <string name="filepreview_file_read_error">Datei konnte nicht gelesen werden</string>
-    <string name="filepreview_csv_parse_error">CSV konnte nicht geparst werden</string>
-    <string name="filepreview_archive_read_error">Archiv konnte nicht gelesen werden</string>
-    <string name="filepreview_pdf_render_error">PDF konnte nicht gerendert werden</string>
-    <string name="filepreview_page_n">Seite %1$d</string>
-    <string name="sessionlist_section_pinned">Angeheftet</string>
-    <string name="sessionlist_section_today">Heute</string>
-    <string name="sessionlist_section_yesterday">Gestern</string>
-    <string name="sessionlist_section_this_week">Diese Woche</string>
-    <string name="sessionlist_section_this_month">Diesen Monat</string>
-    <string name="sessionlist_section_earlier">Früher</string>
-    <string name="sessionlist_select_title">Sitzungen auswählen</string>
-    <string name="sessionlist_n_selected">%1$d ausgewählt</string>
-    <string name="sessionlist_select_all">Alle auswählen</string>
-    <string name="sessionlist_deselect_all">Auswahl aufheben</string>
-    <string name="sessionlist_select_action">Auswählen</string>
-    <string name="sessionlist_settings">Einstellungen</string>
-    <string name="sessionlist_shell">Shell</string>
-    <string name="sessionlist_shell_terminal">Shell-Terminal</string>
-    <string name="sessionlist_rootfs_management">Rootfs-Verwaltung</string>
-    <string name="sessionlist_open_browser">Browser öffnen</string>
-    <string name="sessionlist_browser_settings">Browser-Einstellungen</string>
-    <string name="sessionlist_pin">Anheften</string>
-    <string name="sessionlist_unpin">Lösen</string>
-    <string name="sessionlist_export">Exportieren</string>
-    <string name="sessionlist_export_json">JSON</string>
-    <string name="sessionlist_export_plain">Klartext</string>
-    <string name="sessionlist_edit_title_category">Titel und Kategorie bearbeiten</string>
-    <string name="sessionlist_regenerate_title">Titel neu erzeugen</string>
-    <string name="sessionlist_regenerating_title">Titel wird neu erzeugt…</string>
-    <string name="sessionlist_duplicate">Duplizieren</string>
-    <string name="sessionlist_search_action">Suchen</string>
-    <string name="sessionlist_dismiss">Schließen</string>
-    <string name="sessionlist_delete_one_title">Konversation löschen?</string>
-    <string name="sessionlist_delete_n_title">%1$d Konversationen löschen?</string>
-    <string name="sessionlist_delete_message">Diese Aktion kann nicht rückgängig gemacht werden.</string>
-    <string name="browser_title">Browser</string>
-    <string name="browser_settings_title">Browser-Einstellungen</string>
-    <string name="browser_new_tab">Neuer Tab</string>
-    <string name="browser_history_action">Verlauf</string>
-    <string name="browser_close_tab">Tab schließen</string>
-    <string name="browser_search_placeholder">Suchen oder URL eingeben</string>
-    <string name="browser_no_tab_open">Kein Tab geöffnet</string>
-    <string name="browser_enter_url_hint">Geben Sie oben eine URL ein, um zu starten</string>
-    <string name="browser_nav_back">Zurück</string>
-    <string name="browser_nav_forward">Vorwärts</string>
-    <string name="browser_stop">Stoppen</string>
-    <string name="browser_reload">Neu laden</string>
-    <string name="browser_minis_browsing">RikkaMinis surft</string>
-    <string name="chat_typing_indicator">%1$s denkt nach</string>
-    <string name="chat_input_placeholder">Nachricht an %1$s (@ um Dateien zu erwähnen)</string>
-    <string name="browser_takeover">Übernehmen</string>
-    <string name="browser_settings_done">Fertig</string>
-    <string name="browser_settings_user_agent">User Agent</string>
-    <string name="browser_settings_ua_mobile_chrome">Mobile Chrome (Android)</string>
-    <string name="browser_settings_ua_desktop_chrome">Desktop Chrome (Linux)</string>
-    <string name="browser_settings_ua_custom">Benutzerdefiniert</string>
-    <string name="browser_settings_custom_ua_label">Benutzerdefinierte User-Agent-Zeichenfolge</string>
-    <string name="browser_settings_apply">Anwenden</string>
-    <string name="browser_settings_idle_timeout">Timeout für inaktive Tabs</string>
-    <string name="browser_settings_idle_timeout_desc">Ungenutzte Tabs werden nach dieser Anzahl Minuten geschlossen, um Speicher freizugeben.</string>
-    <string name="browser_settings_minutes_label">Minuten</string>
-    <string name="browser_settings_cookies_title">Cookies und Websitedaten</string>
-    <string name="browser_settings_filter_by_domain">Nach Domain filtern</string>
-    <string name="browser_settings_no_domains_match">Keine Domain entspricht „%1$s“</string>
-    <string name="browser_settings_cookies_stored">Cookies werden auf diesem Gerät gespeichert</string>
-    <string name="browser_settings_no_cookies">Keine Cookies gespeichert</string>
-    <string name="browser_settings_clear_cookies_for">Cookies für %1$s löschen</string>
-    <string name="browser_settings_clear_all_cookies">Alle Cookies und Daten löschen</string>
-    <string name="browser_settings_clear_all_dialog_title">Alle Websitedaten löschen?</string>
-    <string name="browser_settings_clear_all_dialog_message">Dadurch werden alle Cookies und Websitedaten entfernt. Sie werden von allen Websites abgemeldet.</string>
-    <string name="browser_settings_clear">Löschen</string>
-    <string name="browser_history_title">Verlauf</string>
-    <string name="browser_history_clear">Löschen</string>
-    <string name="browser_history_done">Fertig</string>
-    <string name="browser_history_search">Verlauf durchsuchen</string>
-    <string name="browser_history_empty_title">Kein Browserverlauf</string>
-    <string name="browser_history_empty_subtitle">Verlauf wird 7 Tage aufbewahrt</string>
-    <string name="browser_history_results">Ergebnisse</string>
-    <string name="browser_history_clear_dialog_title">Browserverlauf löschen?</string>
-    <string name="browser_history_clear_dialog_message">Dadurch wird der gesamte Browserverlauf entfernt. Dies kann nicht rückgängig gemacht werden.</string>
-    <string name="terminal_title">RikkaMinis-Shell</string>
-    <string name="terminal_clear">Löschen</string>
-    <string name="terminal_show_keyboard">Anzeigen</string>
-    <string name="terminal_hide_keyboard">Ausblenden</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     <!-- T172-A providers / models / settings i18n -->
     <string name="provider_list_providers">KI-Anbieter</string>
@@ -1534,15 +1534,15 @@
     <string name="sessionlist_welcome_step3_locked">Schließe zuerst Schritt 2 ab</string>
     <string name="sessionlist_welcome_step_done">Fertig</string>
     <!-- T-selection-add-to-input — Aktion im Auswahlmenü beim langen Drücken -->
-    <string name="selection_add_to_chat_input">Zum Eingabefeld hinzufügen</string>
+
     <string name="selection_quote">Zitieren</string>
     <!-- T-minis-textkit Auswahlmenü-Tasten -->
-    <string name="selection_copy">Kopieren</string>
-    <string name="selection_copy_markdown">Markdown kopieren</string>
-    <string name="selection_copy_rich_text">Rich Text kopieren</string>
-    <string name="selection_copied_toast">Kopiert: %1$s</string>
-    <string name="selection_copied_as_markdown_toast">Als Markdown kopiert</string>
-    <string name="selection_copied_as_rich_text_toast">Als Rich Text kopiert</string>
+
+
+
+
+
+
     <string name="composer_swipe_release_to_send">Loslassen zum Senden</string>
     <string name="composer_swipe_release_to_queue">Loslassen zum Einreihen</string>
     <string name="chat_message_large_collapsed_title">Großer Inhalt (%1$s)</string>
@@ -1582,75 +1582,75 @@
     <string name="file_share_failed_toast">Teilen fehlgeschlagen: %1$s</string>
     <string name="file_print_failed_toast">Drucken fehlgeschlagen: %1$s</string>
     <string name="debug_trigger_crash_menu">Absturz auslösen (Debug)</string>
-    <string name="filebrowser_copy_abs_path">Absoluten Pfad kopieren</string>
-    <string name="filebrowser_copy_abs_path_toast">Pfad kopiert</string>
+
+
     <!-- [T-mcp-i18n-android] MCP Integrations UI -->
-    <string name="settings_mcp">MCP-Integrationen</string>
-    <string name="settings_mcp_subtitle">Model-Context-Protocol-Server verbinden</string>
-    <string name="mcp_title">MCP-Integrationen</string>
-    <string name="mcp_add">MCP-Server hinzufügen</string>
-    <string name="mcp_edit">MCP-Server bearbeiten</string>
-    <string name="mcp_section_servers">Server</string>
-    <string name="mcp_section_footer">MCP-Server ermöglichen dem Agenten, externe Tools über RikkaMinis-mcp-cli aufzurufen. Konfigurationen werden in /var/minis/mcp-servers/servers.json gespeichert (Claude-Desktop-kompatibel).</string>
-    <string name="mcp_empty_title">Keine MCP-Server</string>
-    <string name="mcp_empty_action">Füge mit der +-Schaltfläche einen Server hinzu.</string>
-    <string name="mcp_transport_http">HTTP</string>
-    <string name="mcp_transport_sse">SSE</string>
-    <string name="mcp_transport_stdio">STDIO</string>
-    <string name="mcp_tab_form">Formular</string>
-    <string name="mcp_tab_import">JSON importieren</string>
-    <string name="mcp_form_name">Name</string>
-    <string name="mcp_form_name_placeholder">z. B. notion</string>
-    <string name="mcp_form_note">Notiz (für den Agenten sichtbar)</string>
-    <string name="mcp_form_note_placeholder">Wofür dieser Server ist</string>
-    <string name="mcp_form_url">Server-URL</string>
-    <string name="mcp_form_url_placeholder">https://mcp.example.com/mcp</string>
-    <string name="mcp_form_headers">Header (einer pro Zeile, Key: Value)</string>
-    <string name="mcp_form_headers_placeholder">Authorization: Bearer $TOKEN</string>
-    <string name="mcp_form_command">Befehl</string>
-    <string name="mcp_form_command_placeholder">npx</string>
-    <string name="mcp_form_args">Argumente (durch Leerzeichen getrennt)</string>
-    <string name="mcp_form_args_placeholder">-y @modelcontextprotocol/server-github</string>
-    <string name="mcp_form_env">Umgebungsvariablen (eine pro Zeile, KEY=VALUE)</string>
-    <string name="mcp_form_env_placeholder">GITHUB_TOKEN=$GITHUB_TOKEN</string>
-    <string name="mcp_form_env_insert_app_var">App-Variable einfügen</string>
-    <string name="mcp_form_env_clear">Löschen</string>
-    <string name="mcp_form_env_clear_confirm_title">Umgebungsvariablen löschen?</string>
-    <string name="mcp_form_env_clear_confirm_message">Dies entfernt alle Umgebungsvariablen für diesen Server. Das kann nicht rückgängig gemacht werden.</string>
-    <string name="mcp_env_picker_title">App-Umgebungsvariablen</string>
-    <string name="mcp_env_picker_empty">Keine App-Umgebungsvariablen – füge sie unter Einstellungen → Umgebungsvariablen hinzu.</string>
-    <string name="mcp_form_save">Sichern</string>
-    <string name="mcp_form_oauth_section">OAuth (optional)</string>
-    <string name="mcp_form_oauth_authorized">Autorisiert</string>
-    <string name="mcp_form_oauth_client_id">Client-ID</string>
-    <string name="mcp_form_oauth_client_id_placeholder">OAuth-Client-ID</string>
-    <string name="mcp_form_oauth_client_secret">Client-Secret</string>
-    <string name="mcp_form_oauth_client_secret_placeholder">Optional; verschlüsselt gespeichert</string>
-    <string name="mcp_form_oauth_auth_endpoint">Autorisierungs-Endpunkt</string>
-    <string name="mcp_form_oauth_auth_endpoint_placeholder">https://…/authorize</string>
-    <string name="mcp_form_oauth_token_endpoint">Token-Endpunkt</string>
-    <string name="mcp_form_oauth_token_endpoint_placeholder">https://…/token</string>
-    <string name="mcp_form_oauth_scopes">Bereiche</string>
-    <string name="mcp_form_oauth_scopes_placeholder">Durch Leerzeichen getrennt, z. B. openid email</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="mcp_form_oauth_redirect_uri">Weiterleitungs-URI</string>
     <string name="mcp_form_oauth_redirect_uri_placeholder">Optional; Standard-Loopback http://localhost:54546/callback</string>
-    <string name="mcp_form_oauth_authorize">Autorisieren</string>
-    <string name="mcp_form_oauth_reauthorize">Neu autorisieren</string>
-    <string name="mcp_form_oauth_sign_out">Abmelden</string>
-    <string name="mcp_form_oauth_incomplete">Bitte zuerst Client-ID, Autorisierungs- und Token-Endpunkt eingeben.</string>
-    <string name="mcp_form_error_no_name">Servername ist erforderlich.</string>
-    <string name="mcp_form_error_no_transport">Gib eine URL (HTTP) oder einen Befehl (STDIO) ein.</string>
-    <string name="mcp_import_instruction">Füge eine mcpServers-JSON-Konfiguration aus Claude Desktop / Cursor ein.</string>
-    <string name="mcp_import_placeholder">{"mcpServers": {"notion": {"url": "…"}}}</string>
-    <string name="mcp_import_found">%1$d Server gefunden</string>
-    <string name="mcp_import_none">Im eingefügten JSON wurden keine gültigen Server gefunden.</string>
-    <string name="mcp_import_submit">Importieren</string>
-    <string name="mcp_delete_title">%1$s löschen?</string>
-    <string name="mcp_delete_message">Dies entfernt den Server aus servers.json. Das kann nicht rückgängig gemacht werden.</string>
-    <string name="session_mcps_title">MCPs in der Sitzung</string>
-    <string name="session_mcps_footer">MCP-Server nur für diese Sitzung umschalten. Standardwerte stammen aus Einstellungen → MCP-Integrationen.</string>
-    <string name="session_mcps_empty_title">Keine MCP-Server</string>
-    <string name="session_mcps_empty_subtitle">Füge Server unter Einstellungen → MCP-Integrationen hinzu.</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="error_empty_response_generic">Das Modell hat eine leere Antwort zurückgegeben. Bitte erneut versuchen oder das Modell wechseln.</string>
     <string name="error_all_models_failed">Verbindung fehlgeschlagen — %1$d Modelle versucht, keines verfügbar.</string>
     <string name="error_tech_detail">Technische Details</string>
@@ -2552,4 +2552,166 @@
         <string name="mcp_signin_not_signed_in">Nicht angemeldet</string>
         <string name="mcp_signin_sign_in">Anmelden</string>
         <string name="mcp_signin_reset_confirm">Zurücksetzen</string>
+        <string name="backup_history_log_omitted">Ältere Zeilen ausgelassen: %1$d</string>
+        <string name="backup_history_log_show_all">Alle anzeigen (%1$d Zeilen)</string>
+        <string name="backup_restore_merge_footer">Beim Wiederherstellen wird die Sicherung mit diesem Gerät zusammengeführt. Gibt es ein Element auf beiden Seiten – einen Anbieter, die Einstellungen eines Modells oder eine Modellgruppe mit demselben Namen –, wird die Version aus der Sicherung verwendet, auch wenn die auf diesem Gerät neuer ist. Das gilt auch für API Keys; ein auf diesem Gerät angemeldetes Konto bleibt erhalten, sofern seine Anmeldung nicht abgelaufen ist. Was nur auf diesem Gerät existiert, wird nicht gelöscht.</string>
+        <string name="backup_restore_creds_restored">Für %1$d Anbieter wurden Zugangsdaten aus der Sicherung wiederhergestellt. Die API Keys aus der Sicherung ersetzen die auf diesem Gerät; ein auf diesem Gerät angemeldetes Konto bleibt erhalten, sofern seine Anmeldung nicht abgelaufen war.</string>
+        <string name="backup_restore_creds_kept">Es wurden keine Zugangsdaten geändert: Die API Keys auf diesem Gerät stimmen bereits mit der Sicherung überein, und angemeldete Konten wurden beibehalten, weil ihre Anmeldung nicht als abgelaufen markiert ist.</string>
+        <string name="bg_service_notification_text_completed_no_count">Abgeschlossen in %1$s</string>
+        <string name="chat_search_no_results">Keine Ergebnisse</string>
+        <string name="chat_search_clear">Löschen</string>
+        <string name="chat_search_done">Fertig</string>
+        <string name="config_audit_detail_status">Status</string>
+        <string name="config_audit_detail_reverted">Rückgängig gemacht</string>
+        <string name="config_confirm_title_one">Änderung bestätigen</string>
+        <string name="config_confirm_title_many">%1$d Änderungen bestätigen</string>
+        <string name="config_confirm_cancel">Abbrechen</string>
+        <string name="config_confirm_apply">Anwenden</string>
+        <string name="config_confirm_reject_all">Alle ablehnen</string>
+        <string name="config_confirm_risk_destructive">Dies kann spätere Tool-Aufrufe beeinflussen.</string>
+        <string name="config_confirm_risk_sensitive">Umkehrbar, aber einen kurzen Blick wert.</string>
+        <string name="cfgr_api_key">API Key</string>
+        <string name="cfgr_all_models">Alle Modelle</string>
+        <string name="cfgr_allow_minis_config">minis-config erlauben</string>
+        <string name="cfgr_applies_to">Gilt für</string>
+        <string name="cfgr_audio_input">Audioeingabe</string>
+        <string name="cfgr_audio_output">Audioausgabe</string>
+        <string name="cfgr_automatic">Automatisch</string>
+        <string name="cfgr_chinese">Chinesisch</string>
+        <string name="cfgr_custom">Benutzerdefiniert</string>
+        <string name="cfgr_custom_user_agent">Benutzerdefinierter User-Agent</string>
+        <string name="cfgr_dark">Dunkel</string>
+        <string name="cfgr_default">Standard</string>
+        <string name="cfgr_disabled">Deaktiviert</string>
+        <string name="cfgr_display_name">Anzeigename</string>
+        <string name="cfgr_enabled">Aktiviert</string>
+        <string name="cfgr_english">Englisch</string>
+        <string name="cfgr_hidden">Ausgeblendet</string>
+        <string name="cfgr_high">Hoch</string>
+        <string name="cfgr_image_input">Bildeingabe</string>
+        <string name="cfgr_image_output">Bildausgabe</string>
+        <string name="cfgr_label">Bezeichnung</string>
+        <string name="cfgr_light">Hell</string>
+        <string name="cfgr_low">Niedrig</string>
+        <string name="cfgr_max">Max</string>
+        <string name="cfgr_med">Mittel</string>
+        <string name="cfgr_medium">Mittel</string>
+        <string name="cfgr_models">Modelle</string>
+        <string name="cfgr_name">Name</string>
+        <string name="cfgr_not_set">Nicht festgelegt</string>
+        <string name="cfgr_note">Notiz</string>
+        <string name="cfgr_off">Aus</string>
+        <string name="cfgr_on">Ein</string>
+        <string name="cfgr_pdf_input">PDF-Eingabe</string>
+        <string name="cfgr_privacy_mode">Datenschutzmodus</string>
+        <string name="cfgr_send">Senden</string>
+        <string name="cfgr_status">Status</string>
+        <string name="cfgr_system">System</string>
+        <string name="cfgr_theme">Design</string>
+        <string name="cfgr_ultra">Ultra</string>
+        <string name="cfgr_video_input">Videoeingabe</string>
+        <string name="cfgr_video_output">Videoausgabe</string>
+        <string name="cfgr_xhigh">Sehr hoch</string>
+        <string name="cfgr_fold_consecutive_tool_calls">Aufeinanderfolgende Tool-Aufrufe zusammenfassen</string>
+        <string name="copy_code_block">Code kopieren</string>
+        <string name="env_var_status_disabled">Deaktiviert</string>
+        <string name="env_var_status_duplicate">Doppelter Name</string>
+        <string name="env_var_enabled_toggle">Aktiviert</string>
+        <string name="env_var_enabled_footer">Wenn aus, bleiben Wert und Notiz erhalten, aber die Variable wird nicht an Shells, Terminals oder MCP-Server übergeben.</string>
+        <string name="env_var_disabled_highlight">Diese Variable ist deaktiviert. Schalte sie ein, um sie wieder zu verwenden.</string>
+        <string name="env_var_action_disable">Deaktivieren</string>
+        <string name="env_var_action_enable">Aktivieren</string>
+        <string name="mcp_form_env_disabled_warning">%1$s ist deaktiviert und wird als leerer Wert übergeben.</string>
+        <string name="filebrowser_delete_mount_point_refused">„%1$s“ ist ein Ordner, den Minis hier einhängt, daher kann er im Dateibrowser nicht gelöscht werden. Es wurde nichts gelöscht. Externe Ordner entfernst du unter Einstellungen › Externe Ordner einbinden.</string>
+        <string name="sessionlist_folder_show_more">%1$d weitere anzeigen (%2$d übrig)</string>
+        <string name="provider_detail_hidden_models_group">Ausgeblendete Modelle (%1$d)</string>
+        <string name="provider_detail_delete_api_model_confirm">\"%1$s\" löschen? Wenn der Anbieter es wieder auflistet, kann es beim Aktualisieren der Modellliste zurückkehren.</string>
+        <string name="network_title">Netzwerk</string>
+        <string name="network_default_route">Standardroute</string>
+        <string name="network_default_route_footer">Gilt für alle Bereiche, die auf „Standard folgen“ stehen. Adressen in deinem Tailnet laufen immer über Tailscale, solange es eingeschaltet ist – unabhängig von der Route.</string>
+        <string name="network_tailscale_footer">Läuft innerhalb von Minis, ohne VPN-Profil: Nur Verbindungen von Minis selbst erreichen dein Tailnet, und nur solange Minis läuft. „Subnetzrouten verwenden“ leitet Adressen, die andere Geräte freigeben (etwa ein Heimnetz), über Tailscale.</string>
+        <string name="network_status">Status</string>
+        <string name="network_status_starting">Wird gestartet …</string>
+        <string name="network_status_connected">Verbunden</string>
+        <string name="network_status_not_logged_in">Nicht angemeldet</string>
+        <string name="network_status_connecting">Verbinde…</string>
+        <string name="network_status_off">Aus</string>
+        <string name="network_login_browser">Im Browser anmelden</string>
+        <string name="network_copy_login_link">Anmeldelink kopieren</string>
+        <string name="network_login_auth_key">Mit Auth Key anmelden</string>
+        <string name="network_device_name">Gerätename</string>
+        <string name="network_device_name_automatic">Automatisch</string>
+        <string name="network_use_subnet_routes">Subnetzrouten verwenden</string>
+        <string name="network_exit_node">Exit-Node</string>
+        <string name="network_exit_node_none">Keine</string>
+        <string name="network_peer_offline">%1$s (offline)</string>
+        <string name="network_devices">Geräte</string>
+        <string name="network_sign_out">Abmelden</string>
+        <string name="network_sign_out_clear_ellipsis">Abmelden und löschen …</string>
+        <string name="network_sign_out_clear_title">Abmelden und dieses Gerät aus Tailscale entfernen?</string>
+        <string name="network_sign_out_clear">Abmelden und löschen</string>
+        <string name="network_sign_out_clear_message">Der Geräteschlüssel wird gelöscht. Wenn du Tailscale wieder einschaltest, wird dieses Gerät als neue Maschine hinzugefügt.</string>
+        <string name="network_proxies">Proxys</string>
+        <string name="network_add_proxy">Proxy hinzufügen</string>
+        <string name="network_edit_proxy">Proxy bearbeiten</string>
+        <string name="network_used_by">Verwendet von</string>
+        <string name="network_scope_shell">Shell</string>
+        <string name="network_scope_browser">Browser</string>
+        <string name="network_scope_backup">Sicherung</string>
+        <string name="network_route_follow_default">Standard folgen</string>
+        <string name="network_route_direct">Direkt</string>
+        <string name="network_proxy_name">Name (optional)</string>
+        <string name="network_proxy_type">Typ</string>
+        <string name="network_proxy_server">Server</string>
+        <string name="network_proxy_authentication">Authentifizierung</string>
+        <string name="network_proxy_password">Passwort</string>
+        <string name="network_proxy_bypass">Bypass</string>
+        <string name="network_proxy_bypass_footer">Diese Hosts werden direkt verbunden. Einträge mit Kommas oder Zeilenumbrüchen trennen; „*.example.com“ gilt auch für Subdomains. Lokale Adressen umgehen den Proxy immer.</string>
+        <string name="network_proxy_test">Verbindung testen</string>
+        <string name="network_proxy_test_ok">Verbunden in %1$d ms</string>
+        <string name="network_proxy_delete">Proxy löschen</string>
+        <string name="network_cancel">Abbrechen</string>
+        <string name="network_save">Sichern</string>
+        <string name="network_auth_key_footer">Erstelle einen Auth Key in der Tailscale-Admin-Konsole unter Einstellungen &gt; Schlüssel. Er wird einmal zum Hinzufügen dieses Geräts verwendet und nicht gespeichert.</string>
+        <string name="network_log_in">Anmelden</string>
+        <string name="network_provider_route">Netzwerk</string>
+        <string name="network_provider_route_footer">Wie sich die Anfragen dieses Anbieters verbinden. Tailscale und Proxys richtest du unter Einstellungen &gt; Netzwerk ein.</string>
+        <string name="network_routing_title">Netzwerk-Routing</string>
+        <string name="picker_unavailable">This device has no system file picker.</string>
+        <string name="sched_pill_running">Läuft</string>
+        <string name="sched_pill_waiting">Wartet</string>
+        <string name="sched_pill_run_now">Jetzt ausführen</string>
+        <string name="sched_pill_hide">Diesen Countdown ausblenden</string>
+        <string name="sched_pill_cancel_all">Alle geplanten Aufgaben abbrechen</string>
+        <string name="sched_pill_cancel_all_title">Alle geplanten Aufgaben abbrechen?</string>
+        <string name="sched_pill_cancel_all_confirm">Alle abbrechen</string>
+        <string name="sched_pill_not_now">Nicht jetzt</string>
+        <string name="sched_pill_cancel_all_message">Alle in dieser Unterhaltung noch geplanten Aufgaben werden abgebrochen.</string>
+        <string name="sched_pill_a11y_title">Anstehende geplante Aufgabe</string>
+        <string name="sched_pill_a11y_running">Ausführung läuft</string>
+        <string name="sched_pill_a11y_waiting">Wartet auf eine andere Aufgabe</string>
+        <string name="sched_pill_a11y_upcoming_left">Nächste Ausführung · noch %1$d</string>
+        <string name="sched_pill_a11y_upcoming">Nächste Ausführung</string>
+        <string name="sched_pill_a11y_run_of">Ausführung %1$d von %2$d</string>
+        <string name="sched_pill_a11y_run">Ausführung %1$d</string>
+        <string name="sched_pill_a11y_next_in">Nächste Ausführung in %1$s</string>
+        <string name="sched_pill_a11y_more">+%1$d weitere</string>
+        <string name="sched_pill_a11y_hint">Öffnet die Aufgabendetails</string>
+        <string name="sessionlist_folder_matching_chats">%1$d passende Chats</string>
+        <string name="sessionlist_folder_matches_hidden">%1$d Treffer ausgeblendet</string>
+        <string name="terminal_copy_all">Alles kopieren</string>
+        <string name="terminal_copied_all">Kopiert</string>
+        <string name="thinking_show_full">Gesamtes Denken anzeigen</string>
+        <string name="thinking_full_title">Vollständiges Denken</string>
+        <string name="thinking_full_char_count">%1$s Zeichen</string>
+        <string name="thinking_full_load_more">Mehr laden</string>
+        <string name="thinking_full_copy_failed">Zu lang zum Kopieren</string>
+        <string name="tool_fold_setting_title">Aufeinanderfolgende Tool-Aufrufe zusammenfassen</string>
+        <string name="tool_fold_section">Tool-Aufrufe</string>
+        <string name="tool_fold_setting_footer">Aufeinanderfolgende Tool-Aufrufe werden als eine Zeile angezeigt. Tippe darauf, um jeden Aufruf zu sehen.</string>
+        <string name="tool_fold_ran_n_tools">%1$d Tools ausgeführt</string>
+        <string name="tool_fold_n_failed">%1$d fehlgeschlagen</string>
+        <string name="tool_fold_n_cancelled">%1$d abgebrochen</string>
+        <string name="tool_fold_expand_hint">Zeigt jeden Tool-Aufruf</string>
+        <string name="tool_fold_collapse_hint">Blendet die Tool-Aufrufe aus</string>
 </resources>

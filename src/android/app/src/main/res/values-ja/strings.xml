@@ -951,144 +951,144 @@
     <string name="rootfs_reset_backup_confirm_button">リセット＆バックアップ</string>
 
     <!-- T172 — components / onboarding / preview i18n -->
-    <string name="common_back">戻る</string>
-    <string name="common_close">閉じる</string>
-    <string name="common_skip">スキップ</string>
-    <string name="common_next">次へ</string>
-    <string name="onboarding_welcome_title">RikkaMinis へようこそ</string>
-    <string name="onboarding_welcome_subtitle">ターミナル、ブラウザ、ネイティブデバイスへのアクセスを備えた AI エージェント。</string>
-    <string name="onboarding_get_started">はじめる</string>
-    <string name="onboarding_provider_title">プロバイダーを追加</string>
-    <string name="onboarding_provider_subtitle">少なくとも 1 つのプロバイダーの API キーを入力して開始します。</string>
-    <string name="onboarding_provider_api_key_label">%1$s API キー</string>
-    <string name="onboarding_save_api_key">API キーを保存</string>
-    <string name="onboarding_saved">保存しました</string>
-    <string name="onboarding_select_models_title">モデルを選択</string>
-    <string name="onboarding_select_models_subtitle">デフォルトグループに最大 3 つのモデルを選択してください。</string>
-    <string name="onboarding_search_models">モデルを検索</string>
-    <string name="onboarding_filter_models">モデルを絞り込み</string>
-    <string name="onboarding_done_count">完了 (%1$d/3)</string>
-    <string name="onboarding_loading_models">モデルを読み込んでいます…</string>
-    <string name="webpreview_close">閉じる</string>
-    <string name="webpreview_stop">読み込みを停止</string>
-    <string name="webpreview_reload">再読み込み</string>
-    <string name="webpreview_share">共有</string>
-    <string name="webpreview_open_external">外部ブラウザで開く</string>
-    <string name="webpreview_open_in_browser">ブラウザで開く</string>
-    <string name="webpreview_open_fullscreen">フルスクリーンで開く</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     <!-- T172 — sandbox / sessions / browser / terminal i18n -->
-    <string name="filebrowser_title">ファイル</string>
-    <string name="filebrowser_empty_folder">空のフォルダ</string>
-    <string name="filebrowser_delete_title">“%1$s” を削除しますか？</string>
-    <string name="filebrowser_delete_message">この操作は元に戻せません。</string>
-    <string name="filebrowser_error_title">エラー</string>
-    <string name="filebrowser_sort_action">並べ替え</string>
-    <string name="filebrowser_sort_ascending">昇順</string>
-    <string name="filebrowser_sort_descending">降順</string>
-    <string name="filebrowser_sort_folders_first">フォルダを先頭に</string>
-    <string name="filebrowser_sort_name">名前</string>
-    <string name="filebrowser_sort_modified">更新日</string>
-    <string name="filebrowser_sort_size">サイズ</string>
-    <string name="filebrowser_sort_kind">種類</string>
-    <string name="filepreview_share">共有</string>
-    <string name="action_print">印刷</string>
-    <string name="filepreview_save_to_gallery">ギャラリーに保存</string>
-    <string name="filepreview_save_as">名前を付けて保存…</string>
-    <string name="filepreview_loading">読み込み中…</string>
-    <string name="filepreview_loading_pdf">PDF を読み込んでいます…</string>
-    <string name="filepreview_loading_archive">アーカイブを読み込み中…</string>
-    <string name="filepreview_open_externally">外部アプリで開く</string>
-    <string name="filepreview_office_subtitle">Office ドキュメントは外部ビューアでプレビューします。</string>
-    <string name="filepreview_pdf_render_failed">PDF をレンダリングできません：%1$s</string>
-    <string name="filepreview_pdf_empty">空のドキュメント</string>
-    <string name="filepreview_image_decode_error">画像をデコードできません</string>
-    <string name="filepreview_image_load_error">画像の読み込みに失敗</string>
-    <string name="filepreview_file_read_error">ファイルの読み込みに失敗</string>
-    <string name="filepreview_csv_parse_error">CSV の解析に失敗</string>
-    <string name="filepreview_archive_read_error">アーカイブの読み込みに失敗</string>
-    <string name="filepreview_pdf_render_error">PDF レンダリングに失敗</string>
-    <string name="filepreview_page_n">%1$d ページ目</string>
-    <string name="sessionlist_section_pinned">ピン留め</string>
-    <string name="sessionlist_section_today">今日</string>
-    <string name="sessionlist_section_yesterday">昨日</string>
-    <string name="sessionlist_section_this_week">今週</string>
-    <string name="sessionlist_section_this_month">今月</string>
-    <string name="sessionlist_section_earlier">それ以前</string>
-    <string name="sessionlist_select_title">セッションを選択</string>
-    <string name="sessionlist_n_selected">%1$d 件選択</string>
-    <string name="sessionlist_select_all">すべて選択</string>
-    <string name="sessionlist_deselect_all">すべての選択を解除</string>
-    <string name="sessionlist_select_action">選択</string>
-    <string name="sessionlist_settings">設定</string>
-    <string name="sessionlist_shell">シェル</string>
-    <string name="sessionlist_shell_terminal">シェルターミナル</string>
-    <string name="sessionlist_rootfs_management">Rootfs 管理</string>
-    <string name="sessionlist_open_browser">ブラウザを開く</string>
-    <string name="sessionlist_browser_settings">ブラウザ設定</string>
-    <string name="sessionlist_pin">ピン留め</string>
-    <string name="sessionlist_unpin">ピンを外す</string>
-    <string name="sessionlist_export">エクスポート</string>
-    <string name="sessionlist_export_json">JSON</string>
-    <string name="sessionlist_export_plain">プレーンテキスト</string>
-    <string name="sessionlist_edit_title_category">タイトルとカテゴリを編集</string>
-    <string name="sessionlist_regenerate_title">タイトルを再生成</string>
-    <string name="sessionlist_regenerating_title">タイトルを再生成中…</string>
-    <string name="sessionlist_duplicate">複製</string>
-    <string name="sessionlist_search_action">検索</string>
-    <string name="sessionlist_dismiss">閉じる</string>
-    <string name="sessionlist_delete_one_title">この会話を削除しますか？</string>
-    <string name="sessionlist_delete_n_title">%1$d 件の会話を削除しますか？</string>
-    <string name="sessionlist_delete_message">この操作は元に戻せません。</string>
-    <string name="browser_title">ブラウザ</string>
-    <string name="browser_settings_title">ブラウザ設定</string>
-    <string name="browser_new_tab">新規タブ</string>
-    <string name="browser_history_action">履歴</string>
-    <string name="browser_close_tab">タブを閉じる</string>
-    <string name="browser_search_placeholder">検索または URL を入力</string>
-    <string name="browser_no_tab_open">開いているタブはありません</string>
-    <string name="browser_enter_url_hint">上に URL を入力して開始してください</string>
-    <string name="browser_nav_back">戻る</string>
-    <string name="browser_nav_forward">進む</string>
-    <string name="browser_stop">停止</string>
-    <string name="browser_reload">再読み込み</string>
-    <string name="browser_minis_browsing">RikkaMinis がブラウジング中</string>
-    <string name="chat_typing_indicator">%1$s が考えています</string>
-    <string name="chat_input_placeholder">%1$s にメッセージ（@ でファイルを参照）</string>
-    <string name="browser_takeover">操作引き継ぎ</string>
-    <string name="browser_settings_done">完了</string>
-    <string name="browser_settings_user_agent">ユーザーエージェント</string>
-    <string name="browser_settings_ua_mobile_chrome">モバイル Chrome (Android)</string>
-    <string name="browser_settings_ua_desktop_chrome">デスクトップ Chrome (Linux)</string>
-    <string name="browser_settings_ua_custom">カスタム</string>
-    <string name="browser_settings_custom_ua_label">カスタム User-Agent 文字列</string>
-    <string name="browser_settings_apply">適用</string>
-    <string name="browser_settings_idle_timeout">アイドルタブのタイムアウト</string>
-    <string name="browser_settings_idle_timeout_desc">未使用のタブはメモリ解放のためこの分数後に閉じられます。</string>
-    <string name="browser_settings_minutes_label">分</string>
-    <string name="browser_settings_cookies_title">Cookie とウェブサイトデータ</string>
-    <string name="browser_settings_filter_by_domain">ドメインで絞り込み</string>
-    <string name="browser_settings_no_domains_match">“%1$s” に一致するドメインはありません</string>
-    <string name="browser_settings_cookies_stored">Cookie はこの端末に保存されています</string>
-    <string name="browser_settings_no_cookies">保存された Cookie はありません</string>
-    <string name="browser_settings_clear_cookies_for">%1$s の Cookie を消去</string>
-    <string name="browser_settings_clear_all_cookies">すべての Cookie とデータを消去</string>
-    <string name="browser_settings_clear_all_dialog_title">すべてのウェブサイトデータを消去しますか？</string>
-    <string name="browser_settings_clear_all_dialog_message">すべての Cookie とウェブサイトデータが削除されます。すべてのサイトからサインアウトされます。</string>
-    <string name="browser_settings_clear">消去</string>
-    <string name="browser_history_title">履歴</string>
-    <string name="browser_history_clear">消去</string>
-    <string name="browser_history_done">完了</string>
-    <string name="browser_history_search">履歴を検索</string>
-    <string name="browser_history_empty_title">閲覧履歴はありません</string>
-    <string name="browser_history_empty_subtitle">履歴は 7 日間保持されます</string>
-    <string name="browser_history_results">結果</string>
-    <string name="browser_history_clear_dialog_title">閲覧履歴を消去しますか？</string>
-    <string name="browser_history_clear_dialog_message">すべての閲覧履歴が削除されます。この操作は元に戻せません。</string>
-    <string name="terminal_title">RikkaMinis シェル</string>
-    <string name="terminal_clear">クリア</string>
-    <string name="terminal_show_keyboard">表示</string>
-    <string name="terminal_hide_keyboard">非表示</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     <!-- T172-A providers / models / settings i18n -->
     <string name="provider_list_providers">AIプロバイダー</string>
@@ -1548,15 +1548,15 @@
     <string name="sessionlist_welcome_step3_locked">先にステップ 2 を完了してください</string>
     <string name="sessionlist_welcome_step_done">完了</string>
     <!-- T-selection-add-to-input — 長押し選択メニュー「入力欄に追加」 -->
-    <string name="selection_add_to_chat_input">入力欄に追加</string>
+
     <string name="selection_quote">引用</string>
     <!-- T-minis-textkit 選択メニューボタン -->
-    <string name="selection_copy">コピー</string>
-    <string name="selection_copy_markdown">Markdown をコピー</string>
-    <string name="selection_copy_rich_text">リッチテキストをコピー</string>
-    <string name="selection_copied_toast">コピー: %1$s</string>
-    <string name="selection_copied_as_markdown_toast">Markdown としてコピーしました</string>
-    <string name="selection_copied_as_rich_text_toast">リッチテキストとしてコピーしました</string>
+
+
+
+
+
+
     <string name="composer_swipe_release_to_send">離して送信</string>
     <string name="composer_swipe_release_to_queue">離してキューに追加</string>
     <string name="chat_message_large_collapsed_title">サイズの大きい内容（%1$s）</string>
@@ -1664,75 +1664,75 @@
     <string name="file_share_failed_toast">共有に失敗しました: %1$s</string>
     <string name="file_print_failed_toast">印刷に失敗しました: %1$s</string>
     <string name="debug_trigger_crash_menu">クラッシュを発生 (Debug)</string>
-    <string name="filebrowser_copy_abs_path">絶対パスをコピー</string>
-    <string name="filebrowser_copy_abs_path_toast">パスをコピーしました</string>
+
+
     <!-- [T-mcp-i18n-android] MCP Integrations UI -->
-    <string name="settings_mcp">MCP 連携</string>
-    <string name="settings_mcp_subtitle">Model Context Protocol サーバーを接続</string>
-    <string name="mcp_title">MCP 連携</string>
-    <string name="mcp_add">MCP サーバーを追加</string>
-    <string name="mcp_edit">MCP サーバーを編集</string>
-    <string name="mcp_section_servers">サーバー</string>
-    <string name="mcp_section_footer">MCP サーバーを使うと、エージェントが RikkaMinis-mcp-cli を介して外部ツールを呼び出せます。設定は /var/minis/mcp-servers/servers.json に保存されます（Claude Desktop 互換）。</string>
-    <string name="mcp_empty_title">MCP サーバーがありません</string>
-    <string name="mcp_empty_action">+ ボタンでサーバーを追加します。</string>
-    <string name="mcp_transport_http">HTTP</string>
-    <string name="mcp_transport_sse">SSE</string>
-    <string name="mcp_transport_stdio">STDIO</string>
-    <string name="mcp_tab_form">フォーム</string>
-    <string name="mcp_tab_import">JSON をインポート</string>
-    <string name="mcp_form_name">名前</string>
-    <string name="mcp_form_name_placeholder">例: notion</string>
-    <string name="mcp_form_note">メモ（エージェントに表示）</string>
-    <string name="mcp_form_note_placeholder">このサーバーの用途</string>
-    <string name="mcp_form_url">サーバー URL</string>
-    <string name="mcp_form_url_placeholder">https://mcp.example.com/mcp</string>
-    <string name="mcp_form_headers">ヘッダー（1 行に 1 つ、Key: Value）</string>
-    <string name="mcp_form_headers_placeholder">Authorization: Bearer $TOKEN</string>
-    <string name="mcp_form_command">コマンド</string>
-    <string name="mcp_form_command_placeholder">npx</string>
-    <string name="mcp_form_args">引数（スペース区切り）</string>
-    <string name="mcp_form_args_placeholder">-y @modelcontextprotocol/server-github</string>
-    <string name="mcp_form_env">環境変数（1 行に 1 つ、KEY=VALUE）</string>
-    <string name="mcp_form_env_placeholder">GITHUB_TOKEN=$GITHUB_TOKEN</string>
-    <string name="mcp_form_env_insert_app_var">アプリ変数を挿入</string>
-    <string name="mcp_form_env_clear">クリア</string>
-    <string name="mcp_form_env_clear_confirm_title">環境変数をクリアしますか？</string>
-    <string name="mcp_form_env_clear_confirm_message">このサーバーのすべての環境変数を削除します。この操作は取り消せません。</string>
-    <string name="mcp_env_picker_title">アプリの環境変数</string>
-    <string name="mcp_env_picker_empty">アプリの環境変数がありません — 設定 → 環境変数 で追加してください。</string>
-    <string name="mcp_form_save">保存</string>
-    <string name="mcp_form_oauth_section">OAuth（任意）</string>
-    <string name="mcp_form_oauth_authorized">認証済み</string>
-    <string name="mcp_form_oauth_client_id">クライアント ID</string>
-    <string name="mcp_form_oauth_client_id_placeholder">OAuth クライアント ID</string>
-    <string name="mcp_form_oauth_client_secret">クライアントシークレット</string>
-    <string name="mcp_form_oauth_client_secret_placeholder">任意；暗号化して保存</string>
-    <string name="mcp_form_oauth_auth_endpoint">認可エンドポイント</string>
-    <string name="mcp_form_oauth_auth_endpoint_placeholder">https://…/authorize</string>
-    <string name="mcp_form_oauth_token_endpoint">トークンエンドポイント</string>
-    <string name="mcp_form_oauth_token_endpoint_placeholder">https://…/token</string>
-    <string name="mcp_form_oauth_scopes">スコープ</string>
-    <string name="mcp_form_oauth_scopes_placeholder">スペース区切り、例：openid email</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="mcp_form_oauth_redirect_uri">リダイレクトURI</string>
     <string name="mcp_form_oauth_redirect_uri_placeholder">省略可。既定はループバック http://localhost:54546/callback</string>
-    <string name="mcp_form_oauth_authorize">認証</string>
-    <string name="mcp_form_oauth_reauthorize">再認証</string>
-    <string name="mcp_form_oauth_sign_out">サインアウト</string>
-    <string name="mcp_form_oauth_incomplete">先にクライアント ID、認可エンドポイント、トークンエンドポイントを入力してください。</string>
-    <string name="mcp_form_error_no_name">サーバー名は必須です。</string>
-    <string name="mcp_form_error_no_transport">URL（HTTP）またはコマンド（STDIO）を入力してください。</string>
-    <string name="mcp_import_instruction">Claude Desktop / Cursor の mcpServers JSON 設定を貼り付けます。</string>
-    <string name="mcp_import_placeholder">{"mcpServers": {"notion": {"url": "…"}}}</string>
-    <string name="mcp_import_found">%1$d 個のサーバーが見つかりました</string>
-    <string name="mcp_import_none">貼り付けた JSON に有効なサーバーが見つかりません。</string>
-    <string name="mcp_import_submit">インポート</string>
-    <string name="mcp_delete_title">%1$s を削除しますか？</string>
-    <string name="mcp_delete_message">サーバーを servers.json から削除します。この操作は取り消せません。</string>
-    <string name="session_mcps_title">セッション内の MCP</string>
-    <string name="session_mcps_footer">このセッションのみ MCP サーバーを切り替えます。既定値は 設定 → MCP 連携 から取得されます。</string>
-    <string name="session_mcps_empty_title">MCP サーバーがありません</string>
-    <string name="session_mcps_empty_subtitle">設定 → MCP 連携 でサーバーを追加してください。</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="error_empty_response_generic">モデルが空の応答を返しました。もう一度試すか、モデルを切り替えてください。</string>
     <string name="error_all_models_failed">接続に失敗しました。%1$d 件のモデルを試しましたが、利用できませんでした。</string>
     <string name="error_tech_detail">技術詳細</string>
@@ -2588,4 +2588,167 @@
         <string name="mcp_signin_not_signed_in">サインインしていません</string>
         <string name="mcp_signin_sign_in">サインイン</string>
         <string name="mcp_signin_reset_confirm">リセット</string>
+        <string name="backup_history_log_omitted">以前のログを省略しました：%1$d 行</string>
+        <string name="backup_history_log_show_all">すべて表示（%1$d 行）</string>
+        <string name="backup_restore_merge_footer">復元すると、バックアップがこの端末にマージされます。同じ項目が両方にある場合（プロバイダー、モデルの設定、同じ名前のモデルグループ）は、この端末のほうが新しくてもバックアップ側が使われます。API キーも同様です。この端末でログイン中のアカウントは、ログインが失効していない限りそのまま残します。この端末にしかない項目は削除されません。</string>
+        <string name="backup_restore_creds_restored">%1$d 件のプロバイダーの認証情報をバックアップから復元しました。バックアップの API キーがこの端末のキーを置き換えます。この端末でログイン中のアカウントは、ログインが失効していない限りそのまま残しています。</string>
+        <string name="backup_restore_creds_kept">認証情報は変更されていません。この端末の API キーはバックアップと一致しており、ログイン中のアカウントは失効の印が付いていないためそのまま残しました。</string>
+        <string name="bg_service_notification_text_completed_no_count">%1$s で完了</string>
+        <string name="chat_search_no_results">結果なし</string>
+        <string name="chat_search_clear">クリア</string>
+        <string name="chat_search_done">完了</string>
+        <string name="config_audit_detail_status">ステータス</string>
+        <string name="config_audit_detail_reverted">元に戻しました</string>
+        <string name="config_confirm_title_one">変更を確認</string>
+        <string name="config_confirm_title_many">%1$d 件の変更を確認</string>
+        <string name="config_confirm_cancel">キャンセル</string>
+        <string name="config_confirm_apply">適用</string>
+        <string name="config_confirm_reject_all">すべて拒否</string>
+        <string name="config_confirm_risk_destructive">後続のツール呼び出しに影響する可能性があります。</string>
+        <string name="config_confirm_risk_sensitive">元に戻せますが、確認しておくとよいでしょう。</string>
+        <string name="cfgr_api_key">API Key</string>
+        <string name="cfgr_all_models">すべてのモデル</string>
+        <string name="cfgr_allow_minis_config">minis-config を許可</string>
+        <string name="cfgr_applies_to">適用対象</string>
+        <string name="cfgr_audio_input">音声入力</string>
+        <string name="cfgr_audio_output">音声出力</string>
+        <string name="cfgr_automatic">自動</string>
+        <string name="cfgr_chinese">中国語</string>
+        <string name="cfgr_custom">カスタム</string>
+        <string name="cfgr_custom_user_agent">カスタム User-Agent</string>
+        <string name="cfgr_dark">ダーク</string>
+        <string name="cfgr_default">デフォルト</string>
+        <string name="cfgr_disabled">無効</string>
+        <string name="cfgr_display_name">表示名</string>
+        <string name="cfgr_enabled">有効</string>
+        <string name="cfgr_english">英語</string>
+        <string name="cfgr_hidden">非表示</string>
+        <string name="cfgr_high">高</string>
+        <string name="cfgr_image_input">画像入力</string>
+        <string name="cfgr_image_output">画像出力</string>
+        <string name="cfgr_label">ラベル</string>
+        <string name="cfgr_light">ライト</string>
+        <string name="cfgr_low">低</string>
+        <string name="cfgr_max">最大</string>
+        <string name="cfgr_med">中</string>
+        <string name="cfgr_medium">中</string>
+        <string name="cfgr_models">モデル</string>
+        <string name="cfgr_name">名前</string>
+        <string name="cfgr_not_set">未設定</string>
+        <string name="cfgr_note">メモ</string>
+        <string name="cfgr_off">オフ</string>
+        <string name="cfgr_on">オン</string>
+        <string name="cfgr_pdf_input">PDF入力</string>
+        <string name="cfgr_privacy_mode">プライバシーモード</string>
+        <string name="cfgr_send">送信</string>
+        <string name="cfgr_status">ステータス</string>
+        <string name="cfgr_system">システム</string>
+        <string name="cfgr_theme">テーマ</string>
+        <string name="cfgr_ultra">ウルトラ</string>
+        <string name="cfgr_video_input">動画入力</string>
+        <string name="cfgr_video_output">動画出力</string>
+        <string name="cfgr_xhigh">極高</string>
+        <string name="cfgr_fold_consecutive_tool_calls">連続したツール呼び出しをまとめる</string>
+        <string name="copy_code_block">コードをコピー</string>
+        <string name="env_var_status_disabled">無効</string>
+        <string name="env_var_status_duplicate">名前が重複</string>
+        <string name="env_var_enabled_toggle">有効</string>
+        <string name="env_var_enabled_footer">オフにすると、値とメモは保持されますが、シェル・ターミナル・MCP サーバーには渡されません。</string>
+        <string name="env_var_disabled_highlight">この変数は無効です。オンにすると再び使えるようになります。</string>
+        <string name="env_var_action_disable">無効にする</string>
+        <string name="env_var_action_enable">有効にする</string>
+        <string name="mcp_form_env_disabled_warning">%1$s は無効のため、空の値として渡されます。</string>
+        <string name="filebrowser_delete_mount_point_refused">「%1$s」は Minis がここにマウントしているフォルダのため、ファイルブラウザからは削除できません。何も削除されていません。外部フォルダを外すには「設定 › 外部フォルダをマウント」を使用してください。</string>
+        <string name="sessionlist_folder_show_more">さらに%1$d件表示（残り%2$d件）</string>
+        <string name="provider_detail_hidden_models_group">非表示のモデル (%1$d)</string>
+        <string name="provider_detail_delete_api_model_confirm">\"%1$s\" を削除しますか?プロバイダーが再びこのモデルを返すと、モデル一覧の更新で復元されることがあります。</string>
+        <string name="network_title">ネットワーク</string>
+        <string name="network_default_route">デフォルトルート</string>
+        <string name="network_default_route_footer">「デフォルトに従う」に設定したすべての機能がこのルートを使います。Tailscale がオンのとき、tailnet 内のアドレスはルートに関係なく常に Tailscale 経由で接続します。</string>
+        <string name="network_tailscale_footer">VPN プロファイルなしで Minis の中で動作します。tailnet に届くのは Minis 自身の接続だけで、Minis の実行中に限られます。「サブネットルートを使用」をオンにすると、ほかのデバイスが共有するアドレス（自宅のネットワークなど）も Tailscale 経由になります。</string>
+        <string name="network_status">ステータス</string>
+        <string name="network_status_starting">開始中…</string>
+        <string name="network_status_connected">接続済み</string>
+        <string name="network_status_not_logged_in">未ログイン</string>
+        <string name="network_status_connecting">接続中…</string>
+        <string name="network_status_off">オフ</string>
+        <string name="network_login_browser">ブラウザでログイン</string>
+        <string name="network_copy_login_link">ログインリンクをコピー</string>
+        <string name="network_login_auth_key">Auth Key でログイン</string>
+        <string name="network_device_name">デバイス名</string>
+        <string name="network_device_name_automatic">自動</string>
+        <string name="network_use_subnet_routes">サブネットルートを使用</string>
+        <string name="network_exit_node">出口ノード</string>
+        <string name="network_exit_node_none">なし</string>
+        <string name="network_peer_offline">%1$s（オフライン）</string>
+        <string name="network_devices">デバイス</string>
+        <string name="network_sign_out">サインアウト</string>
+        <string name="network_sign_out_clear_ellipsis">サインアウトして消去…</string>
+        <string name="network_sign_out_clear_title">サインアウトして、このデバイスを Tailscale から削除しますか？</string>
+        <string name="network_sign_out_clear">サインアウトして消去</string>
+        <string name="network_sign_out_clear_message">デバイスキーは削除されます。Tailscale を再びオンにすると、このデバイスは新しいマシンとして追加されます。</string>
+        <string name="network_proxies">プロキシ</string>
+        <string name="network_add_proxy">プロキシを追加</string>
+        <string name="network_edit_proxy">プロキシを編集</string>
+        <string name="network_used_by">使用する機能</string>
+        <string name="network_scope_shell">シェル</string>
+        <string name="network_scope_browser">ブラウザ</string>
+        <string name="network_scope_backup">バックアップ</string>
+        <string name="network_route_follow_default">デフォルトに従う</string>
+        <string name="network_route_direct">直接接続</string>
+        <string name="network_proxy_name">名前（任意）</string>
+        <string name="network_proxy_type">タイプ</string>
+        <string name="network_proxy_server">サーバ</string>
+        <string name="network_proxy_authentication">認証</string>
+        <string name="network_proxy_password">パスワード</string>
+        <string name="network_proxy_bypass">バイパス</string>
+        <string name="network_proxy_bypass_footer">これらのホストには直接接続します。複数の項目はカンマか改行で区切ります。「*.example.com」はサブドメインにも一致します。ローカルアドレスは常にプロキシを経由しません。</string>
+        <string name="network_proxy_test">接続をテスト</string>
+        <string name="network_proxy_test_ok">%1$d ミリ秒で接続しました</string>
+        <string name="network_proxy_delete">プロキシを削除</string>
+        <string name="network_cancel">キャンセル</string>
+        <string name="network_save">保存</string>
+        <string name="network_auth_key_footer">Tailscale 管理コンソールの「設定 &gt; キー」で Auth Key を作成してください。このデバイスの追加に一度だけ使い、保存はしません。</string>
+        <string name="network_log_in">ログイン</string>
+        <string name="network_provider_route">ネットワーク</string>
+        <string name="network_provider_route_footer">このプロバイダへのリクエストの接続方法です。Tailscale とプロキシは「設定 &gt; ネットワーク」で設定します。</string>
+        <string name="network_routing_title">ネットワークルーティング</string>
+        <string name="network_container_dns">ShellコンテナのDNS</string>
+        <string name="picker_unavailable">This device has no system file picker.</string>
+        <string name="sched_pill_running">実行中</string>
+        <string name="sched_pill_waiting">待機中</string>
+        <string name="sched_pill_run_now">今すぐ実行</string>
+        <string name="sched_pill_hide">このカウントダウンを非表示</string>
+        <string name="sched_pill_cancel_all">すべての予定タスクをキャンセル</string>
+        <string name="sched_pill_cancel_all_title">すべての予定タスクをキャンセルしますか？</string>
+        <string name="sched_pill_cancel_all_confirm">すべてキャンセル</string>
+        <string name="sched_pill_not_now">今はしない</string>
+        <string name="sched_pill_cancel_all_message">この会話でまだ予定されているタスクはすべてキャンセルされます。</string>
+        <string name="sched_pill_a11y_title">次の定期タスク</string>
+        <string name="sched_pill_a11y_running">実行中</string>
+        <string name="sched_pill_a11y_waiting">別のタスクの完了待ち</string>
+        <string name="sched_pill_a11y_upcoming_left">次回の実行 · 残り %1$d 回</string>
+        <string name="sched_pill_a11y_upcoming">次回の実行</string>
+        <string name="sched_pill_a11y_run_of">%2$d回中%1$d回目</string>
+        <string name="sched_pill_a11y_run">%1$d回目</string>
+        <string name="sched_pill_a11y_next_in">次回の実行まで %1$s</string>
+        <string name="sched_pill_a11y_more">他 %1$d 件</string>
+        <string name="sched_pill_a11y_hint">タスクの詳細を開きます</string>
+        <string name="sessionlist_folder_matching_chats">一致するチャット %1$d件</string>
+        <string name="sessionlist_folder_matches_hidden">%1$d件の一致を非表示</string>
+        <string name="terminal_copy_all">すべてコピー</string>
+        <string name="terminal_copied_all">コピーしました</string>
+        <string name="thinking_show_full">思考をすべて表示</string>
+        <string name="thinking_full_title">思考の全文</string>
+        <string name="thinking_full_char_count">%1$s 文字</string>
+        <string name="thinking_full_load_more">さらに読み込む</string>
+        <string name="thinking_full_copy_failed">長すぎてコピーできません</string>
+        <string name="tool_fold_setting_title">連続したツール呼び出しをまとめる</string>
+        <string name="tool_fold_section">ツール呼び出し</string>
+        <string name="tool_fold_setting_footer">連続したツール呼び出しを 1 行にまとめて表示します。タップすると各呼び出しを確認できます。</string>
+        <string name="tool_fold_ran_n_tools">%1$d 個のツールを実行</string>
+        <string name="tool_fold_n_failed">%1$d 件失敗</string>
+        <string name="tool_fold_n_cancelled">%1$d 件キャンセル</string>
+        <string name="tool_fold_expand_hint">各ツール呼び出しを表示します</string>
+        <string name="tool_fold_collapse_hint">ツール呼び出しを隠します</string>
 </resources>

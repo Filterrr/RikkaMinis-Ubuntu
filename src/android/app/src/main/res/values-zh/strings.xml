@@ -954,173 +954,173 @@
     <string name="rootfs_reset_backup_confirm_button">重置并备份</string>
 
     <!-- T172 — components / onboarding / preview i18n -->
-    <string name="common_back">返回</string>
-    <string name="common_close">关闭</string>
-    <string name="common_skip">跳过</string>
-    <string name="common_next">下一步</string>
-    <string name="onboarding_welcome_title">欢迎使用 RikkaMinis</string>
-    <string name="onboarding_welcome_subtitle">集终端、浏览器和设备本地访问于一身的 AI 助手。</string>
-    <string name="onboarding_get_started">开始使用</string>
-    <string name="onboarding_provider_title">添加提供方</string>
-    <string name="onboarding_provider_subtitle">请至少为一个提供方输入 API 密钥以开始使用。</string>
-    <string name="onboarding_provider_api_key_label">%1$s API 密钥</string>
-    <string name="onboarding_save_api_key">保存 API 密钥</string>
-    <string name="onboarding_saved">已保存</string>
-    <string name="onboarding_select_models_title">选择模型</string>
-    <string name="onboarding_select_models_subtitle">为默认模型组选择最多 3 个模型。</string>
-    <string name="onboarding_search_models">搜索模型</string>
-    <string name="onboarding_filter_models">筛选模型</string>
-    <string name="onboarding_done_count">完成 (%1$d/3)</string>
-    <string name="onboarding_loading_models">正在加载模型…</string>
-    <string name="webpreview_close">关闭</string>
-    <string name="webpreview_stop">停止加载</string>
-    <string name="webpreview_reload">重新加载</string>
-    <string name="webpreview_share">分享</string>
-    <string name="webpreview_open_external">在外部浏览器中打开</string>
-    <string name="webpreview_open_external_failed">没有可用应用来打开</string>
-    <string name="webpreview_open_in_browser">在浏览器中打开</string>
-    <string name="webpreview_open_fullscreen">全屏打开</string>
-    <string name="webpreview_more">更多</string>
-    <string name="webpreview_collapse">收起</string>
-    <string name="webpreview_desktop_site">桌面版网页</string>
-    <string name="webpreview_mobile_site">移动版网页</string>
-    <string name="webpreview_pin_to_home">添加到桌面</string>
-    <string name="webpreview_pin_to_home_requested">已请求添加，到桌面/启动器确认</string>
-    <string name="webpreview_pin_to_home_unsupported">当前启动器不支持固定快捷方式</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     <!-- T172 — sandbox / sessions / browser / terminal i18n -->
-    <string name="filebrowser_title">文件</string>
-    <string name="filebrowser_empty_folder">空文件夹</string>
-    <string name="filebrowser_delete_title">删除 “%1$s”？</string>
-    <string name="filebrowser_delete_message">此操作无法撤销。</string>
-    <string name="filebrowser_error_title">错误</string>
-    <string name="filebrowser_sort_action">排序</string>
-    <string name="filebrowser_sort_ascending">升序</string>
-    <string name="filebrowser_sort_descending">降序</string>
-    <string name="filebrowser_sort_folders_first">文件夹优先</string>
-    <string name="filebrowser_sort_name">名称</string>
-    <string name="filebrowser_sort_modified">修改日期</string>
-    <string name="filebrowser_sort_size">大小</string>
-    <string name="filebrowser_sort_kind">类型</string>
-    <string name="filepreview_share">分享</string>
-    <string name="action_print">打印</string>
-    <string name="filepreview_save_to_gallery">保存到相册</string>
-    <string name="filepreview_save_as">另存为…</string>
-    <string name="filepreview_loading">正在加载…</string>
-    <string name="filepreview_loading_pdf">正在加载 PDF…</string>
-    <string name="filepreview_loading_archive">正在读取压缩包…</string>
-    <string name="filepreview_open_externally">使用外部应用打开</string>
-    <string name="filepreview_office_subtitle">Office 文档需要使用外部应用预览。</string>
-    <string name="filepreview_pdf_render_failed">无法渲染 PDF：%1$s</string>
-    <string name="filepreview_pdf_empty">空文档</string>
-    <string name="filepreview_image_decode_error">无法解码图片</string>
-    <string name="filepreview_image_load_error">图片加载失败</string>
-    <string name="filepreview_file_read_error">读取文件失败</string>
-    <string name="filepreview_csv_parse_error">解析 CSV 失败</string>
-    <string name="filepreview_archive_read_error">读取压缩包失败</string>
-    <string name="filepreview_pdf_render_error">渲染 PDF 失败</string>
-    <string name="filepreview_page_n">第 %1$d 页</string>
-    <string name="sessionlist_section_pinned">置顶</string>
-    <string name="sessionlist_section_today">今天</string>
-    <string name="sessionlist_section_yesterday">昨天</string>
-    <string name="sessionlist_section_this_week">本周</string>
-    <string name="sessionlist_section_this_month">本月</string>
-    <string name="sessionlist_section_earlier">更早</string>
-    <string name="sessionlist_select_title">选择会话</string>
-    <string name="sessionlist_n_selected">已选 %1$d 项</string>
-    <string name="sessionlist_select_all">全选</string>
-    <string name="sessionlist_deselect_all">全不选</string>
-    <string name="sessionlist_select_action">选择</string>
-    <string name="sessionlist_settings">设置</string>
-    <string name="sessionlist_shell">Shell</string>
-    <string name="sessionlist_shell_terminal">Shell 终端</string>
-    <string name="sessionlist_rootfs_management">Rootfs 管理</string>
-    <string name="sessionlist_open_browser">打开浏览器</string>
-    <string name="sessionlist_browser_settings">浏览器设置</string>
-    <string name="sessionlist_pin">置顶</string>
-    <string name="sessionlist_unpin">取消置顶</string>
-    <string name="sessionlist_export">导出</string>
-    <string name="sessionlist_export_json">JSON</string>
-    <string name="sessionlist_export_plain">纯文本</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <!-- T-export-optimize (b443b54d) — 分批/打包导出进度 + 预览 -->
-    <string name="export_summary_format">导出格式</string>
-    <string name="export_summary_format_value_json">JSON</string>
-    <string name="export_summary_format_value_txt">纯文本</string>
-    <string name="export_summary_messages">选中消息</string>
-    <string name="export_summary_messages_value">%1$d 条</string>
-    <string name="export_summary_timerange">时间范围</string>
-    <string name="export_summary_timerange_value">%1$s — %2$s</string>
-    <string name="export_summary_attachments">附件</string>
-    <string name="export_summary_attachments_value">%1$d 张图片 / %2$d 段视频</string>
-    <string name="export_summary_size">预计大小</string>
-    <string name="export_summary_size_value">约 %1$s</string>
-    <string name="export_progress_running">正在导出 %1$d / %2$d…</string>
-    <string name="export_progress_done">导出完成</string>
-    <string name="export_progress_failed">导出失败</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="export_empty_hint">这个对话还没有内容可以导出</string>
-    <string name="sessionlist_edit_title_category">编辑标题和分类</string>
-    <string name="sessionlist_regenerate_title">重新生成标题</string>
-    <string name="sessionlist_regenerating_title">正在重新生成标题…</string>
-    <string name="sessionlist_duplicate">复制</string>
-    <string name="sessionlist_search_action">搜索</string>
-    <string name="sessionlist_dismiss">关闭</string>
-    <string name="sessionlist_delete_one_title">删除该对话？</string>
-    <string name="sessionlist_delete_n_title">删除 %1$d 个对话？</string>
-    <string name="sessionlist_delete_message">此操作无法撤销。</string>
-    <string name="browser_title">浏览器</string>
-    <string name="browser_settings_title">浏览器设置</string>
-    <string name="browser_new_tab">新标签页</string>
-    <string name="browser_history_action">历史</string>
-    <string name="browser_close_tab">关闭标签页</string>
-    <string name="browser_search_placeholder">搜索或输入网址</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="browser_settings_search_engine">搜索引擎</string>
     <string name="browser_settings_search_engine_desc">地址栏和智能体的 web_search 工具共用此项，更改立即生效。</string>
     <string name="browser_settings_search_custom_label">自定义搜索 URL 模板</string>
     <string name="browser_settings_search_custom_hint">覆盖上方引擎设置。模板须包含 %s（查询词经 URL 编码后填入），如 https://example.com/search?q=%s</string>
-    <string name="browser_no_tab_open">没有打开的标签页</string>
-    <string name="browser_enter_url_hint">请在上方输入网址开始浏览</string>
-    <string name="browser_nav_back">后退</string>
-    <string name="browser_nav_forward">前进</string>
-    <string name="browser_stop">停止</string>
-    <string name="browser_reload">重新加载</string>
-    <string name="browser_minis_browsing">RikkaMinis 正在浏览</string>
-    <string name="chat_typing_indicator">%1$s 正在思考</string>
-    <string name="chat_input_placeholder">发消息给 %1$s（@ 提及文件）</string>
+
+
+
+
+
+
+
+
+
     <string name="chat_attachment_limit">仅附加了前 %1$d 个项目。</string>
-    <string name="browser_takeover">接管</string>
-    <string name="browser_settings_done">完成</string>
-    <string name="browser_settings_user_agent">用户代理</string>
-    <string name="browser_settings_ua_mobile_chrome">移动 Chrome (Android)</string>
-    <string name="browser_settings_ua_desktop_chrome">桌面 Chrome (Linux)</string>
-    <string name="browser_settings_ua_custom">自定义</string>
-    <string name="browser_settings_custom_ua_label">自定义 User-Agent 字符串</string>
-    <string name="browser_settings_apply">应用</string>
-    <string name="browser_settings_idle_timeout">空闲标签页超时</string>
-    <string name="browser_settings_idle_timeout_desc">为节省内存，未使用的标签页将在该分钟数后关闭。</string>
-    <string name="browser_settings_minutes_label">分钟</string>
-    <string name="browser_settings_cookies_title">Cookie 与网站数据</string>
-    <string name="browser_settings_filter_by_domain">按域名筛选</string>
-    <string name="browser_settings_no_domains_match">没有域名与 “%1$s” 匹配</string>
-    <string name="browser_settings_cookies_stored">Cookie 已存储在此设备上</string>
-    <string name="browser_settings_no_cookies">没有存储的 Cookie</string>
-    <string name="browser_settings_clear_cookies_for">清除 %1$s 的 Cookie</string>
-    <string name="browser_settings_clear_all_cookies">清除所有 Cookie 与数据</string>
-    <string name="browser_settings_clear_all_dialog_title">清除所有网站数据？</string>
-    <string name="browser_settings_clear_all_dialog_message">这将删除所有 Cookie 和网站数据。您将从所有网站登出。</string>
-    <string name="browser_settings_clear">清除</string>
-    <string name="browser_history_title">历史记录</string>
-    <string name="browser_history_clear">清除</string>
-    <string name="browser_history_done">完成</string>
-    <string name="browser_history_search">搜索历史</string>
-    <string name="browser_history_empty_title">没有浏览历史</string>
-    <string name="browser_history_empty_subtitle">历史记录保留 7 天</string>
-    <string name="browser_history_results">结果</string>
-    <string name="browser_history_clear_dialog_title">清除浏览历史？</string>
-    <string name="browser_history_clear_dialog_message">这将删除所有浏览历史。此操作无法撤销。</string>
-    <string name="terminal_title">RikkaMinis Shell</string>
-    <string name="terminal_clear">清屏</string>
-    <string name="terminal_show_keyboard">显示</string>
-    <string name="terminal_hide_keyboard">隐藏</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     <!-- T172-A providers / models / settings i18n -->
     <string name="provider_list_providers">AI 服务商</string>
@@ -1880,75 +1880,75 @@
     <string name="file_share_failed_toast">分享失败：%1$s</string>
     <string name="file_print_failed_toast">打印失败：%1$s</string>
     <string name="debug_trigger_crash_menu">触发闪退 (Debug)</string>
-    <string name="filebrowser_copy_abs_path">复制绝对路径</string>
-    <string name="filebrowser_copy_abs_path_toast">路径已复制</string>
+
+
     <!-- [T-mcp-i18n-android] MCP Integrations UI -->
-    <string name="settings_mcp">MCP 集成</string>
-    <string name="settings_mcp_subtitle">连接 Model Context Protocol 服务器</string>
-    <string name="mcp_title">MCP 集成</string>
-    <string name="mcp_add">添加 MCP 服务器</string>
-    <string name="mcp_edit">编辑 MCP 服务器</string>
-    <string name="mcp_section_servers">服务器</string>
-    <string name="mcp_section_footer">MCP 服务器让 AI 通过 RikkaMinis-mcp-cli 调用外部工具。配置保存在 /var/minis/mcp-servers/servers.json（与 Claude Desktop 兼容）。</string>
-    <string name="mcp_empty_title">暂无 MCP 服务器</string>
-    <string name="mcp_empty_action">点击 + 按钮添加服务器。</string>
-    <string name="mcp_transport_http">HTTP</string>
-    <string name="mcp_transport_sse">SSE</string>
-    <string name="mcp_transport_stdio">STDIO</string>
-    <string name="mcp_tab_form">表单</string>
-    <string name="mcp_tab_import">导入 JSON</string>
-    <string name="mcp_form_name">名称</string>
-    <string name="mcp_form_name_placeholder">例如 notion</string>
-    <string name="mcp_form_note">备注（展示给 AI）</string>
-    <string name="mcp_form_note_placeholder">此服务器的用途</string>
-    <string name="mcp_form_url">服务器 URL</string>
-    <string name="mcp_form_url_placeholder">https://mcp.example.com/mcp</string>
-    <string name="mcp_form_headers">请求头（每行一个，Key: Value）</string>
-    <string name="mcp_form_headers_placeholder">Authorization: Bearer $TOKEN</string>
-    <string name="mcp_form_command">命令</string>
-    <string name="mcp_form_command_placeholder">npx</string>
-    <string name="mcp_form_args">参数（空格分隔）</string>
-    <string name="mcp_form_args_placeholder">-y @modelcontextprotocol/server-github</string>
-    <string name="mcp_form_env">环境变量（每行一个，KEY=VALUE）</string>
-    <string name="mcp_form_env_placeholder">GITHUB_TOKEN=$GITHUB_TOKEN</string>
-    <string name="mcp_form_env_insert_app_var">插入应用变量</string>
-    <string name="mcp_form_env_clear">清除</string>
-    <string name="mcp_form_env_clear_confirm_title">清除环境变量？</string>
-    <string name="mcp_form_env_clear_confirm_message">这将移除此服务器的所有环境变量。此操作无法撤销。</string>
-    <string name="mcp_env_picker_title">应用环境变量</string>
-    <string name="mcp_env_picker_empty">没有应用环境变量 —— 请在 设置 → 环境变量 中添加。</string>
-    <string name="mcp_form_save">保存</string>
-    <string name="mcp_form_oauth_section">OAuth（可选）</string>
-    <string name="mcp_form_oauth_authorized">已授权</string>
-    <string name="mcp_form_oauth_client_id">客户端 ID</string>
-    <string name="mcp_form_oauth_client_id_placeholder">OAuth 客户端 ID</string>
-    <string name="mcp_form_oauth_client_secret">客户端密钥</string>
-    <string name="mcp_form_oauth_client_secret_placeholder">可选；加密存储</string>
-    <string name="mcp_form_oauth_auth_endpoint">授权端点</string>
-    <string name="mcp_form_oauth_auth_endpoint_placeholder">https://…/authorize</string>
-    <string name="mcp_form_oauth_token_endpoint">令牌端点</string>
-    <string name="mcp_form_oauth_token_endpoint_placeholder">https://…/token</string>
-    <string name="mcp_form_oauth_scopes">授权范围</string>
-    <string name="mcp_form_oauth_scopes_placeholder">空格分隔，如 openid email</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="mcp_form_oauth_redirect_uri">重定向 URI</string>
     <string name="mcp_form_oauth_redirect_uri_placeholder">可选；默认回环地址 http://localhost:54546/callback</string>
-    <string name="mcp_form_oauth_authorize">授权</string>
-    <string name="mcp_form_oauth_reauthorize">重新授权</string>
-    <string name="mcp_form_oauth_sign_out">退出登录</string>
-    <string name="mcp_form_oauth_incomplete">请先填写客户端 ID、授权端点和令牌端点。</string>
-    <string name="mcp_form_error_no_name">必须填写服务器名称。</string>
-    <string name="mcp_form_error_no_transport">请输入 URL（HTTP）或命令（STDIO）。</string>
-    <string name="mcp_import_instruction">粘贴 Claude Desktop / Cursor 的 mcpServers JSON 配置。</string>
-    <string name="mcp_import_placeholder">{"mcpServers": {"notion": {"url": "…"}}}</string>
-    <string name="mcp_import_found">发现 %1$d 个服务器</string>
-    <string name="mcp_import_none">粘贴的 JSON 中未发现有效服务器。</string>
-    <string name="mcp_import_submit">导入</string>
-    <string name="mcp_delete_title">删除 %1$s？</string>
-    <string name="mcp_delete_message">这将从 servers.json 中移除该服务器。此操作无法撤销。</string>
-    <string name="session_mcps_title">会话中的 MCP</string>
-    <string name="session_mcps_footer">仅为此会话开关 MCP 服务器。默认值来自 设置 → MCP 集成。</string>
-    <string name="session_mcps_empty_title">暂无 MCP 服务器</string>
-    <string name="session_mcps_empty_subtitle">请在 设置 → MCP 集成 中添加服务器。</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="system_permissions_a11y_oem_header">服务总是被杀死？</string>
     <string name="system_permissions_a11y_oem_footer">%1$s 可能会提示「此服务出现故障」并在后台停止无障碍服务。请将本应用加入自启动白名单，并取消省电限制，使其保持连接。</string>
     <string name="system_permissions_a11y_oem_autostart">加入自启动白名单</string>
@@ -2012,32 +2012,32 @@
     <string name="backup_snapshot_restore">恢复</string>
     <string name="backup_done_fatal">恢复中途失败——配置只恢复了一部分。可从快照回滚。</string>
     <!-- 补全缺失翻译（2026-08-08） -->
-    <string name="mcp_form_startup_timeout">启动超时（秒）</string>
-    <string name="mcp_form_startup_timeout_placeholder">默认 60</string>
-    <string name="quicktest_no_audio">未返回任何音频。</string>
-    <string name="quicktest_voice_unsupported">该模型的提供商无法提供此语音方向。</string>
-    <string name="quicktest_audio_play">播放</string>
-    <string name="quicktest_audio_replay">重播</string>
-    <string name="quicktest_transcript_result">听到: "%1$s"\n识别: "%2$s"</string>
-    <string name="quicktest_clip_failed">无法合成本地测试片段。</string>
-    <string name="mcp_export_copy">复制 JSON</string>
-    <string name="mcp_export_share">分享 JSON</string>
-    <string name="mcp_export_copied">配置已复制到剪贴板</string>
-    <string name="soul_count_zero">0 字符</string>
-    <string name="soul_count_chars">%1$d / %2$d 字符</string>
-    <string name="soul_count_words">%1$d / %2$d 词</string>
-    <string name="soul_over_limit_chinese">超出限制：%1$d / %2$d 字符。中文 ≤ %2$d 字符或英文 ≤ %3$d 词。</string>
-    <string name="soul_over_limit_english">超出限制：%1$d / %2$d 词。中文 ≤ %3$d 字符或英文 ≤ %2$d 词。</string>
-    <string name="skills_search_placeholder">搜索技能</string>
-    <string name="skills_search_no_match">没有技能匹配 "%1$s"。</string>
-    <string name="browser_use_tab_busy_timeout">另一个工具正在操作浏览器标签页 %1$d，此请求在 %2$d 秒内未能获得机会。不支持多个工具同时操作同一标签页。请打开新标签页（操作：new_tab）并在那里重试。</string>
-    <string name="filebrowser_more_action">更多</string>
-    <string name="filebrowser_show_hidden">显示隐藏文件</string>
-    <string name="filebrowser_hide_hidden">隐藏隐藏文件</string>
-    <string name="filebrowser_sort_by">排序方式</string>
-    <string name="add_provider_endpoint_anthropic_hint">按原样使用官方 Anthropic 端点。对于第三方 Anthropic 兼容服务（如 Mimo），基础 URL 可能需要路径后缀，如 "/anthropic" — 请查阅提供商文档。URL 会被原样使用并追加 "/v1/messages"。</string>
-    <string name="modeldetail_video_output">视频输出</string>
-    <string name="model_group_no_usable_models_badge">无可用模型</string>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <string name="voice_system_recognition_online">系统识别（在线）</string>
     <string name="voice_system_recognition_offline">系统识别（离线）</string>
     <string name="voice_system_online_subtitle">Android 内置，需要网络</string>
@@ -2054,7 +2054,7 @@
     <string name="a11y_service_summary">RikkaMinis 的 UI 层自动化后端</string>
     <string name="back">返回</string>
     <string name="chat_stream_degraded_notice">性能保护：流式输出时简化渲染</string>
-    <string name="chat_resume_crash_warning">上次应用在流式输出时无响应。再次点击仍要继续。</string>
+
     <string name="ok">确定</string>
     <string name="chat_load_older_messages">↑ 加载更早的消息</string>
     <string name="browser_ua_default">默认（按 UA 自动）</string>
@@ -2419,7 +2419,7 @@
 <string name="backup_restore_servers_footer">选择一个服务器以查看其中存储的备份。</string>
 <string name="backup_restoring">恢复中…</string>
 <string name="backup_restoring_category">正在恢复 %1$s…</string>
-<string name="backup_restoring_percent">正在恢复 %1$s %2$d%% (%3$d/%4$d)</string>
+
 <string name="backup_restoring_running">正在恢复 %1$s %2$d</string>
 <string name="backup_result_delivered">已保存在本机，并已复制到 %2$d 个目的地中的 %1$d 个。</string>
 <string name="backup_result_delivered_cleaned">已投递到全部 %1$d 个目的地并校验通过。本机副本已删除以节省空间。</string>
@@ -2460,20 +2460,20 @@
 <string name="restore_download_note">「%1$s」大小为 %2$s，恢复前会先下载到本机。</string>
 <string name="restore_download_title">下载这个备份？</string>
 <string name="restore_downloading">正在下载</string>
-<string name="restore_eta_almost_done">即将完成…</string>
-<string name="restore_eta_minutes">预计剩余 %1$d 分 %2$d 秒</string>
-<string name="restore_eta_seconds">预计剩余约 %1$d 秒</string>
+
+
+
 <string name="restore_open_progress">已解压 %1$d 个文件 · %2$s</string>
 <string name="restore_opening">正在打开备份</string>
 <string name="restore_stage_almost">即将完成…</string>
 <string name="restore_stage_checking">正在检查内容…</string>
 <string name="restore_stage_expanding">正在解压文件…</string>
 <string name="restore_stage_reading">正在读取备份包…</string>
-<string name="restore_stop_action">停止恢复</string>
-<string name="restore_stop_cancel">继续</string>
-<string name="restore_stop_confirm">停止恢复</string>
-<string name="restore_stop_message">确定要停止当前的恢复过程吗？已恢复的内容将保留，未恢复的内容将中止。</string>
-<string name="restore_stop_title">停止恢复</string>
+
+
+
+
+
 <string name="restore_time_left">约剩 %1$s</string>
 
 
@@ -3375,4 +3375,490 @@
         <string name="image_budget_compressed">发送前已压缩 %1$d 张图片</string>
         <string name="image_budget_dropped">已跳过 %1$d 个超大图片 URL（&gt;5MB）</string>
         <string name="image_budget_request_elided">为适配 25MB 请求预算，已省略 %1$d 张历史图片</string>
+        <string name="backup_history_log_omitted">已省略较早的日志：%1$d 行</string>
+        <string name="backup_history_log_show_all">显示全部（共 %1$d 行）</string>
+        <string name="backup_restore_merge_footer">恢复会把备份合并到本设备。同一项在两边都存在时（服务商、模型的设置，或同名的模型组），使用备份中的版本，即使本设备上的更新。API 密钥也是如此；本设备上已登录的账号会保留，除非其登录已失效。只存在于本设备的内容不会被删除。</string>
+        <string name="backup_restore_creds_restored">已从备份为 %1$d 个服务商恢复凭据。备份中的 API 密钥会替换本设备上的密钥；本设备上已登录的账号会保留，除非其登录已失效。</string>
+        <string name="backup_restore_creds_kept">没有更改任何凭据：本设备上的 API 密钥与备份一致，已登录的账号未被标记为登录失效，因此予以保留。</string>
+        <string name="bg_service_notification_text_completed_no_count">用时 %1$s</string>
+        <string name="notif_task_paused_body">任务已暂停。打开会话以继续。</string>
+        <string name="chat_search_in_chat">在会话中搜索</string>
+        <string name="chat_search_placeholder">搜索会话内容</string>
+        <string name="chat_search_wrapped_first">已从头开始</string>
+        <string name="chat_search_wrapped_last">已到最后</string>
+        <string name="chat_search_previous">上一个</string>
+        <string name="chat_search_next">下一个</string>
+        <string name="chat_search_result_of">第 %1$d 条，共 %2$d 条</string>
+        <string name="chat_search_no_results">无结果</string>
+        <string name="chat_search_clear">清除</string>
+        <string name="chat_search_done">完成</string>
+        <string name="config_audit_summary_header">已勾选修改汇总</string>
+        <string name="config_audit_detail_title">变更详情</string>
+        <string name="config_audit_detail_status">状态</string>
+        <string name="config_audit_detail_changed_by">修改者</string>
+        <string name="config_audit_detail_requested">发起时间</string>
+        <string name="config_audit_detail_resolved">处理时间</string>
+        <string name="config_audit_detail_note">助手的说明</string>
+        <string name="config_audit_detail_what_changed">改了什么</string>
+        <string name="config_audit_detail_predates">此记录早于可读描述功能，仅显示原始变更。</string>
+        <string name="config_audit_detail_raw">原始变更</string>
+        <string name="config_audit_detail_setting">配置项</string>
+        <string name="config_audit_detail_before">修改前</string>
+        <string name="config_audit_detail_after">修改后</string>
+        <string name="config_audit_detail_revert">撤销此变更</string>
+        <string name="config_audit_detail_reverted">已还原</string>
+        <string name="config_audit_revert_undoes">将撤销：</string>
+        <string name="config_audit_actor_assistant">助手</string>
+        <string name="config_audit_actor_you">你</string>
+        <string name="config_audit_actor_assistant_revert">助手（撤销）</string>
+        <string name="config_audit_actor_you_revert">你（撤销）</string>
+        <string name="config_confirm_title_one">确认更改</string>
+        <string name="config_confirm_title_many">确认 %1$d 项更改</string>
+        <string name="config_confirm_cancel">取消</string>
+        <string name="config_confirm_apply">应用</string>
+        <string name="config_confirm_reject_all">全部拒绝</string>
+        <string name="config_confirm_risk_destructive">此操作可能影响后续工具调用。</string>
+        <string name="config_confirm_risk_sensitive">可撤销，但建议快速确认一下。</string>
+        <string name="cfgr_x_and_x_more">%1$s，另有 %2$s 项</string>
+        <string name="cfgr_x_x">%1$s ×%2$s</string>
+        <string name="cfgr_x_x_2">%1$s：%2$s</string>
+        <string name="cfgr_x_x_unchanged">%1$s：%2$s（未变）</string>
+        <string name="cfgr_x_x_x">%1$s：%2$s → %3$s</string>
+        <string name="cfgr_x_edited_x_x_lines_x_characters_now">%1$s：已修改（+%2$s / −%3$s 行，现共 %4$s 字）</string>
+        <string name="cfgr_x_now_uses_the_environment_variable_x">%1$s：改为使用环境变量 $%2$s</string>
+        <string name="cfgr_x_removed_x">%1$s：删除 %2$s</string>
+        <string name="cfgr_x_items">%1$s 项</string>
+        <string name="cfgr_x_pt">%1$s pt</string>
+        <string name="cfgr_x_s">%1$s 秒</string>
+        <string name="cfgr_x_tokens">%1$s tokens</string>
+        <string name="cfgr_x_cleared">%1$s：已清空</string>
+        <string name="cfgr_x_new_entry_added">%1$s：新增一项</string>
+        <string name="cfgr_x_unchanged">%1$s：无变化</string>
+        <string name="cfgr_x_updated_value_hidden">%1$s：已更新（内容已隐藏）</string>
+        <string name="cfgr_empty">（空）</string>
+        <string name="cfgr_none">（无）</string>
+        <string name="cfgr_settings_object">（配置对象）</string>
+        <string name="cfgr_list_separator">、</string>
+        <string name="cfgr_clause_separator">；</string>
+        <string name="cfgr_api_key">API Key</string>
+        <string name="cfgr_api_key_from_the_environment_variable_x">API Key 取自环境变量 $%1$s</string>
+        <string name="cfgr_api_key_provided_value_hidden">已提供 API Key（内容已隐藏）</string>
+        <string name="cfgr_add_custom_model_x_to_x">为「%2$s」添加自定义模型 %1$s</string>
+        <string name="cfgr_add_provider_x_x">添加服务商「%1$s」（%2$s）</string>
+        <string name="cfgr_add_thinking_rule_x_to_x">为「%2$s」添加思考规则「%1$s」</string>
+        <string name="cfgr_agent_loop_groups">可供子任务调用的分组</string>
+        <string name="cfgr_agent_loop_model_entries">可供子任务调用的模型</string>
+        <string name="cfgr_all_models">全部模型</string>
+        <string name="cfgr_allow_minis_config">允许 minis-config</string>
+        <string name="cfgr_also_on_transient_errors">临时错误时也回退</string>
+        <string name="cfgr_app_language">应用语言</string>
+        <string name="cfgr_append_v1_suffix">追加 /v1 后缀</string>
+        <string name="cfgr_applies_to">适用范围</string>
+        <string name="cfgr_audio_input">音频输入</string>
+        <string name="cfgr_audio_output">音频输出</string>
+        <string name="cfgr_auto_focus_input_after_reply">回复后自动聚焦输入框</string>
+        <string name="cfgr_automatic">自动</string>
+        <string name="cfgr_automatic_system">自动（跟随系统）</string>
+        <string name="cfgr_azure_openai_mode">Azure OpenAI 模式</string>
+        <string name="cfgr_background_notifications">后台通知</string>
+        <string name="cfgr_base_url_x">接口地址：%1$s</string>
+        <string name="cfgr_chinese">中文</string>
+        <string name="cfgr_container_dns_mode">容器 DNS 模式</string>
+        <string name="cfgr_container_custom_dns_servers">容器自定义 DNS 服务器</string>
+        <string name="cfgr_context_limit_tokens">上下文上限</string>
+        <string name="cfgr_context_window_override_tokens">上下文窗口（自定义）</string>
+        <string name="cfgr_create_group_x_with_x_models">新建分组「%1$s」，包含 %2$s 个模型</string>
+        <string name="cfgr_custom">自定义</string>
+        <string name="cfgr_custom_user_agent">自定义 User-Agent</string>
+        <string name="cfgr_custom_base_url">自定义接口地址</string>
+        <string name="cfgr_custom_image">自定义图片</string>
+        <string name="cfgr_dark">深色</string>
+        <string name="cfgr_default">默认</string>
+        <string name="cfgr_default_icon">默认图标</string>
+        <string name="cfgr_default_primary_group">新会话默认主分组</string>
+        <string name="cfgr_default_sub_group">新会话默认副分组</string>
+        <string name="cfgr_default_thinking_level">默认思考强度</string>
+        <string name="cfgr_delete_custom_model_x">删除自定义模型 %1$s</string>
+        <string name="cfgr_delete_environment_variable_x_its_value_is_remov">删除环境变量 $%1$s（其值会从钥匙串中移除）</string>
+        <string name="cfgr_delete_group_x_x_models">删除分组「%1$s」（含 %2$s 个模型）</string>
+        <string name="cfgr_delete_provider_x_and_its_x_models">删除服务商「%1$s」及其 %2$s 个模型</string>
+        <string name="cfgr_delete_thinking_rule_x_from_x">删除「%2$s」的思考规则「%1$s」</string>
+        <string name="cfgr_disabled">已停用</string>
+        <string name="cfgr_display_name">显示名称</string>
+        <string name="cfgr_enabled">已启用</string>
+        <string name="cfgr_english">英语</string>
+        <string name="cfgr_enhanced_background_execution">增强后台运行</string>
+        <string name="cfgr_environment_variable_x_x">环境变量 $%1$s 的%2$s</string>
+        <string name="cfgr_environment_variables">环境变量</string>
+        <string name="cfgr_extra_large">特大</string>
+        <string name="cfgr_extra_small">特小</string>
+        <string name="cfgr_fallback_in_order">故障转移（按顺序）</string>
+        <string name="cfgr_fallback_policy">回退策略</string>
+        <string name="cfgr_group_x_x">分组「%1$s」的%2$s</string>
+        <string name="cfgr_hidden">隐藏</string>
+        <string name="cfgr_high">高</string>
+        <string name="cfgr_image_input">图片输入</string>
+        <string name="cfgr_image_output">图片输出</string>
+        <string name="cfgr_input_font_size">输入框字号</string>
+        <string name="cfgr_it_is_also_in_x">它也在这些分组中：%1$s</string>
+        <string name="cfgr_keep_screen_awake_during_tasks">任务期间保持屏幕常亮</string>
+        <string name="cfgr_llm_models">模型</string>
+        <string name="cfgr_llm_provider_instances">服务商</string>
+        <string name="cfgr_label">标签</string>
+        <string name="cfgr_large">大</string>
+        <string name="cfgr_light">浅色</string>
+        <string name="cfgr_live_updates_dynamic_island">灵动岛（实时更新）</string>
+        <string name="cfgr_load_balance">负载均衡</string>
+        <string name="cfgr_logging_enabled">日志记录</string>
+        <string name="cfgr_low">低</string>
+        <string name="cfgr_max">最大</string>
+        <string name="cfgr_max_output_tokens">最大输出</string>
+        <string name="cfgr_med">中</string>
+        <string name="cfgr_medium">中等</string>
+        <string name="cfgr_memory_enabled_global_default">记忆功能（新会话默认）</string>
+        <string name="cfgr_message_font_size">消息字号</string>
+        <string name="cfgr_modalities_override">输入输出类型（自定义）</string>
+        <string name="cfgr_model_x_x">模型 %1$s 的%2$s</string>
+        <string name="cfgr_model_groups">模型分组</string>
+        <string name="cfgr_models">模型</string>
+        <string name="cfgr_name">名称</string>
+        <string name="cfgr_new_line">换行</string>
+        <string name="cfgr_no_api_key_yet">暂未提供 API Key</string>
+        <string name="cfgr_no_limit">无上限</string>
+        <string name="cfgr_not_set">未设置</string>
+        <string name="cfgr_note">备注</string>
+        <string name="cfgr_off">关闭</string>
+        <string name="cfgr_on">开启</string>
+        <string name="cfgr_only_when_the_provider_rejects">仅在服务商拒绝时</string>
+        <string name="cfgr_pdf_input">PDF 输入</string>
+        <string name="cfgr_primary_model_current_session">当前会话主模型</string>
+        <string name="cfgr_primary_model_x">首选模型：%1$s</string>
+        <string name="cfgr_privacy_mode">隐私模式</string>
+        <string name="cfgr_provider_x_x">服务商「%1$s」的%2$s</string>
+        <string name="cfgr_request_format">请求格式</string>
+        <string name="cfgr_request_format_x">请求格式：%1$s</string>
+        <string name="cfgr_return_key_behavior">回车键行为</string>
+        <string name="cfgr_routing_strategy">路由策略</string>
+        <string name="cfgr_send">发送</string>
+        <string name="cfgr_show_chat_title_pill">显示会话标题</string>
+        <string name="cfgr_shown">显示</string>
+        <string name="cfgr_small">小</string>
+        <string name="cfgr_soul_icon">助手头像</string>
+        <string name="cfgr_soul_language_preference">助手回复语言</string>
+        <string name="cfgr_soul_name">助手名字</string>
+        <string name="cfgr_soul_personality_body">SOUL.md 正文</string>
+        <string name="cfgr_soul_style">助手风格</string>
+        <string name="cfgr_status">状态</string>
+        <string name="cfgr_system">跟随系统</string>
+        <string name="cfgr_text_input">文本输入</string>
+        <string name="cfgr_text_output">文本输出</string>
+        <string name="cfgr_theme">主题</string>
+        <string name="cfgr_thinking_level_current_session">当前会话思考强度</string>
+        <string name="cfgr_thinking_rule_x_x">思考规则「%1$s」的%2$s</string>
+        <string name="cfgr_thinking_rules">思考规则</string>
+        <string name="cfgr_tool_preview">工具实时预览</string>
+        <string name="cfgr_fold_consecutive_tool_calls">折叠连续的工具调用</string>
+        <string name="cfgr_ultra">极限</string>
+        <string name="cfgr_use_openai_responses_api">使用 OpenAI Responses API</string>
+        <string name="cfgr_video_input">视频输入</string>
+        <string name="cfgr_video_output">视频输出</string>
+        <string name="cfgr_visibility">可见性</string>
+        <string name="cfgr_xhigh">极高</string>
+        <string name="cfgr_added_x">新增 %1$s</string>
+        <string name="cfgr_confirm_before_stopping">停止前确认</string>
+        <string name="cfgr_first_is_now_x">首位变为 %1$s</string>
+        <string name="cfgr_group_x">分组「%1$s」</string>
+        <string name="cfgr_now_empty">现为空</string>
+        <string name="cfgr_order_changed">顺序已调整</string>
+        <string name="cfgr_primary_is_now_x">首选变为 %1$s</string>
+        <string name="cfgr_removed_x">移除 %1$s</string>
+        <string name="cfgr_rest_of_the_order_unchanged">其余顺序不变</string>
+        <string name="cfgr_unknown_group_x">未知分组 %1$s</string>
+        <string name="cfgr_unknown_model_x">未知模型 %1$s</string>
+        <string name="cfgr_unknown_provider_x">未知服务商 %1$s</string>
+        <string name="cfgr_unknown_rule_x">未知规则 %1$s</string>
+        <string name="cfgr_user_interaction_tool_user_ask">用户交互工具（user_ask）</string>
+        <string name="cfgr_question_timeout_minutes">提问超时（分钟）</string>
+        <string name="cfgr_wait_indefinitely">一直等</string>
+        <string name="cfgr_notify_about_questions_in_the_background">后台时为问题发通知</string>
+        <string name="cfgr_browser_use_tool">Browser Use 工具</string>
+        <string name="cfgr_sub_agents_tool">子 Agent 工具</string>
+        <string name="cfgr_expand_thinking_while_streaming">流式输出时展开思考</string>
+        <string name="cfgr_speech_volume">朗读音量</string>
+        <string name="cfgr_show_scheduled_task_count_on_home">首页图标显示定时任务数量</string>
+        <string name="cfgr_update_channel">更新渠道</string>
+        <string name="cfgr_stable">正式版</string>
+        <string name="cfgr_beta">测试版</string>
+        <string name="cfgr_check_for_updates_automatically">自动检查更新</string>
+        <string name="cfgr_backup_device_name">备份设备名称</string>
+        <string name="cfgr_app_font_size">应用字号</string>
+        <string name="cfgr_response_idle_timeout">响应空闲超时</string>
+        <string name="cfgr_temperature">温度</string>
+        <string name="cfgr_top_p">Top P</string>
+        <string name="cfgr_sub_agents">子 Agent</string>
+        <string name="cfgr_sub_agent_x_x">子 Agent「%1$s」的%2$s</string>
+        <string name="cfgr_create_sub_agent_x">新建子 Agent「%1$s」</string>
+        <string name="cfgr_model_group_x">模型分组：%1$s</string>
+        <string name="cfgr_delete_sub_agent_x">删除子 Agent「%1$s」</string>
+        <string name="cfgr_auto">自动</string>
+        <string name="cfgr_description">描述</string>
+        <string name="cfgr_instructions">指令</string>
+        <string name="cfgr_model_group">模型组</string>
+        <string name="cfgr_reasoning_override">思考强度</string>
+        <string name="cfgr_sub_agent_order">子 Agent 顺序</string>
+        <string name="cfgr_unknown_sub_agent_x">未知子 Agent %1$s</string>
+        <string name="cfgr_auto_grouping">自动分组</string>
+        <string name="cfgr_speed">速度</string>
+        <string name="cfgr_standard">标准</string>
+        <string name="cfgr_fast">快速</string>
+        <string name="cfgr_ultrafast">Ultrafast</string>
+        <string name="cfgr_show_hidden_files">显示隐藏文件</string>
+        <string name="cfgr_network_routing">网络路由</string>
+        <string name="cfgr_default_route">默认路由</string>
+        <string name="cfgr_route_for_shell">Shell 的路由</string>
+        <string name="cfgr_route_for_browser">浏览器的路由</string>
+        <string name="cfgr_route_for_mcp">MCP 的路由</string>
+        <string name="cfgr_route_for_backup">备份的路由</string>
+        <string name="cfgr_use_tailscale">使用 Tailscale</string>
+        <string name="cfgr_device_name">设备名称</string>
+        <string name="cfgr_use_subnet_routes">使用子网路由</string>
+        <string name="cfgr_exit_node">出口节点</string>
+        <string name="cfgr_exit_node_dns">出口节点 DNS</string>
+        <string name="cfgr_exit_node_fail_closed">无法经出口节点时阻断终端流量</string>
+        <string name="cfgr_tailscale_login">Tailscale 登录状态</string>
+        <string name="cfgr_tailscale_auth_key">Tailscale Auth Key</string>
+        <string name="cfgr_sign_out_and_clear">退出登录并清除</string>
+        <string name="cfgr_logged_in">已登录</string>
+        <string name="cfgr_signed_out">已退出登录</string>
+        <string name="cfgr_sign_out_and_delete_the_device_key">退出登录并删除设备密钥</string>
+        <string name="cfgr_no_change">不变</string>
+        <string name="cfgr_follow_default">跟随默认</string>
+        <string name="cfgr_direct">直连</string>
+        <string name="cfgr_none_value">无</string>
+        <string name="cfgr_network">网络</string>
+        <string name="cfgr_proxies">代理</string>
+        <string name="cfgr_type">类型</string>
+        <string name="cfgr_server">服务器</string>
+        <string name="cfgr_port">端口</string>
+        <string name="cfgr_username">用户名</string>
+        <string name="cfgr_password">密码</string>
+        <string name="cfgr_bypass_hosts">不走代理的地址</string>
+        <string name="cfgr_socks5">SOCKS5</string>
+        <string name="cfgr_http">HTTP</string>
+        <string name="cfgr_https">HTTPS</string>
+        <string name="cfgr_add_x_proxy_x">添加 %1$s 代理 %2$s</string>
+        <string name="cfgr_password_provided_value_hidden">已提供密码（内容已隐藏）</string>
+        <string name="cfgr_delete_proxy_x_routes_that_used_it_connect_directly">删除代理“%1$s”；使用它的路由改为直连</string>
+        <string name="cfgr_proxy_x_x">代理“%1$s” – %2$s</string>
+        <string name="cfgr_scheduled_task_countdown">定时任务倒计时</string>
+        <string name="cfgr_1_minute_before">提前 1 分钟</string>
+        <string name="cfgr_5_minutes_before">提前 5 分钟</string>
+        <string name="cfgr_15_minutes_before">提前 15 分钟</string>
+        <string name="cfgr_whole_wait">整个等待期间</string>
+        <string name="copy_code_block">复制代码</string>
+        <string name="env_var_status_disabled">已禁用</string>
+        <string name="env_var_status_duplicate">名称重复</string>
+        <string name="env_var_enabled_toggle">启用</string>
+        <string name="env_var_enabled_footer">关闭后，变量的值和备注都会保留，但不会传给 Shell、终端和 MCP 服务器。</string>
+        <string name="env_var_disabled_highlight">此变量已禁用，打开开关即可重新启用。</string>
+        <string name="env_var_action_disable">禁用</string>
+        <string name="env_var_action_enable">启用</string>
+        <string name="mcp_form_env_disabled_warning">%1$s 已禁用，将以空值传入。</string>
+        <string name="filebrowser_delete_mount_point_refused">“%1$s”是 Minis 挂载到这里的文件夹，无法在文件浏览器中删除。没有删除任何内容。要移除外部文件夹，请前往“设置 › 挂载外部文件夹”。</string>
+        <string name="sessionlist_folder_show_more">展开更多 %1$d 个（还剩 %2$d 个）</string>
+        <string name="provider_detail_hidden_models_group">已隐藏模型 (%1$d)</string>
+        <string name="provider_detail_delete_api_model_confirm">确定要删除 \"%1$s\" 吗？若服务商再次返回该模型，重新拉取模型列表可能会恢复。</string>
+        <string name="network_title">网络</string>
+        <string name="network_settings_subtitle">Tailscale、代理与路由</string>
+        <string name="network_default_route">默认路由</string>
+        <string name="network_default_route_footer">所有设为“跟随默认”的部分都使用此路由。Tailscale 开启时，tailnet 内的地址始终经 Tailscale 连接，与路由设置无关。</string>
+        <string name="network_default_route_covers">App 自己发出的请求也使用此路由：检查更新、下载技能、语音、天气和聊天中的图片。服务商的模型列表、用量和登录跟随该服务商的路由。镜像测速始终直连，测的是本机网络本身。</string>
+        <string name="network_tailscale_footer">在 Minis 内部运行，不安装 VPN 配置：只有 Minis 自己的连接能访问你的 tailnet，且仅在 Minis 运行时有效。“使用子网路由”会让其他设备共享的网段（例如家庭网络）经 Tailscale 连接。</string>
+        <string name="network_status">状态</string>
+        <string name="network_status_starting">正在启动…</string>
+        <string name="network_status_connected">已连接</string>
+        <string name="network_status_not_logged_in">未登录</string>
+        <string name="network_status_connecting">正在连接…</string>
+        <string name="network_status_off">关闭</string>
+        <string name="network_login_browser">在浏览器中登录</string>
+        <string name="network_copy_login_link">复制登录链接</string>
+        <string name="network_login_opening">正在打开登录页面…</string>
+        <string name="network_login_in_browser">请在浏览器中完成登录，完成后会自动回到 Minis。</string>
+        <string name="network_login_no_page">Tailscale 没有返回登录页面，请检查网络后重试。</string>
+        <string name="network_login_no_browser">没有可以打开登录页面的浏览器。请复制链接，在浏览器中打开。</string>
+        <string name="network_login_auth_key">使用 Auth Key 登录</string>
+        <string name="network_device_name">设备名称</string>
+        <string name="network_device_name_automatic">自动</string>
+        <string name="network_use_subnet_routes">使用子网路由</string>
+        <string name="network_exit_node">出口节点</string>
+        <string name="network_exit_node_none">无</string>
+        <string name="network_exit_node_dns">出口节点 DNS</string>
+        <string name="network_exit_node_fail_closed">无法经出口节点时阻断终端流量</string>
+        <string name="network_exit_node_privacy_footer">出口节点 DNS：终端查询域名也经过出口节点。关闭时向本机自己的 DNS 服务器查询，它会看到查询的域名和你的真实网络，但只在本机有效的 DNS（VPN App、公司内网的）仍然可用。tailnet 名字始终经 Tailscale 解析。\n无法经出口节点时阻断终端流量：终端里无法经 Tailscale 发出的连接直接失败，而不是从你的真实地址直连出去。</string>
+        <string name="network_peer_offline">%1$s（离线）</string>
+        <string name="network_devices">设备</string>
+        <string name="network_sign_out">退出登录</string>
+        <string name="network_sign_out_clear_ellipsis">退出登录并清除…</string>
+        <string name="network_sign_out_clear_title">退出登录并将此设备从 Tailscale 中移除？</string>
+        <string name="network_sign_out_clear">退出登录并清除</string>
+        <string name="network_sign_out_clear_message">设备密钥将被删除。再次开启 Tailscale 时，此设备会作为新机器加入。</string>
+        <string name="network_proxies">代理</string>
+        <string name="network_proxies_footer">HTTP、HTTPS 或 SOCKS5 代理。密码用 Android Keystore 加密保存。</string>
+        <string name="network_add_proxy">添加代理</string>
+        <string name="network_edit_proxy">编辑代理</string>
+        <string name="network_used_by">应用范围</string>
+        <string name="network_scope_shell">终端</string>
+        <string name="network_scope_browser">浏览器</string>
+        <string name="network_scope_backup">备份</string>
+        <string name="network_used_by_footer">Shell：更改会从下一条命令起作用于已打开的 Shell；已在运行的程序保持启动时的设置。备份：WebDAV、S3、SFTP 和 FTP 服务器使用此路由；SMB 服务器始终直连。MCP：HTTP 类 MCP 服务器和 MCP 登录使用此路由；stdio 类服务器在本机运行，不受影响。</string>
+        <string name="network_shell_limits">Shell：TCP、UDP 连接和 DNS 都使用此路由（更改前已打开的 Shell 在重开前保持原来的路由）。ping 以及 tailnet 设备连入 Shell 的连接不支持。</string>
+        <string name="network_browser_no_proxy">此设备的 WebView 不支持代理，浏览器将直连。</string>
+        <string name="network_route_follow_default">跟随默认</string>
+        <string name="network_route_direct">直连</string>
+        <string name="network_proxy_name">名称（可选）</string>
+        <string name="network_proxy_type">类型</string>
+        <string name="network_proxy_server">服务器</string>
+        <string name="network_proxy_port">端口</string>
+        <string name="network_proxy_authentication">认证</string>
+        <string name="network_proxy_username">用户名</string>
+        <string name="network_proxy_password">密码</string>
+        <string name="network_proxy_bypass">自动允许</string>
+        <string name="network_proxy_bypass_footer">这些主机直接连接。多项用逗号或换行分隔；“*.example.com”也匹配子域名。本地地址始终不走代理。</string>
+        <string name="network_proxy_test">测试连接</string>
+        <string name="network_proxy_test_ok">连接成功，耗时 %1$d 毫秒</string>
+        <string name="network_proxy_delete">删除代理</string>
+        <string name="network_cancel">取消</string>
+        <string name="network_save">保存</string>
+        <string name="network_auth_key_footer">在 Tailscale 管理控制台的“设置 &gt; 密钥”中创建 Auth Key。它只用于添加这台设备一次，不会被保存。</string>
+        <string name="network_log_in">登录</string>
+        <string name="network_provider_route">网络</string>
+        <string name="network_provider_route_footer">此提供商的请求如何连接。请在“设置 &gt; 网络”中设置 Tailscale 和代理。</string>
+        <string name="network_restore_direct">一键恢复直连</string>
+        <string name="network_restore_direct_footer">立即关闭 Tailscale 和所有代理路由，无需重启：Minis 的所有连接恢复为未设置任何网络选项时的样子。你的设置会保留。</string>
+        <string name="network_paused_title">网络设置已关闭</string>
+        <string name="network_paused_message">所有连接都是直连。重新打开后才会再使用 Tailscale 和你的代理。</string>
+        <string name="network_turn_back_on">重新打开</string>
+        <string name="network_diagnostics">网络诊断</string>
+        <string name="network_diagnostics_footer">逐项检查连接经过的每一步，并指出在哪一步失败。结果中不含密码或密钥。</string>
+        <string name="network_diagnostics_running">正在检查…</string>
+        <string name="network_diagnostics_copy">复制结果</string>
+        <string name="network_copied">已复制</string>
+        <string name="network_entry_note">Minis 会在 127.0.0.1 上为自身连接开一个本地入口。本机其他 App 也能连到这个端口，但没有口令就无法使用；口令在每次 Minis 启动时更换。</string>
+        <string name="network_routing_title">网络路由</string>
+        <string name="network_container_dns">Shell 容器 DNS</string>
+        <string name="network_add_providers">添加服务商</string>
+        <string name="network_route">路由</string>
+        <string name="network_add">添加</string>
+        <string name="network_providers_unlisted_footer">未列出的服务商使用默认路由（未更改时为直连）。也可在“设置 &gt; AI 服务商”中该服务商的页面里设置路由。</string>
+        <string name="network_alert_proxy_title">代理“%1$s”连接持续失败</string>
+        <string name="network_alert_tailscale_title">Tailscale 连接持续失败</string>
+        <string name="network_alert_banner_body">已连续 %1$d 次连接失败（%2$s）。轻点以决定是否继续使用。</string>
+        <string name="network_alert_note">已连续 %1$d 次连接失败（%2$s）。</string>
+        <string name="network_alert_dismiss">关闭</string>
+        <string name="network_alert_keeps_failing">持续失败</string>
+        <string name="network_stop_using_proxy">停止使用此代理</string>
+        <string name="network_stop_using_proxy_footer">原本经过此代理的流量都将改为直连。代理会保留在列表中，重新把它选为路由即可再次使用。</string>
+        <string name="network_proxy_not_in_use">目前已没有流量经过此代理。</string>
+        <string name="network_tailscale_failing_footer">在上方关闭 Tailscale 即可恢复直连；保持开启则 Minis 会继续尝试。</string>
+        <string name="network_reason_timeout">连接超时</string>
+        <string name="network_reason_dns">找不到服务器名称</string>
+        <string name="network_reason_refused">连接被拒绝</string>
+        <string name="network_reason_unreachable">无法连到服务器</string>
+        <string name="network_reason_proxy_auth">用户名或密码被拒绝</string>
+        <string name="network_reason_tls">安全连接失败</string>
+        <string name="network_reason_closed">连接被关闭</string>
+        <string name="network_reason_other">连接失败</string>
+        <string name="network_badge_not_connected">未连接</string>
+        <string name="network_badge_unavailable">不可用</string>
+        <string name="network_badge_awaiting_approval">等待批准</string>
+        <string name="network_badge_available">可用</string>
+        <string name="picker_unavailable">此设备不支持系统文件选择器。</string>
+        <string name="retry_badge_a11y">正在重试，第 %1$d 次，共 %2$d 次。点按查看重试记录。</string>
+        <string name="retry_sheet_title">自动重试记录</string>
+        <string name="retry_sheet_subtitle">本次任务中自动重试过的请求，回复结束后清除。</string>
+        <string name="retry_sheet_empty">本次任务没有重试。</string>
+        <string name="retry_record_title">第 %1$d/%2$d 次重试</string>
+        <string name="retry_record_error">错误：%1$s</string>
+        <string name="retry_record_model">模型：%1$s</string>
+        <string name="retry_record_endpoint">接入点：%1$s</string>
+        <string name="retry_record_delay">等待 %1$d 秒后重试</string>
+        <string name="retry_record_switched">与上次重试相比已切换模型</string>
+        <string name="sched_pill_running">运行中</string>
+        <string name="sched_pill_waiting">等待中</string>
+        <string name="sched_pill_run_now">立即执行</string>
+        <string name="sched_pill_hide">不显示本次倒计时</string>
+        <string name="sched_pill_cancel_all">取消接下来所有定时任务</string>
+        <string name="sched_pill_cancel_all_title">取消所有定时任务？</string>
+        <string name="sched_pill_cancel_all_confirm">全部取消</string>
+        <string name="sched_pill_not_now">暂不</string>
+        <string name="sched_pill_cancel_all_message">本会话中尚未执行的定时任务都将被取消。</string>
+        <string name="sched_pill_a11y_title">即将执行的定时任务</string>
+        <string name="sched_pill_a11y_running">正在执行</string>
+        <string name="sched_pill_a11y_waiting">等待上游任务完成</string>
+        <string name="sched_pill_a11y_upcoming_left">即将执行 · 剩余 %1$d 次</string>
+        <string name="sched_pill_a11y_upcoming">即将执行</string>
+        <string name="sched_pill_a11y_run_of">第 %1$d 次，共 %2$d 次</string>
+        <string name="sched_pill_a11y_run">第 %1$d 次</string>
+        <string name="sched_pill_a11y_next_in">%1$s后执行</string>
+        <string name="sched_pill_a11y_more">另有 %1$d 个</string>
+        <string name="sched_pill_a11y_hint">打开任务详情</string>
+        <string name="sessionlist_folder_matching_chats">%1$d 个匹配的会话</string>
+        <string name="sessionlist_folder_matches_hidden">已收起 %1$d 个匹配的会话</string>
+        <string name="terminal_copy_all">全部复制</string>
+        <string name="terminal_copied_all">已复制</string>
+        <string name="thinking_show_full">显示全部思考</string>
+        <string name="thinking_full_title">完整思考</string>
+        <string name="thinking_full_char_count">%1$s 个字符</string>
+        <string name="thinking_full_load_more">加载更多</string>
+        <string name="thinking_full_copy_failed">内容太长，无法复制</string>
+        <string name="tool_fold_setting_title">折叠连续的工具调用</string>
+        <string name="tool_fold_section">工具调用</string>
+        <string name="tool_fold_setting_footer">连续的工具调用会合并为一行显示。轻点即可查看每次调用。</string>
+        <string name="tool_fold_ran_n_tools">已执行 %1$d 个工具</string>
+        <string name="tool_fold_n_failed">%1$d 个失败</string>
+        <string name="tool_fold_n_cancelled">%1$d 个已取消</string>
+        <string name="tool_fold_expand_hint">显示每次工具调用</string>
+        <string name="tool_fold_collapse_hint">收起工具调用</string>
+        <string name="usage_range_today">今日</string>
+        <string name="usage_range_7d">7 天</string>
+        <string name="usage_range_30d">30 天</string>
+        <string name="usage_range_all">全部</string>
+        <string name="usage_range_caption_fmt">%1$s · 本地时间</string>
+        <string name="usage_total_tokens">总 token（含缓存）</string>
+        <string name="usage_non_cached_fmt">不含缓存读取 %1$s</string>
+        <string name="usage_daily_avg_fmt">日均 %1$s</string>
+        <string name="usage_active_days_fmt">活跃 %1$d/%2$d 天</string>
+        <string name="usage_seg_input">输入</string>
+        <string name="usage_seg_cache_write">缓存写入</string>
+        <string name="usage_seg_cache_read">缓存读取</string>
+        <string name="usage_seg_output">输出</string>
+        <string name="usage_cache_hit">缓存命中率</string>
+        <string name="usage_cache_basis_fmt">基于 %1$s 的输入</string>
+        <string name="usage_trend">趋势</string>
+        <string name="usage_trend_peak_fmt">最高 %1$s</string>
+        <string name="usage_today_short">今</string>
+        <string name="usage_a11y_chart_fmt">用量图表。总计 %1$s token，最高 %2$s，在 %3$s</string>
+        <string name="usage_dim_provider">服务商</string>
+        <string name="usage_dim_model">模型</string>
+        <string name="usage_merge_models">合并同名</string>
+        <plurals name="usage_n_models">
+        <item quantity="other">%1$d 个模型</item>
+    </plurals>
+        <plurals name="usage_n_providers">
+        <item quantity="other">%1$d 个服务商</item>
+    </plurals>
+        <string name="usage_other_fmt">其他 %1$d 项</string>
+        <string name="usage_removed_instances">已移除的实例</string>
+        <string name="usage_instance_unknown">未记录实例</string>
+        <string name="usage_unknown_provider">未知</string>
+        <string name="usage_unknown_model">模型未知</string>
+        <string name="usage_raw_ids_fmt">原始 ID：%1$s</string>
+        <string name="usage_detail_fresh_input">新鲜输入</string>
+        <string name="usage_empty_all">还没有用量数据。聊天后这里会显示 token 用量。</string>
+        <string name="usage_empty_range">这段时间没有用量</string>
+        <string name="usage_show_all">查看全部</string>
+        <string name="usage_error">无法读取用量</string>
+        <string name="usage_retry">重试</string>
+        <string name="usage_note_retained">统计基于当前保留的聊天记录；删除的会话不计。</string>
+        <string name="usage_note_background">不含标题生成、上下文压缩等后台调用。</string>
 </resources>

@@ -18,8 +18,8 @@ object UsageNumbers {
     /** The count for [v], or null when [v] is not a JSON number at all. */
     fun count(v: Any?): Long? = when (v) {
         is Int, is Long, is Short, is Byte -> (v as Number).toLong().let { if (it < 0 || it > MAX_COUNT) 0 else it }
-        is BigInteger -> if (v.signum() < 0 || v > BigInteger.valueOf(MAX_COUNT)) 0 else v.toLong()
-        is BigDecimal -> if (v.signum() < 0 || v > BigDecimal.valueOf(MAX_COUNT)) 0 else v.toLong()
+        is BigInteger -> if (v.signum() < 0 || v > MAX_COUNT.toBigInteger()) 0 else v.toLong()
+        is BigDecimal -> if (v.signum() < 0 || v > BigDecimal(MAX_COUNT)) 0 else v.toLong()
         is Double, is Float -> (v as Number).toDouble().let { d ->
             // Range-check as a double first: 1e20.toLong() would saturate to Long.MAX_VALUE.
             if (d.isNaN() || d < 0 || d > MAX_COUNT.toDouble()) 0 else d.toLong()
