@@ -75,6 +75,7 @@ import com.openminis.app.terminal.MinisUrlMarker
 import com.openminis.app.tools.AgentTraceRecorder
 import com.openminis.app.tools.AgentTools
 import com.openminis.app.tools.ApplyPatchTool
+import com.openminis.app.tools.AskUserTail
 import com.openminis.app.tools.FileEditTool
 import com.openminis.app.tools.FileReadTool
 import com.openminis.app.tools.FileWriteTool
@@ -4883,7 +4884,21 @@ class ChatViewModel(
                         allToolResults || isContinueReminder
                     }
                     LLMMessage.Role.ASSISTANT -> {
-                        lastEntry.contentParts.any { it is AgentContentPart.ToolUse }
+                        val tailToolUseIds = lastEntry.contentParts
+                            .filterIsInstance<AgentContentPart.ToolUse>()
+                            .map { it.id }
+                        // [T-ask-user-tail] Ported from upstream 1.15's
+                        // InterruptedTailDetector.awaitsUserAnswer: an
+                        // assistant tail whose tool_use is an ask_user still
+                        // waiting on the user is NOT a killed loop. The
+                        // question card is the affordance; a Resume banner
+                        // here would re-run the call and ask the same thing
+                        // twice.
+                        val pendingAskToolIds = AskUserTail
+                            .pendingToolIds(askUserQueue.requests.value)
+                        val waitingOnQuestion =
+                            AskUserTail.awaitsAnswer(tailToolUseIds, pendingAskToolIds)
+                        !waitingOnQuestion && tailToolUseIds.isNotEmpty()
                     }
                     else -> false
                 }
@@ -10917,7 +10932,10 @@ class ChatViewModel(
                 // [T-ask-user] Blocking clarify question: the turn parks on the
                 // queue's deferred, the dialog resolves it, the answer becomes
                 // the tool result — no turn boundary, no context rebuild.
-                "ask_user" -> executeAskUserTool(argsJson)
+                // [T-ask-user-tail] Hand the tool_use id to the queue so a
+                // later loadSession can tell "still waiting on a question" from
+                // "the loop died" (see AskUserTail).
+                "ask_user" -> executeAskUserTool(argsJson, toolId)
                 // [T-scheduled-tasks] 设备级提醒：走系统闹钟，App 关掉也能响。
                 "schedule_task" -> executeScheduleTaskTool(argsJson)
                 // [T7-subagent] spawn_agent: delegate to an independent sub-agent
@@ -14484,7 +14502,10 @@ Environment variables:
      * [T-ask-user] 把一轮"停在问题上"：注册到队列 → 等 deferred →
      * 超时/取消一律降级成 "no answer"，绝不无限期挂死。
      */
-    private suspend fun executeAskUserTool(argsJson: String): ToolExecutionResult {
+    private suspend fun executeAskUserTool(
+        argsJson: String,
+        toolUseId: String? = null,
+    ): ToolExecutionResult {
         val args = try { JSONObject(argsJson) } catch (_: Exception) { JSONObject() }
         val question = args.optString("question", "").trim()
         if (question.isEmpty()) {
@@ -14502,7 +14523,7 @@ Environment variables:
         val allowFreeText = args.optBoolean("allow_free_text", options.isEmpty())
         val timeoutSeconds = args.optInt("timeout_seconds", 300).coerceIn(30, 1800)
 
-        val (request, deferred) = askUserQueue.submit(question, options, allowFreeText)
+        val (request, deferred) = askUserQueue.submit(question, options, allowFreeText, toolUseId)
         val answer = try {
             kotlinx.coroutines.withTimeoutOrNull(timeoutSeconds * 1000L) { deferred.await() }
         } catch (e: kotlinx.coroutines.CancellationException) {

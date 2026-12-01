@@ -22,6 +22,15 @@ data class AskUserRequest(
     val options: List<String>,
     /** 允许自由输入（没有问题选项时强制为 true）。 */
     val allowFreeText: Boolean,
+    /**
+     * [T-ask-user-tail] 触发这次提问的 tool_use id（模型侧那次工具调用的 id）。
+     *
+     * 切会话/冷启动判定"尾部是不是只是挂着等问题"时要靠它跟
+     * agentHistory 里的 ToolUse.id 对上：对上了说明这一轮没死，只是在等
+     * 用户回话，绝不能弹 Resume（点了会把提问重跑一遍，等于问两次）。
+     * 老调用点不传就是 null，判定退化成只看有没有待答问题。
+     */
+    val toolUseId: String? = null,
 )
 
 /** 用户的回答：点了第几项（-1 表示没点）＋ 自由输入文本。 */
@@ -58,6 +67,7 @@ class AskUserQueue {
         question: String,
         options: List<String>,
         allowFreeText: Boolean,
+        toolUseId: String? = null,
     ): Pair<AskUserRequest, CompletableDeferred<AskUserAnswer?>> {
         val cleaned = options
             .map { it.trim() }
@@ -69,6 +79,7 @@ class AskUserQueue {
             options = cleaned,
             // 没有选项就只能自由输入，否则这个对话框没有任何可点的东西。
             allowFreeText = allowFreeText || cleaned.isEmpty(),
+            toolUseId = toolUseId,
         )
         val entry = Entry(request)
         entries[request.id] = entry
