@@ -145,6 +145,13 @@ private val providerDisplayOrder = listOf(
     ProviderType.openRouter,
 )
 
+// [T-copilot-provider] Copilot is appended to `providerDisplayOrder` at the
+// call site, gated on CopilotFeatureFlag. Gating the LIST rather than the enum
+// is what makes the kill switch cheap: an instance a user already created keeps
+// decoding, rendering and running — flipping the flag off stops new sign-ups
+// without stranding anyone mid-conversation or making their saved provider
+// un-decodable.
+
 /** Icon and color per provider type, matching iOS SF Symbols. */
 private fun providerIcon(type: ProviderType): Pair<ImageVector, Color> = when (type) {
     ProviderType.openAI -> Icons.Default.Hub to ProviderAccents.openAI             // green
@@ -172,11 +179,28 @@ private fun ChooseProviderScreen(
         title = stringResource(R.string.provider_list_add_provider),
         onBack = onBack,
     ) {
+        // [T-android-copilot-row-consent-only] Copilot is a plain row here, like
+        // every other OAuth provider (xAI, Kimi Code): tap it and the sign-in
+        // flow opens on its risk notice, which must be accepted before any
+        // network call is made.
+        //
+        // It used to be hidden behind a `copilotProviderEnabled` switch in its
+        // own section below. That was removed for the reason iOS removed the
+        // same construct: the switch and the notice carried the SAME warning,
+        // so the user read it twice and acted twice to reach one result, and
+        // the switch's section occupied a permanent titled block of this screen
+        // — subtitle and footer both restating the risk — to control the
+        // visibility of a single row. The row's own subtitle states the
+        // unofficial status, and the disclaimer dialog is the gate that
+        // actually matters, since it stands between the user and the first
+        // request.
+        val context = LocalContext.current
+        val offeredTypes = providerDisplayOrder + ProviderType.githubCopilot
         SettingsSection(
             header = stringResource(R.string.add_provider_choose_provider),
             footer = stringResource(R.string.add_provider_you_can_add_multiple_instances_of_the_sa),
         ) {
-            providerDisplayOrder.forEachIndexed { index, type ->
+            offeredTypes.forEachIndexed { index, type ->
                 val displayTitle = when (type) {
                     ProviderType.openAI -> "OpenAI / Compatible API"
                     ProviderType.anthropic -> "Anthropic / Compatible API"
@@ -206,7 +230,7 @@ private fun ChooseProviderScreen(
                     icon = icon,
                     iconColor = iconColor,
                     onClick = { onSelect(type) },
-                    showDivider = index < providerDisplayOrder.size - 1,
+                    showDivider = index < offeredTypes.size - 1,
                 )
             }
         }
@@ -244,7 +268,7 @@ private fun ConfigureProviderScreen(
     }
 
     var label by remember { mutableStateOf(defaultLabel) }
-    // [T-provider-name-chinese-34602, port iOS 7b283951] Flips true the
+    // [T-provider-name-chinese, port iOS 7b283951] Flips true the
     // first time the user types into the label field. While `false`, the
     // LaunchedEffect below keeps `label` glued to the auto-incremented
     // default, so adding a second OpenAI instance picks up "OpenAI 2"
@@ -254,7 +278,7 @@ private fun ConfigureProviderScreen(
     // clobber what they typed. Without this gate the `remember(config)`
     // recomputation, combined with Compose tearing down + recreating
     // ConfigureProviderScreen on step navigation, makes the field
-    // appear to reject Chinese — the iOS root cause Telegram 34602
+    // appear to reject Chinese — the iOS root cause a user
     // reported, with the same Android equivalent here.
     var labelEdited by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(defaultLabel, labelEdited) {
@@ -521,9 +545,9 @@ private fun ColumnScope.ApiKeyConfigSection(
         SettingsSection(
             header = stringResource(R.string.provider_detail_api_format),
             footer = if (useResponsesAPI) {
-                "Uses /v1/responses endpoint format. Required for some Responses-API-only services."
+                stringResource(R.string.provider_detail_api_format_footer_responses)
             } else {
-                "Standard /v1/chat/completions format. Compatible with most OpenAI-compatible services."
+                stringResource(R.string.provider_detail_api_format_footer_chat)
             },
         ) {
             SettingsCardBlock {
@@ -545,8 +569,10 @@ private fun ColumnScope.ApiKeyConfigSection(
 
     // ── Save button (outside any section — terminal action) ────────────
     Spacer(Modifier.height(20.dp))
+    val saveOnce = rememberSaveOnce()
     MinisButton(
         onClick = {
+            if (!saveOnce.claim()) return@MinisButton
             val trimmedBase = customBaseURL.trim()
             val instance = ProviderInstance(
                 id = UUID.randomUUID().toString(),

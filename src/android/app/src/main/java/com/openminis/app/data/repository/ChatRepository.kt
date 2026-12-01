@@ -87,6 +87,8 @@ class ChatRepository(
             id = UUID.randomUUID().toString(),
             title = title,
             modelId = modelId,
+            parentSessionId = parentSessionId,
+            parentToolUseId = parentToolUseId,
             createdAt = now,
             updatedAt = now,
             memoryEnabled = if (memoryEnabled) 1 else 0,
@@ -210,6 +212,11 @@ class ChatRepository(
 
     suspend fun updateSessionTitleAndCategory(id: String, title: String, category: String?) {
         dao.updateSessionTitleAndCategory(id, title, category, System.currentTimeMillis())
+    }
+
+    /** [T-sessions-cli-update] Set the icon (category); null = the default icon. */
+    suspend fun updateSessionCategory(id: String, category: String?) {
+        dao.updateSessionCategory(id, category, System.currentTimeMillis())
     }
 
     suspend fun updateSessionModel(sessionId: String, modelId: String) {
@@ -427,6 +434,96 @@ class ChatRepository(
     suspend fun updateLastAssistantError(sessionId: String, errorInfo: String?) =
         dao.updateLastAssistantError(sessionId, errorInfo)
 
+    /** [T-android-error-persist-current-turn] Where [persistTurnError] put the sticker. */
+    sealed class TurnErrorWrite {
+        /** Stamped onto an assistant row the failing turn already persisted. */
+        data class Stamped(val messageId: String) : TurnErrorWrite()
+        /** The turn had no assistant row; a minimal carrier row was inserted. */
+        data class Carrier(val messageId: String) : TurnErrorWrite()
+        /** Nothing written (no rows at all, or the scan ran past its cap). */
+        data class Skipped(val reason: String) : TurnErrorWrite()
+    }
+
+    /**
+     * [T-android-error-persist-current-turn] GH#263, parity with iOS
+     * `persistErrorInfo` (fd7ec79a2 / 910708619). Persist a terminal error onto
+     * the CURRENT turn only.
+     *
+     * The old write went through [updateLastAssistantError], i.e. the session's
+     * newest assistant row. When a turn died before persisting any output (a
+     * network error, a provider 4xx, an empty turn on turn 2+), that row was
+     * the PREVIOUS turn's successful reply — so after a reload the error banner
+     * sat under an answer that had worked.
+     *
+     * Walks back from the newest row (see [errorTargetStep]): the first
+     * assistant row reached before a turn-starting user row belongs to this
+     * turn and gets the sticker. Reaching a turn-starting user row first means
+     * this turn has no assistant row, so a minimal empty assistant CARRIER row
+     * is inserted to hold the error — otherwise the only copy of the error
+     * would be in memory and a reload would lose it (iOS does the same). The
+     * carrier is:
+     *  - rendered by the load path as an error-only bubble (and skipped again
+     *    once its error is cleared, so a successful retry leaves no empty
+     *    bubble behind);
+     *  - never sent to the model ([isEmptyAssistantCarrier] rows are left out
+     *    of agentHistory on every rebuild);
+     *  - the newest assistant row, so the existing clear path
+     *    ([updateLastAssistantError] with null, used by retry) finds it, and a
+     *    second failure of the same turn re-stamps it instead of adding another.
+     *
+     * Clears are NOT routed through here — they keep [updateLastAssistantError].
+     */
+    suspend fun persistTurnError(sessionId: String, errorInfo: String): TurnErrorWrite {
+        var offset = 0
+        while (offset < MAX_TURN_ERROR_SCAN) {
+            val row = dao.messageHeadNewestFirst(sessionId, offset)
+                ?: return if (offset == 0) {
+                    TurnErrorWrite.Skipped("no rows")
+                } else {
+                    // Every row so far was a tool-result row with no assistant
+                    // row before it — no turn start, no reply: carry it.
+                    insertErrorCarrier(sessionId, errorInfo)
+                }
+            when (errorTargetStep(row.role, row.partsJson)) {
+                ErrorTargetStep.TARGET -> {
+                    dao.updateMessageErrorInfo(row.id, errorInfo)
+                    return TurnErrorWrite.Stamped(row.id)
+                }
+                ErrorTargetStep.TURN_START -> return insertErrorCarrier(sessionId, errorInfo)
+                ErrorTargetStep.SKIP -> offset += 1
+            }
+        }
+        return TurnErrorWrite.Skipped("scan cap $MAX_TURN_ERROR_SCAN reached")
+    }
+
+    private suspend fun insertErrorCarrier(sessionId: String, errorInfo: String): TurnErrorWrite {
+        val carrier = MessageEntity(
+            id = UUID.randomUUID().toString(),
+            sessionId = sessionId,
+            role = "assistant",
+            partsJson = ERROR_CARRIER_PARTS_JSON,
+            createdAt = System.currentTimeMillis(),
+            sortOrder = dao.nextSortOrder(sessionId),
+            errorInfo = errorInfo,
+        )
+        // Deliberately not appendMessage(): the carrier has no preview and must
+        // not touch the session's last_message / ordering.
+        dao.insertMessage(carrier)
+        return TurnErrorWrite.Carrier(carrier.id)
+    }
+
+    /**
+     * [T-token-attribution-snapshot] `modelSnapshot` records which model
+     * ACTUALLY produced this message.
+     *
+     * It must be supplied by the caller from the request context — do NOT
+     * resolve it in here by reading the session. The session's `model_id` is
+     * rewritten on every switch, including automatic failover, and by the time
+     * a turn finishes it may already point at a different model than the one
+     * that served it. Reading it here would reproduce the exact bug this
+     * snapshot exists to fix, only scoped to one row instead of the whole
+     * session.
+     */
     suspend fun appendMessage(
         sessionId: String,
         role: String,
@@ -518,130 +615,8 @@ class ChatRepository(
         dao.updateLastMessage(sessionId, preview, System.currentTimeMillis())
     }
 
-    private fun extractTextPreview(partsJson: String): String? {
-        try {
-            val array = org.json.JSONArray(partsJson)
-            var hasMedia = false
-            // T-android-session-last-message-tool-call: also track the most
-            // recent tool_use so a mid-tool-call assistant turn (no text yet)
-            // renders as a short tool summary instead of falling through to
-            // "No messages yet" in the session list.
-            var lastToolUse: org.json.JSONObject? = null
-            for (i in 0 until array.length()) {
-                val obj = array.getJSONObject(i)
-                val type = obj.optString("type")
-                if (type == "text") {
-                    val text = obj.optString("value", "")
-                    if (text.isNotBlank()) {
-                        return cleanPreview(text)
-                    }
-                } else if (type == "mediaRef") {
-                    hasMedia = true
-                } else if (type == "toolUse") {
-                    val v = obj.optJSONObject("value")
-                    if (v != null) lastToolUse = v
-                }
-            }
-            if (hasMedia) return "[Image]"
-            if (lastToolUse != null) return summarizeToolUse(lastToolUse)
-        } catch (_: Exception) {
-            if (partsJson.isNotBlank()) return cleanPreview(partsJson)
-        }
-        return null
-    }
 
-    /**
-     * Build a short preview string for a `toolUse` value block. Used by the
-     * session list when an assistant turn is mid-tool-call and has no text
-     * part yet. Strategy mirrors iOS ChatStore.summarizeToolUse (T-ios-
-     * session-last-message-tool-call):
-     *   1. Prefer model-supplied `tool_title` (carried in the on-disk shape
-     *      as `value.description`, or inside the embedded `input` JSON).
-     *   2. Else pick the most meaningful arg per known tool family.
-     *   3. Else fall back to `🔧 <toolName>`.
-     * Output capped at 100 chars to match cleanPreview's text ceiling.
-     */
-    private fun summarizeToolUse(value: org.json.JSONObject): String {
-        val toolName = value.optString("name", "")
-        // `description` is where ChatViewModel persists the captured
-        // tool_title (see writeAssistantParts / writeAssistantPartsForLive
-        // in ChatViewModel.kt — both pass block.toolTitle into "description").
-        val description = value.optString("description", "").trim()
 
-        // `input` is stored as an escaped JSON STRING, not a nested object
-        // (see ChatViewModel.kt:6491 / :6539). Parse defensively.
-        val input: org.json.JSONObject = try {
-            val raw = value.opt("input")
-            when (raw) {
-                is org.json.JSONObject -> raw
-                is String -> if (raw.isBlank()) org.json.JSONObject() else org.json.JSONObject(raw)
-                else -> org.json.JSONObject()
-            }
-        } catch (_: Exception) {
-            org.json.JSONObject()
-        }
-
-        fun str(key: String): String? {
-            val v = input.optString(key, "").trim()
-            return if (v.isEmpty()) null else v
-        }
-        fun cap(s: String, n: Int = 100): String =
-            if (s.length > n) s.substring(0, n) + "…" else s
-
-        // 1. tool_title — checked both on the outer `description` field and
-        //    inside `input` (the model writes it into args; we mirror what
-        //    iOS does and accept either location).
-        val title = str("tool_title") ?: description.takeIf { it.isNotEmpty() }
-        if (title != null) return cap(cleanPreview(title))
-
-        // 2. per-tool key argument
-        when (toolName) {
-            "shell_execute" -> str("command")?.let { return cap(cleanPreview("$ $it")) }
-            "file_read" -> str("path")?.let { return cap(cleanPreview("Reading $it")) }
-            "file_write" -> str("path")?.let { return cap(cleanPreview("Writing $it")) }
-            "file_edit" -> str("path")?.let { return cap(cleanPreview("Editing $it")) }
-            "browser_use" -> {
-                val action = str("action") ?: "browse"
-                val url = str("url")
-                return if (url != null) cap(cleanPreview("$action $url"))
-                else cap(cleanPreview("browser_use $action"))
-            }
-            "memory_write" -> str("content")?.let { return cap(cleanPreview("memory_write: $it")) }
-            "memory_get" -> {
-                val arr = input.optJSONArray("keywords")
-                if (arr != null && arr.length() > 0) {
-                    val joined = buildString {
-                        for (i in 0 until arr.length()) {
-                            if (i > 0) append(", ")
-                            append(arr.optString(i))
-                        }
-                    }
-                    if (joined.isNotBlank()) return cap(cleanPreview("memory_get: $joined"))
-                }
-                str("keywords")?.let { return cap(cleanPreview("memory_get: $it")) }
-            }
-        }
-
-        // 3. final fallback
-        return cap("🔧 ${toolName.ifBlank { "tool" }}")
-    }
-
-    private fun cleanPreview(raw: String): String {
-        return stripSystemReminders(raw)
-            .replace(Regex("[\r\n]+"), " ")      // newlines → space
-            .replace(Regex("#{1,6}\\s"), "")      // headings: ## Title → Title
-            .replace(Regex("\\*{1,3}|_{1,3}"), "")// bold/italic markers
-            .replace(Regex("~~"), "")              // strikethrough
-            .replace(Regex("`{1,3}"), "")          // inline/fenced code markers
-            .replace(Regex("^\\s*[-*+]\\s", RegexOption.MULTILINE), "") // list bullets
-            .replace(Regex("^\\s*\\d+\\.\\s", RegexOption.MULTILINE), "") // ordered list
-            .replace(Regex("^>\\s?", RegexOption.MULTILINE), "")       // blockquote
-            .replace(Regex("\\[([^]]+)]\\([^)]+\\)"), "$1") // [text](url) → text
-            .replace(Regex("!\\[([^]]*)]\\([^)]+\\)"), "$1") // ![alt](url) → alt
-            .replace(Regex("\\s{2,}"), " ")        // collapse whitespace
-            .trim()
-            .take(100)
-    }
 
     // ───────────────── T188: minis-sessions-cli backend ─────────────────
     //
@@ -670,9 +645,25 @@ class ChatRepository(
         limit: Int,
         startMs: Long?,
         endMs: Long?,
+        /**
+         * [T-sessions-cli-update] `list --group`: null = no filter; an empty
+         * list = ungrouped sessions only (no folder, or a folder that is not
+         * here - the list renders those as ungrouped too); otherwise members
+         * of any of these folder ids.
+         */
+        folderIds: List<String>? = null,
     ): List<SessionMeta> {
         val conditions = mutableListOf<String>()
         val args = mutableListOf<Any>()
+
+        if (folderIds != null) {
+            if (folderIds.isEmpty()) {
+                conditions += "(s.folder_id IS NULL OR s.folder_id NOT IN (SELECT id FROM folders))"
+            } else {
+                conditions += "s.folder_id IN (${folderIds.joinToString(",") { "?" }})"
+                args.addAll(folderIds)
+            }
+        }
 
         if (!sessionIds.isNullOrEmpty()) {
             conditions += "s.id IN (${sessionIds.joinToString(",") { "?" }})"
@@ -703,7 +694,8 @@ class ChatRepository(
                     WHERE m2.session_id = s.id AND m2.role = 'user'
                     ORDER BY m2.sort_order ASC LIMIT 1) AS first_user_msg,
                    s.source, s.created_at, s.updated_at,
-                   (SELECT COUNT(*) FROM messages m3 WHERE m3.session_id = s.id) AS msg_count
+                   (SELECT COUNT(*) FROM messages m3 WHERE m3.session_id = s.id) AS msg_count,
+                   s.folder_id, s.category
             FROM sessions s
             $where
             ORDER BY s.updated_at DESC
@@ -726,6 +718,8 @@ class ChatRepository(
                 startedAt = r.createdAt,
                 lastActive = r.updatedAt,
                 messageCount = r.msgCount,
+                folderId = r.folderId,
+                category = r.category,
             )
         }
     }
@@ -805,21 +799,49 @@ class ChatRepository(
         // documented 600; `minis-sessions-cli messages --full` passes
         // MESSAGE_TEXT_MAX_FULL (50000) so exports aren't silently gutted.
         maxChars: Int = MESSAGE_TEXT_MAX,
+        // [T-android-sessions-cli-messages-daterange] GH#200. Inclusive,
+        // independently optional created_at bounds; null = unbounded on that
+        // side, so existing callers keep the previous behaviour untouched.
+        startMs: Long? = null,
+        endMs: Long? = null,
+        // [T-android-sessions-cli-tool-calls] Also decode each message's
+        // toolUse / toolResult parts UNSUMMARIZED (iOS 7af22b59f). `text` and
+        // the skip rule are unchanged either way; the lists stay empty when off.
+        includeTools: Boolean = false,
     ): List<MessagePageItem> {
-        val rows = dao.loadMessagesPage(sessionId, offset, limit)
+        val rows = if (startMs == null && endMs == null) {
+            dao.loadMessagesPage(sessionId, offset, limit)
+        } else {
+            dao.loadMessagesPageInRange(sessionId, offset, limit, startMs, endMs)
+        }
         return rows.mapNotNull { e ->
             val text = extractTextForOffload(e.partsJson)
             if (text.isBlank()) return@mapNotNull null
+            val tools = if (includeTools) decodeToolParts(e.partsJson) else null
             MessagePageItem(
                 e.id, e.role, e.createdAt, text.take(maxChars),
                 // Mark messages that exceeded the cap so the caller can emit
                 // "truncated": true (mirrors iOS SessionsOffloadBridge).
                 truncated = text.length > maxChars,
+                toolUses = tools?.first.orEmpty(),
+                toolResults = tools?.second.orEmpty(),
             )
         }
     }
 
     suspend fun messageCount(sessionId: String): Int = dao.messageCountForSession(sessionId)
+
+    /**
+     * [T-android-sessions-cli-messages-daterange] Count under the same optional
+     * range [loadMessagePage] filters by, so `total` and the returned slice
+     * always describe the same set.
+     */
+    suspend fun messageCountInRange(sessionId: String, startMs: Long?, endMs: Long?): Int =
+        if (startMs == null && endMs == null) {
+            dao.messageCountForSession(sessionId)
+        } else {
+            dao.messageCountForSessionInRange(sessionId, startMs, endMs)
+        }
 
     /**
      * Paginated raw [MessageEntity] page — used by [com.openminis.app.share.ChatExporter]
@@ -927,11 +949,37 @@ class ChatRepository(
         // they must not show up in the session-list "last message" preview.
         // DOTALL flag covers multi-line reminder bodies; reluctant
         // quantifier so back-to-back reminders don't merge into one match.
-        private val SYSTEM_REMINDER_RE =
-            Regex("""<system-reminder>.*?</system-reminder>""", RegexOption.DOT_MATCHES_ALL)
-
+        // [T-preview-scheduled-tag-leak] Now case-insensitive and tolerant
+        // of an unclosed tag; see InternalTags.
         internal fun stripSystemReminders(raw: String): String =
-            SYSTEM_REMINDER_RE.replace(raw, "").trim()
+            InternalTags.stripSystemReminders(raw)
+
+        /**
+         * [T-android-sessions-cli-tool-calls] Every toolUse / toolResult part
+         * of [partsJson], in order, with nothing summarized: the full input
+         * JSON string and the full output. [extractTextForOffload] cannot serve
+         * this — it drops tool calls whenever the message has text, reduces a
+         * tool-only message to its tool_title (100 chars), and keeps a 200-char
+         * result preview. Malformed JSON yields empty lists.
+         */
+        internal fun decodeToolParts(partsJson: String): Pair<List<OffloadToolUse>, List<OffloadToolResult>> {
+            val uses = mutableListOf<OffloadToolUse>()
+            val results = mutableListOf<OffloadToolResult>()
+            val arr = try { org.json.JSONArray(partsJson) } catch (_: Exception) { return uses to results }
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val v = o.optJSONObject("value") ?: continue
+                when (o.optString("type")) {
+                    "toolUse" -> uses.add(
+                        OffloadToolUse(v.optString("toolUseId"), v.optString("name"), v.optString("input")),
+                    )
+                    "toolResult" -> results.add(
+                        OffloadToolResult(v.optString("toolUseId"), v.optBoolean("success"), v.optString("output")),
+                    )
+                }
+            }
+            return uses to results
+        }
 
         // T188: snippet/length caps mirror iOS SessionsOffload.m. 600 chars
         // is a balance between giving the agent enough context to
@@ -984,6 +1032,9 @@ data class SessionMeta(
     val startedAt: Long,    // ms — sessions.created_at
     val lastActive: Long,   // ms — sessions.updated_at
     val messageCount: Int,
+    /** [T-sessions-cli-update] Group id (null = ungrouped) and icon (category). */
+    val folderId: String? = null,
+    val category: String? = null,
 )
 
 /** T188: a single matching message returned by `minis-sessions-cli search`. */
@@ -1005,4 +1056,13 @@ data class MessagePageItem(
     // [T-android-sessions-cli-full] True when the stored text exceeded the
     // requested cap and [text] is a prefix. Surfaced as "truncated": true.
     val truncated: Boolean = false,
+    // [T-android-sessions-cli-tool-calls] Filled only for `messages --tools`.
+    val toolUses: List<OffloadToolUse> = emptyList(),
+    val toolResults: List<OffloadToolResult> = emptyList(),
 )
+
+/** [T-android-sessions-cli-tool-calls] A tool call as stored: [input] is the raw input JSON string. */
+data class OffloadToolUse(val toolUseId: String, val name: String, val input: String)
+
+/** [T-android-sessions-cli-tool-calls] A tool result as stored, output unsummarized. */
+data class OffloadToolResult(val toolUseId: String, val success: Boolean, val output: String)

@@ -4,6 +4,7 @@ import com.openminis.app.data.model.LLMError
 import com.openminis.app.data.model.LLMMessage
 import com.openminis.app.data.model.LLMModel
 import com.openminis.app.data.model.LLMStreamChunk
+import com.openminis.app.data.model.ThinkingLevel
 import com.openminis.app.provider.openai.OpenAIProvider
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -17,9 +18,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+/**
+ * Wire-level tests for [OpenAIProvider] against a [MockWebServer].
+ *
+ * SSE-ONLY CONTRACT: every mock response in this class MUST be a
+ * `text/event-stream` body of Chat Completions chunks (`data: {...}\n\n`
+ * terminated by `data: [DONE]\n\n`), built with [sse]. There is no
+ * non-streaming path any more: [OpenAIProvider.sendMessageClamped] delegates
+ * to [OpenAIProvider.streamMessageClamped] (some gateways reject
+ * `stream=false` outright) and concatenates the deltas, and the T321 guard in
+ * the stream parser throws a `TransientError("stream closed without producing
+ * any data")` when the body carried zero SSE events. A plain ChatCompletions
+ * JSON object is therefore not "parsed leniently" — it is an empty stream, and
+ * the test fails with `Stream error`. Do not re-add JSON mocks here.
+ */
 class OpenAIProviderTest {
     private lateinit var server: MockWebServer
     private lateinit var provider: OpenAIProvider
+
+    /**
+     * One SSE response: each [events] entry becomes a `data:` line, followed by
+     * the `[DONE]` sentinel. Pass the usage block on the final chunk, as the
+     * real API does when `stream_options.include_usage` is set.
+     */
+    private fun sse(vararg events: String): MockResponse = MockResponse()
+        .setHeader("Content-Type", "text/event-stream")
+        .setBody(
+            buildString {
+                for (event in events) append("data: ").append(event).append("\n\n")
+                append("data: [DONE]\n\n")
+            },
+        )
+
+    /** Minimal successful reply: one content delta with a stop reason. */
+    private fun okReply(): MockResponse = sse(
+        """{"choices":[{"delta":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}""",
+    )
 
     @Before
     fun setUp() {
@@ -104,6 +138,7 @@ class OpenAIProviderTest {
         server.enqueue(MockResponse().setBody(responseBody).setHeader("Content-Type", "text/event-stream"))
         val response = provider.sendMessage(listOf(LLMMessage(LLMMessage.Role.USER, "Hi")), null, 1024)
         assertNull(response.usage?.cacheReadInputTokens)
+        assertEquals(10, response.usage?.inputTokens)
     }
 
     @Test
@@ -435,5 +470,87 @@ class OpenAIProviderTest {
     fun `provider model can be changed`() {
         provider.model = LLMModel.gpt4o
         assertEquals(LLMModel.gpt4o, provider.model)
+    }
+
+    // -- [T-reasoning-effort-data-driven] reasoning_effort on the wire --
+    //
+    // Regression guard for the GLM-via-relay report: a model whose id contains
+    // "glm" used to hit a hardcoded deepseek/glm/kimi/minimax skip list and get
+    // NO thinking field at all, while an otherwise identical non-matching id
+    // (Hermes) got reasoning_effort. These assert the ACTUAL request body
+    // captured off MockWebServer, not the injector in isolation.
+
+    /** Drive one request through the real stack and return the parsed body. */
+    private fun captureBody(model: LLMModel, level: ThinkingLevel): JSONObject {
+        server.enqueue(okReply())
+        provider.model = model
+        runBlocking {
+            provider.sendMessageClamped(
+                messages = listOf(LLMMessage(LLMMessage.Role.USER, "Hi")),
+                systemPrompt = null,
+                maxTokens = 1024,
+                temperature = null,
+                imageParts = emptyList(),
+                tools = emptyList(),
+                thinkingLevel = level,
+            )
+        }
+        return JSONObject(server.takeRequest().body.readUtf8())
+    }
+
+    @Test
+    fun `glm with declared effort tiers sends reasoning_effort`() {
+        // zhipuai's real catalog declaration for glm-5.2.
+        val glm = LLMModel(
+            id = "glm-5.2", displayName = "GLM 5.2", provider = "CPA",
+            supportsReasoning = true,
+            reasoningEffortValues = listOf("high", "max"),
+        )
+        val body = captureBody(glm, ThinkingLevel.XHIGH)
+        // Was absent entirely before the fix.
+        assertTrue(
+            "reasoning_effort missing for GLM: $body",
+            body.has("reasoning_effort"),
+        )
+        // xhigh is NOT in ["high","max"] — must clamp DOWN to high, not 400.
+        assertEquals("high", body.getString("reasoning_effort"))
+    }
+
+    @Test
+    fun `glm without declared effort tiers keeps the legacy skip`() {
+        val glm = LLMModel(
+            id = "glm-4.5", displayName = "GLM 4.5", provider = "CPA",
+            supportsReasoning = true,
+            reasoningEffortValues = null,
+        )
+        val body = captureBody(glm, ThinkingLevel.XHIGH)
+        assertTrue(
+            "undeclared GLM should stay on the native self-reasoning path: $body",
+            !body.has("reasoning_effort"),
+        )
+    }
+
+    @Test
+    fun `hermes on the same relay still sends reasoning_effort`() {
+        val hermes = LLMModel(
+            id = "hermes-4-405b", displayName = "Hermes 4", provider = "CPA",
+            supportsReasoning = true,
+        )
+        val body = captureBody(hermes, ThinkingLevel.XHIGH)
+        assertEquals("xhigh", body.getString("reasoning_effort"))
+    }
+
+    @Test
+    fun `clampEffort snaps onto declared tiers`() {
+        // Down to the nearest declared tier at or below the request.
+        assertEquals("high", provider.clampEffort("xhigh", listOf("high", "max")))
+        assertEquals("high", provider.clampEffort("xhigh", listOf("low", "medium", "high")))
+        // Exact matches pass through.
+        assertEquals("xhigh", provider.clampEffort("xhigh", listOf("high", "xhigh")))
+        // Nothing at-or-below: step up to the lowest declared tier.
+        assertEquals("high", provider.clampEffort("low", listOf("high", "max")))
+        // No declaration: untouched (pre-existing behavior).
+        assertEquals("xhigh", provider.clampEffort("xhigh", null))
+        assertEquals("xhigh", provider.clampEffort("xhigh", emptyList()))
     }
 }

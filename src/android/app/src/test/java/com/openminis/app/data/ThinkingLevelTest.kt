@@ -49,10 +49,12 @@ class ThinkingLevelTest {
     }
 
     /**
-     * The repository's Json instance uses coerceInputValues so an unknown enum
-     * value in a persisted blob falls back to the property default instead of
-     * throwing SerializationException. This is what stops a newer-build config
-     * from wiping the UI when read by an older build.
+     * The repository's Json instance uses coerceInputValues. ThinkingLevel no
+     * longer relies on it: [ThinkingLevelSerializer] reads the value as a plain
+     * string, so an unknown level (one a NEWER build wrote) clamps to XHIGH —
+     * the same rule as [ThinkingLevel.decoded] and iOS — instead of being
+     * coerced to null. It still never throws, so the config is never wiped.
+     * [T-android-restore-thinking-level]
      */
     private val json = Json {
         ignoreUnknownKeys = true
@@ -82,6 +84,14 @@ class ThinkingLevelTest {
         val ov = json.decodeFromString(ModelOverrides.serializer(), wire)
         assertEquals(ThinkingLevel.XHIGH, ov.maxThinkingLevel)
         assertEquals("X", ov.displayName)
+    }
+
+    @Test
+    fun decoded_acceptsIosRawValues() {
+        assertEquals(ThinkingLevel.HIGH, ThinkingLevel.decoded("high"))
+        assertEquals(ThinkingLevel.MAX, ThinkingLevel.decoded("max"))
+        assertEquals(ThinkingLevel.OFF, ThinkingLevel.decoded("off"))
+        assertEquals(null, ThinkingLevel.parseOrNull("SUPREME"))
     }
 
     @Test

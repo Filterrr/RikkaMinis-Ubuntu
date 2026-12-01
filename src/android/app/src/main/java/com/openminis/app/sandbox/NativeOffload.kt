@@ -10,6 +10,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
@@ -99,6 +100,14 @@ fun interface NativeOffloadHandler {
     fun handle(request: NativeOffloadRequest): NativeOffloadResult
 }
 
+/** [T-native-offload-peer-uid] Only this app's own uid may use the offload socket. */
+internal object PeerCheck {
+    fun allowed(peerUid: Int, myUid: Int): Boolean = peerUid >= 0 && peerUid == myUid
+}
+
+/** [T-offload-cloexec-api29] Os.fcntlInt is public SDK API from 30 (R) on. */
+internal fun canSetCloseOnExec(sdkInt: Int): Boolean = sdkInt >= 30
+
 object NativeOffloadServer {
     private const val TAG = "NativeOffloadServer"
     private const val SOCKET_BASE = "native-offload"
@@ -129,6 +138,30 @@ object NativeOffloadServer {
 
     private val handlers = ConcurrentHashMap<String, NativeOffloadHandler>()
     private val counter = AtomicLong(0)
+
+    /**
+     * [GH #453] Most offload calls served at once; one more is answered
+     * "busy" (exit 75) instead of getting a thread. Each call holds a worker
+     * thread (about 1 MB of stack) until its handler returns, and the protocol
+     * has no cancel message, so a handler that never returns used to leak its
+     * thread for the life of the process. The known never-returning waits are
+     * now bounded (OffloadPermissionManager.DECISION_TIMEOUT_MS), but the long
+     * legitimate ones remain - `minis-scheduled run` waits for a whole agent
+     * run (up to ~90 min), `model_use` for a full model reply, and each
+     * sub-agent's shell can have one in flight. 128 is far above what those
+     * need together and far below where thread creation fails, so this only
+     * ever turns an unknown leak into a visible, logged error instead of a
+     * crash. Rejecting rather than queueing: a queue behind stuck handlers
+     * would hang every later command.
+     */
+    internal const val MAX_CONCURRENT_CALLS = 128
+
+    /** [GH #453] Exit code of a call refused at [MAX_CONCURRENT_CALLS] (EX_TEMPFAIL). */
+    internal const val EXIT_BUSY = 75
+
+    internal val inFlight = OffloadInFlight()
+    private val lastBusyLogMs = AtomicLong(0)
+    @Volatile
     private var serverSocket: LocalServerSocket? = null
     private var acceptThread: Thread? = null
 
@@ -166,6 +199,19 @@ object NativeOffloadServer {
         Log.d(TAG, "register '$name' (total=${handlers.size})")
     }
 
+    /**
+     * Bind the server. Never throws and never sleeps on the caller's thread.
+     *
+     * [T-native-offload-bind] One synchronous attempt, as before, so on the
+     * normal path the socket is listening before onCreate returns and before
+     * any shell can start. If that attempt fails (the name is held by
+     * someone else), the app keeps running without native offload: the
+     * offload CLIs report themselves unavailable (see [awaitListening] and
+     * the handler stubs) and a daemon thread retries the bind in the
+     * background until it succeeds. Previously this threw from
+     * Application.onCreate after ~1.55 s of sleeps on the main thread, and a
+     * name held for longer than that put the app into an endless crash loop.
+     */
     @Synchronized
     fun start(rootfsDir: File) {
         rootfsTmpDir = File(rootfsDir, "tmp")
@@ -178,45 +224,167 @@ object NativeOffloadServer {
         )
         if (serverSocket != null) return
 
-        // T287-followup: bind with bounded retry. Linux abstract sockets are
-        // freed by the kernel only after the owning process is fully reaped —
-        // when the previous app process dies (debug crash button, OOM kill,
-        // ANR-kill) and Android's ActivityManager respawns us within ~100ms,
-        // the kernel may still hold our prior namespace entry and bindLocal
-        // returns EADDRINUSE. Crashing onCreate here puts the app in a
-        // restart loop forever (re-spawn → EADDRINUSE → ACRA caught → die →
-        // re-spawn …). Retry up to ~2s with exponential backoff; in the
-        // overwhelming majority of cases the socket frees within the first
-        // 100-300ms window.
-        val s = bindWithRetry()
-            ?: throw java.io.IOException(
-                "failed to bind abstract socket '$SOCKET_NAME' after retries — " +
-                "previous process holding the namespace?",
-            )
+        val s = tryBind(attempt = 1)
+        if (s != null) {
+            onBound(s)
+            return
+        }
+        degradedSinceMs = android.os.SystemClock.uptimeMillis()
+        Log.w(TAG, "native offload unavailable: '$socketName' is held by another process; " +
+            "offload CLIs report unavailable, retrying the bind in the background")
+        retryThread = thread(name = "native-offload-rebind", isDaemon = true) { retryBindLoop() }
+    }
+
+    /**
+     * Wait up to [timeoutMs] for the server to be listening. Returns at once
+     * when it already is (the normal case), when no bind is pending, on the
+     * main thread, or once [AWAIT_WINDOW_MS] have passed since the first
+     * bind failed. Shell launchers pass `--native-offload` only when this
+     * returns true: a proot pointed at a name nobody of ours serves either
+     * fails each offload silently or, when another process holds the name
+     * without accepting, blocks in connect/read forever.
+     */
+    fun awaitListening(timeoutMs: Long = AWAIT_LISTENING_MS): Boolean {
+        if (serverSocket != null) return true
+        if (retryThread == null) return false
+        if (android.os.Looper.getMainLooper()?.isCurrentThread == true) return false
+        val sinceFail = android.os.SystemClock.uptimeMillis() - degradedSinceMs
+        if (sinceFail > AWAIT_WINDOW_MS) return false
+        val deadline = System.currentTimeMillis() + minOf(timeoutMs, AWAIT_WINDOW_MS - sinceFail)
+        while (serverSocket == null && retryThread != null && System.currentTimeMillis() < deadline) {
+            try { Thread.sleep(50) } catch (_: InterruptedException) { break }
+        }
+        return serverSocket != null
+    }
+
+    private fun tryBind(attempt: Int): LocalServerSocket? =
+        try {
+            LocalServerSocket(socketName)
+        } catch (e: java.io.IOException) {
+            if (attempt <= RETRY_DELAYS_MS.size + 1 || attempt % 10 == 0) {
+                Log.w(TAG, "bind '$socketName' attempt $attempt failed: ${e.message}")
+            }
+            null
+        }
+
+    /**
+     * [T-native-offload-cloexec] Keep the listening socket out of every
+     * process we exec. Without FD_CLOEXEC the terminal's proot and every
+     * guest process under it (fork+execve in pty_bridge.c) held the bound
+     * name, so one of them outliving the app would keep the name taken and
+     * every later launch would find it in use. Nothing needs to inherit it:
+     * proot connects by name.
+     */
+    private fun setCloseOnExec(s: LocalServerSocket) {
+        // [T-offload-cloexec-api29] Os.fcntlInt is public only from API 30. On
+        // 26-29 it is a greylisted hidden method: linking it throws
+        // NoSuchMethodError - an Error, not an Exception - which killed the
+        // process from the bind-retry thread the first time a shell started
+        // (Android 10, 1.15-beta.3). Below 30 the socket stays inheritable, as
+        // it was before f61d6f472; a stale holder of the name is already
+        // handled by the bind-retry loop.
+        if (!canSetCloseOnExec(android.os.Build.VERSION.SDK_INT)) {
+            Log.i(TAG, "FD_CLOEXEC on the offload socket skipped below API 30")
+            return
+        }
+        try {
+            android.system.Os.fcntlInt(s.fileDescriptor, android.system.OsConstants.F_SETFD, android.system.OsConstants.FD_CLOEXEC)
+        } catch (t: Throwable) {
+            Log.w(TAG, "FD_CLOEXEC on the offload socket failed: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    private fun retryBindLoop() {
+        var attempt = 1
+        while (true) {
+            val delay = RETRY_DELAYS_MS.getOrElse(attempt - 1) { RETRY_STEADY_MS }
+            try {
+                Thread.sleep(delay)
+            } catch (_: InterruptedException) {
+                return
+            }
+            attempt++
+            val s = tryBind(attempt) ?: continue
+            synchronized(this) {
+                retryThread = null
+                degradedSinceMs = 0L
+                onBound(s)
+            }
+            Log.i(TAG, "native offload recovered after $attempt bind attempts")
+            return
+        }
+    }
+
+    private fun onBound(s: LocalServerSocket) {
+        setCloseOnExec(s)
         serverSocket = s
         acceptThread = thread(name = "native-offload-accept", isDaemon = true) {
             runAcceptLoop(s)
         }
-        Log.i(TAG, "listening on abstract socket '$SOCKET_NAME' " +
+        Log.i(TAG, "listening on abstract socket '$socketName' " +
             "handlers=${handlers.keys.sorted()} tmpDir=${rootfsTmpDir?.absolutePath}")
+
+        // [T-android-offload-tmp-leak] Sweep reply files orphaned by earlier
+        // app processes. See sweepStaleReplies for why this is safe here and
+        // why the mechanism leaks in the first place.
+        sweepStaleReplies(all = true)
     }
 
-    private fun bindWithRetry(): LocalServerSocket? {
-        // Backoff schedule: 0, 50, 100, 200, 400, 800 ms — total ~1.55s.
-        val delays = longArrayOf(0L, 50L, 100L, 200L, 400L, 800L)
-        for ((attempt, delay) in delays.withIndex()) {
-            if (delay > 0) Thread.sleep(delay)
-            try {
-                return LocalServerSocket(SOCKET_NAME)
-            } catch (e: java.io.IOException) {
-                Log.w(TAG, "bind attempt ${attempt + 1}/${delays.size} failed: ${e.message}")
+    /**
+     * [T-android-offload-tmp-leak] Delete `.native-offload-*` reply files.
+     *
+     * WHY THESE LEAK. Each offload call writes the handler's combined output to
+     * `<rootfs>/tmp/.native-offload-<pid>-<seq>` and returns the GUEST path;
+     * proot's native_offload extension then rewrites the tracee's execve into
+     * `/bin/cat <tmpfile>`. So the host cannot delete the file at reply time —
+     * `cat` has not run yet, and deleting it would turn every offload call into
+     * "No such file or directory". Nothing else ever removed them either
+     * (`delete`/`cleanup` were zero occurrences in this file), so one file
+     * accumulated per offload call, forever: measured on a dev device, 35 files
+     * spanning 12 days and surviving many app restarts, growing +1 per call.
+     * On a heavy user's device this reached thousands of files / GBs, showing
+     * up as an inflated "Shell container" figure on the storage screen.
+     *
+     * WHY DELETING IS SAFE HERE.
+     *  - [all] = true is used at server start. Any file present then belongs to
+     *    a PREVIOUS app process: its tracee died with that process, so no `cat`
+     *    can still be pending on it.
+     *  - [all] = false keeps files younger than [REPLY_TTL_MS] and is used
+     *    opportunistically while serving. The TTL is what makes it safe: it only
+     *    ever removes files far older than the microseconds between writing the
+     *    reply and the rewritten `cat` reading it. A pathologically stopped
+     *    tracee (SIGSTOP between execve-enter and the read) is the sole way to
+     *    exceed it, and that already means the caller is not reading its output.
+     *
+     * Failures are logged and swallowed: a leaked temp file must never break an
+     * offload call.
+     */
+    private fun sweepStaleReplies(all: Boolean) {
+        val dir = rootfsTmpDir ?: return
+        try {
+            val cutoff = System.currentTimeMillis() - REPLY_TTL_MS
+            var removed = 0
+            var bytes = 0L
+            dir.listFiles { f -> f.isFile && f.name.startsWith(REPLY_PREFIX) }?.forEach { f ->
+                if (!all && f.lastModified() > cutoff) return@forEach
+                val len = f.length()
+                if (f.delete()) {
+                    removed++
+                    bytes += len
+                }
             }
+            if (removed > 0) {
+                Log.i(TAG, "swept $removed stale reply file(s), freed ${bytes / 1024}KB (all=$all)")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "sweepStaleReplies failed: ${e.message}")
         }
-        return null
     }
 
     @Synchronized
     fun stop() {
+        retryThread?.interrupt()
+        retryThread = null
         try { serverSocket?.close() } catch (_: Exception) {}
         serverSocket = null
         acceptThread = null
@@ -258,13 +426,48 @@ object NativeOffloadServer {
                     workerConcurrency.release()
                     try { client.close() } catch (_: Exception) {}
                 }
+            } catch (t: Throwable) {
+                // pthread_create failed (GH #453's OutOfMemoryError): refuse
+                // this call and keep accepting rather than lose the server.
+                inFlight.release()
+                Log.w(TAG, "could not start an offload worker: $t")
+                try { client.close() } catch (_: Exception) {}
             }
         }
     }
 
-    private fun handleClient(client: LocalSocket) {
-        val input = DataInputStream(client.inputStream)
-        val output = DataOutputStream(client.outputStream)
+    /**
+     * [GH #453] Answer a call over [MAX_CONCURRENT_CALLS] on the accept thread:
+     * read its request (proot sends it at once; 2 s read timeout), reply busy
+     * with the commands currently holding the slots.
+     */
+    private fun rejectBusy(client: LocalSocket) {
+        val busy = inFlight.summary()
+        val now = System.currentTimeMillis()
+        val last = lastBusyLogMs.get()
+        if (now - last > 60_000 && lastBusyLogMs.compareAndSet(last, now)) {
+            Log.w(TAG, "[GH453] refusing offload call: $MAX_CONCURRENT_CALLS calls in flight ($busy)")
+        }
+        try {
+            client.soTimeout = 2_000
+            val peerUid = try { client.peerCredentials.uid } catch (e: Exception) { -1 }
+            if (!PeerCheck.allowed(peerUid, android.os.Process.myUid())) return
+            val request = readRequest(DataInputStream(client.inputStream)) ?: return
+            writeReply(
+                DataOutputStream(client.outputStream),
+                request.pid,
+                NativeOffloadResult(
+                    exitCode = EXIT_BUSY,
+                    output = "native_offload: busy - $MAX_CONCURRENT_CALLS offload calls are still running ($busy). " +
+                        "Try again when some finish.\n",
+                ),
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "busy reply failed: ${e.message}")
+        } finally {
+            try { client.close() } catch (_: Exception) {}
+        }
+    }
 
         // Bounded frame decode: every byte read (header, argv, env, cwd)
         // is charged against MAX_REQUEST_BYTES and aborts the request the
@@ -275,12 +478,12 @@ object NativeOffloadServer {
         val magic = input.readLEInt(budget)
         if (magic != MAGIC_REQ) {
             Log.w(TAG, "bad magic: 0x${magic.toUInt().toString(16)}")
-            return
+            return null
         }
         val version = input.readLEInt(budget)
         if (version != VERSION) {
             Log.w(TAG, "unsupported version $version")
-            return
+            return null
         }
 
         val pid = input.readLEInt(budget)
@@ -344,18 +547,25 @@ object NativeOffloadServer {
         // exactly one thread per file (ledger-internal lock): no orphan, no
         // double-delete, no deleting a file the guest hasn't cat'd yet.
         val seq = counter.incrementAndGet()
-        val tmpHost = File(tmpDir, ".native-offload-$pid-$seq")
+        val tmpHost = File(tmpDir, "$REPLY_PREFIX$pid-$seq")
         tmpHost.writeText(result.output)
         tmpLedger.rotate(tmpHost)
         val tmpGuest = "/tmp/${tmpHost.name}"
 
-        Log.d(TAG, "reply name='$name' exit=${result.exitCode} outBytes=${result.output.length} " +
-            "tmpGuest=$tmpGuest elapsed=${elapsedMs}ms")
+        // [T-android-offload-tmp-leak] Bound growth WITHIN a long-running
+        // process. The start-time sweep only catches files from previous
+        // processes, but a single session can issue thousands of offload calls
+        // (agent loops shelling out repeatedly), so without this the leak simply
+        // moves from "across restarts" to "within one run". Age-gated, so the
+        // file just written — and any other still awaiting its `cat` — is never
+        // touched. Sampled rather than run per reply to keep the hot path cheap.
+        if (seq % SWEEP_EVERY_N_REPLIES == 0L) sweepStaleReplies(all = false)
 
         output.writeLEInt(MAGIC_RSP)
         output.writeLEInt(result.exitCode)
         output.writeLEString(tmpGuest)
         output.flush()
+        return tmpGuest
     }
 
     // ---- little-endian helpers ----

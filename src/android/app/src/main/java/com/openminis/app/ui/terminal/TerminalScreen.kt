@@ -41,6 +41,14 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalConfiguration
+import android.content.res.Configuration
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -384,6 +392,33 @@ private fun CircularIconButton(
             tint = tint,
             modifier = Modifier.size(18.dp),
         )
+    }
+}
+
+// ─── Copy All (#451) ──────────────────────────────────────────────────────────
+
+/**
+ * [#451] The terminal's whole output to the clipboard, with a Toast. Runs on
+ * the main thread, which is also where the PTY output is fed, so the buffer
+ * is not changing underneath. A clip goes through Binder (about 1 MB a
+ * transaction), so a very wide, CJK-heavy history can be refused: that is
+ * reported instead of crashing.
+ */
+private fun copyAllToClipboard(context: Context, emulator: TerminalEmulator) {
+    val text = emulator.copyableText()
+    if (text.isEmpty()) return
+    runCatching {
+        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cb.setPrimaryClip(ClipData.newPlainText("Minis Shell", text))
+    }.onSuccess {
+        Toast.makeText(context, R.string.terminal_copied_all, Toast.LENGTH_SHORT).show()
+    }.onFailure {
+        com.openminis.app.logging.AppLogger.error("TerminalScreen", "copy all (${text.length} chars) failed: $it")
+        Toast.makeText(
+            context,
+            context.getString(R.string.image_copy_failed_toast, it.message ?: it.javaClass.simpleName),
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 }
 

@@ -8,6 +8,7 @@ import android.os.Environment
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.util.Log
+import kotlinx.coroutines.sync.withLock
 import com.openminis.app.data.FileMentionIndex
 import com.openminis.app.data.MountedFoldersStore
 import java.io.File
@@ -70,6 +71,33 @@ object PRootKernel {
     val bindMounts: MutableMap<String, String> = linkedMapOf()
 
     /**
+     * [T-android-session-private-mounts] LEGACY fallback for readers that
+     * resolve a per-session `/var/minis/...` path with no session id through
+     * [resolveHostPath]. It reproduces exactly what they got before (the
+     * session that most recently built a shell), but as an explicit, logged
+     * hint instead of a side effect on the mount table. Session-aware callers
+     * use [resolveSessionHostPath] and never read it.
+     */
+    @Volatile
+    private var legacySessionId: String? = null
+
+    @Volatile
+    private var legacyFilesDir: File? = null
+
+    fun noteLegacySession(context: Context, sessionId: String) = noteLegacySession(context.filesDir, sessionId)
+
+    internal fun noteLegacySession(filesDir: File, sessionId: String) {
+        legacyFilesDir = filesDir
+        legacySessionId = sessionId
+    }
+
+    /** How many times the legacy fallback answered (diagnostics / tests). */
+    @Volatile
+    var legacyResolveCount: Long = 0
+        private set
+
+
+    /**
      * Initialize the PRoot environment: install rootfs and proot binary.
      */
     suspend fun boot(context: Context) {
@@ -77,6 +105,23 @@ object PRootKernel {
             Log.d(TAG, "Already booted")
             return
         }
+        // [T-android-env-first-turn] Serialize boot. `isBooted` is only set at
+        // the END of this function, so a bare check-then-act let a second
+        // caller walk straight past it while the first was still suspended
+        // inside installIfNeeded(). Both then raced on, and whoever spawned a
+        // shell first did it with nativeLibDir/prootLoaderPath still empty —
+        // proot then bare-execve'd the rootfs busybox and SELinux killed it
+        // with `execve("/bin/sh"): Permission denied`.
+        bootMutex.withLock {
+            // Re-check under the lock: the caller we queued behind may have
+            // completed the boot while we waited.
+            if (isBooted) {
+                Log.d(TAG, "Already booted (post-lock)")
+                return@withLock
+            }
+            bootLocked(context)
+        }
+    }
 
         bootContext = context.applicationContext
         rootfsManager = RootfsManager.getInstance(context)
@@ -291,7 +336,19 @@ object PRootKernel {
     }
 
     fun addBindMount(linuxPath: String, hostPath: String) {
+        if (isPerSessionPath(linuxPath)) {
+            // Would reintroduce last-writer-wins for every global reader.
+            Log.e(TAG, "refusing per-session bind mount in the global table: $linuxPath -> $hostPath")
+            return
+        }
         bindMounts[linuxPath] = hostPath
+    }
+
+    /** True for `/var/minis/<attachments|offloads|workspace|browser>` and below. */
+    fun isPerSessionPath(linuxPath: String): Boolean {
+        if (!linuxPath.startsWith("/var/minis/")) return false
+        val sub = linuxPath.removePrefix("/var/minis/").substringBefore('/')
+        return sub in perSessionSubdirs
     }
 
     /**
@@ -567,7 +624,20 @@ object PRootKernel {
             else -> {
                 val granted = context.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) ==
                     android.content.pm.PackageManager.PERMISSION_GRANTED
-                "sdk=$sdk legacyStorageGranted=$granted legacyExtStorageOptIn=${Environment.isExternalStorageLegacy()}"
+                // Issue #118: Environment.isExternalStorageLegacy() is API 29.
+                // This branch covers everything below R (30), so on our minSdk
+                // 26..28 floor the unguarded call was a hard NoSuchMethodError —
+                // and because it sits on the boot path it killed the process in
+                // Application.onCreate, ~250ms restart loop, before any user data
+                // was touched (hence "clear app data" not helping). Below 29 the
+                // scoped-storage opt-out doesn't exist as a concept: storage is
+                // unconditionally legacy, so report that statically.
+                val legacyOptIn = if (sdk >= Build.VERSION_CODES.Q) {
+                    Environment.isExternalStorageLegacy().toString()
+                } else {
+                    "n/a(pre-Q)"
+                }
+                "sdk=$sdk legacyStorageGranted=$granted legacyExtStorageOptIn=$legacyOptIn"
             }
         }
     }
@@ -767,6 +837,33 @@ object PRootKernel {
             cmd.add("--native-offload=${NativeOffloadServer.socketName}:${handlers.joinToString(",")}")
         }
 
+        // [T-android-fake-netlink] Emulate rtnetlink inside the sandbox.
+        //
+        // Android's untrusted_app SELinux domain may not create an
+        // AF_NETLINK/NETLINK_ROUTE socket, and the refusal comes from the real
+        // kernel — so anything that enumerates interfaces dies on startup.
+        // Go's net.Interfaces() reports
+        //   route ip+net: netlinkrib: permission denied
+        // which is what takes tailscale/tsnet-based tools out of service.
+        // With this flag proot answers rtnetlink itself with an EMPTY
+        // interface list, which is enough for those callers to start.
+        //
+        // ⚠️ INTERNAL TESTING ONLY, currently unconditional and with no user
+        // control. Before this ships it needs a decision on exposure, because
+        // it is a deliberate lie to guest programs about the machine they run
+        // on: "no interfaces at all" satisfies a caller that only needs the
+        // enumeration to succeed, but a caller that then picks a source
+        // interface or binds a local address fails LATER instead of at
+        // startup — a worse failure, not a better one.
+        cmd.add("--fake-netlink")
+
+        // [FEAT-261021-11] Transparent forwarding of TCP connections that
+        // ignore proxy variables (ssh, nc, ...) per Settings > Network. proot
+        // reads the routes file on each connect(); while the app keeps it
+        // deleted (the default) nothing is touched. Passed only to a proot
+        // that knows the option - an older binary would reject it.
+        cmd.addAll(com.openminis.app.network.ShellTransparentNet.prootArgs(rootfsManager.prootBinary))
+
         // Shell command
         cmd.add("/bin/sh")
         cmd.add("-c")
@@ -777,7 +874,7 @@ object PRootKernel {
     }
 
     /** Subdirs that live under `minis-sessions/<sessionId>/` rather than the global pool. */
-    private val perSessionSubdirs = setOf("attachments", "offloads", "workspace", "browser")
+    private val perSessionSubdirs = SessionMounts.SESSION_SUBDIRS.toSet()
 
     /**
      * Join [tail] under [base] after normalizing dot-segments, and return null
@@ -882,6 +979,20 @@ object PRootKernel {
             }
         }
 
+        // [T-android-session-private-mounts] Per-session path with no session
+        // context: the legacy "most recent session" answer (see
+        // [legacySessionId]). Logged so the remaining callers stay findable.
+        if (isPerSessionPath(linuxPath)) {
+            val sid = legacySessionId
+            val filesDir = legacyFilesDir
+            if (sid != null && filesDir != null) {
+                legacyResolveCount++
+                val rest = linuxPath.removePrefix("/var/minis/")
+                Log.d(TAG, "legacy session resolve $linuxPath -> session $sid")
+                return File(filesDir, "minis-sessions/$sid/$rest")
+            }
+        }
+
         // Fallback: resolve relative to rootfs
         if (!::rootfsManager.isInitialized) return null
         val stripped = linuxPath.removePrefix("/")
@@ -903,12 +1014,25 @@ object PRootKernel {
         var existed = 0
         for (name in OffloadHandlerCatalog.allHandlerNames) {
             val stub = File(binDir, name)
-            if (stub.exists()) { existed++; continue }
-            stub.writeText("#!/bin/sh\nexit 0\n")
+            val want = HandlerStub.content(name)
+            if (stub.exists()) {
+                // [T-native-offload-bind] Upgrade only our own earlier stub; a
+                // file the user replaced is left alone.
+                val have = runCatching { stub.readText() }.getOrNull()
+                if (have == HandlerStub.LEGACY_CONTENT) {
+                    stub.writeText(want)
+                    stub.setExecutable(true, false)
+                    upgraded++
+                } else {
+                    existed++
+                }
+                continue
+            }
+            stub.writeText(want)
             stub.setExecutable(true, false)
             created++
         }
-        Log.d(TAG, "installHandlerStubs dir=${binDir.absolutePath} created=$created existed=$existed")
+        Log.d(TAG, "installHandlerStubs dir=${binDir.absolutePath} created=$created upgraded=$upgraded existed=$existed")
 
         installShellWrappers(binDir)
     }

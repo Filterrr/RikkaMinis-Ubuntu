@@ -1,5 +1,7 @@
 package com.openminis.app.ui.chat
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Debug
@@ -61,9 +63,9 @@ import kotlinx.coroutines.isActive
 class SystemResourceMonitor {
     var cpuUsage: Float = 0f          // top-style IRIX %; 100% = 1 core
         private set
-    var memUsedBytes: Long = 0L
+    @Volatile var memUsedBytes: Long = 0L
         private set
-    var memTotalBytes: Long = 0L
+    @Volatile var memTotalBytes: Long = 0L
         private set
 
     private var prevCpuTicks: Long? = null
@@ -77,6 +79,8 @@ class SystemResourceMonitor {
         android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK)
     }.getOrNull()?.takeIf { it > 0 } ?: 100L
 
+    // Sampled on IO while reset() can run on Main; one lock keeps the window consistent.
+    @Synchronized
     fun sampleOnce(context: Context) {
         sampleCpu()
         sampleMemory(context)
@@ -86,6 +90,7 @@ class SystemResourceMonitor {
      * Reset baselines so a freshly-(re)started monitor reports 0% on its
      * first sample rather than averaging across a long idle gap.
      */
+    @Synchronized
     fun reset() {
         prevCpuTicks = null
         prevSampleNanos = null
@@ -130,6 +135,28 @@ class SystemResourceMonitor {
                 memTotalBytes = sysMem.totalMem
             }
         } catch (_: Throwable) { /* keep prior value */ }
+    }
+
+    companion object {
+        /**
+         * [T-android-resource-hud-offmain] Total PSS in KiB from the text of
+         * `/proc/<pid>/smaps_rollup`: `Pss` + `SwapPss`, the same total
+         * `Debug.MemoryInfo.getTotalPss()` reports. Null when there is no
+         * `Pss` line (not a rollup file).
+         */
+        internal fun parseTotalPssKb(rollup: String): Long? {
+            var pss: Long? = null
+            var swapPss = 0L
+            for (line in rollup.lineSequence()) {
+                val t = line.trim()
+                val value = t.substringAfter(':', "").trim().substringBefore(' ').toLongOrNull() ?: continue
+                when (t.substringBefore(':')) {
+                    "Pss" -> pss = value
+                    "SwapPss" -> swapPss = value
+                }
+            }
+            return pss?.let { it + swapPss }
+        }
     }
 
     fun formattedCpu(): String =

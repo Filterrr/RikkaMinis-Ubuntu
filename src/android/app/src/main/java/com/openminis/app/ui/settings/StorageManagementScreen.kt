@@ -5,7 +5,22 @@ import com.openminis.app.data.storage.SessionFileStore
 import com.openminis.app.ui.components.MinisTextButton
 
 import android.content.Context
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.res.pluralStringResource
+import com.openminis.app.ui.components.MinisAlertDialog
 import android.text.format.Formatter
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import com.openminis.app.data.db.ChatDao
 import com.openminis.app.data.db.ChatSessionEntity
+import com.openminis.app.data.session.SessionStorage
+import com.openminis.app.data.session.SessionTree
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -57,7 +74,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import com.openminis.app.ui.theme.ChatColors
 
-private data class SessionStorageInfo(
+private data class StorageSessionRow(
     val id: String,
     val title: String?,
     val sessionDirSize: Long,
@@ -68,6 +85,17 @@ private data class SessionStorageInfo(
     val totalSize: Long get() = sessionDirSize + mediaSize
 }
 
+/**
+ * Settings › Storage. [T-android-storage-usage-cache] Everything shown comes
+ * from [StorageUsageViewModel], scoped to this destination's back-stack entry:
+ * measured once per visit, then updated incrementally. Returning from a
+ * session's detail page no longer re-measures anything.
+ *
+ * Multi-select (like a mail list): the "Select" action in the top bar, or a
+ * long-press on a session row, enters it; rows then toggle on tap, the top
+ * bar offers Cancel / Select All, and a bottom bar offers Clear Files and
+ * Delete for the selection, each behind a confirmation.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StorageManagementScreen(
@@ -85,7 +113,7 @@ fun StorageManagementScreen(
     var shellBreakdown by remember { mutableStateOf<List<com.openminis.app.sandbox.RootfsUsageScanner.Entry>>(emptyList()) }
     var dbSize by remember { mutableLongStateOf(0L) }
     var sessionCount by remember { mutableStateOf(0) }
-    var sessions by remember { mutableStateOf<List<SessionStorageInfo>>(emptyList()) }
+    var sessions by remember { mutableStateOf<List<StorageSessionRow>>(emptyList()) }
 
     // [B: orphan reclamation] Auto-scanned on entry; surfaced as a banner that
     // the user explicitly confirms before anything is deleted. Never silent.
@@ -148,7 +176,7 @@ fun StorageManagementScreen(
                             gate.withPermit {
                                 val subdirs = sessionFiles.sessionSubdirSizes(session.id)
                                 val top = subdirs.maxByOrNull { it.value }?.toPair()
-                                SessionStorageInfo(
+                                StorageSessionRow(
                                     id = session.id,
                                     title = session.title,
                                     sessionDirSize = subdirs.values.sum(),
@@ -322,8 +350,6 @@ fun StorageManagementScreen(
                 }
             }
         }
-
-        Spacer(Modifier.height(24.dp))
     }
 
     if (showReclaimDialog) {
@@ -372,6 +398,10 @@ fun SessionStorageDetailScreen(
     chatDao: ChatDao,
     onBack: () -> Unit,
     onBrowseFiles: (rootPath: String) -> Unit = {},
+    // [T-android-storage-usage-cache] Every measurement this page makes is
+    // also the list row's value; handing it back keeps the list current
+    // (after a clear, or files deleted in the browser) with no second scan.
+    onMeasured: (sessionId: String, minisSize: Long, mediaSize: Long) -> Unit = { _, _, _ -> },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -382,6 +412,9 @@ fun SessionStorageDetailScreen(
     var mediaSize by remember { mutableLongStateOf(0L) }
     var isClearing by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
+    // [T-android-child-session-delete-storage] This session plus every hidden
+    // child under it: sizes are the subtree's, and "clear" clears them all.
+    var memberIds by remember { mutableStateOf(listOf(sessionId)) }
 
     fun reload() {
         scope.launch {
@@ -390,6 +423,7 @@ fun SessionStorageDetailScreen(
                 minisSize = sessionFiles.sizeOf(sessionFiles.sessionDir(sessionId))
                 mediaSize = sessionFiles.mediaSize(sessionId)
             }
+            onMeasured(sessionId, minisSize, mediaSize)
         }
     }
 
@@ -499,6 +533,17 @@ fun SessionStorageDetailScreen(
                             mediaSize = sessionFiles.mediaSize(sessionId)
                         }
                         isClearing = false
+                        if (failed.isNotEmpty()) {
+                            Toast.makeText(
+                                context,
+                                context.getString(
+                                    R.string.storage_clear_partial_failure,
+                                    failed.size,
+                                    failed.first(),
+                                ),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
                     }
                 }) {
                     Text(

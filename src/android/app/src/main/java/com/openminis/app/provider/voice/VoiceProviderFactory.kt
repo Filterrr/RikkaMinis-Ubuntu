@@ -23,22 +23,41 @@ object VoiceProviderFactory {
 
     private const val TAG = "VoiceFactory"
 
-    fun make(instance: ProviderInstance, apiKey: String?): VoiceProvider? {
+    /** [T-android-provider-entry-rules] Every voice provider carries the instance's User-Agent. */
+    fun make(instance: ProviderInstance, apiKey: String?): VoiceProvider? =
+        makeVendor(instance, apiKey)?.also { it.customUserAgent = instance.customUserAgent }
+
+    private fun makeVendor(instance: ProviderInstance, apiKey: String?): VoiceProvider? {
         val custom = instance.customBaseURL
         val normalizedBase = (custom ?: "").lowercase()
 
         return when (instance.providerType) {
             // OpenAI-compatible families -------------------------------------
-            ProviderType.openAI, ProviderType.openRouter -> {
+            // [T-android-provider-type-parity] openAIResponses shares the
+            // OpenAI voice endpoints (/v1/audio/*) — only the text
+            // completion path differs, which voice never uses.
+            ProviderType.openAI, ProviderType.openRouter, ProviderType.openAIResponses -> {
                 if (instance.providerType == ProviderType.openRouter) {
-                    // Some voice models flow through the OpenAI-compatible path.
-                    return VoiceProvider(instance.id, custom ?: "https://openrouter.ai/api", apiKey)
+                    // OpenRouter. Routed per model by catalog voice role:
+                    // speech models → /v1/audio/speech, transcription models →
+                    // /v1/audio/transcriptions, gpt-audio → chat.completions.
+                    // [T-openrouter-voice-catalog]
+                    return OpenRouterVoiceProvider(
+                        instance.id,
+                        custom ?: "https://openrouter.ai/api",
+                        apiKey,
+                    )
                 }
                 when {
                     normalizedBase.contains("groq.com") ->
                         GroqVoiceProvider(instance.id, custom ?: "https://api.groq.com/openai", apiKey)
                     normalizedBase.contains("dashscope") ->
                         AlibabaVoiceProvider(instance.id, custom ?: "https://dashscope.aliyuncs.com/compatible-mode", apiKey)
+                    // [T-android-zhipu-tts] Zhipu serves voice under
+                    // /api/paas/v4/audio/*, not {base}/v1/audio/* — the generic
+                    // provider built …/api/paas/v4/v1/audio/speech and 404'd.
+                    ZhipuVoiceProvider.matches(normalizedBase) ->
+                        ZhipuVoiceProvider(instance.id, custom ?: ZhipuVoiceProvider.DEFAULT_ORIGIN, apiKey)
                     normalizedBase.contains("minimax") ->
                         MiniMaxVoiceProvider(instance.id, custom ?: "https://api.minimax.io", apiKey)
                     // Doubao / Volcano v3: single API Key (new console).

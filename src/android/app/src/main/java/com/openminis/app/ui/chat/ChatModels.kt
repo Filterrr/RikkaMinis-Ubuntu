@@ -156,6 +156,20 @@ data class ChatMessage(
     // ChatMessage.sourceSortOrder, which serves the same UI↔raw mapping
     // role (AIChatViewModel.swift:3411, 3421).
     val sourceDbIds: List<String> = emptyList(),
+    // [T-android-usage-capsule-time] Token usage for this assistant turn and
+    // the instant it finished, for the capsule under the bubble.
+    //
+    // `completedAt` is the persisted row's `created_at`, which IS the
+    // completion time here and not the request time: ChatRepository.append-
+    // Message stamps `createdAt = now` in the same call that writes
+    // `tokenUsage`, and ChatViewModel only makes that call once the turn has
+    // produced its usage. So no new column was needed.
+    //
+    // Both are null for a user message, for an assistant turn still streaming,
+    // and for rows written before usage was recorded — the capsule renders
+    // only when usage is present.
+    val tokenUsage: ChatTokenUsage? = null,
+    val completedAt: Long? = null,
 ) {
     /**
      * [T-bridge-message-ui-leak-android] True when this UI message is the
@@ -175,13 +189,52 @@ data class ChatMessage(
         get() = role == "assistant" && isInternalBridgeText(content)
 
     companion object {
-        /** Current bridge wording — MUST stay byte-identical to the string
-         *  written in ChatViewModel.injectQueuedPromptsAsNewTurn. */
-        private const val INTERNAL_BRIDGE_TEXT =
+        /** Bridge wording older builds put before a user follow-up injected
+         *  mid-loop. [T-bridge-to-reminder] No longer written: an assistant
+         *  line in history is something the model learns to say (iOS sid
+         *  AA40533E: the model wrote this sentence itself, it rendered and was
+         *  saved). Kept so a message carrying it is still recognised. */
+        internal const val INTERNAL_BRIDGE_TEXT =
             "(Interrupted mid-task by a new user message. Decide based on the new " +
                 "message and overall context whether the prior task should continue — do " +
                 "not forget or abandon it unless the user explicitly says to stop, or the " +
                 "new message makes clear it is no longer needed.)"
+
+        /** [T-scheduled-preemptive-insert] Bridge before a scheduled fire
+         *  slipped in between tool calls: a pause, not a change of course. */
+        /**
+         * [T-android-scheduled-resume-nudge] The one-shot hidden user turn sent
+         * when the model answered a scheduled fire inserted between tool calls
+         * and then stopped, although the task it interrupted may not be done.
+         * Verbatim from iOS RawMessage.scheduledResumeNudgeText (c9131e862).
+         * Starts with <system-reminder>, so it is never rendered.
+         */
+        internal const val SCHEDULED_RESUME_NUDGE_TEXT =
+            "<system-reminder>The scheduled task above has been handled. If the task you were working on before it " +
+                "arrived is not finished yet, continue it now from where you left off; if it is already complete, " +
+                "reply briefly and stop.</system-reminder>"
+
+        /** [T-bridge-to-reminder] No longer written either; the inserted
+         *  envelope's own reminder ([ScheduledTaskMarker.insertionReminder])
+         *  says to resume the unfinished task. */
+        internal const val SCHEDULED_INSERT_BRIDGE_TEXT =
+            "(Pausing briefly between tool calls: a scheduled task has just fired and is delivered next. " +
+                "I will deal with it, then pick up the task I was working on where I left off.)"
+
+        /**
+         * [T-bridge-to-reminder] Appended as the LAST content part of a user
+         * follow-up injected between two tool steps (the history tail is the
+         * tool_result), in place of the old assistant bridge. User-side and a
+         * <system-reminder>, so the model reads it instead of learning to say
+         * it. Verbatim from iOS `RawMessage.queuedInterruptReminderText`.
+         * Model-facing only: it goes into agentHistory, not the persisted row.
+         */
+        internal const val QUEUED_INTERRUPT_REMINDER_TEXT =
+            "<system-reminder>This note is from the system, not something the user wrote. The user sent the " +
+                "message above while you were in the middle of a task. Decide from that message and the " +
+                "conversation so far whether the earlier task should continue; do not forget or abandon it unless " +
+                "the user explicitly asks you to stop or the message makes clear it is no longer needed. Do not " +
+                "repeat or mention this note.</system-reminder>"
 
         /**
          * Every bridge text this app has ever generated. Matching only the
@@ -193,6 +246,7 @@ data class ChatMessage(
          */
         private val INTERNAL_BRIDGE_TEXTS = listOf(
             INTERNAL_BRIDGE_TEXT,
+            SCHEDULED_INSERT_BRIDGE_TEXT,
             // Pre-2026-07-23 wording.
             "(Interrupted mid-task to handle your new message. Will return to the prior task after.)",
         )
@@ -213,7 +267,42 @@ data class QueuedPrompt(
     val id: String,
     val text: String,
     val attachments: List<InputAttachment> = emptyList(),
-)
+    /** [T-p2-gentle-injection] Who queued it — decides whether it may cut the
+     *  running plan short at the next tool boundary (USER) or must wait for
+     *  the loop to end on its own (PROGRAMMATIC). */
+    val origin: QueuedPromptOrigin = QueuedPromptOrigin.USER,
+    /** [T-scheduled-tool-prefill] Tool calls run as the first turn of the
+     *  loop that carries this prompt, before the model is asked. Only a
+     *  scheduled task sets these; a typed follow-up never has any. */
+    val prefill: List<com.openminis.app.scheduled.PrefilledToolCall> = emptyList(),
+    /** [T-scheduled-preemptive-insert] Id of the scheduled task whose fire
+     *  this is, or null for anything else. Set at enqueue from the
+     *  <scheduled_task> envelope, and only for PROGRAMMATIC prompts — a user
+     *  typing the tag by hand does not become a scheduled fire. */
+    val scheduledTaskId: String? = null,
+    /** [T-callback-queued-reminder] The running loop has already told the
+     *  model this finished sub agent callback is waiting; see
+     *  [QueuedCallbackReminder]. In memory only. */
+    val reminderSent: Boolean = false,
+) {
+    val isScheduledFire: Boolean get() = scheduledTaskId != null
+}
+
+/**
+ * [T-p2-gentle-injection] Origin of a queued prompt.
+ *
+ * A USER follow-up typed while the agent is busy is an interruption by
+ * intent ("怎么样了" — stop the plan, answer me), so the agent loop injects
+ * it the moment the current tool call closes (T-android-queued-message-
+ * interrupt-on-toolclose). A PROGRAMMATIC prompt — a scheduled job firing,
+ * a background helper reporting back, an RPC/CLI send — carries no such
+ * intent: it is new information for the NEXT turn, and cutting a running
+ * shell_execute→read→edit plan short to deliver it is exactly the "helper
+ * result interrupted my sleep 90" report. Those wait for the loop to end
+ * and are drained as a fresh turn, like a follow-up the user typed after
+ * the agent went idle.
+ */
+enum class QueuedPromptOrigin { USER, PROGRAMMATIC }
 
 /**
  * Execution status of an assistant tool block. Mirrors iOS `ToolBlockStatus`
@@ -257,6 +346,14 @@ data class SlashCommand(
      * [isSkill] so the picker can tag MCP rows with [mcp] + a wrench icon and
      * skills with ⚡. Tapping fills the composer with the server name; the
      * actual discovery/call happens model-side via minis-mcp-cli.
+     *
+     * [T-android-mcp-slash-dispatch] READ BY `ChatViewModel.executeSlashCommand`,
+     * which routes `isSkill || isMcp` down the composer-fill path. That reader
+     * was missing until GH#372: the flag was written here and consulted
+     * nowhere, so tapping an MCP row fell through to the built-in-id dispatch
+     * and silently cleared the composer. If you add another row KIND, give it a
+     * flag AND a reader in that guard — a write-only flag is invisible to
+     * review and to the type system alike.
      */
     val isMcp: Boolean = false,
 )
@@ -276,6 +373,13 @@ data class AssistantBlock(
     val browserURL: String? = null,
     /** Local file path to screenshot JPEG (mirrors iOS AssistantBlock.imageFilePath). */
     val imageFilePath: String? = null,
+    /**
+     * [T-android-gemini3-thoughtsig / #179] Gemini 3.x thought signature for a
+     * tool_use block. Carried here so [buildTurnParts] (the persistence path,
+     * which rebuilds ToolUse parts from blocks) can round-trip it to the DB.
+     * Null for non-Gemini providers and thinking-off Gemini calls.
+     */
+    val thoughtSignature: String? = null,
 ) {
     val isText: Boolean get() = kind == "text"
 }

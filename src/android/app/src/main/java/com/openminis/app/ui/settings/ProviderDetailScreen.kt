@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +33,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ButtonDefaults
@@ -46,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -108,6 +113,11 @@ fun ProviderDetailScreen(
     // models undeletable after a refresh reset their custom identity,
     // see ProviderRepository.replaceEntries [T-provider-custom-identity].
     var entryToDelete by remember { mutableStateOf<com.openminis.app.data.model.ModelEntry?>(null) }
+    // [T-android-model-row-hide-action] Id of the entry whose long-press menu is
+    // open. Keyed by id rather than holding the ModelEntry so the menu re-reads
+    // the CURRENT entry after a hide toggle — holding a stale copy would leave
+    // the item labelled "Hide" right after hiding it.
+    var menuEntryId by remember { mutableStateOf<String?>(null) }
     var deleted by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -173,6 +183,14 @@ fun ProviderDetailScreen(
         providerRepository.entriesFor(instanceId)
     }
     var isRefreshing by remember { mutableStateOf(false) }
+    // [T-codex-dynamic-discovery GH#319] Set when the Codex discovery endpoint
+    // rejects the stored credential. Shown as a dialog rather than silently
+    // leaving the old list on screen, which would read as a successful refresh
+    // while the account is signed out.
+    var refreshAuthError by remember { mutableStateOf(false) }
+    // [T-android-model-refresh-visible] What the last manual refresh did, shown
+    // under the Refresh row - a failed refresh used to look like "nothing happened".
+    var refreshOutcome by remember { mutableStateOf<com.openminis.app.data.repository.ProviderRepository.ModelRefreshOutcome?>(null) }
 
     val exportContext = androidx.compose.ui.platform.LocalContext.current
 
@@ -239,6 +257,9 @@ fun ProviderDetailScreen(
                 showDivider = false,
             )
         }
+
+        // ─── Thinking Rules [T-android-thinking-rules-phase2 §3] ─────
+        ThinkingRulesSection(instance = instance, providerRepository = providerRepository)
 
         // ─── Models ─────────────────────────────────────────────────
         SettingsSection(
@@ -377,6 +398,25 @@ fun ProviderDetailScreen(
         Spacer(modifier = Modifier.height(32.dp))
     }
 
+    // [T-codex-dynamic-discovery GH#319] An expired / revoked Codex credential
+    // must be named as such. Without this the refresh would quietly fall back
+    // to the built-in list and look like it worked.
+    if (refreshAuthError) {
+        MinisAlertDialog(
+            onDismissRequest = { refreshAuthError = false },
+            title = stringResource(R.string.provider_refresh_auth_failed_title),
+            text = stringResource(R.string.provider_refresh_auth_failed_body),
+            // Both buttons dismiss: this is an acknowledgement, not a choice.
+            // MinisAlertDialog always renders two, and rather than invent a
+            // second action that would only pretend to do something, the real
+            // next step ("sign in again") is stated in the body — the sign-in
+            // control is the Credential row on this same screen.
+            confirmText = stringResource(R.string.ok),
+            dismissText = stringResource(R.string.common_close),
+            onConfirm = { refreshAuthError = false },
+        )
+    }
+
     if (showDeleteDialog) {
         MinisAlertDialog(
             onDismissRequest = { showDeleteDialog = false },
@@ -417,7 +457,15 @@ fun ProviderDetailScreen(
         MinisAlertDialog(
             onDismissRequest = { entryToDelete = null },
             title = stringResource(R.string.provider_detail_delete_model),
-            text = stringResource(R.string.provider_detail_delete_model_confirm, e.model.displayName),
+            // [T-android-hidden-models-group] An API-listed model is only gone
+            // until the provider lists it again; say so rather than "cannot be
+            // undone". The 7-day absence grace is unchanged and does not apply
+            // here: that is for models the provider stopped listing.
+            text = stringResource(
+                if (e.isCustom) R.string.provider_detail_delete_model_confirm
+                else R.string.provider_detail_delete_api_model_confirm,
+                e.model.displayName,
+            ),
             confirmText = stringResource(R.string.common_delete),
             isDestructive = true,
             onConfirm = {
@@ -446,6 +494,14 @@ fun ProviderDetailScreen(
 
 // ─── Credential blocks ─────────────────────────────────────────────────────────
 
+/**
+ * [T-android-copilot-not-connected] Stands in for a credential that exists but
+ * has no displayable form — Copilot's GitHub token, which the user never types
+ * and which should not be rendered even masked. Only its non-emptiness is read.
+ */
+private const val OAUTH_CONNECTED_PLACEHOLDER = "oauth"
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ApiKeyCredentialBlock(
     storedKey: String?,

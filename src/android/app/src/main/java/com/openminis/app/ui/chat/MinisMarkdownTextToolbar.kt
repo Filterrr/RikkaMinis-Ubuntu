@@ -5,8 +5,10 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -75,6 +77,21 @@ internal class MinisMarkdownTextToolbar(
      */
     private val onQuoteInput: ((String) -> Unit)? = null,
     /**
+     * [T-android-readaloud-selection-vs-reply] Invoked when the user taps
+     * **Read from Start**. Receives the owning message's markdown source (not
+     * the selection); the host speaks it through the same reader. Null hides
+     * the action — the caller passes null while the reply is still streaming,
+     * matching iOS.
+     */
+    private val onReadFromStart: ((String) -> Unit)? = null,
+    /**
+     * [T-android-readaloud-selection-vs-reply] Whether a reply is streaming
+     * right now. A lambda, not a Boolean: this toolbar is constructed once
+     * inside `remember`, so a captured value would freeze at construction time
+     * and the gate would answer for the wrong moment.
+     */
+    private val isStreamingNow: () -> Boolean = { false },
+    /**
      * [T-android-markdown-table-copy-actions] The MinisTextKit selection
      * controller. This toolbar is the one Compose's SelectionContainer shows
      * (via LocalTextToolbar), and a table-cell long-press also sets the
@@ -83,6 +100,17 @@ internal class MinisMarkdownTextToolbar(
      * to THIS bar — keeping all actions in one row instead of a separate popup.
      */
     internal val selectionController: SelectionController? = null,
+    /**
+     * [T-multi-select-share] Opens the share picker with the round of the selected
+     * message preselected (null when it cannot be told which message). Null hides
+     * the action; shown last, as on iOS.
+     */
+    private val onShareChat: ((String?) -> Unit)? = null,
+    /**
+     * [T-in-chat-search] "Search in Chat" with the selection as the query
+     * (iOS: the assistant text selection menu). Null hides the action.
+     */
+    private val onSearchInChat: ((String) -> Unit)? = null,
 ) : TextToolbar {
 
     internal var state by mutableStateOf(ToolbarState())
@@ -247,11 +275,21 @@ internal fun MinisMarkdownTextToolbarHost(toolbar: MinisMarkdownTextToolbar) {
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
             ),
         ) {
+            // [T-android-copy-full-reply-scope] Make the action row
+            // horizontally scrollable, matching the MinisTextKit selection bar.
+            // Buttons never wrap (ToolbarButton is maxLines=1/softWrap=false to
+            // avoid the truncation documented there), so without a scroll the
+            // trailing actions simply fall off the screen edge and become
+            // unreachable. With Copy + Add to Input + Read Aloud + three
+            // full-message copies + two table actions this row reaches eight
+            // items, and the "Copy Full …" labels are the longest yet.
+            val toolbarScroll = rememberScrollState()
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .background(barColor)
-                    .height(40.dp),
+                    .height(40.dp)
+                    .horizontalScroll(toolbarScroll),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ToolbarButton(label = stringResource(R.string.selection_copy)) {
@@ -287,9 +325,31 @@ internal fun MinisMarkdownTextToolbarHost(toolbar: MinisMarkdownTextToolbar) {
                         toolbar.hide()
                     }
                 }
-                // Markdown / Rich Text only appear when the selection sits
-                // inside a single known message — otherwise it's ambiguous
-                // which message's source to copy.
+                // [T-android-readaloud-selection-vs-reply] "Read from Start"
+                // beside "Read Selection", mirroring iOS's pair. Flat here
+                // rather than grouped: this bar is already a flat scrolling row
+                // with no submenu machinery, and the two labels state their own
+                // scope.
+                if (toolbar.canReadFromStart) {
+                    ToolbarDivider()
+                    ToolbarButton(
+                        label = stringResource(R.string.selection_read_from_start),
+                    ) {
+                        toolbar.readFromStart()
+                        toolbar.hide()
+                    }
+                }
+                // [T-android-copy-full-reply-scope] The full-message copies
+                // only appear when the selection sits inside a single known
+                // message — otherwise it's ambiguous which message's source to
+                // copy.
+                //
+                // Every label says "Full", because this toolbar is raised BY a
+                // selection and sits inches from plain "Copy": without the
+                // word, a user who highlighted one sentence and tapped "Copy
+                // Markdown" silently got the entire message, with nothing in
+                // the UI explaining the gap. Naming the scope is the fix
+                // itself (iOS a7b3e5bef).
                 if (state.originatingMarkdown != null) {
                     ToolbarDivider()
                     ToolbarButton(label = stringResource(R.string.selection_copy_markdown)) {
@@ -299,6 +359,15 @@ internal fun MinisMarkdownTextToolbarHost(toolbar: MinisMarkdownTextToolbar) {
                     ToolbarDivider()
                     ToolbarButton(label = stringResource(R.string.selection_copy_rich_text)) {
                         toolbar.copyRichText()
+                        toolbar.hide()
+                    }
+                    // Plain Text copies the RENDERED text — headings, lists and
+                    // quotes as the user sees them, with no `#`/`-`/`**`/`>`
+                    // left behind. Tables and math still expand: dropping those
+                    // would lose content, not formatting (iOS 1b4353367).
+                    ToolbarDivider()
+                    ToolbarButton(label = stringResource(R.string.selection_copy_full_plain_text)) {
+                        toolbar.copyPlainText()
                         toolbar.hide()
                     }
                 }
@@ -317,6 +386,14 @@ internal fun MinisMarkdownTextToolbarHost(toolbar: MinisMarkdownTextToolbar) {
                     ToolbarButton(label = stringResource(R.string.markdown_table_copy_table_image)) {
                         tableActions.copyTableImage()
                         toolbar.hide()
+                    }
+                }
+                // [T-multi-select-share] "Share Chat…" is the last item.
+                if (toolbar.canShareChat) {
+                    ToolbarDivider()
+                    ToolbarButton(label = stringResource(R.string.chat_share_share_chat)) {
+                        toolbar.hide()
+                        toolbar.shareChat()
                     }
                 }
             }

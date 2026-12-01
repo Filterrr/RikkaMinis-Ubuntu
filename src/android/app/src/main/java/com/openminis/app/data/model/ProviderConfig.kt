@@ -67,6 +67,26 @@ enum class ProviderCredential {
 }
 
 
+/**
+ * [T-android-restore-thinking-level] Reads a level in either spelling; writes
+ * the enum name, exactly as the generated enum serializer did.
+ *
+ * Both platforms define the same seven levels, but iOS encodes them as its
+ * `String` raw values (`"high"`) and Android by enum name (`"HIGH"`). With the
+ * generated serializer, an iOS value was an unknown enum constant — and
+ * `BackupFormat.json`'s `coerceInputValues` turns that into `null` on a
+ * nullable property, silently. Every group level, per-model ceiling and sub
+ * agent override in an iOS backup restored on Android as "no level".
+ *
+ * Read side only, on purpose. The same serializer writes the Room blobs
+ * (ModelOverrides, SubAgentDefinition) and the ProviderConfig JSON mirror, so
+ * changing what is written would make an older build misread them after a
+ * downgrade. An unrecognized value (a level from a newer build) becomes XHIGH,
+ * the clamp [ThinkingLevel.decoded] and iOS `ThinkingLevel.decoded` already
+ * use; it can no longer be coerced to null, because this descriptor is a plain
+ * string, not an enum.
+ */
+
 @Serializable
 enum class RoutingStrategy {
     fallback,
@@ -102,10 +122,16 @@ enum class ImageEndpointMode {
  * Controls when fallback to the next model in the group is triggered.
  * - default: only on rate limiting (429) or server errors (5xx)
  * - always: on any error, including network errors, auth failures, etc.
+ *
+ * [B01 cross-platform read] iOS calls `default` `limited` (its
+ * FallbackStrategy has `limited` and `always`), so an iOS backup's group
+ * reads as `default` by name. Decoding only: Android still writes `default`
+ * for its own config; the backup exporter writes `limited` for iOS.
  */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 enum class FallbackStrategy {
-    default,
+    @kotlinx.serialization.json.JsonNames("limited") default,
     always,
 }
 
@@ -256,6 +282,24 @@ data class ProviderInstance(
         }
 
     /**
+     * [T-empty-key-compat-endpoints] Whether an EMPTY API key is a valid
+     * configuration for this instance. True only for API-key-mode instances
+     * pointing at a third-party OpenAI/Anthropic-compatible endpoint (custom
+     * base URL set): local gateways, ollama, LM Studio, LiteLLM and many
+     * relay deployments require no key, and forcing a dummy one is friction.
+     * Deliberately NOT extended to official endpoints (no custom base URL —
+     * an empty key against the official API is always a misconfiguration) or
+     * OAuth instances (their credential is the token). Mirrors iOS
+     * `ProviderInstance.allowsEmptyAPIKey`; Android has no `openAIResponses`
+     * type — the `useResponsesAPI` flag rides on `.openAI`, so the type gate
+     * is just {openAI, anthropic}.
+     */
+    val allowsEmptyAPIKey: Boolean
+        get() = credentialType == ProviderCredential.apiKey &&
+            !customBaseURL.isNullOrBlank() &&
+            (providerType == ProviderType.openAI || providerType == ProviderType.anthropic)
+
+    /**
      * [T-android-image-endpoint-mode] Whether the "Image Generation" endpoint
      * picker is surfaced for this instance. Mirrors iOS
      * `supportsImageEndpointSetting`. Android has no `openAIResponses` provider
@@ -277,6 +321,29 @@ data class ProviderInstance(
      */
     val supportsAzureMode: Boolean
         get() = providerType == ProviderType.openAI && credentialType == ProviderCredential.apiKey
+
+
+    /**
+     * [T-android-thinking-rules-phase2 / parity with iOS 93eb4090] Whether custom
+     * thinking rules are meaningful for this instance, i.e. its requests actually run
+     * through the Chat Completions path that consults [ThinkingRuleResolver].
+     *
+     * Anthropic and Gemini use their own thinking emitters and never read the rule
+     * registry. An OpenAI instance in Responses mode (useResponsesAPI) builds its
+     * `reasoning` inline, and a Codex-shaped OAuth instance (oauth, no custom base)
+     * resolves to the Responses backend — neither consults user rules. So on all of
+     * those the UI must show an explanatory notice, NOT an interactive list that
+     * promises behaviour the request path ignores.
+     */
+    val supportsCustomThinkingRules: Boolean
+        get() = when (providerType) {
+            ProviderType.anthropic, ProviderType.gemini -> false
+            else -> {
+                val codexOAuth = credentialType == ProviderCredential.oauth &&
+                    customBaseURL.isNullOrBlank()
+                !useResponsesAPI && !codexOAuth
+            }
+        }
 }
 
 @Serializable
@@ -362,16 +429,82 @@ data class ModelEntry(
 ) {
     val id: String get() = uuid
 
-    /** Effective model as seen by the rest of the app: baseModel with overrides applied. */
+    /** True while the provider is not currently listing this model. */
+    val isUnavailableFromProvider: Boolean get() = absentSince != null
+
+    /**
+     * Effective model as seen by the rest of the app: baseModel with overrides
+     * applied.
+     *
+     * [T-android-modality-provider-fallback] The two modality fields resolve
+     * through `effective*Modalities`, i.e. the full chain
+     *   user override > model's own declared list > provider default table.
+     * Every other field keeps the plain "null override means inherit baseModel
+     * verbatim" semantics — only modality has a provider-level default to fall
+     * back to.
+     *
+     * This property is what the REST OF THE APP reads (chat gating, Vision
+     * Group membership, hasImageInput and friends). 1be751fdc added the
+     * fallback but only wired it into ModelEntryDetailScreen, so the detail
+     * screen alone showed the corrected switches while every real consumer
+     * still saw the raw nulls — which is why reinstalling and refreshing
+     * models changed nothing for Fable 5.1.
+     *
+     * The `overrides.isEmpty` early return had to go, and that was the actual
+     * bug: `isEmpty` only asks whether the USER set anything, so the common
+     * case (new model, no override) returned baseModel without ever calling
+     * copy(), leaving no opportunity to apply any fallback at all. It is now
+     * gated on "nothing to apply from EITHER source" — no overrides AND no
+     * modality fallback pending — so the allocation is still skipped for the
+     * genuinely-unchanged case (every already-catalogued model, every provider
+     * outside the default table).
+     */
     val model: LLMModel
-        get() = if (overrides.isEmpty) baseModel else baseModel.copy(
-            displayName = overrides.displayName ?: baseModel.displayName,
-            maxOutputTokens = overrides.maxOutputTokens ?: baseModel.maxOutputTokens,
-            contextWindow = overrides.contextWindow ?: baseModel.contextWindow,
-            supportsReasoning = overrides.supportsReasoning ?: baseModel.supportsReasoning,
-            inputModalities = overrides.inputModalities ?: baseModel.inputModalities,
-            outputModalities = overrides.outputModalities ?: baseModel.outputModalities,
-        )
+        get() {
+            val effIn = baseModel.effectiveInputModalities
+            val effOut = baseModel.effectiveOutputModalities
+            // "Did the provider table contribute anything?" — asked as
+            // was-null-and-now-is-not, NOT by comparing list identity:
+            // effective* runs the list through normalizeModalities(), whose
+            // `.map {}` allocates a fresh list every call, so a referential
+            // check would be true even when nothing was added and the early
+            // return would be dead code.
+            val fallbackPending =
+                (baseModel.inputModalities == null && effIn != null) ||
+                    (baseModel.outputModalities == null && effOut != null)
+            if (overrides.isEmpty && !fallbackPending) return baseModel
+            return baseModel.copy(
+                displayName = overrides.displayName ?: baseModel.displayName,
+                maxOutputTokens = overrides.maxOutputTokens ?: baseModel.maxOutputTokens,
+                contextWindow = overrides.contextWindow ?: baseModel.contextWindow,
+                supportsReasoning = overrides.supportsReasoning ?: baseModel.supportsReasoning,
+                // [T-android-modality-normalize-override] (GH#305) Normalize the
+                // OVERRIDE too, not just the fallback.
+                //
+                // `effIn`/`effOut` come from effective*Modalities, which already
+                // runs normalizeModalities(). The override branch did not, so a
+                // user who ticked audio-input by hand stored the suffixed spelling
+                // ("audio_input", the OpenAI/OpenRouter form the detail screen
+                // writes) and every `contains("audio")` reader — hasAudioInput,
+                // hasImageInput, the Vision Group filter — compared it against the
+                // bare name and answered false. The switch showed ON while the
+                // capability stayed off, so the manual override silently did
+                // nothing: exactly the workaround a user reaches for when
+                // inference misses their model.
+                //
+                // [T-android-modality-override-off] …but an EMPTY override is
+                // user intent too: the detail screen saves only the ticked
+                // non-text modalities, so switching the last one off stores
+                // `[]`. normalizeModalities() maps empty to null, which fell
+                // back to inference and made it impossible to switch a
+                // mis-inferred TTS/ASR model OFF (the switch re-opened ON).
+                // Only a null override (never set) falls back.
+                inputModalities = overrides.inputModalities
+                    ?.let { it.normalizeModalities() ?: emptyList() } ?: effIn,
+                outputModalities = overrides.outputModalities
+                    ?.let { it.normalizeModalities() ?: emptyList() } ?: effOut,
+            )
+        }
 
     /** True when this entry carries user intent beyond API-reported defaults. */
     val isUserModified: Boolean
@@ -393,6 +526,19 @@ data class ProviderConfig(
     // declared defaults), so adding them is downgrade/round-trip safe.
     var voiceInputGroupId: String? = null,
     var voiceOutputGroupId: String? = null,
+    // [T-android-vision-group / GH#182] Vision Group binding — the group whose
+    // vision-capable members read images on behalf of a main model that cannot
+    // see pixels. Per-device pointer at an ordinary ModelGroup, mirroring
+    // voiceInputGroupId (meta KV row, not synced CRDT member maps). Absent in
+    // old persisted JSON → deserializes to null (ignoreUnknownKeys + default).
+    var visionGroupId: String? = null,
+    // [T-sub-agents-v1] The named sub agents the main model can delegate to.
+    // Mirrors iOS ProviderConfig.subAgents — deliberately carried on the
+    // existing provider-config blob rather than as a new synced type, so it
+    // rides the same path the groups above already do. Absent in old persisted
+    // JSON → deserializes to an empty list (ignoreUnknownKeys + default), which
+    // SubAgentRoster.normalize turns into "built-in only".
+    val subAgents: MutableList<SubAgentDefinition> = mutableListOf(),
     // Models and groups exposed to the agent loop (minis-model-use terminal
     // command) — mirrors iOS agentLoopModelEntryIds / agentLoopGroupIds.
     val agentLoopModelEntryIds: MutableList<String> = mutableListOf(),
@@ -411,5 +557,53 @@ data class ProviderConfig(
     // and ProviderDetailScreen / ModelGroupDetailScreen miss refreshes.
     // @Transient: revision is in-memory only, never persisted to prefs
     // or iCloud sync.
-    @kotlinx.serialization.Transient var revision: Long = 0L,
-)
+    //
+    // [T-android-providerconfig-cme] Defaults to a globally-unique value, NOT
+    // 0. equals() compares revision alone, so two configs sharing a revision
+    // are indistinguishable — and with a 0 default, a freshly LOADED config
+    // (revision 0) compared equal to the initial empty placeholder (revision
+    // 0), so MutableStateFlow's distinct-until-changed silently DISCARDED the
+    // assignment and the app ran with zero providers despite a populated DB.
+    // Every construction now gets its own id; saveConfig still bumps it
+    // explicitly, which remains correct because any new number is also unique.
+    @kotlinx.serialization.Transient var revision: Long = nextRevision(),
+) {
+    companion object {
+        private val revisionSeq = java.util.concurrent.atomic.AtomicLong(1L)
+
+        /** Monotonic, process-unique id for a ProviderConfig value. */
+        fun nextRevision(): Long = revisionSeq.getAndIncrement()
+    }
+
+    /**
+     * [T-android-providerconfig-cme] Hand-written equals that tests [revision]
+     * FIRST and never walks the mutable lists.
+     *
+     * The generated data-class equals compares fields in DECLARATION order, so
+     * it reached `instances` / `modelEntries` / `modelGroups` long before the
+     * revision short-circuit at the end could help. Those are MutableLists that
+     * writers (addInstance, provider.import, replaceEntries…) mutate IN PLACE
+     * on a background thread, while StateFlowImpl.collect calls equals() on the
+     * main thread to decide whether to emit — so the comparison walked a list
+     * that was being appended to and threw ConcurrentModificationException,
+     * crashing the app from inside StateFlow's own emission path:
+     *
+     *   ArrayList.checkForComodification → ArrayList.equals
+     *     → ProviderConfig.equals → StateFlowImpl.collect
+     *
+     * Reproduced by importing a provider over the debug server while a picker
+     * was collecting config (crash-2026-08-16_19-59-40 / _20-00-21).
+     *
+     * revision is bumped by saveConfig on EVERY mutation, so it is already the
+     * authoritative "did anything change" signal — comparing it alone is both
+     * correct for change detection and immune to concurrent mutation. Identity
+     * is checked first so a value always equals itself.
+     */
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ProviderConfig) return false
+        return revision == other.revision
+    }
+
+    override fun hashCode(): Int = revision.hashCode()
+}

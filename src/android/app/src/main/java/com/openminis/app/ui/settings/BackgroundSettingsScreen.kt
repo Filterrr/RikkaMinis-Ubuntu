@@ -20,6 +20,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.BatteryFull
 import androidx.compose.material.icons.outlined.Layers
@@ -162,7 +167,19 @@ fun BackgroundSettingsScreen(onBack: () -> Unit) {
                 icon = Icons.Outlined.Layers,
                 iconColor = Color(0xFF5856D6),
                 title = stringResource(R.string.settings_bg_overlay),
-                checked = backgroundOverlayEnabled && canDrawOverlays,
+                // [T-android-overlay-toggle-reflects-intent] Reflect the user's
+                // PERSISTED intent, not the derived ready-state. Previously this
+                // was `backgroundOverlayEnabled && canDrawOverlays`, so a user
+                // who tapped ON but never granted SYSTEM_ALERT_WINDOW (or later
+                // had it revoked) came back to a switch that read OFF — they
+                // concluded the toggle "won't stay on" and never connected it to
+                // the missing permission, so the overlay silently never showed.
+                // Showing ON here surfaces the real state: the switch is on, and
+                // the footer below says a permission is still needed, which is
+                // the actionable signal. canDrawOverlays still gates whether the
+                // overlay actually renders (AgentForegroundService checks the
+                // grant independently and posts a permission nudge).
+                checked = backgroundOverlayEnabled,
                 onCheckedChange = { wanted ->
                     if (wanted && !canDrawOverlays) {
                         try {
@@ -245,7 +262,7 @@ fun BackgroundSettingsScreen(onBack: () -> Unit) {
 @Composable
 private fun BgSectionTitle(text: String) {
     Text(
-        text = text.uppercase(),
+        text = text.uppercaseForDisplay(),
         fontSize = 12.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 6.dp),
@@ -301,7 +318,7 @@ private fun BgToggleRow(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
-        Switch(
+        SettingsSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(),

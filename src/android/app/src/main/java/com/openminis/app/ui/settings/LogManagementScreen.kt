@@ -67,6 +67,8 @@ import java.io.RandomAccessFile
 fun LogManagementScreen(
     onBack: () -> Unit,
     onLogFileClick: (fileName: String) -> Unit = {},
+    /** [T-config-readable] Opens a Config Changes record's detail page. */
+    onConfigAuditEntryClick: (auditId: String) -> Unit = {},
 ) {
     val context = LocalContext.current
     // T-logs-perf: capped, separated daily/crash lists. Pre-T-logs-perf the
@@ -83,6 +85,7 @@ fun LogManagementScreen(
     var loading by remember { mutableStateOf(true) }
     var showDeleteAllConfirm by remember { mutableStateOf(false) }
     var loggingEnabled by remember { mutableStateOf(AppLogger.isEnabled(context)) }
+    var loggingVerbose by remember { mutableStateOf(AppLogger.isVerbose(context)) }
 
     val refreshTrigger = remember { mutableStateOf(0) }
     LaunchedEffect(refreshTrigger.value) {
@@ -168,6 +171,8 @@ private fun LogsBody(
     loading: Boolean,
     loggingEnabled: Boolean,
     onToggleLogging: (Boolean) -> Unit,
+    loggingVerbose: Boolean,
+    onSetVerbose: (Boolean) -> Unit,
     onLogFileClick: (fileName: String) -> Unit,
     onDeleteAll: () -> Unit,
 ) {
@@ -188,6 +193,26 @@ private fun LogsBody(
                 onCheckedChange = onToggleLogging,
                 showDivider = false,
             )
+        }
+
+        // [T-android-log-level] Mirrors iOS's "Detail Level" picker.
+        if (loggingEnabled) {
+            SettingsSection(
+                header = stringResource(R.string.log_section_detail_level),
+                footer = stringResource(R.string.log_detail_level_footer),
+            ) {
+                SettingsChoiceRow(
+                    title = stringResource(R.string.log_detail_level_info),
+                    selected = !loggingVerbose,
+                    onSelect = { onSetVerbose(false) },
+                )
+                SettingsChoiceRow(
+                    title = stringResource(R.string.log_detail_level_verbose),
+                    selected = loggingVerbose,
+                    onSelect = { onSetVerbose(true) },
+                    showDivider = false,
+                )
+            }
         }
 
         // While the IO load is in flight (single frame in practice, but the

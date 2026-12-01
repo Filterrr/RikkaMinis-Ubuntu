@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.openminis.app.ui.theme.ChatColors
 
 /**
  * App-wide popup menu with a unified look: softer rounded corners, a lifted
@@ -55,7 +56,11 @@ fun MinisMenu(
     offset: DpOffset = DpOffset(0.dp, 0.dp),
     scrollState: ScrollState = rememberScrollState(),
     properties: PopupProperties = PopupProperties(focusable = true),
-    shape: Shape = RoundedCornerShape(14.dp),
+    // [T-android-menu-launcher-shadow] 20dp (was 14) — moved toward the Pixel
+    // Launcher shortcut popup's plumper corner language the user asked us to
+    // mirror (the launcher itself sits near 28dp, but that reads bloated on a
+    // dense 8-item list menu).
+    shape: Shape = RoundedCornerShape(20.dp),
     // [T-android-popup-dark-bg] In dark mode bare `surface` is nearly the same
     // as the chat/list background, so these popups (session-row long-press menu,
     // top-bar tools menu, message-bubble menu) read as near-invisible light
@@ -112,36 +117,22 @@ fun MinisMenu(
     val density = LocalDensity.current
     val offsetXPx = with(density) { offset.x.roundToPx() }
     val offsetYPx = with(density) { offset.y.roundToPx() }
+    val marginXPx = with(density) { MinisMenuPosition.HORIZONTAL_MARGIN.roundToPx() }
+    val marginYPx = with(density) { MinisMenuPosition.VERTICAL_MARGIN.roundToPx() }
     Popup(
         onDismissRequest = onDismissRequest,
         properties = properties,
-        popupPositionProvider = remember(offsetXPx, offsetYPx, alignEnd) {
+        popupPositionProvider = remember(offsetXPx, offsetYPx, alignEnd, marginXPx, marginYPx) {
             object : PopupPositionProvider {
                 override fun calculatePosition(
                     anchorBounds: IntRect,
                     windowSize: IntSize,
                     layoutDirection: LayoutDirection,
                     popupContentSize: IntSize,
-                ): IntOffset {
-                    // alignEnd: right edge of popup = right edge of anchor.
-                    // Default: left edge of popup = left edge of anchor (the
-                    // Material3 DropdownMenu default we're replacing).
-                    val x = if (alignEnd) {
-                        (anchorBounds.right - popupContentSize.width + offsetXPx)
-                    } else {
-                        (anchorBounds.left + offsetXPx)
-                    }.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
-                    // Below the anchor; auto-flip above when there's no room.
-                    // Mirrors DropdownMenu's auto-flip semantics.
-                    val belowY = anchorBounds.bottom + offsetYPx
-                    val aboveY = anchorBounds.top - popupContentSize.height - offsetYPx
-                    val fitsBelow = belowY + popupContentSize.height <= windowSize.height
-                    val y = if (fitsBelow || aboveY < 0) belowY else aboveY
-                    return IntOffset(
-                        x,
-                        y.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
-                    )
-                }
+                ): IntOffset = MinisMenuPosition.compute(
+                    anchorBounds, windowSize, popupContentSize,
+                    alignEnd, offsetXPx, offsetYPx, marginXPx, marginYPx,
+                )
             }
         },
     ) {
@@ -182,15 +173,98 @@ fun MinisMenu(
                 shadowElevation = shadowElevation,
                 border = resolvedBorder,
             ) {
-                // Mirrors DropdownMenu's content layout: a vertically-scrollable
-                // Column inside the surface (scrollState preserved from the old
-                // DropdownMenu branch so long menus still scroll).
-                Column(
-                    modifier = Modifier.verticalScroll(scrollState),
-                    content = content,
-                )
+                Surface(
+                    // [T-android-minis-menu-width] Size to the CONTENT's intrinsic
+                    // width (the widest menu item), then clamp to [minWidth, 280dp].
+                    // This restores Material3 DropdownMenu's "hug the content" sizing
+                    // that the unified-Popup rewrite lost: without IntrinsicSize.Max,
+                    // DropdownMenuItem's internal fillMaxWidth expanded the Column to
+                    // the 280dp cap, making short menus (the top-bar tools menu) look
+                    // far too wide (T252's "blows out" symptom). 280dp stays as the
+                    // upper bound so a very long localised item can't span the screen.
+                    modifier = modifier
+                        .width(IntrinsicSize.Max)
+                        .widthIn(min = minWidth, max = 280.dp)
+                        .heightIn(max = maxMenuHeight),
+                    shape = shape,
+                    color = containerColor,
+                    tonalElevation = tonalElevation,
+                    // Never past the Popup window's 8dp shadow reserve (see the
+                    // shadowElevation parameter): anything larger is clipped.
+                    shadowElevation = shadowElevation.coerceAtMost(MinisMenuPosition.MAX_POPUP_SHADOW_ELEVATION),
+                    border = border,
+                ) {
+                    // Mirrors DropdownMenu's content layout: a vertically-scrollable
+                    // Column inside the surface (scrollState preserved from the old
+                    // DropdownMenu branch so long menus still scroll).
+                    Column(
+                        modifier = Modifier.verticalScroll(scrollState),
+                        content = content,
+                    )
+                }
             }
         }
+    }
+}
+
+/**
+ * [T-android-menu-screen-margin] Where a [MinisMenu] goes — a pure function so
+ * the edge cases are unit-tested (MinisMenuPositionTest).
+ *
+ * Semantics kept from the original provider: default = popup's left edge on
+ * the anchor's left edge, [alignEnd] = popup's right edge on the anchor's
+ * right edge; [offsetX]/[offsetY] shift it (callers rely on this: finger-
+ * anchored session menus, the 6dp gap under message bubbles); below the
+ * anchor, flipped above when it does not fit below and does fit above.
+ *
+ * What changed: the bounds are the window inset by a margin, not the window
+ * itself. The old clamp to [0, window - popup] pushed an overflowing menu flush
+ * against the screen edge (measured 2px on a Pixel 4a). Material3's
+ * DropdownMenuPositionProvider keeps an 8dp horizontal margin the same way.
+ * When the popup is larger than the space between the margins it is centred,
+ * so the clamp range is never inverted (min > max would throw).
+ */
+internal object MinisMenuPosition {
+    /** Same as Material3's MenuHorizontalMargin. */
+    val HORIZONTAL_MARGIN: Dp = 8.dp
+
+    /**
+     * Smaller than Material3's 48dp MenuVerticalMargin on purpose: some of our
+     * menus are tall (session long-press, top-bar tools), and 48dp top and
+     * bottom would force them to scroll much sooner. The popup window already
+     * excludes the status and navigation bars, so 8dp is only breathing room.
+     */
+    val VERTICAL_MARGIN: Dp = 8.dp
+
+    /** AndroidPopup's `maxSupportedElevation`: the shadow room a Popup window reserves. */
+    val MAX_POPUP_SHADOW_ELEVATION: Dp = 8.dp
+
+    fun compute(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        popupSize: IntSize,
+        alignEnd: Boolean,
+        offsetX: Int,
+        offsetY: Int,
+        marginX: Int,
+        marginY: Int,
+    ): IntOffset {
+        val rawX = if (alignEnd) anchorBounds.right - popupSize.width + offsetX else anchorBounds.left + offsetX
+        val x = clampOrCenter(rawX, popupSize.width, windowSize.width, marginX)
+        // Below the anchor; flip above when it does not fit below and does fit
+        // above (within the margins). Neither fits: stay below and let the
+        // clamp slide it up.
+        val belowY = anchorBounds.bottom + offsetY
+        val aboveY = anchorBounds.top - popupSize.height - offsetY
+        val fitsBelow = belowY + popupSize.height <= windowSize.height - marginY
+        val y = if (fitsBelow || aboveY < marginY) belowY else aboveY
+        return IntOffset(x, clampOrCenter(y, popupSize.height, windowSize.height, marginY))
+    }
+
+    /** [value] clamped into [margin, window - margin - size]; centred when [size] does not fit. */
+    internal fun clampOrCenter(value: Int, size: Int, window: Int, margin: Int): Int {
+        val max = window - margin - size
+        return if (max < margin) (window - size) / 2 else value.coerceIn(margin, max)
     }
 }
 

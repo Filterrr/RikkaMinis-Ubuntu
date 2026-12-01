@@ -5,9 +5,23 @@ set -e
 # PRoot Android Build Script (OpenMinis fork)
 # ============================================================================
 # Cross-compiles a statically-linked libtalloc and the OpenMinis/proot fork
-# for Android aarch64 using the Android NDK. Produces a single self-contained
-# proot binary with the loader bundled, and installs it into
-# `src/android/app/src/main/assets/proot-aarch64`.
+# for Android aarch64 using the Android NDK, then installs the proot binary
+# AND its two ELF loaders into the app.
+#
+# The loaders are not optional on Android. proot does embed a copy of the
+# loader in its own binary and can normally extract it at runtime, but that
+# path is dead on Android 10+: the extracted copy lands in the app's temp dir
+# (SELinux label app_data_file), and W^X forbids untrusted_app from executing
+# anything with that label — chmod +x succeeds, the exec still gets EACCES.
+# The only executable location is nativeLibraryDir, which the installer
+# populates from `lib/**/*.so` inside the APK. Hence the loaders ship as
+# jniLibs with a .so suffix despite being executables, not shared objects.
+#
+# Drop them and the failure is quiet and misleading: proot launches fine and
+# native_offload initialises, so any "does the sandbox start?" check passes —
+# but the first execve("/bin/sh") fails and every command in the app comes
+# back as "[Shell not running] (exit code: -1)". See the commit that restored
+# this install step for the on-device diagnosis.
 #
 # Repository: https://github.com/OpenMinis/proot (fork of termux/proot)
 #
@@ -23,6 +37,15 @@ set -e
 #
 # Output:
 #   src/android/app/src/main/assets/proot-aarch64
+#   src/android/app/src/main/jniLibs/arm64-v8a/libproot.so
+#   src/android/app/src/main/jniLibs/arm64-v8a/libproot-loader.so
+#   src/android/app/src/main/jniLibs/arm64-v8a/libproot-loader32.so
+#
+# Note on reproducibility: these artifacts are NOT byte-identical across NDK
+# releases — the loader's .text differs between toolchain generations (the
+# binaries this repo shipped before they were untracked were built with
+# clang 21; NDK r28 carries clang 19). Functionally equivalent; do not expect
+# checksums to match an older build.
 # ============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -384,6 +407,7 @@ main() {
     build_talloc
     build_proot
     install_asset
+    verify_artifacts
 
     log_success "All done. proot binary ready at $OUTPUT_BIN"
 }

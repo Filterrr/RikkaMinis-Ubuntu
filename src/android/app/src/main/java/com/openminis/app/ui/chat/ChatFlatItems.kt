@@ -316,6 +316,40 @@ internal sealed class FlatChatItem {
     }
 
     /**
+     * [T-p2-agent-callback] An <agent_callback> user-role message rendered as
+     * a compact callback card rather than a right-aligned user bubble. Only
+     * emitted when the transcript has NO delegate block for that child
+     * session (a scheduled child-of-current run); when the block exists it
+     * already carries the final result in place and the callback is hidden.
+     */
+    /**
+     * [T-android-scheduled-task-card] A fired scheduled task. Carries the
+     * parsed marker so the card can show the next fire time and offer to
+     * cancel, neither of which the raw message text can express.
+     */
+    class ScheduledTaskCardItem(
+        val message: ChatMessage,
+        val marker: com.openminis.app.scheduled.ScheduledTaskMarker,
+    ) : FlatChatItem() {
+        override val key = "scheduled:${message.id}"
+        override val contentType = "scheduled"
+        override fun equals(other: Any?): Boolean =
+            this === other || (other is ScheduledTaskCardItem && message == other.message)
+        override fun hashCode(): Int = message.hashCode()
+    }
+
+    class AgentCallbackCard(
+        val message: ChatMessage,
+        val callback: com.openminis.app.agent.jobs.AgentCallback,
+    ) : FlatChatItem() {
+        override val key = "callback:${message.id}"
+        override val contentType = "callback"
+        override fun equals(other: Any?): Boolean =
+            this === other || (other is AgentCallbackCard && message == other.message)
+        override fun hashCode(): Int = message.hashCode()
+    }
+
+    /**
      * Equality on this class previously compared every field including
      * `messageMarkdown` — a CONCATENATED markdown of the entire parent
      * assistant message — char-by-char. During streaming, LazyColumn called
@@ -378,6 +412,14 @@ internal sealed class FlatChatItem {
         val messageIsStreaming: Boolean,
         /** Joined raw markdown of the parent message, used by Copy Markdown. */
         val messageMarkdown: String,
+        /**
+         * [T-414-usage-tap-band] This row belongs to the text block that is the
+         * message's LAST block, i.e. the text right before the usage capsule.
+         * Only those rows can reveal the capsule (see [UsageTapBand]). Unlike
+         * [isLastBlockOfMessage], which marks the last fragment of the last
+         * TEXT block even when tool or thinking blocks follow it.
+         */
+        val inFinalTextBlock: Boolean = false,
     ) : FlatChatItem() {
         override val key = "mdblock:$messageId:$parentBlockId:$blockIndex"
         override val contentType = "mdblock"
@@ -390,6 +432,7 @@ internal sealed class FlatChatItem {
                 parentBlockId == other.parentBlockId &&
                 blockIndex == other.blockIndex &&
                 isLastBlockOfMessage == other.isLastBlockOfMessage &&
+                inFinalTextBlock == other.inFinalTextBlock &&
                 messageIsStreaming == other.messageIsStreaming &&
                 rawText.length == other.rawText.length &&
                 messageMarkdown.length == other.messageMarkdown.length
@@ -399,6 +442,7 @@ internal sealed class FlatChatItem {
             h = h * 31 + parentBlockId.hashCode()
             h = h * 31 + blockIndex
             h = h * 31 + isLastBlockOfMessage.hashCode()
+            h = h * 31 + inFinalTextBlock.hashCode()
             h = h * 31 + messageIsStreaming.hashCode()
             h = h * 31 + rawText.length
             h = h * 31 + messageMarkdown.length
@@ -526,6 +570,20 @@ internal sealed class FlatChatItem {
     }
 
     /**
+     * [T-android-usage-capsule-time] Token usage + finish time for a completed
+     * assistant turn. Emitted last so the flat path ends a turn exactly the way
+     * AssistantMessageView does, keeping the two renderers in step.
+     */
+    data class AssistantUsage(
+        val messageId: String,
+        val usage: ChatTokenUsage,
+        val completedAt: Long?,
+    ) : FlatChatItem() {
+        override val key = "usage:$messageId"
+        override val contentType = "usage"
+    }
+
+    /**
      * See [AssistantText] — same cheap-equals rationale.
      */
     @Immutable
@@ -616,6 +674,38 @@ internal fun FlatChatItem.owningMessageId(): String = when (this) {
     is FlatChatItem.AssistantLegacyContent -> messageId
     is FlatChatItem.AssistantMessageItem -> messageId
 }
+
+/**
+ * The tool calls the floating tool bar steps through (and its detail sheet
+ * pages): every finished-or-running tool block of the assistant replies, minus
+ * thinking / info rows.
+ *
+ * [T-android-toolbar-after-compaction] Replies above the compaction divider are
+ * left out, as on iOS (AIChatView+MessagesArea.swift floatingToolPreview:
+ * `role == .assistant && !isCompactedHistory`). Before this the bar kept
+ * counting the whole loaded conversation after a compaction — a field session
+ * read "1941/1941" while the model was only sent the summary and ~90 messages.
+ */
+internal fun floatingToolBarBlocks(messages: List<ChatMessage>): List<AssistantBlock> =
+    messages.filter(::feedsFloatingToolBar)
+        .flatMap { it.toolBlocks }
+        .filter(::isFloatingToolBarBlock)
+
+/**
+ * [T-android-toolbar-reserve-compaction] Whether [floatingToolBarBlocks] would
+ * return anything, without building the list. The chat list's bottom reserve
+ * reads this, so the reserve and the bar it clears cannot disagree. It used to
+ * keep its own copy of the filter without the compaction cut, and a compacted
+ * session whose tool calls were all above the divider kept the bar-plus-preview
+ * gap under its last message with no bar on screen.
+ */
+internal fun hasFloatingToolBarBlocks(messages: List<ChatMessage>): Boolean =
+    messages.any { feedsFloatingToolBar(it) && it.toolBlocks.any(::isFloatingToolBarBlock) }
+
+private fun feedsFloatingToolBar(m: ChatMessage) = m.role == "assistant" && !m.isCompactedHistory
+
+private fun isFloatingToolBarBlock(b: AssistantBlock) =
+    b.toolStatus != null && b.kind != "thinking" && b.kind != "info"
 
 /**
  * T-streaming-side-channel: overlay any active [StreamingDelta]s on top of
@@ -758,6 +848,8 @@ internal fun buildFlatChatItems(
         while (!usedKeys.add("${item.key}#$n")) n++
         return when (item) {
             is FlatChatItem.UserBubble -> FlatChatItem.UserBubble(item.message.copy(id = "${item.message.id}#$n"), item.precededByUser)
+            is FlatChatItem.AgentCallbackCard -> FlatChatItem.AgentCallbackCard(item.message.copy(id = "${item.message.id}#$n"), item.callback)
+            is FlatChatItem.ScheduledTaskCardItem -> FlatChatItem.ScheduledTaskCardItem(item.message.copy(id = "${item.message.id}#$n"), item.marker)
             is FlatChatItem.AssistantHeader -> item.copy(messageId = "${item.messageId}#$n")
             is FlatChatItem.AssistantText -> FlatChatItem.AssistantText(
                 messageId = "${item.messageId}#$n",
@@ -773,6 +865,7 @@ internal fun buildFlatChatItems(
                 isLastBlockOfMessage = item.isLastBlockOfMessage,
                 messageIsStreaming = item.messageIsStreaming,
                 messageMarkdown = item.messageMarkdown,
+                inFinalTextBlock = item.inFinalTextBlock,
             )
             is FlatChatItem.AssistantThinking -> item.copy(messageId = "${item.messageId}#$n")
             is FlatChatItem.AssistantToolUse -> item.copy(messageId = "${item.messageId}#$n")
@@ -780,6 +873,7 @@ internal fun buildFlatChatItems(
             is FlatChatItem.AssistantInfo -> item.copy(messageId = "${item.messageId}#$n")
             is FlatChatItem.AssistantTyping -> item.copy(messageId = "${item.messageId}#$n")
             is FlatChatItem.AssistantError -> item.copy(messageId = "${item.messageId}#$n")
+            is FlatChatItem.AssistantUsage -> item.copy(messageId = "${item.messageId}#$n")
             is FlatChatItem.AssistantLegacyContent -> FlatChatItem.AssistantLegacyContent(
                 messageId = "${item.messageId}#$n",
                 content = item.content,
@@ -807,6 +901,39 @@ internal fun buildFlatChatItems(
             )
         }
         if (message.role == "user") {
+            // [T-android-scheduled-task-card] A task's own prompt, not the
+            // user's typing. Checked before the callback branch: the two
+            // markers are disjoint, and this keeps the plain-bubble fallthrough
+            // in one place.
+            val sched = com.openminis.app.scheduled.ScheduledTaskMarker.parse(message.content)
+            if (sched != null) {
+                out.add(dedupe(FlatChatItem.ScheduledTaskCardItem(message, sched)))
+                continue
+            }
+            // [T-p2-agent-callback] A system-written agent callback renders as
+            // its own card — every one of them, progress and final alike.
+            //
+            // [T-android-subagent-callback-visible] This used to be deduped:
+            // a callback was hidden whenever the transcript still held the
+            // delegate block for that child, since the block already shows
+            // status, tier, elapsed and opens the same detail. Defensible on
+            // its own terms, but it left the parent transcript with no record
+            // that the sub agent reported back AT ALL — a block quietly
+            // changing state is not the same as seeing the hand-off happen
+            // where it happened, in order, among the other turns. With the
+            // block present (the normal case for a delegate_task run) neither
+            // the progress reports nor the final result had any entry in the
+            // conversation, which is the report: "子任务汇报消息没有像 iOS
+            // 一样落一个 UI 入口在消息中". iOS dropped the same dedup in
+            // 8417eb68f (progress) and 7985d161e (final); this is the port.
+            // The child-id scan that fed the dedup walked every message and
+            // block on each flatten and nothing reads it now, so it goes too.
+            val callback = if (com.openminis.app.agent.jobs.AgentCallback.isCallbackText(message.content))
+                com.openminis.app.agent.jobs.AgentCallback.parse(message.content) else null
+            if (callback != null) {
+                out.add(dedupe(FlatChatItem.AgentCallbackCard(message, callback)))
+                continue
+            }
             // [T-android-candidate-bubble-gap] Flag when the previous message
             // is also a user message so the bubble can add a separating top
             // gap — back-to-back candidate / queued sends otherwise have no
@@ -834,9 +961,15 @@ internal fun buildFlatChatItems(
         // dividers, not as separate speaker turns. iOS achieves this by
         // reusing the existing ChatMessage in runAgentLoop(resumingAt:);
         // we reach the same end-result at the render layer.
+        // [T-assistant-header-dedup] An agent callback is written by the
+        // system, not typed by the person, so it does not restart the
+        // speaker sequence: the reply to it sits under the (updated) block
+        // or the callback card without a second avatar header.
+        // [T-sched-fire-header] Same for a scheduled-task fire (see
+        // AssistantHeaderRule).
         val prevNonSystem = (idx - 1 downTo 0).asSequence()
             .map { messages[it] }
-            .firstOrNull { it.role != "system" }
+            .firstOrNull { it.role != "system" && !AssistantHeaderRule.isSystemWrittenTurn(it) }
         val isResumeContinuation = prevNonSystem?.role == "assistant"
         if (!isSystem && !isResumeContinuation) {
             out.add(dedupe(FlatChatItem.AssistantHeader(message.id)))
@@ -853,6 +986,12 @@ internal fun buildFlatChatItems(
         }
         val lastTextIdx = blocks.indexOfLast { it.kind == "text" }
         val hasAnyTextBlock = lastTextIdx >= 0
+        // [T-414-usage-tap-band] The text block right before the usage capsule:
+        // the message's last block, when it is text. A reply ending with a tool
+        // or thinking block has none (and no response zone).
+        val finalTextIdx = blocks.lastOrNull().let {
+            if (UsageTapBand.endsWithText(it?.kind, it?.content?.isNotEmpty() == true)) blocks.lastIndex else -1
+        }
         // Only the last cancelled tool_use in the message gets the Retry button —
         // retryLast() re-runs the whole turn, so one button is enough.
         val lastCancelledToolId = blocks.lastOrNull { it.kind == "tool_use" && it.toolStatus == ToolBlockStatus.CANCELLED }?.id
@@ -955,38 +1094,73 @@ internal fun buildFlatChatItems(
                         // paragraph re-parses per token (Pattern A jank
                         // optimization preserved). Code fences stay standalone
                         // either way.
-                        val rawFragments = splitMarkdownIntoBlockTexts(block.content)
-                        // [T-android-stream-end-reflow-flicker-v18] Preserve
-                        // per-fragment FlatChatItem keys across the
-                        // streaming→idle boundary. Previously the trailing
-                        // text block kept rawFragments only while
-                        // `message.isStreaming==true`; the moment it flipped
-                        // false the fragments coalesced into fewer rows, all
-                        // mdblock:msgId:parentBlockId:N keys for N >= K
-                        // suddenly vanished from the flatItems list. That
-                        // wipe-and-rebuild was the "整个页面像被重刷" the
-                        // user reported — LazyColumn lost every key it was
-                        // using to anchor the viewport, fell back to numeric
-                        // firstVisibleItemIndex, and parked the viewport on
-                        // whatever row happened to take that numeric slot
-                        // (often the previous assistant message).
+                        // [T-android-largecontent-guard-position] Apply the
+                        // 32K large-content guard HERE, on the whole block,
+                        // before it is split.
                         //
-                        // Fix: keep the live (== last in the list) text block
-                        // on rawFragments regardless of isStreaming. The
-                        // boundary that actually warrants coalesce is "a
-                        // NEWER message exists below this one" — i.e. a
-                        // subsequent user turn pushed this assistant turn
-                        // into history. Until then, the same key set the
-                        // user was scrolled into stays valid.
-                        // [T-android-flatitems-sublist-cme] Index-based scan
-                        // instead of messages.subList(idx+1, size).all{} — a
-                        // subList is a live view sharing the parent's modCount,
-                        // which threw ConcurrentModificationException when the
-                        // backing list changed under it. A plain index loop
-                        // touches no view.
-                        val isLastAssistantTurn = idx == messages.lastIndex ||
-                            (idx + 1 until messages.size).all { messages[it].role != "assistant" }
-                        val fragments = if (isLastText && isLastAssistantTurn) {
+                        // The guard (LargeContentGuard / shouldCollapse) runs
+                        // per FlatChatItem, but for assistant text the items
+                        // are post-split fragments capped at 2000 chars by
+                        // coalesceMarkdownFragments — so for ordinary prose
+                        // nothing reaching it was ever large enough and the
+                        // protection never engaged, no matter how big the
+                        // message. (It still fired for one shape: a single
+                        // >32K paragraph with no blank line, which coalesce
+                        // keeps whole. See LargeContentGuardThresholdTest.)
+                        //
+                        // Emitting ONE un-split item for an oversized frozen
+                        // block is what lets the guard see the real size and
+                        // show its collapsed badge, and it also skips the
+                        // split/coalesce allocation storm over a 200KB string
+                        // that the user has not asked to expand.
+                        //
+                        // Frozen only: collapsing mid-stream would flicker as
+                        // the buffer grows past the threshold, which is the
+                        // same reason shouldCollapse() ignores streaming.
+                        val blockIsStreaming = message.isStreaming && isLastText
+                        if (!blockIsStreaming &&
+                            block.content.length > LARGE_MESSAGE_THRESHOLD_CHARS
+                        ) {
+                            out.add(dedupe(FlatChatItem.AssistantMarkdownBlock(
+                                messageId = message.id,
+                                parentBlockId = block.id,
+                                rawText = block.content,
+                                blockIndex = 0,
+                                isLastBlockOfMessage = isLastText,
+                                messageIsStreaming = false,
+                                messageMarkdown = joinedMarkdown,
+                                inFinalTextBlock = index == finalTextIdx,
+                            )))
+                            return@forEachIndexed
+                        }
+                        val rawFragments = splitMarkdownIntoBlockTexts(block.content)
+                        // [T-android-row-keys-stable] Whether a message's text
+                        // is one row per paragraph or merged into ~2000-char
+                        // chunks depends ONLY on the message itself, never on
+                        // the messages after it.
+                        //
+                        // History: v18 (cd08a3344) kept the last assistant
+                        // turn split by looking AHEAD ("is there a newer
+                        // assistant message?") so its keys survived stream
+                        // end. But the incremental pipeline builds its frozen
+                        // prefix from msgs.take(splitIdx), so the previous
+                        // reply's answer to "am I the last assistant?" flipped
+                        // between the full build (placeholder present ->
+                        // merged) and the prefix build once the new turn's
+                        // first output arrived (placeholder cut off -> split),
+                        // and back at stream end. The same mdblock:msg:blk:N
+                        // keys then held different text, so a user reading
+                        // that reply saw the list jump many lines.
+                        //
+                        // Now: a message that is streaming, or that the
+                        // caller saw live in this screen session
+                        // ([liveMessageIds], see LiveMessageTracker), keeps
+                        // every text block split for as long as the screen
+                        // lives; everything else (cold history) is merged.
+                        // Neither answer can change when later messages
+                        // arrive.
+                        val keepSplit = message.isStreaming || message.id in liveMessageIds
+                        val fragments = if (keepSplit) {
                             rawFragments
                         } else {
                             coalesceMarkdownFragments(rawFragments)
@@ -1003,6 +1177,7 @@ internal fun buildFlatChatItems(
                                 isLastBlockOfMessage = isLastText && message.isStreaming,
                                 messageIsStreaming = message.isStreaming && isLastText,
                                 messageMarkdown = joinedMarkdown,
+                                inFinalTextBlock = index == finalTextIdx,
                             )))
                         } else {
                             fragments.forEachIndexed { fragIdx, raw ->
@@ -1015,6 +1190,7 @@ internal fun buildFlatChatItems(
                                     isLastBlockOfMessage = isLastText && isLastFragOfText,
                                     messageIsStreaming = message.isStreaming && isLastText,
                                     messageMarkdown = joinedMarkdown,
+                                    inFinalTextBlock = index == finalTextIdx,
                                 )))
                             }
                         }
@@ -1060,6 +1236,17 @@ internal fun buildFlatChatItems(
         // Inline error banner
         message.error?.let {
             out.add(dedupe(FlatChatItem.AssistantError(message.id, it, message.errorDetail)))
+        }
+
+        // [T-android-usage-capsule-time] Usage capsule closes the turn. Gated on
+        // !isStreaming as well as on usage being present: a merged bubble whose
+        // LAST row is still streaming carries the PREVIOUS turn's usage, and
+        // showing that mid-stream would report a finish time for a turn that has
+        // not finished.
+        message.tokenUsage?.let { u ->
+            if (!message.isStreaming) {
+                out.add(dedupe(FlatChatItem.AssistantUsage(message.id, u, message.completedAt)))
+            }
         }
     }
     return out
