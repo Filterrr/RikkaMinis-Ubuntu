@@ -1035,6 +1035,8 @@
     <string name="sub_agent_roster_any_model">任意模型</string>
     <string name="sub_agent_roster_description">什么时候该派到这里</string>
     <string name="sub_agent_roster_description_count">%1$d 个字符——主智能体只能看到这一段</string>
+    <string name="sub_agent_roster_builtin_locked">内置子智能体的名称和描述是固定的</string>
+    <string name="sub_agent_roster_description_required">必须填描述——主智能体就是靠它决定什么时候派这个子智能体</string>
     <string name="sub_agent_roster_edit">编辑子智能体</string>
     <string name="sub_agent_roster_explainer">子智能体是主智能体可以派活儿的专用智能体。描述决定「什么时候派到这里」，指令决定「它必须做什么」。名字如果和已安装的子智能体技能重名，就直接用那个技能作为运行时。</string>
     <string name="sub_agent_roster_header">子智能体</string>
