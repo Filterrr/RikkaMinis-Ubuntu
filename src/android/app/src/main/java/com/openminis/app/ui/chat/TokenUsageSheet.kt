@@ -170,7 +170,7 @@ fun TokenUsageSheet(
 private fun StatSection(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
-            text = title.uppercaseForDisplay(),
+            text = title.uppercase(),
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

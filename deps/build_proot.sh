@@ -5,23 +5,9 @@ set -e
 # PRoot Android Build Script (OpenMinis fork)
 # ============================================================================
 # Cross-compiles a statically-linked libtalloc and the OpenMinis/proot fork
-# for Android aarch64 using the Android NDK, then installs the proot binary
-# AND its two ELF loaders into the app.
-#
-# The loaders are not optional on Android. proot does embed a copy of the
-# loader in its own binary and can normally extract it at runtime, but that
-# path is dead on Android 10+: the extracted copy lands in the app's temp dir
-# (SELinux label app_data_file), and W^X forbids untrusted_app from executing
-# anything with that label — chmod +x succeeds, the exec still gets EACCES.
-# The only executable location is nativeLibraryDir, which the installer
-# populates from `lib/**/*.so` inside the APK. Hence the loaders ship as
-# jniLibs with a .so suffix despite being executables, not shared objects.
-#
-# Drop them and the failure is quiet and misleading: proot launches fine and
-# native_offload initialises, so any "does the sandbox start?" check passes —
-# but the first execve("/bin/sh") fails and every command in the app comes
-# back as "[Shell not running] (exit code: -1)". See the commit that restored
-# this install step for the on-device diagnosis.
+# for Android aarch64 using the Android NDK. Produces a single self-contained
+# proot binary with the loader bundled, and installs it into
+# `src/android/app/src/main/assets/proot-aarch64`.
 #
 # Repository: https://github.com/OpenMinis/proot (fork of termux/proot)
 #
@@ -37,15 +23,6 @@ set -e
 #
 # Output:
 #   src/android/app/src/main/assets/proot-aarch64
-#   src/android/app/src/main/jniLibs/arm64-v8a/libproot.so
-#   src/android/app/src/main/jniLibs/arm64-v8a/libproot-loader.so
-#   src/android/app/src/main/jniLibs/arm64-v8a/libproot-loader32.so
-#
-# Note on reproducibility: these artifacts are NOT byte-identical across NDK
-# releases — the loader's .text differs between toolchain generations (the
-# binaries this repo shipped before they were untracked were built with
-# clang 21; NDK r28 carries clang 19). Functionally equivalent; do not expect
-# checksums to match an older build.
 # ============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -394,60 +371,6 @@ do_distclean() {
     log_success "Distclean complete"
 }
 
-verify_artifacts() {
-    log_info "Verifying installed artifacts…"
-
-    local failed=0
-
-    # path:min_bytes:arch — the size floor catches a truncated or zero-length
-    # install, which a plain -f test would happily accept. `arch` is the
-    # expected ELF machine: the 32-bit loader really is 32-bit ARM (it exists
-    # to run 32-bit guest binaries), so demanding aarch64 of it is wrong.
-    local required=(
-        "$OUTPUT_BIN:100000:aarch64"
-        "$JNILIBS_BIN:100000:aarch64"
-        "$JNILIBS_DIR/libproot-loader.so:4000:aarch64"
-    )
-    # 32-bit loader is genuinely optional (Alpine aarch64 is pure 64-bit), so
-    # it is checked only when present rather than being required.
-    if [ -f "$JNILIBS_DIR/libproot-loader32.so" ]; then
-        required+=("$JNILIBS_DIR/libproot-loader32.so:2000:elf32-littlearm")
-    fi
-
-    for entry in "${required[@]}"; do
-        local path="${entry%%:*}"
-        local rest="${entry#*:}"
-        local min="${rest%%:*}"
-        local arch="${rest#*:}"
-        local name="${path##*/}"
-
-        if [ ! -f "$path" ]; then
-            log_warn "MISSING: $path"
-            failed=1
-            continue
-        fi
-        local size
-        size=$(wc -c < "$path" | tr -d ' ')
-        if [ "$size" -lt "$min" ]; then
-            log_warn "TOO SMALL: $name is $size bytes (expected >= $min) — truncated install?"
-            failed=1
-            continue
-        fi
-        if ! "$OBJDUMP" -a "$path" 2>/dev/null | grep -q "$arch"; then
-            log_warn "WRONG ARCH: $name is not $arch"
-            failed=1
-            continue
-        fi
-        log_success "  ✓ $name ($size bytes)"
-    done
-
-    if [ "$failed" -ne 0 ]; then
-        log_error "Artifact verification failed — the APK built from this tree would have a broken sandbox (shell commands would return '[Shell not running]'). Fix the errors above and rerun."
-    fi
-
-    log_success "All sandbox artifacts present and valid"
-}
-
 main() {
     case "${1:-}" in
         clean)     do_clean; FORCE_REBUILD=1 ;;
@@ -461,7 +384,6 @@ main() {
     build_talloc
     build_proot
     install_asset
-    verify_artifacts
 
     log_success "All done. proot binary ready at $OUTPUT_BIN"
 }

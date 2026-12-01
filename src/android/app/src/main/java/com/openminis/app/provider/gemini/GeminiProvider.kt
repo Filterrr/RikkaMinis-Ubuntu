@@ -36,20 +36,19 @@ import java.io.InputStreamReader
 import com.openminis.app.sandbox.offload.FirstChunkTimeoutPolicy
 import java.util.concurrent.TimeUnit
 import com.openminis.app.provider.failOnSilentEmptyCompletion
-import com.openminis.app.provider.thinking.ThinkingRuleResolver
 
 class GeminiProvider(
     private val apiKey: String,
     override var model: LLMModel = LLMModel.gemini25Flash,
     private val basePath: String = "https://generativelanguage.googleapis.com/v1beta",
-) : LLMProvider, com.openminis.app.network.NetworkTagged {
+) : LLMProvider {
     override val name = "Google"
     override var instanceContext: com.openminis.app.data.model.ProviderInstance? = null
     // Gemini contents: a final role="model" content part is a valid prefill —
     // continueContent / partial model turn is natively supported.
     override val supportsPrefill: Boolean get() = true
 
-    private val baseClient = OkHttpClient.Builder()
+    private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(FirstChunkTimeoutPolicy.GENERATION_TIMEOUT_SEC.toLong(), TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
@@ -74,17 +73,6 @@ class GeminiProvider(
         .addInterceptor(okhttp3.brotli.BrotliInterceptor)
         .build()
 
-    /** [T-net-android-phase3] Policy tag (prov:<instanceId>), set by ProviderFactory. */
-    override var netTag: String? = null
-
-    /**
-     * [T-net-android-phase3] The client for this request: [baseClient] itself
-     * unless Settings > Network routes this provider through the local entry
-     * (NetworkHttp). Read per request, so a route change applies to the next
-     * request without rebuilding the provider.
-     */
-    private val client: OkHttpClient get() = com.openminis.app.network.NetworkHttp.client(netTag, baseClient)
-
     override suspend fun sendMessageClamped(
         messages: List<LLMMessage>,
         systemPrompt: String?,
@@ -94,9 +82,18 @@ class GeminiProvider(
         tools: List<AgentToolDefinition>,
         thinkingLevel: ThinkingLevel,
     ): LLMResponse = withContext(Dispatchers.IO) {
-        val response = executeWithThinkingRetry("generateContent") { format ->
-            buildRequestBody(messages, systemPrompt, maxTokens, temperature, imageParts, tools, thinkingLevel, format)
-        }
+        val body = buildRequestBody(messages, systemPrompt, maxTokens, temperature, imageParts, tools, thinkingLevel)
+        val url = "$basePath/models/${model.id}:generateContent?key=$apiKey"
+        val request = Request.Builder()
+            .url(url)
+            .post(body.toString().toRequestBody("application/json".toMediaType()))
+            // [T-android-default-ua] Brand the outbound UA so server logs
+            // can trace the request back to the Minis build. Gemini has no
+            // SDK-specific UA requirement, so the helper's default kicks in.
+            .applyUserAgentOverride(null)
+            .build()
+
+        val response = client.newCall(request).execute()
         val responseBody = response.body?.string() ?: ""
 
         if (!response.isSuccessful) {
@@ -127,71 +124,6 @@ class GeminiProvider(
         messages, systemPrompt, maxTokens, temperature, imageParts, tools, thinkingLevel,
     ).failOnSilentEmptyCompletion(name)
 
-    /**
-     * [T-android-image-upload-format] One inline image as a Gemini part. Goes
-     * through [ImageBudget.prepareForUpload] like every other provider: the
-     * user-image and legacy image paths here used to inline the stored bytes
-     * with their stored MIME — no byte budget at all — and the tool-result
-     * path only had the budget. An image that cannot be made sendable becomes
-     * a text part.
-     */
-    private fun inlinePart(data: ByteArray, declaredMime: String?): JSONObject {
-        val upload = ImageBudget.prepareForUpload(data, declaredMime)
-            ?: return JSONObject().put("text", ImageBudget.UNSENDABLE_IMAGE_PLACEHOLDER)
-        return JSONObject().put("inlineData", JSONObject().apply {
-            put("mimeType", upload.mimeType)
-            put("data", upload.base64())
-        })
-    }
-
-    /**
-     * [OpenMinis#470] POSTs the body [bodyFor] builds to `models/<id>:<method>`.
-     * A 400 whose text is about the thinking parameter (see
-     * [GeminiThinkingRetry.formatFor]) is sent once more in the other shape;
-     * when that succeeds the shape is remembered for this instance and model.
-     * Never a second retry, and never through the group fallback chain: the
-     * caller gets the retry's response (or the first 400) like any other.
-     */
-    private fun executeWithThinkingRetry(
-        method: String,
-        bodyFor: (ThinkingRuleResolver.GeminiThinkingFormat?) -> JSONObject,
-    ): okhttp3.Response {
-        val separator = if ('?' in method) "&" else "?"
-        val url = "$basePath/models/${model.id}:$method${separator}key=$apiKey"
-        fun post(body: JSONObject) = client.newCall(
-            Request.Builder()
-                .url(url)
-                .post(body.toString().toRequestBody("application/json".toMediaType()))
-                // [T-android-default-ua] Brand the outbound UA so server logs
-                // can trace the request back to the Minis build. Gemini has no
-                // SDK-specific UA requirement, so the helper's default kicks in.
-                .applyUserAgentOverride(null)
-                .build(),
-        ).execute()
-
-        val instance = netTag ?: basePath
-        val modelId = model.id
-        val first = bodyFor(GeminiThinkingRetry.preferred(instance, modelId))
-        val response = post(first)
-        if (response.code != 400) return response
-        val sent = GeminiThinkingRetry.thinkingConfigOf(first) ?: return response
-        val errorBody = response.body?.string() ?: ""
-        response.close()
-        val format = GeminiThinkingRetry.formatFor(errorBody) ?: throw mapHttpError(400, errorBody)
-        val second = bodyFor(format)
-        val resent = GeminiThinkingRetry.thinkingConfigOf(second)
-        // The other shape would send the same thing again: nothing to try.
-        if (resent == sent) throw mapHttpError(400, errorBody)
-        com.openminis.app.logging.AppLogger.info(
-            "Thinking",
-            "[GeminiThinkingRetry] model=$modelId 400 on thinkingConfig " +
-                "${GeminiThinkingRetry.describe(sent)} -> retrying as $format ${GeminiThinkingRetry.describe(resent)}",
-        )
-        val retried = post(second)
-        if (retried.isSuccessful) GeminiThinkingRetry.remember(instance, modelId, format)
-        return retried
-    }
-
     private fun rawStreamMessage(
         messages: List<LLMMessage>,
         systemPrompt: String?,
@@ -201,11 +133,17 @@ class GeminiProvider(
         tools: List<AgentToolDefinition>,
         thinkingLevel: ThinkingLevel,
     ): Flow<LLMStreamChunk> = callbackFlow {
-        // [OpenMinis#470] A thinking-parameter 400 arrives before any byte of the
-        // stream, so the retry inside never follows output already sent.
-        val response = executeWithThinkingRetry("streamGenerateContent?alt=sse") { format ->
-            buildRequestBody(messages, systemPrompt, maxTokens, temperature, imageParts, tools, thinkingLevel, format)
-        }
+        val body = buildRequestBody(messages, systemPrompt, maxTokens, temperature, imageParts, tools, thinkingLevel)
+        val url = "$basePath/models/${model.id}:streamGenerateContent?alt=sse&key=$apiKey"
+        val request = Request.Builder()
+            .url(url)
+            .post(body.toString().toRequestBody("application/json".toMediaType()))
+            // [T-android-default-ua] same intent as the non-streaming
+            // branch above — brand outbound requests with Minis/<version>.
+            .applyUserAgentOverride(null)
+            .build()
+
+        val response = client.newCall(request).execute()
         if (!response.isSuccessful) {
             val errorBody = response.body?.string() ?: ""
             val retryAfterMs = parseRetryAfterMs(response.headers["Retry-After"], System.currentTimeMillis())
@@ -294,8 +232,6 @@ class GeminiProvider(
         // [T-android-thinking-level-arch] Already clamped to the model ceiling by
         // LLMProvider.streamMessage/sendMessage before reaching here.
         thinkingLevel: ThinkingLevel = ThinkingLevel.OFF,
-        // [OpenMinis#470] Set only by executeWithThinkingRetry.
-        thinkingFormat: ThinkingRuleResolver.GeminiThinkingFormat? = null,
     ): JSONObject {
         val body = JSONObject()
 
@@ -316,16 +252,7 @@ class GeminiProvider(
             val parts = JSONArray()
 
             if (msg.contentParts.isNotEmpty()) {
-                // [T-404-summary-after-tool-results] In a user turn that carries tool
-                // results, emit the results (each with its image) before anything
-                // else, so every functionResponse follows its functionCall; a text
-                // part ahead of them (#404: a compaction summary) breaks that.
-                // Other turns keep their order.
-                val ordered = if (msg.role == LLMMessage.Role.USER && msg.contentParts.any { it is AgentContentPart.ToolResult }) {
-                    msg.contentParts.filter { it is AgentContentPart.ToolResult } +
-                        msg.contentParts.filter { it !is AgentContentPart.ToolResult }
-                } else msg.contentParts
-                for (part in ordered) {
+                for (part in msg.contentParts) {
                     when (part) {
                         is AgentContentPart.Text -> {
                             // Gemini rejects {"text": ""} with oneof 400; skip empty text parts.
@@ -334,25 +261,10 @@ class GeminiProvider(
                             }
                         }
                         is AgentContentPart.ToolUse -> {
-                            if (part.id in unsignedToolCallIds) {
-                                // [T-android-gemini3-thoughtsig / #179] No signature
-                                // to replay → downgrade to text rather than send a
-                                // bare functionCall (which gemini-3.x 400s on).
-                                // [T-gemini-unsigned-narration] As plain prose, not a
-                                // bracketed marker the model would imitate.
-                                parts.put(JSONObject().put("text", narratedToolCall(part.name, part.input)))
-                            } else {
-                                parts.put(JSONObject().apply {
-                                    // [T-android-gemini3-thoughtsig / #179] The
-                                    // signature is a sibling of functionCall on the
-                                    // part object, not nested inside it.
-                                    if (requiresSig && !part.thoughtSignature.isNullOrEmpty()) {
-                                        put("thoughtSignature", part.thoughtSignature)
-                                    }
-                                    put("functionCall", JSONObject().apply {
-                                        put("name", part.name)
-                                        put("args", part.input)
-                                    })
+                            parts.put(JSONObject().apply {
+                                put("functionCall", JSONObject().apply {
+                                    put("name", part.name)
+                                    put("args", part.input)
                                 })
                                 // [fix-antigravity-thought-signature-v2] Part
                                 // level — Gemini proto rejects unknown fields
@@ -363,41 +275,20 @@ class GeminiProvider(
                             })
                         }
                         is AgentContentPart.ToolResult -> {
-                            if (part.id in unsignedToolCallIds) {
-                                // [T-android-gemini3-thoughtsig / #179] Its paired
-                                // functionCall became text, so this result must too —
-                                // a functionResponse with no matching functionCall is
-                                // itself a 400.
-                                // [T-gemini-unsigned-narration] Prose again (see
-                                // narratedToolResult), and the image a result
-                                // carried still goes along, as on the signed path.
-                                parts.put(JSONObject().put("text", narratedToolResult(part.content, part.isError)))
-                                val trBytes = part.imageData
-                                if (trBytes != null && trBytes.isNotEmpty()) {
-                                    parts.put(inlinePart(trBytes, part.imageMimeType))
-                                }
-                            } else {
-                                val responseObj = JSONObject()
-                                responseObj.put("name", part.name)
-                                val responseContent = JSONObject()
-                                val safeContent = part.content.ifEmpty { " " }
-                                responseContent.put("result", safeContent)
-                                if (part.isError) responseContent.put("error", true)
-                                responseObj.put("response", responseContent)
-                                parts.put(JSONObject().put("functionResponse", responseObj))
-                                // [T-android-toolresult-image-dropped] functionResponse
-                                // carries only the `result` string, so read_image's
-                                // pixels were dropped here exactly as in the OpenAI
-                                // paths. Gemini takes heterogeneous parts in one turn,
-                                // so the bytes go straight after as inlineData.
-                                val trBytes = part.imageData
-                                if (trBytes != null && trBytes.isNotEmpty()) {
-                                    parts.put(inlinePart(trBytes, part.imageMimeType))
-                                }
-                            }
+                            val responseObj = JSONObject()
+                            responseObj.put("name", part.name)
+                            val responseContent = JSONObject()
+                            val safeContent = part.content.ifEmpty { " " }
+                            responseContent.put("result", safeContent)
+                            if (part.isError) responseContent.put("error", true)
+                            responseObj.put("response", responseContent)
+                            parts.put(JSONObject().put("functionResponse", responseObj))
                         }
                         is AgentContentPart.ImageData -> {
-                            parts.put(inlinePart(part.data, part.mimeType))
+                            parts.put(JSONObject().put("inlineData", JSONObject().apply {
+                                put("mimeType", part.mimeType)
+                                put("data", Base64.encodeToString(part.data, Base64.NO_WRAP))
+                            }))
                         }
                     }
                 }
@@ -405,7 +296,10 @@ class GeminiProvider(
                 // Legacy: plain text with optional images
                 if (index == lastUserIndex && imageParts.isNotEmpty()) {
                     for (part in imageParts) {
-                        parts.put(inlinePart(part.data, part.mimeType))
+                        val inlineData = JSONObject()
+                        inlineData.put("mimeType", part.mimeType)
+                        inlineData.put("data", Base64.encodeToString(part.data, Base64.NO_WRAP))
+                        parts.put(JSONObject().put("inlineData", inlineData))
                     }
                 }
                 val legacyText = msg.content.ifEmpty { " " }
@@ -424,46 +318,19 @@ class GeminiProvider(
         }
         body.put("contents", contents)
 
-        // [OpenMinis#226] Audio-output models reject systemInstruction with 400
-        // "Developer instruction is not enabled for this model", the same way they reject
-        // a thinking config. Keyed off the declared output modality (the property actually
-        // responsible) rather than the model id. Dropping it costs nothing: the preamble
-        // is guidance for a text responder, and a TTS model speaks `contents` verbatim.
-        val rejectsSystemInstruction = "audio" in model.outputModalities.orEmpty()
-        if (systemPrompt != null && !rejectsSystemInstruction) {
+        if (systemPrompt != null) {
             body.put("systemInstruction", JSONObject().put(
                 "parts", JSONArray().put(JSONObject().put("text", systemPrompt))
             ))
         }
 
         // Tools
-        //
-        // [T-android-gemini-tool-field] The wrapper key is `functionDeclarations`,
-        // camelCase — the REST JSON spelling. `function_declarations` is the
-        // proto/gRPC field name; Google's own endpoint accepts either, which is
-        // why this went unnoticed, but relays that transcode the request do not:
-        // a control-variable probe against the same Flash model returned a real
-        // `functionCall` for camelCase and TOOL_UNAVAILABLE for snake_case, and
-        // one native streaming request came back HTTP 200 with `parts: []` and
-        // finishReason STOP — the "model returned an empty response" the user
-        // sees. iOS has always sent camelCase (GeminiProvider.swift:193, :262),
-        // which is why the same account works there and not here.
-        //
-        // toolConfig goes with it for the same reason: iOS sends an explicit
-        // AUTO functionCallingConfig on both the streaming and non-streaming
-        // paths. Omitting it leaves the calling mode to the endpoint's default,
-        // and a relay that defaults differently can decline to call tools at all
-        // while still answering 200.
         if (tools.isNotEmpty()) {
             val funcDecls = JSONArray()
             for (tool in tools) {
                 funcDecls.put(tool.toGeminiJson())
             }
-            body.put("tools", JSONArray().put(JSONObject().put("functionDeclarations", funcDecls)))
-            body.put(
-                "toolConfig",
-                JSONObject().put("functionCallingConfig", JSONObject().put("mode", "AUTO")),
-            )
+            body.put("tools", JSONArray().put(JSONObject().put("function_declarations", funcDecls)))
         }
 
         val config = JSONObject()
@@ -475,7 +342,7 @@ class GeminiProvider(
         }
 
         // Thinking configuration (model-specific)
-        buildThinkingConfig(thinkingLevel, thinkingFormat)?.let { thinkingConfig ->
+        buildThinkingConfig(thinkingLevel)?.let { thinkingConfig ->
             config.put("thinkingConfig", thinkingConfig)
         }
 
@@ -499,27 +366,71 @@ class GeminiProvider(
 
     /**
      * Build model-specific thinking config.
-     * - Gemini 3.x and later (by major version): uses thinkingLevel string + includeThoughts
+     * - Gemini 3.x: uses thinkingLevel string + includeThoughts
      * - Gemini 2.5 Pro: uses thinkingBudget (128-16384)
      * - Gemini 2.5 Flash: uses thinkingBudget (0-8192)
      * - Gemini 2.5 Flash Lite: no thinking support
      */
-    private fun buildThinkingConfig(
-        level: ThinkingLevel,
-        format: ThinkingRuleResolver.GeminiThinkingFormat? = null,
-    ): JSONObject? {
-        // [T-thinking-rules-phase2] The per-family rules now live in
-        // ThinkingRuleResolver.geminiThinkingConfig so every vendor's thinking contract
-        // is described in ONE place. Behaviour is byte-for-byte unchanged — verified by
-        // a reflection cross-check against this method's previous body (0 diffs across
-        // 10 models x 7 levels) and pinned by ThinkingWireGeminiAnthropicSnapshotTest.
-        val cfg = ThinkingRuleResolver.geminiThinkingConfig(model.id, level, format)
-        com.openminis.app.logging.AppLogger.info(
-            "Thinking",
-            "[resolve] provider=gemini model=${model.id} level=${level.name} " +
-                "keys=[${cfg?.keys()?.asSequence()?.sorted()?.joinToString(",") ?: ""}]",
-        )
-        return cfg
+    private fun buildThinkingConfig(level: ThinkingLevel): JSONObject? {
+        val modelId = model.id
+        val isGemini3 = modelId.contains("gemini-3")
+        val is25Pro = modelId.contains("gemini-2.5-pro")
+        val is25Flash = modelId.contains("gemini-2.5-flash") && !modelId.contains("lite")
+        val is25FlashLite = modelId.contains("gemini-2.5-flash-lite")
+
+        if (is25FlashLite) return null  // No thinking support
+
+        return when {
+            isGemini3 -> {
+                JSONObject().apply {
+                    if (level == ThinkingLevel.OFF) {
+                        // 3.x Pro can't fully disable; use "minimal" for Flash, "low" for Pro
+                        put("thinkingLevel", if (modelId.contains("flash")) "minimal" else "low")
+                    } else {
+                        put("thinkingLevel", when (level) {
+                            ThinkingLevel.LOW -> "low"
+                            ThinkingLevel.MEDIUM -> "medium"
+                            ThinkingLevel.HIGH, ThinkingLevel.XHIGH -> "high"
+                            else -> "low"
+                        })
+                        put("includeThoughts", true)
+                    }
+                }
+            }
+            is25Pro -> {
+                JSONObject().apply {
+                    put("thinkingBudget", when (level) {
+                        ThinkingLevel.OFF -> 128      // minimum
+                        ThinkingLevel.LOW -> 2048
+                        ThinkingLevel.MEDIUM -> 8192
+                        ThinkingLevel.HIGH -> 16384
+                        // [T-android-thinking-level-arch] Gemini 2.5 Pro caps at
+                        // 32768; XHIGH and above all take the ceiling.
+                        ThinkingLevel.XHIGH,
+                        ThinkingLevel.MAX,
+                        ThinkingLevel.ULTRA -> 32768
+                    })
+                    if (level.isEnabled) put("includeThoughts", true)
+                }
+            }
+            is25Flash -> {
+                JSONObject().apply {
+                    put("thinkingBudget", when (level) {
+                        ThinkingLevel.OFF -> 0
+                        ThinkingLevel.LOW -> 1024
+                        ThinkingLevel.MEDIUM -> 4096
+                        ThinkingLevel.HIGH -> 8192
+                        // [T-android-thinking-level-arch] Gemini 2.5 Flash caps at
+                        // 16384; XHIGH and above all take the ceiling.
+                        ThinkingLevel.XHIGH,
+                        ThinkingLevel.MAX,
+                        ThinkingLevel.ULTRA -> 16384
+                    })
+                    if (level.isEnabled) put("includeThoughts", true)
+                }
+            }
+            else -> null
+        }
     }
 
     /** Extract text from all non-thought parts. */
@@ -623,30 +534,6 @@ class GeminiProvider(
         }
     }
 
-    /**
-     * Parse `usageMetadata` into [LLMUsage]. [GH#384]
-     *
-     * Google's shape differs from this app's convention in two ways:
-     *
-     * 1. `candidatesTokenCount` counts ONLY the visible answer. Gemini 3.x
-     *    bills thinking separately in `thoughtsTokenCount`, the API keeping
-     *    `totalTokenCount = prompt + candidates + thoughts`, so reading
-     *    candidates alone drops every thinking token. Captured on
-     *    gemini-3.8-flash: prompt 11, candidates 20, thoughts 310 — 94% of the
-     *    output went unreported.
-     *
-     * 2. `promptTokenCount` is the FULL input, cache included, while
-     *    `inputTokens` here means the FRESH part and the cached part travels in
-     *    `cacheReadInputTokens` (same as [OpenAIProvider]'s extractUsage).
-     *    Reporting the full prompt AND the cache double-counts it: hit rate is
-     *    `cacheRead / (input + cacheRead)`, so a real 91.8% hit (45026 of
-     *    49016) would render as 47.8%. `latestContextTokens` keeps the full
-     *    prompt, since that IS the context size.
-     *
-     * `cachedContentTokenCount` appears only on the FINAL chunk of a stream, so
-     * most chunks legitimately report no cache; null (not 0) marks "this chunk
-     * said nothing about caching".
-     */
     private fun extractUsage(json: JSONObject): LLMUsage? {
         val usage = json.optJSONObject("usageMetadata") ?: return null
         val totalInput = usage.optInt("promptTokenCount", 0)
@@ -688,9 +575,6 @@ class GeminiProvider(
 
     private fun mapError(error: Throwable): LLMError {
         if (error is LLMError) return error
-        // [T-android-tls-trust-error] A rejected certificate is not a network
-        // blip: named, not retried on the same model, explained to the user.
-        com.openminis.app.provider.TlsFailure.toLLMError(error, basePath)?.let { return it }
         if (error is java.io.IOException) return LLMError.NetworkError(error)
         return LLMError.Unknown(error)
     }

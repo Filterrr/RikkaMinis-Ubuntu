@@ -35,13 +35,10 @@ import sys
 
 WORKER_RE = re.compile(r".*[/\\]offload[/\\]ModelExecutionService\.kt$")
 
-# [sync-1.15] Two upstream-1.15 auxiliary calls still build a provider directly
-# in the app process: the vision-group describer (small model, one image) and
-# the session-title regenerator. Both are upstream code carried in by the 1.15
-# sync; they predate the gateway rule here and moving them into :modelservice
-# is a separate piece of work. Scoped exemption: path suffix match only.
+# [sync-1.15] The session-title regenerator still builds a provider in the app
+# process (upstream 1.15 code carried in by the sync; the fork's title tests
+# read this file's source). Moving it behind :modelservice is follow-up work.
 EXEMPT_SUFFIXES = (
-    "tools/VisionGroupResolver.kt",
     "ui/sessions/SessionTitleRegenerator.kt",
 )
 
@@ -85,7 +82,7 @@ def main() -> int:
             if WORKER_RE.match(path):
                 continue  # worker owns provider calls
             if any(path.replace("\\", "/").endswith(sfx) for sfx in EXEMPT_SUFFIXES):
-                continue  # [sync-1.15] upstream auxiliary call, see EXEMPT_SUFFIXES
+                continue  # [sync-1.15] upstream auxiliary caller, see EXEMPT_SUFFIXES
             with open(path, encoding="utf-8") as f:
                 for i, line in enumerate(f, 1):
                     if is_comment(line):

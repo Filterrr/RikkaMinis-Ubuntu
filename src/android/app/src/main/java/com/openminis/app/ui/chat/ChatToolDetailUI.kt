@@ -95,7 +95,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
@@ -271,7 +270,6 @@ import com.openminis.app.data.repository.MemoryRepository
 import com.openminis.app.data.repository.ProviderRepository
 import com.openminis.app.ui.browser.BrowserSheet
 import com.openminis.app.ui.theme.ChatColors
-import com.openminis.app.ui.DisplayBitmapLimits
 import com.openminis.app.ui.components.MinisTextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -282,9 +280,6 @@ internal fun ToolDetailSheet(
     onDismiss: () -> Unit,
     onOpenTerminalWithCommand: (String) -> Unit = {},
     onOpenBrowserForUrl: (String) -> Unit = {},
-    /** [T-agent-detail-buttons] delegate_task block: the bar's chat-bubble
-     *  button opens the child's full-screen transcript. */
-    onOpenAgentTranscript: ((childSessionId: String) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var currentIdx by remember { mutableStateOf(initialIndex.coerceIn(0, toolBlocks.lastIndex.coerceAtLeast(0))) }
@@ -376,8 +371,6 @@ internal fun ToolDetailSheet(
                     }
                 }
                 val hasBrowserUrl = isBrowserTool && browserActionUrl.isNotEmpty()
-                val isAgentTool = com.openminis.app.agent.jobs.HelperRunner.isSubAgentToolName(block.toolName)
-                val agentChildId = if (isAgentTool) com.openminis.app.agent.jobs.HelperRunner.childSessionIdFrom(block.content) else null
                 Box(
                     modifier = Modifier
                         .size(32.dp)
@@ -385,11 +378,7 @@ internal fun ToolDetailSheet(
                         .border(0.5.dp, ChatColors.inputIconBorder, CircleShape)
                         .clip(CircleShape)
                         .clickable {
-                            if (isAgentTool) {
-                                // [T-agent-detail-buttons] The single entry to the
-                                // live / historical agent conversation.
-                                if (agentChildId != null) onOpenAgentTranscript?.invoke(agentChildId)
-                            } else if (isShellTool) {
+                            if (isShellTool) {
                                 val command = extractShellCommand(toolArgsForAction, block)
                                 if (command.isNotBlank() && command != "Shell command") {
                                     AppLogger.info(
@@ -423,16 +412,14 @@ internal fun ToolDetailSheet(
                     Icon(
                         when {
                             copyDone -> Icons.Default.Check
-                            isAgentTool -> Icons.AutoMirrored.Outlined.Chat
                             isShellTool -> Icons.Default.Terminal
                             isBrowserTool -> Icons.Outlined.Public
                             else -> Icons.Default.ContentCopy
                         },
                         contentDescription = when {
-                            isAgentTool -> "Open agent conversation"
                             isShellTool -> "Open in terminal"
                             isBrowserTool -> "Open in session browser"
-                            else -> stringResource(R.string.common_copy)
+                            else -> "Copy"
                         },
                         tint = ChatColors.primaryText,
                         modifier = Modifier.size(16.dp),
@@ -461,9 +448,6 @@ internal fun ToolDetailSheet(
                     .fillMaxWidth(),
             ) {
                 when (block.toolName) {
-                    // ── Agent: stacked cards (header · current tool · screenshot · result) ──
-                    com.openminis.app.agent.jobs.HelperRunner.TOOL_NAME -> HelperDetailContent(block)
-
                     // ── Shell: black rounded terminal card (mirrors iOS ToolLiveSheet) ──
                     "shell_execute" -> {
                         val command = extractShellCommand(toolArgsObj, block)
@@ -535,7 +519,7 @@ internal fun ToolDetailSheet(
                                             .padding(bottom = hudReservePadding),
                                     ) {
                                         Text(
-                                            text = "$ ${remember(command) { ToolTextTail.capLongLines(command) }}",
+                                            text = "$ $command",
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             fontFamily = FontFamily.Monospace,
@@ -547,20 +531,14 @@ internal fun ToolDetailSheet(
                                             // tap them to open the in-app web preview (matches iOS
                                             // TerminalCanvasView.addURLLinks → MinisOpenURLBroker).
                                             val urlClick = LocalMarkdownUrlClickHandler.current
-                                            // [T-android-tool-text-line-cap] One huge line here
-                                            // froze the main thread the same way it did in the
-                                            // preview tile, and this sheet is one tap away from
-                                            // it. Only the display is cut; Copy above still
-                                            // copies block.content whole.
                                             val linkified = remember(block.content, urlClick) {
-                                                val shown = ToolTextTail.capLongLines(block.content)
                                                 if (urlClick != null) {
                                                     com.openminis.app.ui.util.linkifyUrls(
-                                                        text = shown,
+                                                        text = block.content,
                                                         onClick = urlClick,
                                                         linkColor = Color(0xFF7CC4FF), // light blue on dark terminal bg
                                                     )
-                                                } else androidx.compose.ui.text.AnnotatedString(shown)
+                                                } else androidx.compose.ui.text.AnnotatedString(block.content)
                                             }
                                             Text(
                                                 text = linkified,
@@ -1234,7 +1212,7 @@ internal fun ToolDetailSheet(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = displayToolTitle(block),
+                            text = block.toolTitle.ifEmpty { block.toolName },
                             fontSize = 12.sp,
                             lineHeight = 14.sp,
                             color = ChatColors.secondaryText,
@@ -1249,21 +1227,14 @@ internal fun ToolDetailSheet(
                     // line right beneath it. This is where the user goes
                     // to inspect a single step, so the timestamp lives
                     // here instead of on every pill in the message list.
-                    // [T-agent-port-round3] A background delegate_task's tool
-                    // call returns in ~2 s; the run it stands for is measured
-                    // by the payload's elapsed_s. Show that for agent blocks.
-                    val shownDurationMs = if (com.openminis.app.agent.jobs.HelperRunner.isSubAgentToolName(block.toolName)) {
-                        runCatching { org.json.JSONObject(block.content).optLong("elapsed_s", -1L) }.getOrDefault(-1L)
-                            .takeIf { it >= 0 }?.let { it * 1000L } ?: block.durationMs
-                    } else block.durationMs
-                    if ((shownDurationMs > 0 && !isLive) || block.startTimeMs > 0L) {
+                    if ((block.durationMs > 0 && !isLive) || block.startTimeMs > 0L) {
                         Column(
                             horizontalAlignment = Alignment.End,
                             verticalArrangement = Arrangement.spacedBy(1.dp),
                         ) {
-                            if (shownDurationMs > 0 && !isLive) {
+                            if (block.durationMs > 0 && !isLive) {
                                 Text(
-                                    text = formatToolDuration(shownDurationMs),
+                                    text = formatToolDuration(block.durationMs),
                                     fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace,
                                     color = ChatColors.tertiaryText,

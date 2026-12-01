@@ -38,8 +38,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -58,10 +61,6 @@ import com.openminis.app.data.model.RoutingStrategy
 import com.openminis.app.data.repository.ProviderRepository
 import com.openminis.app.R
 import com.openminis.app.ui.components.MinisTextButton
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Delete
-import com.openminis.app.ui.components.SwipeRowAction
-import com.openminis.app.ui.components.SwipeRowActions
 import com.openminis.app.ui.components.SectionCard
 import com.openminis.app.ui.components.SectionDesign
 import com.openminis.app.ui.components.SectionFooter
@@ -85,9 +84,6 @@ fun ModelGroupsScreen(
     val groups = config.modelGroups
     var showNewGroupDialog by remember { mutableStateOf(false) }
     var newGroupName by remember { mutableStateOf("") }
-    // [T-android-swipe-row-actions] Pending swipe-delete target, hoisted out of
-    // the row so the confirmation survives recomposition/reorder.
-    var groupToDelete by remember { mutableStateOf<ModelGroup?>(null) }
 
     val lazyListState = rememberLazyListState()
 
@@ -339,42 +335,6 @@ fun ModelGroupsScreen(
                     showNewGroupDialog = false
                     newGroupName = ""
                 }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
-        )
-    }
-
-    // [T-android-swipe-row-actions] Swipe-delete confirmation. Same title/body
-    // strings and same removeGroup() call as ModelGroupDetailScreen's Delete
-    // Group button — the swipe is a shortcut to that flow, not a second one.
-    groupToDelete?.let { target ->
-        AlertDialog(
-            onDismissRequest = { groupToDelete = null },
-            title = { Text(stringResource(R.string.model_group_detail_delete_group)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.model_group_detail_delete_named_group_confirm,
-                        target.name,
-                    ),
-                )
-            },
-            confirmButton = {
-                MinisTextButton(
-                    onClick = {
-                        providerRepository.removeGroup(target.id)
-                        groupToDelete = null
-                    },
-                ) {
-                    Text(
-                        stringResource(R.string.common_delete),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            },
-            dismissButton = {
-                MinisTextButton(onClick = { groupToDelete = null }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             },

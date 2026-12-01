@@ -10,6 +10,7 @@ import android.app.Activity
 import android.view.MotionEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,7 +65,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.openminis.app.logging.AppLogger
-import com.openminis.app.ui.theme.ChatColors
 
 /**
  * Immersive 90%-tall bottom sheet that hosts a [WebViewHolder] for a
@@ -102,7 +102,7 @@ fun WebPreviewBottomSheet(
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val view = LocalView.current
-    val darkTheme = ChatColors.isDark
+    val darkTheme = isSystemInDarkTheme()
 
     LaunchedEffect(holder) {
         holder.startIfNeeded()
@@ -129,26 +129,10 @@ fun WebPreviewBottomSheet(
             onDispose { }
         } else {
             val controller = WindowCompat.getInsetsController(window, view)
+            val previous = controller.isAppearanceLightStatusBars
             controller.isAppearanceLightStatusBars = !darkTheme
             onDispose {
-                // [T-android-preview-statusbar-leak] Restore to the value the
-                // THEME implies, not to a value captured on entry.
-                //
-                // isAppearanceLightStatusBars is a single mutable flag on the
-                // ACTIVITY window, and this sheet is not its only writer — the
-                // fullscreen preview writes it too, and the two overlap when
-                // the user swaps between them (ChatScreen swaps the sheet for
-                // the fullscreen dialog in one recomposition, so there is no
-                // guaranteed dispose-then-enter ordering across the siblings).
-                // A captured "previous" therefore restores whatever the OTHER
-                // screen happened to have set mid-swap, and the pair can settle
-                // on `true` — dark icons — while the app is on a dark
-                // background, leaving the status bar unreadable.
-                //
-                // Deriving the restore from `darkTheme` makes it idempotent and
-                // order-independent: whichever writer disposes last, the flag
-                // lands on the value the theme actually wants.
-                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightStatusBars = previous
             }
         }
     }

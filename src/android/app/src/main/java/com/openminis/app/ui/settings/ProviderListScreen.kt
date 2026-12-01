@@ -52,10 +52,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.key
-import sh.calvin.reorderable.ReorderableColumn
 import com.openminis.app.data.model.ProviderInstance
 import com.openminis.app.data.repository.ModelRefreshResult
 import com.openminis.app.data.repository.ProviderRepository
@@ -315,70 +311,6 @@ fun ProviderListScreen(
                                     .height(0.5.dp)
                                     .background(divider),
                             )
-                            // [ISS-040b] One Column per row: ReorderableColumn wraps each
-                            // item in Box(contentAlignment = TopStart) (reorderable 2.4.0,
-                            // checked in its bytecode), so a divider emitted next to the
-                            // Surface was stacked ON TOP of the row's first pixel line
-                            // instead of below it - a line over the card's top edge, and
-                            // none before the last row. The divider now sits above every
-                            // row but the first (as in ModelGroupsScreen), giving exactly
-                            // N-1 lines between N rows.
-                            Column {
-                                if (providerRowHasDividerAbove(index)) {
-                                    val divider = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 38.dp, end = 14.dp)
-                                            .height(0.5.dp)
-                                            .background(divider),
-                                    )
-                                }
-                                Surface(
-                                    shadowElevation = elevation,
-                                    color = Color.Transparent,
-                                    modifier = Modifier.longPressDraggableHandle(),
-                                ) {
-                                    // [T-android-swipe-row-actions] Swipe left for
-                                    // Edit / Delete. Edit reuses the same
-                                    // onProviderClick the tap already uses, and
-                                    // Delete routes through the SAME confirmation +
-                                    // removeInstance() the detail screen's "Delete
-                                    // Provider" button uses — no second delete path.
-                                    //
-                                    // Sits INSIDE longPressDraggableHandle, not
-                                    // around it: the handle needs to stay attached
-                                    // to the row the user presses, and the two
-                                    // gestures separate by axis (see SwipeRowActions).
-                                    SwipeRowActions(
-                                        actions = listOf(
-                                            SwipeRowAction(
-                                                label = stringResource(R.string.common_edit),
-                                                icon = Icons.Filled.Edit,
-                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                onClick = { onProviderClick(instance.id) },
-                                            ),
-                                            SwipeRowAction(
-                                                label = stringResource(R.string.common_delete),
-                                                icon = Icons.Filled.Delete,
-                                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                                onClick = { instanceToDelete = instance },
-                                            ),
-                                        ),
-                                    ) {
-                                        ProviderInstanceRow(
-                                            instance = instance,
-                                            modelCount = modelCount,
-                                            apiKey = apiKey,
-                                            isConfigured = isConfigured,
-                                            needsReauth = needsReauth,
-                                            onClick = { onProviderClick(instance.id) },
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
                 }
@@ -436,14 +368,12 @@ fun ProviderListScreen(
                         .fillMaxWidth()
                         .clickable {
                             showMenu = false
-                            importLauncher.safeLaunchPicker(
+                            importLauncher.launch(
                                 arrayOf(
                                     "application/json",
                                     "application/zip",
                                     "application/x-zip-compressed",
                                 ),
-                                context,
-                                "ProviderList",
                             )
                         }
                         .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -623,8 +553,7 @@ private fun ProviderInstanceRow(
                 Text(
                     text = if (!apiKey.isNullOrBlank()) maskKey(apiKey) else stringResource(R.string.provider_list_no_api_key),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (needsReauth) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
             }

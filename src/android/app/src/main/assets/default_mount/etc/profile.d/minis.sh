@@ -34,7 +34,7 @@ export PAGER=more
 # boot.
 export BROWSER=/usr/local/bin/minis-open
 
-# PRoot's link2symlink extension creates .l2s.* sentinel files alongside
+# T222: PRoot's link2symlink extension creates .l2s.* sentinel files alongside
 # every hardlinked file. uv's default `hardlink` mode tries to re-link these
 # sentinels when populating site-packages, which PRoot rejects with EPERM.
 # Force uv to symlink package files instead — the sentinels are then never

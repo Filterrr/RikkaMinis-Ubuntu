@@ -168,170 +168,14 @@ object ExecutionCoordinator {
         val retrySafety: RetrySafety = RetrySafety.UNKNOWN,
     )
 
-    /**
-     * [T-android-shell-fresh-process] Which mechanism runs commands.
-     *
-     * Defaults to the warm shell so step 1-3 change nothing for users; step 4
-     * flips it once the comparison harness shows the two paths agree. Kept
-     * mutable so a debug build can switch at runtime without a reinstall,
-     * which is how the step-3 comparison is driven.
-     */
-    @Volatile
-    internal var executionStrategy: ShellExecutionStrategy = ShellExecutionStrategy.DEFAULT
-
-    /**
-     * [T-android-shell-fresh-process] One PRoot process per command.
-     *
-     * No lease, no pool slot, no mutex: a command that owns its own process
-     * and pipes cannot be interfered with by another, so the serialisation the
-     * pooled path needs does not apply. That also means commands in one
-     * session now run genuinely concurrently rather than queueing — the
-     * behaviour the tool contract already promises ("Each invocation spawns a
-     * fresh process — there is no shared terminal session").
-     */
-    private suspend fun executeFresh(
-        sessionId: String,
-        command: String,
-        timeout: Long,
-        lineCallback: ((String) -> Unit)?,
-        fsSessionId: String?,
-        stopEpoch: Long,
-        spawned: java.util.concurrent.atomic.AtomicBoolean,
-    ): CommandResult {
-        val startTime = System.currentTimeMillis()
-        val bindMounts = buildSessionBindMounts(fsSessionId ?: sessionId)
-        val envVars = envVarRepository?.allAsDict() ?: emptyMap()
-
-        suspend fun attempt(noSeccomp: Boolean): Pair<String, Int> {
-            val shell = FreshProcessShell(
-                context = appContext,
-                sessionId = sessionId,
-                sessionBindMounts = bindMounts,
-                useNoSeccomp = noSeccomp,
-            )
-            // [T-android-shell-fresh-process] Step 5. Register before running so
-            // stopCurrentCommand() can reach this command. A fresh shell is owned
-            // by this call frame, unlike a pooled PersistentShell, so without the
-            // registry the Stop button would have nothing to kill and a running
-            // command would ignore it.
-            // [T-android-fresh-shells-concurrent] The inner set is a concurrent
-            // key set: it is mutated here and in the finally below under the
-            // map's bin lock, but iterated by stopFreshShells() from the Stop /
-            // terminate thread WITHOUT that lock, so a plain LinkedHashSet
-            // could throw ConcurrentModificationException mid-Stop.
-            freshShells.compute(sessionId) { _, existing ->
-                (existing ?: newFreshShellSet()).also { it.add(shell) }
-            }
-            // [FIX-261025-05] Registered first, then checked: a Stop from here
-            // on finds this shell and kills it (stop() before spawn makes it
-            // return at once), and a Stop that came while the command was still
-            // waiting (queue, boot, start-retry backoff, the seccomp retry gap)
-            // moved the epoch, so it is not started at all.
-            if (stoppedSince(sessionId, stopEpoch)) {
-                freshShells.computeIfPresent(sessionId) { _, set ->
-                    set.remove(shell)
-                    if (set.isEmpty()) null else set
-                }
-                return Pair(NOT_STARTED_OUTPUT, FreshProcessShell.CANCELLED_EXIT)
-            }
-            spawned.set(true)
-            return try {
-                shell.execute(
-                    command = command,
-                    timeout = timeout,
-                    envVars = envVars,
-                    lineCallback = lineCallback,
-                )
-            } finally {
-                freshShells.computeIfPresent(sessionId) { _, set ->
-                    set.remove(shell)
-                    if (set.isEmpty()) null else set
-                }
-            }
-        }
-
-        var (rawOutput, exitCode) = attempt(noSeccomp = false)
-        // [T-android-fresh-seccomp-selfheal / GH#186] The warm path
-        // (PersistentShell), ShellExecutor and TerminalSession all retry once
-        // with PROOT_NO_SECCOMP=1 when the child dies on an early fatal signal
-        // with no output. The fresh path became the default without that
-        // self-heal, so on a GH#186 device every shell_execute died with
-        // 135/139. Same narrow gate as the others (SeccompFallbackPolicy):
-        // a normal failure, a timeout (124) or a user Stop (130) never
-        // qualifies, and it fires at most once per command.
-        val firstDurationMs = System.currentTimeMillis() - startTime
-        if (SeccompFallbackPolicy.shouldRetryWithoutSeccomp(
-                exitCode = exitCode,
-                durationMs = firstDurationMs,
-                producedOutput = rawOutput.isNotEmpty(),
-                alreadyRetried = false,
-            )
-        ) {
-            com.openminis.app.logging.AppLogger.warning(
-                TAG,
-                SeccompFallbackPolicy.retryLogLine(exitCode, firstDurationMs, "fresh shell command"),
-            )
-            // No output came out of the first attempt (a precondition of the
-            // retry), so reusing lineCallback cannot duplicate anything.
-            val retried = attempt(noSeccomp = true)
-            rawOutput = retried.first
-            exitCode = retried.second
-        }
-        val durationMs = System.currentTimeMillis() - startTime
-        val sanitized = TerminalSanitizer.sanitize(rawOutput)
-        val truncated = TerminalSanitizer.truncateIfNeeded(sanitized)
-        val output = if (exitCode != 0 && exitCode != 124) {
-            ShellExitCode.ensureSuffix(truncated, exitCode)
-        } else {
-            truncated
-        }
-        return CommandResult(output = output, exitCode = exitCode, durationMs = durationMs)
-    }
-
     private lateinit var appContext: Context
     var envVarRepository: EnvVarRepository? = null
 
     /** Thread-safe per-session shell registry. */
     private val shells = ConcurrentHashMap<String, PersistentShell>()
 
-    /**
-     * [T-android-shell-fresh-process] Live fresh-process commands per session.
-     *
-     * A set rather than a single entry: a session runs several commands
-     * concurrently (the same reason the warm path holds a pool), and Stop must
-     * mean "stop everything this conversation is running", not just the most
-     * recent one. Entries are removed in a finally block, so a crashing
-     * command cannot leak one.
-     */
-    private val freshShells = ConcurrentHashMap<String, MutableSet<FreshProcessShell>>()
-
-    /** [T-android-fresh-shells-concurrent] Thread-safe per-session set for [freshShells]. */
-    private fun newFreshShellSet(): MutableSet<FreshProcessShell> = ConcurrentHashMap.newKeySet()
-
     /** Thread-safe per-session mutex registry. */
     private val mutexes = ConcurrentHashMap<String, Mutex>()
-
-    /**
-     * [T-android-a11y-helper-mount] dispatch session id -> the session whose
-     * `/var/minis` directories its shell binds (fsSessionId), recorded only
-     * when they differ (a helper / sub agent sharing its parent's workspace,
-     * T-p2-shared-workspace). Dropped in [sessionDidTerminate].
-     */
-    private val mountedSessionIds = ConcurrentHashMap<String, String>()
-
-    /**
-     * [T-android-a11y-helper-mount] The session id whose per-session dirs are
-     * mounted at `/var/minis/...` for a command dispatched as [sessionId].
-     *
-     * The shell exports `MINIS_CHAT_SESSION_ID=<dispatch id>`, but for a
-     * helper the bind mounts come from `fsSessionId ?: sessionId` (the
-     * PARENT). A native offload that resolves `/var/minis/attachments` with
-     * the env id therefore writes into the helper's own directory, which
-     * neither the helper's shell nor read_image (called with the parent id)
-     * can see. Offloads map the env id through here first — the same
-     * `fsSessionId ?: sessionId` rule [executeFresh] mounts with.
-     */
-    fun mountedSessionIdFor(sessionId: String): String = mountedSessionIds[sessionId] ?: sessionId
 
     /**
      * Per-session snapshot of the env-var keys injected on the previous
@@ -415,19 +259,7 @@ object ExecutionCoordinator {
         sessionId: String,
         command: String,
         timeout: Long = 600_000L,
-        lineCallback: ((String) -> Unit)? = null,
-        /** [T-p2-shared-workspace] Session whose `/var/minis` dirs the shell
-         *  binds (a helper's PARENT). The shell process itself stays keyed by
-         *  [sessionId], so stop / cleanup never reach the parent's shell. */
-        fsSessionId: String? = null,
-        /**
-         * [FIX-261025-05] The session's [stopEpoch] when the CALLER's tool call
-         * began. A tool that waits before running its command (a `delay`
-         * countdown, a bash install) passes the value it took at its start,
-         * so a Stop during that wait still keeps the command from starting.
-         * Null = taken here.
-         */
-        stopEpoch: Long? = null,
+        lineCallback: ((String) -> Unit)? = null
     ): CommandResult {
         // [native-rss-tool-guard] Process-RSS hard gate BEFORE any shell work.
         // Debug.getNativeHeapAllocatedSize() is blind to mmap/thread-stack/mapped
@@ -540,67 +372,6 @@ object ExecutionCoordinator {
             } else {
                 truncated
             }
-        } catch (e: StoppedBeforeStart) {
-            return notStarted(sessionId, "while waiting to start")
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            // Only our own watcher's cancel becomes a result; a cancellation
-            // from above (the whole turn was stopped) propagates.
-            if (e.cause is StoppedBeforeStart && kotlinx.coroutines.currentCoroutineContext().isActive) {
-                return notStarted(sessionId, "while waiting to start")
-            }
-            throw e
-        }
-        if (outcome is GlobalShellThrottle.Outcome.Ran && outcome.value.output == NOT_STARTED_OUTPUT) {
-            return notStarted(sessionId, "when it was admitted")
-        }
-        return when (outcome) {
-            is GlobalShellThrottle.Outcome.Ran -> {
-                if (!outcome.queued) outcome.value
-                else outcome.value.copy(queueNote = queueNote(outcome.queuedMs, outcome.startRetries))
-            }
-            is GlobalShellThrottle.Outcome.QueueTimedOut -> CommandResult(
-                output = "Not run: waited ${outcome.waitedMs / 1000}s for Android's per-app process limit to " +
-                    "free up (${outcome.lastLiveCount} Minis processes running, budget " +
-                    "${GlobalShellThrottle.PROCESS_BUDGET}), or for the shell to start. Nothing was executed; " +
-                    "retry once other commands or background processes have finished.",
-                exitCode = 124,
-                durationMs = outcome.waitedMs,
-            )
-        }
-    }
-
-    /**
-     * A fresh process that could not be spawned (see FreshProcessShell's
-     * spawn catch) ran nothing and is safe to retry. Everything else - a
-     * warm shell that died, a command killed mid-run - may have had effects.
-     */
-    internal fun isStartFailure(result: CommandResult): Boolean =
-        result.exitCode == -1 && result.output.startsWith(FreshProcessShell.SPAWN_FAILED_PREFIX)
-
-    /**
-     * [T-android-shell-process-budget] Tell the model a command sat in the
-     * queue, so a slow result is not read as a slow command.
-     */
-    internal fun queueNote(queuedMs: Long, startRetries: Int): String {
-        val secs = String.format(java.util.Locale.US, "%.1f", queuedMs / 1000.0)
-        val retried = if (startRetries > 0) " Its process failed to start $startRetries time(s) and was retried." else ""
-        return "<system-reminder>This command was queued for ${secs}s before it started, because Android " +
-            "limits how many processes an app may run at once.$retried It then ran to completion and its output " +
-            "is complete, but its measured duration may be inaccurate.</system-reminder>"
-    }
-
-    /** The pooled warm-shell path (ShellExecutionStrategy.WARM_SHELL). */
-    private suspend fun executeWarm(
-        sessionId: String,
-        command: String,
-        timeout: Long,
-        lineCallback: ((String) -> Unit)?,
-        fsSessionId: String?,
-    ): CommandResult {
-        val lease = acquireShellLease(sessionId, fsSessionId ?: sessionId)
-
-        return try {
-            val startTime = System.currentTimeMillis()
 
             // [P2-proot-native-leak] mark active; recycle if the PRoot *child
             // process* RSS ballooned past the safe ceiling (tracer leak). This
@@ -718,10 +489,10 @@ object ExecutionCoordinator {
 
             // Inject environment variables as a full snapshot (T124a).
             val envVars = envVarRepository?.allAsDict() ?: emptyMap()
-            val previousKeys = lastInjectedKeys[lease.key] ?: emptySet()
+            val previousKeys = lastInjectedKeys[sessionId] ?: emptySet()
             if (envVars.isNotEmpty() || previousKeys.isNotEmpty()) {
                 shell.applyEnvironment(envVars, previousKeys = previousKeys)
-                lastInjectedKeys[lease.key] = envVars.keys.toSet()
+                lastInjectedKeys[sessionId] = envVars.keys.toSet()
             }
 
             val result = shell.executeCommand(
@@ -795,94 +566,7 @@ object ExecutionCoordinator {
      * Uses globalLock to prevent two coroutines from simultaneously creating
      * a shell for the same session (e.g. if the old shell just died).
      */
-    /**
-     * [T-android-concurrent-shell] Upper bound on shells per session.
-     *
-     * Each is a proot process holding the session's bind mounts, so this is
-     * real memory and real PIDs on a phone — not a free knob. Four covers the
-     * observed fan-out (this device's history: of 88,839 tool-carrying turns,
-     * the widest were a handful of 5-call turns, and shell_execute appears in
-     * at most a few of those at once) while staying well under
-     * ChatViewModel.MAX_CONCURRENT_TOOLS, which bounds the whole turn anyway.
-     * A 5th concurrent shell command simply waits for a slot — the pre-change
-     * behaviour, applied at a much higher threshold.
-     */
-    private const val MAX_SHELLS_PER_SESSION = 4
-
-    /** One pooled shell plus the lock that serializes ITS pipe. */
-    private data class ShellLease(
-        /** "<sessionId>#<slot>" — the key for [shells], [mutexes], [lastInjectedKeys]. */
-        val key: String,
-        val shell: PersistentShell,
-        val mutex: Mutex,
-    )
-
-    /**
-     * [T-android-concurrent-shell] Find a shell for this session whose lock is
-     * free, creating one if the pool has room.
-     *
-     * Deliberately best-effort rather than a strict allocator: `tryLock` is
-     * only a hint (the winner takes it for real inside `withLock`), so two
-     * callers can pick the same slot and one will wait. That is correct and
-     * cheap — the alternative, holding a global allocation lock across the
-     * whole command, would reintroduce the serialization this exists to remove.
-     *
-     * Falls back to slot 0 when every slot is busy and the pool is full, so a
-     * 5th concurrent command queues instead of failing.
-     */
-    private suspend fun acquireShellLease(sessionId: String, fsSessionId: String): ShellLease {
-        // Claim a slot ATOMICALLY, before doing anything slow.
-        //
-        // The first cut here scanned for a slot whose Mutex was not `isLocked`
-        // and returned it. That is a race, and the device proved it: three
-        // concurrent commands all reached the scan before ANY of them had
-        // entered `withLock`, so every one saw slot 0 free, all three picked
-        // it, and they queued exactly as before — the logs even show slot 0
-        // being created twice. `isLocked` answers about the past, not about
-        // what the caller is going to do next.
-        //
-        // `tryLock` is the fix: it CLAIMS the slot in the same operation that
-        // tests it, so exactly one caller can win a given slot. The lock is
-        // held from here until the command finishes and is released in the
-        // caller's `finally` — see [ShellLease.release].
-        for (slot in 0 until MAX_SHELLS_PER_SESSION) {
-            val key = "$sessionId#$slot"
-            val mutex = mutexes.getOrPut(key) { Mutex() }
-            if (!mutex.tryLock()) continue
-            // Won this slot. Reuse its shell when warm; otherwise spawn one,
-            // still holding the claim so no one else spawns into it too.
-            val existing = shells[key]
-            val shell = if (existing != null && existing.isAlive) existing
-            else getOrCreateShell(key, fsSessionId, chatSessionId = sessionId)
-            return ShellLease(key, shell, mutex)
-        }
-        // Pool exhausted: every slot is genuinely busy. Wait for slot 0 — the
-        // pre-pooling behaviour, now at a 4x higher threshold.
-        val key = "$sessionId#0"
-        val mutex = mutexes.getOrPut(key) { Mutex() }
-        mutex.lock()
-        val existing = shells[key]
-        val shell = if (existing != null && existing.isAlive) existing
-        else getOrCreateShell(key, fsSessionId, chatSessionId = sessionId)
-        return ShellLease(key, shell, mutex)
-    }
-
-    /**
-     * @param sessionId the POOL KEY ("<chatSessionId>#<slot>"), which is what
-     *   [shells] is registered under.
-     * @param chatSessionId the real chat session id. Kept separate because it
-     *   is exported into the shell as MINIS_CHAT_SESSION_ID, which the native
-     *   offload layer reads to scope ASK_ONCE permission grants per chat.
-     *   Handing it the slotted key would make every slot a different "session"
-     *   to the permission manager, so a user who granted a permission once
-     *   would be prompted again on the next slot. Defaults to the pool key so
-     *   the non-pooled callers below are unchanged.
-     */
-    private suspend fun getOrCreateShell(
-        sessionId: String,
-        fsSessionId: String = sessionId,
-        chatSessionId: String = sessionId,
-    ): PersistentShell {
+    private suspend fun getOrCreateShell(sessionId: String): PersistentShell {
         // Fast path: existing alive shell
         val existing = shells[sessionId]
         if (existing != null && existing.isAlive) {
@@ -905,8 +589,8 @@ object ExecutionCoordinator {
                 recheck.stop()
             }
 
-            val bindMounts = buildSessionBindMounts(fsSessionId)
-            val shell = PersistentShell(appContext, chatSessionId, bindMounts)
+            val bindMounts = buildSessionBindMounts(sessionId)
+            val shell = PersistentShell(appContext, sessionId, bindMounts)
             shells[sessionId] = shell
             shell.ensureStarted()
             Log.i(TAG, "[$sessionId] Shell created with ${bindMounts.size} bind mounts")
@@ -915,24 +599,13 @@ object ExecutionCoordinator {
     }
 
     /**
-     * [T-android-session-private-mounts] Bind mounts for a shell of
-     * [sessionId]: its own workspace / attachments / offloads / browser, the
-     * global dirs, and the user's external folders — see [SessionMounts].
-     *
-     * The result goes ONLY into that shell's PRoot argv. This used to also
-     * write the per-session dirs into the process-global
-     * PRootKernel.bindMounts, where the last session to build a shell decided
-     * what every other reader (the terminal, the image loader) saw.
+     * Build bind mounts for a session:
+     * - Session-level: workspace, attachments, offloads, browser → per-session dirs
+     * - Global: memory, skills, shared → shared dirs across all sessions
      */
     private fun buildSessionBindMounts(sessionId: String): Map<String, String> {
-        val built = SessionMounts.forContext(appContext, sessionId)
-        // Legacy readers that resolve `/var/minis/<per-session>` WITHOUT a
-        // session id keep their old answer (the most recent session) through
-        // this explicit hint instead of through the shared mount table.
-        PRootKernel.noteLegacySession(appContext, sessionId)
-        Log.i(TAG, "[$sessionId] private bind mounts=${built.mounts.size} skipped=${built.skipped}")
-        return built.mounts
-    }
+        val filesDir = appContext.filesDir
+        val mounts = linkedMapOf<String, String>()
 
         // Session-specific directories — written ONLY into this shell's local
         // bind-mount map, never the global PRootKernel.bindMounts. The global
@@ -999,8 +672,7 @@ object ExecutionCoordinator {
      * heap that the shell recycling didn't free.
      */
     fun sessionDidTerminate(sessionId: String) {
-        bumpStopEpoch(sessionId)
-        val shell = removeSessionShells(sessionId)
+        val shell = shells.remove(sessionId)
         mutexes.remove(sessionId)
         // T124a: drop the snapshot too — a future shell for the same id
         // restarts from a clean baseline, so the next applyEnvironment
@@ -1204,115 +876,22 @@ object ExecutionCoordinator {
      * The shell process is killed; next command will recreate it.
      */
     fun stopCurrentCommand(sessionId: String? = null) {
-        // [FIX-261025-05] Only a Stop aimed at a session moves its epoch. The
-        // session-less form is the shell restart after a mount change
-        // (MinisApp), not a user Stop: moving every epoch there told the
-        // commands still waiting in every chat "stopped by the user".
-        if (sessionId != null) bumpStopEpoch(sessionId)
         if (sessionId != null) {
             val shell = shells.remove(sessionId)
             // T124a: snapshot belongs to the now-dead shell.
             lastInjectedKeys.remove(sessionId)
             lastActiveMs.remove(sessionId)
             shell?.stop()
-            val fresh = stopFreshShells(sessionId)
-            // [T-android-stop-late-write] Through AppLogger, so a field log
-            // shows that Stop reached the shell and what it killed; Log.i never
-            // reaches the exported log file.
-            com.openminis.app.logging.AppLogger.info(
-                TAG,
-                "[StopLate] [$sessionId] stopped by user, command killed: " +
-                    "persistentShell=${shell != null} freshCommands=$fresh",
-            )
+            Log.i(TAG, "[$sessionId] Shell stopped by user")
         } else {
             // Stop all sessions (legacy/fallback)
             shells.values.forEach { it.stop() }
             shells.clear()
-            // [T-android-fresh-shells-concurrent] Snapshot via ArrayList, see stopFreshShells.
-            ArrayList(freshShells.keys).forEach { stopFreshShells(it) }
             lastInjectedKeys.clear()
             lastActiveMs.clear()
             @Suppress("DEPRECATION")
             ShellExecutor.destroyCurrent()
         }
-    }
-
-    /**
-     * [T-stop-choice] "Stop Current Tool Only": end the commands [sessionId] is
-     * running right now, and only those. Unlike [stopCurrentCommand] the pool
-     * is kept, so background processes the agent started (`setsid`/`nohup`
-     * servers, watchers) survive; each pooled shell kills its foreground
-     * process group ([PersistentShell.interruptForeground]), and a
-     * fresh-process command is stopped the way it always is - by its group,
-     * leaving proot alive for anything it detached.
-     *
-     * @return how many commands were signalled.
-     */
-    fun interruptForegroundCommands(sessionId: String): Int {
-        bumpStopEpoch(sessionId)
-        val prefix = "$sessionId#"
-        var pooled = 0
-        for ((key, shell) in shells.entries.toList()) {
-            if (key != sessionId && !key.startsWith(prefix)) continue
-            if (shell.interruptForeground()) pooled++
-        }
-        val fresh = stopFreshShells(sessionId)
-        com.openminis.app.logging.AppLogger.info(
-            TAG,
-            "[stop-tool] [$sessionId] foreground commands interrupted, pool kept: " +
-                "pooled=$pooled freshCommands=$fresh",
-        )
-        return pooled + fresh
-    }
-
-    /**
-     * [FIX-261025-05] Bumped by every Stop that reaches [sessionId]'s commands
-     * ([stopCurrentCommand] with a session, [interruptForegroundCommands],
-     * [sessionDidTerminate]). A command compares it with the value its tool
-     * call began with, so a Stop that came while it was still waiting - a
-     * `delay` countdown, the process-budget queue, PRoot boot, a bash install,
-     * a start retry - keeps it from starting, even though no process existed
-     * for the Stop to kill.
-     */
-    private val stopEpochs = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
-
-    fun stopEpoch(sessionId: String): Long = stopEpochs[sessionId]?.get() ?: 0L
-
-    fun stoppedSince(sessionId: String, epoch: Long): Boolean = stopEpoch(sessionId) != epoch
-
-    private fun bumpStopEpoch(sessionId: String) {
-        stopEpochs.computeIfAbsent(sessionId) { java.util.concurrent.atomic.AtomicLong() }.incrementAndGet()
-    }
-
-    private class StoppedBeforeStart : kotlinx.coroutines.CancellationException("stopped by the user before the command started")
-
-    private fun notStarted(sessionId: String, phase: String): CommandResult {
-        com.openminis.app.logging.AppLogger.info(TAG, "[stop-tool] [$sessionId] command stopped $phase - not run")
-        return CommandResult(output = NOT_STARTED_OUTPUT, exitCode = FreshProcessShell.CANCELLED_EXIT, durationMs = 0L)
-    }
-
-    /** What a command stopped before it started answers. Read by the model. */
-    const val NOT_STARTED_OUTPUT = "[Cancelled] Stopped by the user before the command started; nothing was run."
-
-    private const val STOP_WATCH_MS = 200L
-
-    /**
-     * Stop every fresh-process command running for [sessionId].
-     *
-     * The entries are NOT removed here — each execute() call removes its own
-     * in a finally block. Removing them here too would race that cleanup and
-     * could drop a set another command had just re-created.
-     */
-    private fun stopFreshShells(sessionId: String): Int {
-        // [T-android-fresh-shells-concurrent] Iterate a snapshot: a command
-        // finishing concurrently removes itself from the live set. ArrayList(c)
-        // copies via toArray(), which is weakly consistent on a concurrent set;
-        // Kotlin's toList() is NOT — for a size-1 collection it calls
-        // iterator().next() after reading size, and throws
-        // NoSuchElementException if the element was removed in between.
-        val snapshot = freshShells[sessionId]?.let { ArrayList(it) } ?: return 0
-        snapshot.forEach { runCatching { it.stop() } }
-        return snapshot.size
     }
 
     /** Legacy overload for callers without sessionId. */
@@ -1347,19 +926,9 @@ object ExecutionCoordinator {
      *
      * Safe to call before PRoot has booted — it's a no-op in that case.
      */
-    suspend fun broadcastProxyChange(cleared: Set<String> = emptySet()) {
+    suspend fun broadcastProxyChange() {
         if (!PRootKernel.isBooted) return
-        // [T-net-android-phase3] A Settings > Network "Shell" route wins over
-        // the system proxy, as it does when a shell is spawned; without one
-        // (the default) the block is exactly the system proxy's, as before.
-        // [FEAT-261021-10] [cleared] names keys the Network module set before
-        // and no longer does (ALL_PROXY is not in the system block): a shell
-        // route turned back to direct must not leave the entry's SOCKS URL
-        // behind in a running shell. Cleared keys go first so the system
-        // proxy's own HTTP(S)_PROXY / NO_PROXY, when set, take their place.
-        val env = cleared.associateWith { "" } +
-            PRootKernel.updateProxy(appContext) +
-            com.openminis.app.network.NetworkShellEnvironment.proxyVariables()
+        val env = PRootKernel.updateProxy(appContext)
         for ((_, shell) in shells) {
             if (shell.isAlive) shell.applyEnvironment(env)
         }

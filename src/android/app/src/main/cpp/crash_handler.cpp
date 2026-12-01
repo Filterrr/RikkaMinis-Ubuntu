@@ -3,39 +3,11 @@
 // Registered at app startup from MinisApp.onCreate via JNI. Catches
 // fatal signals raised inside JNI / proot / pty_bridge / any other
 // native code, writes a one-shot text report to the configured logs
-// dir, then hands the signal to the handler that was installed before
-// us — debuggerd — so the system tombstone is also generated and the
-// app exits like normal.
-//
-// [T-android-crash-observability] That last step used to be
-// `signal(sig, SIG_DFL); raise(sig)`, and the comment claimed it let
-// Android "still produce a tombstone". It does not. A tombstone is
-// written by debuggerd's OWN signal handler, which lives inside this
-// process and which our sigaction() call replaced. Resetting to
-// SIG_DFL and re-raising therefore skips debuggerd entirely: the
-// kernel just applies the default action and kills us. No tombstone,
-// no backtrace, and — worst of all — no "Abort message:" line, which
-// for a SIGABRT is the single most useful field there is.
-//
-// The observable result was two user crash reports nine hours apart
-// that both said only "SIGABRT, si_code=-1, self-abort" with nothing
-// to act on, while /data/tombstones/ held no matching entry. We were
-// eating the evidence for the crash we were trying to diagnose.
-//
-// Two changes fix that:
-//   1. Save the previous handler per signal and CHAIN to it instead of
-//      SIG_DFL, so debuggerd runs and writes the real tombstone.
-//   2. Write a small unwound backtrace into our own summary, so the
-//      file the user can actually find and send (app logs dir) carries
-//      frame addresses even when nobody can fetch the tombstone.
+// dir, then restores the default handler and re-raises so the system
+// tombstone is also generated and the app exits like normal.
 //
 // Strict async-signal-safety: only signal-safe libc calls inside the
 // handler (open/write/close/snprintf are safe; printf/malloc are not).
-// Neither _Unwind_Backtrace nor dladdr() is on POSIX's async-signal-safe
-// list, so both are called only after the summary text is already
-// written and only on the first entry into the handler — a hang or
-// fault inside either can no longer cost us the report, at worst only
-// the backtrace section appended below it.
 
 #include <jni.h>
 #include <signal.h>
@@ -47,8 +19,6 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <android/log.h>
-#include <unwind.h>
-#include <dlfcn.h>
 
 #define LOG_TAG "MinisCrashHandler"
 
@@ -160,110 +130,19 @@ static const char* signal_name(int sig) {
     }
 }
 
-// [T-android-crash-observability] Pass the signal on to whoever held it
-// before us — debuggerd in a normal app process — so the tombstone (and
-// with it the "Abort message:" line) still gets written.
-//
-// SA_SIGINFO handlers are re-invoked with the original siginfo/context
-// so debuggerd sees exactly what the kernel delivered. For a plain
-// sa_handler we call it directly. Only if there genuinely was no prior
-// handler (SIG_DFL/SIG_IGN, e.g. we installed before debuggerd, or on a
-// host where it is absent) do we fall back to the old reset-and-raise,
-// which at least terminates with the right signal.
-static void chain_to_previous(int sig, siginfo_t* info, void* ctx) {
-    if (sig > 0 && sig < NSIG && g_prev_valid[sig]) {
-        const struct sigaction& prev = g_prev[sig];
-        if ((prev.sa_flags & SA_SIGINFO) && prev.sa_sigaction != nullptr) {
-            prev.sa_sigaction(sig, info, ctx);
-            return;
-        }
-        if (prev.sa_handler != SIG_DFL && prev.sa_handler != SIG_IGN &&
-            prev.sa_handler != nullptr) {
-            prev.sa_handler(sig);
-            return;
-        }
-    }
-    struct sigaction dfl{};
-    dfl.sa_handler = SIG_DFL;
-    sigemptyset(&dfl.sa_mask);
-    sigaction(sig, &dfl, nullptr);
-    raise(sig);
-}
-
-// ── [GH #453] Resource counts at the moment of the crash ─────────────────
-//
-// A process that dies because it ran out of threads or memory mappings
-// (pthread_create EAGAIN, "Scudo ERROR: internal map failure") looks like an
-// ordinary abort in this report. Two numbers tell them apart: how many threads
-// the process has and how many lines /proc/self/maps holds (the kernel's
-// default limit is 65530). Both are counted with open/read/getdents64 into
-// stack buffers - no malloc, no new mapping, no thread - so they work in a
-// process whose allocator is the thing that failed.
-
-// Lines in /proc/self/maps, stopping at `cap`. -1 when unreadable.
-static int count_maps_lines(int cap) {
-    int fd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return -1;
-    char buf[4096];
-    int lines = 0;
-    while (lines < cap) {
-        ssize_t r = read(fd, buf, sizeof(buf));
-        if (r <= 0) break;
-        for (ssize_t i = 0; i < r; i++) if (buf[i] == '\n') lines++;
-    }
-    close(fd);
-    return lines;
-}
-
-// Entries in a /proc directory (threads in task/, fds in fd/), minus . and ..
-static int count_dir_entries(const char* path, int cap) {
-    int fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (fd < 0) return -1;
-    // linux_dirent64: ino(8) off(8) reclen(2) type(1) name[]
-    char buf[4096];
-    int n = 0;
-    while (n < cap) {
-        long r = syscall(SYS_getdents64, fd, buf, sizeof(buf));
-        if (r <= 0) break;
-        for (long off = 0; off < r;) {
-            unsigned short reclen;
-            memcpy(&reclen, buf + off + 16, sizeof(reclen));
-            if (reclen == 0) { off = r; break; }
-            const char* name = buf + off + 19;
-            if (!(name[0] == '.' && (name[1] == 0 || (name[1] == '.' && name[2] == 0)))) n++;
-            off += reclen;
-        }
-    }
-    close(fd);
-    return n;
-}
-
-static void write_resource_counts(int fd) {
-    const int threads = count_dir_entries("/proc/self/task", 1 << 20);
-    const int fds = count_dir_entries("/proc/self/fd", 1 << 20);
-    const int maps = count_maps_lines(70000);
-    char line[256];
-    int n = snprintf(line, sizeof(line),
-        "\nResources at crash: threads=%d maps=%d%s fds=%d\n"
-        "(maps near 65530 or threads in the thousands = the process ran out of\n"
-        "mappings / threads; threads per name: exitinfo-*.log \"Tombstone summary\")\n",
-        threads, maps, maps >= 70000 ? "+" : "", fds);
-    if (n > 0) write(fd, line, n < (int)sizeof(line) ? n : (int)sizeof(line) - 1);
-}
-
 static void crash_signal_handler(int sig, siginfo_t* info, void* ctx) {
-    // Reentrancy: if we're already in the handler, hand straight over.
-    // Avoids an infinite loop when the handler itself faults, while
-    // still letting debuggerd produce the tombstone for the second
-    // signal (the old code went to SIG_DFL here and lost it).
+    // Reentrancy: if we're already in the handler, just restore default
+    // and re-raise. Avoids infinite loop when the handler itself faults.
     if (g_in_handler) {
-        chain_to_previous(sig, info, ctx);
+        signal(sig, SIG_DFL);
+        raise(sig);
         return;
     }
     g_in_handler = 1;
 
     if (g_log_dir[0] == 0) {
-        chain_to_previous(sig, info, ctx);
+        signal(sig, SIG_DFL);
+        raise(sig);
         return;
     }
 
@@ -283,7 +162,8 @@ static void crash_signal_handler(int sig, siginfo_t* info, void* ctx) {
 
     int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0) {
-        chain_to_previous(sig, info, ctx);
+        signal(sig, SIG_DFL);
+        raise(sig);
         return;
     }
 
@@ -364,56 +244,15 @@ static void crash_signal_handler(int sig, siginfo_t* info, void* ctx) {
             written += w;
         }
     }
-    // [GH #453] Plain syscalls only, so it goes before dlsym() and the
-    // unwinder below, neither of which is async-signal-safe.
-    write_resource_counts(fd);
-
-    // [OpenMinis#363] The abort message, for the signal class where it is
-    // the whole answer. Written AFTER the summary for the same reason the
-    // backtrace is: dlsym() is not async-signal-safe, so a fault or hang
-    // inside it can cost at most this section, never the report above it.
-    if (!addr_is_fault) {
-        const char* amsg = abort_message_or_null();
-        if (amsg != nullptr) {
-            const char* h = "\nAbort message: ";
-            write(fd, h, strlen(h));
-            // Bounded write: the bionic block is attacker-adjacent memory in
-            // the sense that we do not own its layout, so cap what we copy
-            // out rather than trusting it to be NUL-terminated in range.
-            size_t len = 0;
-            while (len < 4096 && amsg[len] != '\0') len++;
-            write(fd, amsg, len);
-            write(fd, "\n", 1);
-        } else {
-            // No message — the usual cause is a runtime that raises SIGABRT
-            // without going through bionic (the Go runtime in libgojni.so
-            // does exactly this). The old advice text is still the best
-            // output we have for that case.
-            const char* note =
-                "\nAbort message: (none captured)\n"
-                "The REASON is not in siginfo and no bionic abort message was\n"
-                "set — a runtime that aborts on its own (e.g. the Go runtime)\n"
-                "leaves none. Look for it in:\n"
-                "  * logcat around this timestamp, tags: scudo / libc / DEBUG\n"
-                "    (Scudo prints e.g. \"Scudo ERROR: invalid chunk state\")\n"
-                "  * the tombstone's \"Abort message:\" line\n"
-                "  * exitinfo-*.log in this directory (ApplicationExitInfo\n"
-                "    carries the description and the full tombstone)\n";
-            write(fd, note, strlen(note));
-        }
-    }
-
-    // Backtrace LAST, and only after the summary bytes are already on
-    // their way to disk: _Unwind_Backtrace is the one call here that is
-    // not async-signal-safe, so if it faults or hangs on some device we
-    // lose the frames but keep everything above them.
-    write_backtrace(fd);
     close(fd);
 
-    // Hand off to debuggerd (see the header comment). This is what
-    // actually produces /data/tombstones/ and the "Abort message:"
-    // line; the previous SIG_DFL reset silently suppressed both.
-    chain_to_previous(sig, info, ctx);
+    // Re-raise with default handler so Android still produces a tombstone
+    // and ActivityManager handles process-death the normal way.
+    struct sigaction sa{};
+    sa.sa_handler = SIG_DFL;
+    sigemptyset(&sa.sa_mask);
+    sigaction(sig, &sa, nullptr);
+    raise(sig);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -429,26 +268,9 @@ Java_com_openminis_app_crash_NativeCrashHandler_nativeInstall(
     // mkdir is fine here — we're on the JVM thread, not in a signal.
     mkdir(g_log_dir, 0755);
 
-    // [OpenMinis#363] Hook the liblog aborter first, so a LOG_ALWAYS_FATAL
-    // between here and the sigaction() calls below is still captured.
-    //
-    // Resolved at runtime: minSdk is 26 and the symbol is
-    // __INTRODUCED_IN(30), so a direct call would not link for older
-    // targets. Absent (API < 30) simply means path (2) — the bionic global —
-    // does all the work, which is the majority case anyway.
-    using set_aborter_fn = void (*)(void (*)(const char*));
-    if (auto set_aborter =
-            reinterpret_cast<set_aborter_fn>(dlsym(RTLD_DEFAULT, "__android_log_set_aborter"))) {
-        set_aborter(minis_aborter);
-    }
-
     struct sigaction sa{};
     sa.sa_sigaction = crash_signal_handler;
-    // SA_ONSTACK: a SIGSEGV from stack overflow leaves no usable stack
-    // for the handler, so run it on the alternate stack when the
-    // platform has installed one (debuggerd does). Without this the
-    // handler for the one crash class that most needs it never runs.
-    sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sa.sa_flags = SA_SIGINFO;
     sigemptyset(&sa.sa_mask);
 
     // Register for the signals that map to JNI/native bugs we actually
@@ -456,22 +278,13 @@ Java_com_openminis_app_crash_NativeCrashHandler_nativeInstall(
     // from libc; SIGSEGV/BUS/ILL cover most JNI memory bugs; SIGFPE
     // covers integer div-by-zero. SIGSYS catches seccomp violations
     // (proot occasionally trips these on new kernels).
-    //
-    // [T-android-crash-observability] Each old handler is saved so
-    // crash_signal_handler can chain to it. That predecessor is
-    // debuggerd — losing it is what cost us every tombstone.
-    static const int kSignals[] = {
-        SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGSYS,
-    };
-    for (size_t i = 0; i < sizeof(kSignals) / sizeof(kSignals[0]); i++) {
-        const int s = kSignals[i];
-        struct sigaction old{};
-        if (sigaction(s, &sa, &old) == 0) {
-            g_prev[s] = old;
-            g_prev_valid[s] = 1;
-        }
-    }
+    sigaction(SIGSEGV, &sa, nullptr);
+    sigaction(SIGABRT, &sa, nullptr);
+    sigaction(SIGBUS,  &sa, nullptr);
+    sigaction(SIGFPE,  &sa, nullptr);
+    sigaction(SIGILL,  &sa, nullptr);
+    sigaction(SIGSYS,  &sa, nullptr);
 
     __android_log_print(ANDROID_LOG_INFO, LOG_TAG,
-        "installed: dir=%s (chaining to prior handlers)", g_log_dir);
+        "installed: dir=%s", g_log_dir);
 }

@@ -80,11 +80,6 @@ import com.openminis.app.browser.BrowserTabPool
 import com.openminis.app.browser.UserAgentProfile
 import com.openminis.app.ui.chat.StandardChatSheet
 import kotlinx.coroutines.launch
-import com.openminis.app.ui.components.DecorativeSpinner
-import com.openminis.app.ui.components.rememberDecorativeTick
-import com.openminis.app.ui.components.decorativePhase
-import com.openminis.app.ui.components.decorativePingPong
-import androidx.compose.ui.graphics.graphicsLayer
 
 /**
  * Bottom sheet presenting the browser tab pool with tab bar, URL bar,
@@ -109,10 +104,7 @@ fun BrowserSheet(
     val canGoBack = selectedTab?.manager?.canGoBack?.collectAsState()?.value ?: false
     val canGoForward = selectedTab?.manager?.canGoForward?.collectAsState()?.value ?: false
     val isAgentBusy = tabPool.isAgentBusy
-    // [ISS-033] The selected tab's own mode (set_user_agent can make it differ
-    // from the default); the default only when no tab is open.
-    val defaultProfile = tabPool.currentUserAgentProfile.collectAsState().value
-    val userAgentProfile = selectedTab?.manager?.profileFlow?.collectAsState()?.value ?: defaultProfile
+    val userAgentProfile = tabPool.currentUserAgentProfile.collectAsState().value
 
     var urlInput by remember(currentURL) { mutableStateOf(currentURL) }
     var showHistory by remember { mutableStateOf(false) }
@@ -343,10 +335,7 @@ fun BrowserSheet(
                 if (isAgentBusy) {
                     AgentBrowsingOverlay(
                         accent = accent,
-                        // [T-android-browser-release-all-semantics] Takeover
-                        // hands the wheel to the user — the page they are
-                        // looking at must stay exactly as it is.
-                        onTakeover = { tabPool.releaseAllTabsToUser() },
+                        onTakeover = { tabPool.releaseAllTabs() },
                     )
                 }
             }
@@ -553,10 +542,12 @@ private fun ToolbarIcon(
 /** Globe icon with a spinning arc border when loading. */
 @Composable
 private fun BrowserAddressBarIcon(isLoading: Boolean, accent: Color) {
-    // [T-android-decorative-anim-perf] Clock only while loading (nothing to
-    // spin otherwise), and the rotation moves to the layer lambda below —
-    // `.rotate(angle)` read the value in composition, recomposing the icon
-    // every frame on top of the spinner's own animation.
+    val transition = rememberInfiniteTransition(label = "addrIcon")
+    val angle by transition.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing)),
+        label = "angle",
+    )
     Box(
         modifier = Modifier.size(24.dp),
         contentAlignment = Alignment.Center,
@@ -568,16 +559,12 @@ private fun BrowserAddressBarIcon(isLoading: Boolean, accent: Color) {
             tint = if (isLoading) accent else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (isLoading) {
-            // [T-android-decorative-anim-perf] DecorativeSpinner, not Material's:
-            // rotating Material's indicator from our clock still left its OWN
-            // InfiniteTransition asking for every frame, which is the whole
-            // reason the chat spinners were swapped. A page load during agent
-            // browsing is long-lived, so this one matters.
-            DecorativeSpinner(
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .size(22.dp)
+                    .rotate(angle),
                 color = accent,
-                modifier = Modifier.size(22.dp),
                 strokeWidth = 1.5.dp,
-                periodMs = 1000,
             )
         }
     }
@@ -586,11 +573,12 @@ private fun BrowserAddressBarIcon(isLoading: Boolean, accent: Color) {
 /** Breathing-light overlay shown when the agent is controlling the browser. */
 @Composable
 private fun AgentBrowsingOverlay(accent: Color, onTakeover: () -> Unit) {
-    // [T-android-decorative-anim-perf] The breathing dot used to rebuild
-    // `accent.copy(alpha = …)` in composition every frame; now the alpha is
-    // a layer property read from the shared tick and the background colour
-    // is constant.
-    val tick = rememberDecorativeTick()
+    val transition = rememberInfiniteTransition(label = "breathing")
+    val breathingAlpha by transition.animateFloat(
+        initialValue = 0.3f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1500), RepeatMode.Reverse),
+        label = "breathingAlpha",
+    )
 
     Box(
         modifier = Modifier
@@ -608,10 +596,7 @@ private fun AgentBrowsingOverlay(accent: Color, onTakeover: () -> Unit) {
             Box(
                 modifier = Modifier
                     .size(8.dp)
-                    .graphicsLayer {
-                        alpha = 0.3f + 0.7f * decorativePingPong(decorativePhase(tick.value, 3000))
-                    }
-                    .background(accent, CircleShape),
+                    .background(accent.copy(alpha = breathingAlpha), CircleShape),
             )
             Spacer(Modifier.width(12.dp))
             Text(

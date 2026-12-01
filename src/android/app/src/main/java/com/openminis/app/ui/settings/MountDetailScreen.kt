@@ -179,7 +179,7 @@ fun MountDetailScreen(
                         )
                     }
                     Spacer(Modifier.width(12.dp))
-                    SettingsSwitch(
+                    Switch(
                         checked = allowWrite,
                         onCheckedChange = { allowWrite = it },
                         // Disable when the OS-level grant itself isn't writable.

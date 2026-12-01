@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.io.PrintWriter
 import java.net.ServerSocket
 import java.net.Socket
@@ -134,10 +136,7 @@ class DebugServer(
         socket.use { s ->
             try {
                 s.soTimeout = 30_000
-                // Byte-level, so the header parser cannot pull body bytes into a
-                // char decoder's buffer and so the body can be read as the exact
-                // Content-Length byte count (see the body read below).
-                val reader = HttpRequestReader(s.getInputStream())
+                val reader = BufferedReader(InputStreamReader(s.getInputStream()))
                 val writer = PrintWriter(s.getOutputStream(), true)
 
                 // Read HTTP request line
@@ -246,23 +245,15 @@ class DebugServer(
                     return
                 }
 
-                // Read body.
-                //
-                // Content-Length counts BYTES, so the loop must too. Reading it
-                // as CharArray off the decoding reader counted CHARACTERS, and
-                // any multi-byte UTF-8 in the body made the two disagree: a
-                // 6-byte "你好" decodes to 2 chars, so the loop kept waiting for
-                // 4 more that were never coming and the request stalled until
-                // one side timed out. Callers saw non-ASCII requests hang while
-                // the identical \u-escaped (all-ASCII) body answered in ~25ms.
-                val body = ByteArray(contentLength)
+                // Read body
+                val body = CharArray(contentLength)
                 var totalRead = 0
                 while (totalRead < contentLength) {
                     val n = reader.read(body, totalRead, contentLength - totalRead)
                     if (n < 0) break
                     totalRead += n
                 }
-                val jsonBody = String(body, 0, totalRead, Charsets.UTF_8)
+                val jsonBody = String(body, 0, totalRead)
 
                 val responseJSON = runBlocking {
                     rpcHandler.handle(jsonBody)

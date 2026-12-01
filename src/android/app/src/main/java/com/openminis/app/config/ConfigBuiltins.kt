@@ -15,17 +15,7 @@ import com.openminis.app.config.fields.PrefsIntField
 import com.openminis.app.config.fields.PrefsLongField
 import com.openminis.app.config.fields.PrefsStringField
 import com.openminis.app.config.fields.ReadOnlyField
-import com.openminis.app.config.readable.ConfigReadable
-import com.openminis.app.config.readable.ConfigReadableRenderer
-import com.openminis.app.config.readable.ConfigReadableStrings
-import com.openminis.app.config.readable.ConfigRefKind
-import com.openminis.app.config.readable.ConfigRefResolver
-import com.openminis.app.config.readable.ConfigValueFormatter
-import com.openminis.app.config.readable.ReadableArg
-import com.openminis.app.config.readable.ReadableThinkingLabels
-import com.openminis.app.data.repository.BackgroundSettingsRepository
 import com.openminis.app.data.repository.ChatRepository
-import com.openminis.app.sandbox.ContainerDns
 import com.openminis.app.data.repository.EnvVarRepository
 import com.openminis.app.data.repository.ProviderRepository
 import com.openminis.app.data.model.ThinkingLevel
@@ -60,14 +50,13 @@ internal object ConfigBuiltins {
         sessionIdProvider: () -> String?,
         backgroundSettings: com.openminis.app.data.repository.BackgroundSettingsRepository? = null,
     ) {
-        installReadable(context, providerRepo)
         registerSelfMeta(r)
         registerSession(r, providerRepo, chatRepo, sessionIdProvider)
         registerAppearance(r, context)
         registerChat(r, context)
         registerBackground(r, backgroundSettings)
         registerLogs(r, context)
-        registerProviderCollections(r, context, providerRepo, envVarRepo)
+        registerProviderCollections(r, providerRepo, envVarRepo)
         registerDefaults(r, providerRepo)
         registerSoul(r, context)
         registerMemory(r, context)
@@ -142,7 +131,6 @@ internal object ConfigBuiltins {
                 access = ConfigAccess.READONLY,
                 risk = ConfigRisk.DESTRUCTIVE,
                 revertable = false,
-                readable = ConfigReadable.notWritable,
                 reader = { ConfigValue.Bool(MinisConfigPermissionStore.isEnabled) },
                 writer = { _ ->
                     throw ConfigError.PermissionDenied(
@@ -176,7 +164,6 @@ internal object ConfigBuiltins {
                 ),
                 risk = ConfigRisk.NORMAL,
                 revertable = true,
-                readable = ConfigReadable(ConfigValueFormatter.EnumLabels(ReadableThinkingLabels.levels)),
                 reader = {
                     val sid = sessionIdProvider()
                     if (sid == null) ConfigValue.Null
@@ -184,7 +171,7 @@ internal object ConfigBuiltins {
                         val session = runBlocking { chatRepo.dao.getSession(sid) }
                         val raw = session?.thinkingOverride
                         val token = if (raw == null) "off" else thinkingLevelToToken(
-                            ThinkingLevel.parseOrNull(raw) ?: ThinkingLevel.OFF
+                            runCatching { ThinkingLevel.valueOf(raw) }.getOrDefault(ThinkingLevel.OFF)
                         )
                         ConfigValue.Str(token)
                     }
@@ -208,7 +195,6 @@ internal object ConfigBuiltins {
                 valueSchema = ConfigSchema.Str(maxLength = 200),
                 risk = ConfigRisk.SENSITIVE,
                 revertable = true,
-                readable = ConfigReadable(ConfigValueFormatter.Ref(ConfigRefKind.ModelSource)),
                 reader = {
                     val sid = sessionIdProvider()
                     if (sid == null) ConfigValue.Str("")
@@ -330,7 +316,6 @@ internal object ConfigBuiltins {
                 prefs = prefs,
                 key = "theme_mode",
                 cases = listOf("system", "light", "dark"),
-                valueLabels = mapOf("system" to "System", "light" to "Light", "dark" to "Dark"),
                 defaultIndex = 0,
             )
         )
@@ -368,18 +353,8 @@ internal object ConfigBuiltins {
                 key = "app_language",
                 defaultValue = "",
                 maxLength = 16,
-                readable = ConfigReadable(ConfigValueFormatter.Custom(::languagePhrase)),
             )
         )
-        // [T-minis-config-coverage] Settings > Appearance > app font size; the
-        // third font axis, same path and tokens as iOS.
-        r.register(fontScaleField(
-            path = "appearance.appFontSize",
-            displayName = "App font size",
-            description = "Base font size for the app's own UI (lists, settings, titles). The chat text has its own two settings: chat.messageFontSize and chat.inputFontSize.",
-            prefs = prefs,
-            key = com.openminis.app.ui.settings.KEY_FONT_APP_BASE,
-        ))
     }
 
     // -- Chat / input --
@@ -405,7 +380,6 @@ internal object ConfigBuiltins {
                 prefs = prefs,
                 key = com.openminis.app.ui.settings.KEY_RETURN_KEY_BEHAVIOR,
                 cases = listOf("newline", "send"),
-                valueLabels = mapOf("newline" to "New line", "send" to "Send"),
                 defaultIndex = 0,
             )
         )
@@ -426,6 +400,10 @@ internal object ConfigBuiltins {
         // (Compose recomposes immediately, no manual cache invalidation
         // needed on Android — there is no analogue to iOS
         // FontSettings.messageBaseScale .Published cache).
+        val appearancePrefs = context.getSharedPreferences(
+            com.openminis.app.ui.settings.PREF_APPEARANCE,
+            Context.MODE_PRIVATE,
+        )
         r.register(
             PrefsBoolField(
                 path = "chat.toolPreview",
@@ -612,7 +590,6 @@ internal object ConfigBuiltins {
             valueSchema = ConfigSchema.StrEnum(cases),
             risk = ConfigRisk.NORMAL,
             revertable = true,
-            readable = ConfigReadable(ConfigValueFormatter.EnumLabels(fontScaleLabels)),
             reader = {
                 val level = prefs.getInt(key, 0)
                 val token = when (level) {
@@ -711,7 +688,6 @@ internal object ConfigBuiltins {
                 valueSchema = ConfigSchema.Bool,
                 risk = ConfigRisk.NORMAL,
                 revertable = true,
-                readable = ConfigReadable(ConfigValueFormatter.Bool()),
                 reader = {
                     ConfigValue.Bool(com.openminis.app.logging.AppLogger.isEnabled(context))
                 },
@@ -728,17 +704,10 @@ internal object ConfigBuiltins {
 
     private fun registerProviderCollections(
         r: ConfigRegistry,
-        context: Context,
         providerRepo: ProviderRepository,
         envVarRepo: EnvVarRepository,
     ) {
-        r.register(ProvidersCollection(providerRepo, envVarRepo, context.applicationContext))
-        // [T-minis-config-coverage] Sub agents are global, so the collection
-        // keys its children by id and needs one flat `order` field. The
-        // summary is what `get subagents` returns. Same surface as iOS.
-        r.register(com.openminis.app.config.collections.SubAgentsCollection(providerRepo))
-        r.register(com.openminis.app.config.collections.SubAgentsCollection.orderField(providerRepo))
-        r.register(com.openminis.app.config.collections.SubAgentsCollection.summaryField(providerRepo))
+        r.register(ProvidersCollection(providerRepo, envVarRepo))
         r.register(ModelsCollection(providerRepo))
         r.register(GroupsCollection(providerRepo))
         r.register(EnvVarsCollection(envVarRepo))
@@ -826,7 +795,7 @@ internal object ConfigBuiltins {
             ReadOnlyField(
                 path = "envvars",
                 displayName = "Environment variables (summary)",
-                description = "Read-only list of env var keys with note, createdAt and enabled. Values are never exposed.",
+                description = "Read-only list of env var keys with note and createdAt. Values are never exposed.",
                 valueSchema = ConfigSchema.Json,
                 reader = {
                     ConfigValue.Arr(
@@ -836,7 +805,6 @@ internal object ConfigBuiltins {
                                     "key" to ConfigValue.Str(e.key),
                                     "note" to ConfigValue.Str(e.note),
                                     "created_at" to ConfigValue.Str(isoFormatter.format(Date(e.createdAt))),
-                                    "enabled" to ConfigValue.Bool(e.enabled),
                                 )
                             )
                         }
@@ -860,7 +828,6 @@ internal object ConfigBuiltins {
                 valueSchema = ConfigSchema.Bool,
                 risk = ConfigRisk.SENSITIVE,
                 revertable = true,
-                readable = ConfigReadable(ConfigValueFormatter.Bool()),
                 reader = { ConfigValue.Bool(com.openminis.app.data.EnvVarPrivacyStore.isEnabled) },
                 writer = { v ->
                     val b = (v as? ConfigValue.Bool)?.value
@@ -937,7 +904,6 @@ internal object ConfigBuiltins {
                 valueSchema = ConfigSchema.Str(maxLength = 200),
                 risk = ConfigRisk.SENSITIVE,
                 revertable = true,
-                readable = ConfigReadable(ConfigValueFormatter.Ref(ConfigRefKind.Group)),
                 reader = { ConfigValue.Str(repo.defaultPrimaryGroupId ?: "") },
                 writer = { v ->
                     val s = (v as? ConfigValue.Str)?.value ?: throw ConfigError.TypeMismatch("string")
@@ -960,7 +926,6 @@ internal object ConfigBuiltins {
                 valueSchema = ConfigSchema.Str(maxLength = 200),
                 risk = ConfigRisk.SENSITIVE,
                 revertable = true,
-                readable = ConfigReadable(ConfigValueFormatter.Ref(ConfigRefKind.Group)),
                 reader = { ConfigValue.Str(repo.defaultSubGroupId ?: "") },
                 writer = { v ->
                     val s = (v as? ConfigValue.Str)?.value ?: throw ConfigError.TypeMismatch("string")
@@ -983,7 +948,6 @@ internal object ConfigBuiltins {
                 valueSchema = ConfigSchema.Array(ConfigSchema.Str()),
                 risk = ConfigRisk.SENSITIVE,
                 revertable = true,
-                readable = ConfigReadable(ConfigValueFormatter.RefList(ConfigRefKind.ModelEntry, ordered = false)),
                 reader = {
                     // [T-android-agentloop-dirty-data-skip] Filter out ids that no
                     // longer match a real model entry (legacy bare-UUID / deleted
@@ -1025,7 +989,6 @@ internal object ConfigBuiltins {
                 valueSchema = ConfigSchema.Array(ConfigSchema.Str()),
                 risk = ConfigRisk.SENSITIVE,
                 revertable = true,
-                readable = ConfigReadable(ConfigValueFormatter.RefList(ConfigRefKind.Group, ordered = false)),
                 reader = {
                     // [T-android-agentloop-dirty-data-skip] Skip ids that no
                     // longer match a real group (deleted / legacy bare UUID).
@@ -1067,77 +1030,6 @@ internal object ConfigBuiltins {
     // unrelated fields (incl. the on-disk `emoji` value that survives
     // for round-trip) are preserved when one field changes.
 
-    /**
-     * [T-android-soul-icon-config-images] Resolve a config-supplied image
-     * source to the stored inline data URI.
-     *
-     * Throws [ConfigError.InvalidValue] with actionable text on every failure
-     * path — this runs on behalf of a model, and "invalid value" with no
-     * detail just produces another wrong guess.
-     */
-    private fun resolveSoulIconImage(context: Context, raw: String): String {
-        val icon = com.openminis.app.agent.SoulIcon
-        val bytes: ByteArray = when (val src = icon.classifySource(raw)) {
-            is com.openminis.app.agent.SoulIcon.Source.Unsupported ->
-                throw ConfigError.InvalidValue(src.reason)
-
-            is com.openminis.app.agent.SoulIcon.Source.Bytes -> src.data
-
-            is com.openminis.app.agent.SoulIcon.Source.LinuxPath -> {
-                val root = icon.ALLOWED_LINUX_ROOTS.firstOrNull {
-                    src.path == it || src.path.startsWith("$it/")
-                } ?: throw ConfigError.InvalidValue(
-                    "path must be inside one of ${icon.ALLOWED_LINUX_ROOTS.joinToString(", ")}",
-                )
-                // resolveSessionHostPath, NOT resolveHostPath: the global
-                // bindMounts map is only populated once a shell has booted
-                // this session (and is last-writer-wins across sessions), so
-                // resolving through it fails outright when the user hasn't
-                // run a command yet — which is exactly the state a config
-                // write from the UI arrives in.
-                val sid = ChatViewModelStore.activeSessionId
-                    ?: throw ConfigError.InvalidValue(
-                        "no active session — open a chat first, or pass the image inline as a data URI",
-                    )
-                val kernel = com.openminis.app.sandbox.PRootKernel
-                val hostRoot = kernel.resolveSessionHostPath(sid, root, context)
-                    ?: throw ConfigError.InvalidValue("could not resolve $root on this device")
-                val hostFile = kernel.resolveSessionHostPath(sid, src.path, context)
-                    ?: throw ConfigError.InvalidValue("could not resolve ${src.path}")
-                // Canonicalise BOTH sides before comparing, so a symlink
-                // inside an allowed directory cannot point out of it and a
-                // `..` segment cannot walk out of the sandbox.
-                if (!icon.isContained(hostFile, hostRoot)) {
-                    throw ConfigError.InvalidValue("${src.path} resolves outside $root")
-                }
-                if (!hostFile.isFile) {
-                    throw ConfigError.InvalidValue("${src.path} does not exist")
-                }
-                runCatching { hostFile.readBytes() }.getOrElse {
-                    throw ConfigError.InvalidValue("could not read ${src.path}")
-                }
-            }
-        }
-
-        val bitmap = runCatching {
-            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        }.getOrNull() ?: throw ConfigError.InvalidValue(
-            "that data isn't a decodable image (png / jpeg / webp / gif are supported; svg is not)",
-        )
-
-        // Same encoder the Settings picker uses, so crop / downscale / size
-        // rules are shared by construction rather than by copy.
-        return when (val r = icon.encode(bitmap)) {
-            is com.openminis.app.agent.SoulIcon.EncodeResult.Success -> r.dataUri
-            is com.openminis.app.agent.SoulIcon.EncodeResult.Failure -> when (r.reason) {
-                com.openminis.app.agent.SoulIcon.Rejection.TOO_LARGE ->
-                    throw ConfigError.InvalidValue("that image is too large to store inline")
-                com.openminis.app.agent.SoulIcon.Rejection.UNREADABLE ->
-                    throw ConfigError.InvalidValue("that image could not be processed")
-            }
-        }
-    }
-
     private fun registerSoul(r: ConfigRegistry, context: Context) {
         // Length cap is language-aware now (Chinese ≤ 1600 chars OR
         // English ≤ 1000 words); see [com.openminis.app.agent.SoulStore.isOverLimit].
@@ -1167,7 +1059,6 @@ internal object ConfigBuiltins {
                 valueSchema = ConfigSchema.Str(maxLength = 64),
                 risk = ConfigRisk.SENSITIVE,
                 revertable = true,
-                readable = ConfigReadable(ConfigValueFormatter.Text()),
                 reader = {
                     val meta = loadCurrent().metadata
                     ConfigValue.Str(meta.name)
@@ -1184,93 +1075,6 @@ internal object ConfigBuiltins {
             )
         )
 
-        // [T-android-soul-custom-icon][T-android-soul-icon-config-images]
-        //
-        // Accepts an emoji OR an image, matching iOS `fe2f3ae8b`. An address
-        // (minis:// or a /var/minis path) is only an import source: it is
-        // resolved, re-encoded through the SAME SoulIcon.encode the Settings
-        // picker uses, and only the RESULT is stored inline — so the source
-        // file can be deleted afterwards and the icon survives attachment
-        // cleanup and syncing to another device.
-        //
-        // Reading is summarized, never dumped: a stored image reports as
-        // "<image>" so `minis-config get` cannot flood the context with
-        // base64. For the same reason the field is NOT revertable — the audit
-        // log holds "<image>" rather than the bytes, so there is nothing to
-        // restore from and offering a revert button would be a lie.
-        r.register(
-            ClosureField(
-                path = "soul.icon",
-                displayName = "Soul icon",
-                // The description IS the API doc — `minis-config topic-help
-                // soul` prints it verbatim. It leads with every word a user
-                // might use for this (icon / avatar / persona image /
-                // 角色形象 / 头像) because they are all this ONE field, and a
-                // model that doesn't match the wording will otherwise report
-                // the capability as missing.
-                description = "The Soul's identity icon — also called its avatar, its persona image, or its " +
-                    "character image (中文：角色形象 / 图标 / 头像). All of those refer to THIS one setting; " +
-                    "there is no separate avatar field. Shown beside the assistant name in the chat header " +
-                    "and on the Soul settings card.\n" +
-                    "\n" +
-                    "EMOJI\n" +
-                    "  A single emoji, e.g. \"⚡\". An empty string \"\" restores the default sparkle.\n" +
-                    "\n" +
-                    "IMAGE — any of these forms:\n" +
-                    "  • data URI: data:image/png;base64,iVBORw0KGgo...\n" +
-                    "  • bare base64 (no data: prefix) — auto-detected\n" +
-                    "  • minis:// resource, e.g. minis://attachments/icon.png\n" +
-                    "  • a path inside the minis directories, e.g. /var/minis/attachments/icon.png\n" +
-                    "  Remote http(s) URLs are NOT supported on Android — download the file first, " +
-                    "then pass its path.\n" +
-                    "\n" +
-                    "TRANSPARENCY — not required. Opaque images (a JPEG, a flattened PNG) are fine; " +
-                    "the icon renders with rounded corners, so it still reads as a normal small avatar. " +
-                    "Transparency is preserved when the source has it.\n" +
-                    "\n" +
-                    "PROCESSING — identical to picking an image in Settings → Soul: centre-cropped to a " +
-                    "square, downscaled to ${com.openminis.app.agent.SoulIcon.STORED_PIXELS}×" +
-                    "${com.openminis.app.agent.SoulIcon.STORED_PIXELS}, re-encoded as PNG and stored inline.\n" +
-                    "\n" +
-                    "READING — `get soul.icon` returns \"<image>\" for an image, never the base64.\n" +
-                    "\n" +
-                    "EXAMPLES (the value is JSON, so the string needs its own quotes)\n" +
-                    "  minis-config set soul.icon '\"⚡\"'\n" +
-                    "  minis-config set soul.icon '\"minis://attachments/icon.png\"'\n" +
-                    "  minis-config set soul.icon '\"\"'   # back to the default sparkle",
-                // No maxLength: an inline data URI is far longer than any cap
-                // that would make sense stated in characters. The real bound
-                // is SoulIcon.MAX_DATA_URI_CHARS, enforced by the encoder.
-                valueSchema = ConfigSchema.Str(),
-                risk = ConfigRisk.SENSITIVE,
-                revertable = false,
-                readable = ConfigReadable(ConfigValueFormatter.Image),
-                reader = {
-                    val raw = loadCurrent().metadata.icon
-                    ConfigValue.Str(
-                        if (com.openminis.app.agent.SoulIcon.isDataUri(raw)) "<image>" else raw,
-                    )
-                },
-                writer = { v ->
-                    val raw = (v as? ConfigValue.Str)?.value
-                        ?: throw ConfigError.TypeMismatch("string")
-                    val trimmed = raw.trim()
-                    val cur = loadCurrent()
-                    val next = when {
-                        // Empty clears back to the default sparkle.
-                        trimmed.isEmpty() -> ""
-
-                        // A single emoji stays verbatim.
-                        com.openminis.app.agent.SoulIcon.graphemeClusters(trimmed).size == 1 &&
-                            com.openminis.app.agent.SoulIcon.isEmojiGlyph(trimmed) -> trimmed
-
-                        else -> resolveSoulIconImage(context, trimmed)
-                    }
-                    saveCurrent(cur.copy(metadata = cur.metadata.copy(icon = next)))
-                },
-            )
-        )
-
         r.register(
             ClosureField(
                 path = "soul.style",
@@ -1279,7 +1083,6 @@ internal object ConfigBuiltins {
                 valueSchema = ConfigSchema.Str(maxLength = 256),
                 risk = ConfigRisk.SENSITIVE,
                 revertable = true,
-                readable = ConfigReadable(ConfigValueFormatter.Text(preview = 60)),
                 reader = {
                     val meta = loadCurrent().metadata
                     ConfigValue.Str(meta.style)
@@ -1302,11 +1105,6 @@ internal object ConfigBuiltins {
                 valueSchema = ConfigSchema.StrEnum(listOf("auto", "zh", "en")),
                 risk = ConfigRisk.SENSITIVE,
                 revertable = true,
-                // Label = the iOS key for the same field, so both read alike.
-                readable = ConfigReadable(
-                    ConfigValueFormatter.EnumLabels(mapOf("auto" to "Automatic", "zh" to "Chinese", "en" to "English")),
-                    label = "Soul language preference",
-                ),
                 reader = {
                     val cur = loadCurrent()
                     // Older files may be missing the lang frontmatter
@@ -1337,7 +1135,6 @@ internal object ConfigBuiltins {
                 valueSchema = ConfigSchema.Str(),
                 risk = ConfigRisk.SENSITIVE,
                 revertable = true,
-                readable = ConfigReadable(ConfigValueFormatter.LongText, label = "Soul personality body"),
                 reader = {
                     ConfigValue.Str(loadCurrent().body)
                 },

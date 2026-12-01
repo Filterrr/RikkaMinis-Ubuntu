@@ -87,34 +87,6 @@ class PersistentShell(
     @Volatile
     private var pendingCallback: CommandCallback? = null
 
-    /**
-     * [T-android-shell-marker-chunk-split] Tail of the previous read held back
-     * so a marker split across two `read()` calls is still found. Only ever
-     * touched by the single reader thread.
-     */
-    private var carryOver: String = ""
-
-    /**
-     * [T-android-shell-timeout-pgid] Whether the guest has `setsid`. Resolved
-     * once per shell; when absent the wrapper is skipped and a timeout falls
-     * back to recycling the shell without a targeted kill.
-     */
-    @Volatile
-    private var setsidAvailable: Boolean = true
-
-    /**
-     * Drop our own control markers from text handed to the caller, so the
-     * `__MINIS_PGID_…__` line the wrapper prints never reaches the agent or
-     * the user as command output.
-     */
-    private fun stripControlMarkers(text: String, marker: String): String {
-        val prefix = ForegroundCommandGroup.pgidMarkerPrefix(marker)
-        if (!text.contains(prefix)) return text
-        return text.lineSequence()
-            .filterNot { it.contains(prefix) }
-            .joinToString("\n")
-    }
-
     val isAlive: Boolean
         get() = process?.isAlive == true
 
@@ -217,114 +189,16 @@ class PersistentShell(
         }
 
         try {
-            withContext(Dispatchers.IO) {
-                // [T-android-seccomp-selfheal / GH#186] The guest /bin/sh is
-                // itself a dynamically linked binary, so on an affected kernel
-                // it can die during dynamic linking before it ever reads a
-                // command — the shell simply never comes up, which surfaces to
-                // the user as "[Shell not running] (exit code: -1)". Give it
-                // one retry with PROOT_NO_SECCOMP=1 under the same narrow
-                // conditions used for one-shot commands.
-                //
-                // Timed around startProcess() (which sleeps 200ms before
-                // returning): if the shell is already dead when it returns, it
-                // died during that window, i.e. essentially instantly.
-                val spawnedAt = System.currentTimeMillis()
-                startProcess()
-                val aliveMs = System.currentTimeMillis() - spawnedAt
-
-                if (!useNoSeccomp && !isAlive) {
-                    val exit = runCatching { process?.exitValue() }.getOrNull() ?: lastExitCode
-                    if (SeccompFallbackPolicy.shouldRetryWithoutSeccomp(
-                            exitCode = exit,
-                            durationMs = aliveMs,
-                            producedOutput = false,
-                            alreadyRetried = false,
-                        )
-                    ) {
-                        com.openminis.app.logging.AppLogger.warning(
-                            TAG,
-                            SeccompFallbackPolicy.retryLogLine(exit, aliveMs, "persistent shell startup"),
-                        )
-                        // Sticky for this shell's lifetime: every later respawn
-                        // keeps the workaround instead of rediscovering it.
-                        useNoSeccomp = true
-                        startProcess()
-                        if (isAlive) {
-                            com.openminis.app.logging.AppLogger.warning(
-                                TAG,
-                                "[proot-retry] persistent shell came up with " +
-                                    "${SeccompFallbackPolicy.NO_SECCOMP_ENV}=1 — this device " +
-                                    "needs the seccomp workaround (GH#186)",
-                            )
-                        }
-                    }
-                }
-            }
-        } catch (t: Throwable) {
-            // [T-android-shell-spawn-outcome] Previously swallowed: the only
-            // handler here was `finally { isStarting.set(false) }`, so a throw
-            // out of startProcess() (ProcessBuilder.start() IOException —
-            // ENOENT on the proot binary, EACCES, EAGAIN under memory
-            // pressure) unwound with NOTHING written anywhere. The caller then
-            // saw isAlive == false and reported the generic "[Shell not
-            // running]", which is exactly the dead end the field reports keep
-            // hitting. Record it and rethrow — swallowing the cause is what
-            // made this class of failure undiagnosable.
-            com.openminis.app.logging.AppLogger.error(
-                TAG,
-                "spawn threw: ${t.javaClass.simpleName}: ${t.message}",
-            )
-            throw t
+            withContext(Dispatchers.IO) { startProcess() }
         } finally {
             isStarting.set(false)
         }
-        // [T-android-env-first-turn] A shell that just came up has an empty
-        // environment, whether this was the first spawn or a respawn after a
-        // death. Replay whatever snapshot the coordinator last handed us, so
-        // the env cannot be lost by a process swap the caller never sees.
-        // Outside the finally: only worth doing when we actually started.
-        replayEnvironmentIfAny()
     }
-
-    /**
-     * [T-android-seccomp-selfheal / GH#186] Once the seccomp workaround proves
-     * necessary on this device, keep it for every subsequent respawn of this
-     * shell. Without stickiness the shell would crash-and-retry on every
-     * restart, doubling startup latency for exactly the users already hitting
-     * the bug.
-     */
-    @Volatile
-    private var useNoSeccomp = false
 
     private fun startProcess() {
         Log.i(TAG, "Starting persistent shell process")
 
         val rootfsManager = RootfsManager.getInstance(context)
-
-        // [T-android-shell-death-diagnosability] One-line spawn context in the
-        // FILE log. Field reports of "[Shell not running] (exit code: -1)" have
-        // had two distinct causes already (missing proot ELF loaders after
-        // bc2566b2, and at least one custom-ROM death we couldn't classify),
-        // and a user log that only says "process exited" cannot tell them
-        // apart. Loader presence is the first thing to rule out: without
-        // PROOT_LOADER, proot bare-execve's rootfs busybox and SELinux kills
-        // it on Android 10+ (see a25d93f7).
-        com.openminis.app.logging.AppLogger.info(
-            TAG,
-            "spawn ctx: proot=${rootfsManager.prootBinary.exists()} " +
-                "rootfs=${File(rootfsManager.rootfsDir, "bin/busybox").exists()} " +
-                "loader64=${PRootKernel.prootLoaderPath.isNotEmpty()} " +
-                "loader32=${PRootKernel.prootLoader32Path.isNotEmpty()}",
-        )
-        // Fresh capture per process incarnation — a respawned shell must not
-        // report its predecessor's dying output as its own.
-        synchronized(outputTail) {
-            outputHead.setLength(0)
-            outputTail.setLength(0)
-            outputTotal = 0
-        }
-        lastExitCode = null
 
         val cmd = mutableListOf<String>()
         cmd.add(rootfsManager.prootBinary.absolutePath)
@@ -357,12 +231,10 @@ class PersistentShell(
         if (handlers.isNotEmpty()) {
             cmd.add("--native-offload=${NativeOffloadServer.socketName}:${handlers.joinToString(",")}")
         }
-        // [FEAT-261021-11] Shell transparent forwarding (see PRootKernel).
-        cmd.addAll(com.openminis.app.network.ShellTransparentNet.prootArgs(rootfsManager.prootBinary))
 
         cmd.add("/bin/sh")
 
-        val debugOffload = com.openminis.app.BuildConfig.DEV_TOOLS
+        val debugOffload = com.openminis.app.BuildConfig.DEBUG
 
         val processBuilder = ProcessBuilder(cmd)
         // In debug builds we want proot's native_offload stderr logs in
@@ -398,19 +270,8 @@ class PersistentShell(
         for ((key, value) in PRootKernel.customEnvironment) {
             env[key] = value
         }
-        // [T-net-android-phase3] Settings > Network "Shell" route: proxy
-        // variables for the local entry (empty = direct, unchanged). Before
-        // the caller's / user's own variables, which may override them.
-        env.putAll(com.openminis.app.network.NetworkShellEnvironment.proxyVariables())
 
-        // [T-android-seccomp-selfheal / GH#186] Applied last so nothing above
-        // can clobber it once this device is known to need it.
-        if (useNoSeccomp) {
-            env[SeccompFallbackPolicy.NO_SECCOMP_ENV] = SeccompFallbackPolicy.NO_SECCOMP_VALUE
-        }
-
-        // [T-shell-stall-yes-head] SIGPIPE unblocked in the child; see SpawnSignalMask.
-        val p = SpawnSignalMask.start(processBuilder)
+        val p = processBuilder.start()
         process = p
         // [hud-truthful-sampler] Register the PRoot tracer PID so the live
         // CPU/MEM HUD attributes guest CPU/RSS to the process that actually
@@ -449,80 +310,8 @@ class PersistentShell(
             Thread.sleep(200)
         } catch (_: InterruptedException) {}
 
-        // [T-android-shell-spawn-outcome] Record the OUTCOME of the spawn, not
-        // just that one was attempted. "Starting persistent shell process"
-        // followed by silence is the signature every field report has, and it
-        // cannot distinguish "proot is running fine" from "proot exited during
-        // the 200ms window" — the two cases that lead to completely different
-        // investigations. Logged to the FILE log (AppLogger, not Log.i) because
-        // that is what a user can actually send us; logcat is gone by then.
-        val alive = isAlive
-        val exit = runCatching { process?.exitValue() }.getOrNull()
-        val early = synchronized(outputTail) { outputHead.toString().take(300) }
-        com.openminis.app.logging.AppLogger.info(
-            TAG,
-            "spawn outcome: alive=$alive" +
-                (if (exit != null) " exit=$exit" else "") +
-                " loader=${PRootKernel.prootLoaderPath.isNotEmpty()}" +
-                " noSeccomp=$useNoSeccomp" +
-                (if (early.isNotEmpty()) " early=${early.replace('\n', '|')}" else ""),
-        )
         Log.i(TAG, "Persistent shell started")
     }
-
-    /**
-     * [T-android-shell-death-diagnosability] Captured shell output for
-     * premature-death reporting, including chunks that arrive with no pending
-     * callback — which readLoop previously discarded outright. In release
-     * builds stderr is merged into stdout (redirectErrorStream), so proot's
-     * dying words land exactly in that discarded window.
-     *
-     * HEAD + rolling TAIL, not tail-only. The first crDroid field log proved
-     * tail-only insufficient: proot prints its one-line cause FIRST ("proot
-     * error: …") and then talloc_enable_leak_report() dumps a multi-KB
-     * allocation tree at exit — which evicted the cause and left us staring at
-     * HandlerEntry leak rows. The head is where the answer lives; the tail
-     * still shows how it ended.
-     */
-    private val outputHead = StringBuilder()
-    private val outputTail = StringBuilder()
-    private var outputTotal = 0
-
-    private fun appendTail(text: String) {
-        synchronized(outputTail) {
-            outputTotal += text.length
-            if (outputHead.length < OUTPUT_HEAD_MAX) {
-                outputHead.append(text.take(OUTPUT_HEAD_MAX - outputHead.length))
-            }
-            outputTail.append(text)
-            val over = outputTail.length - OUTPUT_TAIL_MAX
-            if (over > 0) outputTail.delete(0, over)
-        }
-    }
-
-    /**
-     * Captured output (trimmed) for premature-death reporting: the head (where
-     * proot's error line lives), plus the tail when output outgrew the head
-     * window, with the elided middle marked.
-     */
-    fun deathTail(): String = synchronized(outputTail) {
-        val head = outputHead.toString().trim()
-        if (outputTotal <= OUTPUT_HEAD_MAX) return head // head holds everything
-        // Tail buffer starts at byte (outputTotal - tail.length); the head
-        // covers [0, OUTPUT_HEAD_MAX). Drop any overlap from the tail so the
-        // two windows concatenate without duplication.
-        val overlap = OUTPUT_HEAD_MAX - (outputTotal - outputTail.length)
-        val tail = outputTail.substring(overlap.coerceIn(0, outputTail.length)).trim()
-        if (tail.isEmpty()) return head
-        val elided = (-overlap).coerceAtLeast(0)
-        val sep = if (elided > 0) "\n…[$elided bytes elided]…\n" else "\n"
-        "$head$sep$tail"
-    }
-
-    /** Exit code of the dead shell process, when known. */
-    @Volatile
-    var lastExitCode: Int? = null
-        private set
 
     private fun readLoop(p: Process) {
         // [fix/marker-chunk-boundary] Cross-chunk tail buffer. A single
@@ -535,22 +324,10 @@ class PersistentShell(
         try {
             val buffer = ByteArray(4096)
             val stream = p.inputStream
-            // [T-android-pshell-utf8-split] A read boundary can fall inside a
-            // multi-byte character; decoding each read on its own turned both
-            // halves into U+FFFD. The decoder keeps the unfinished bytes for
-            // the next read. Markers are matched on the decoded text below and
-            // are ASCII, so this does not change how they are found.
-            val decoder = Utf8StreamDecoder()
             while (true) {
                 val n = stream.read(buffer)
-                // End of stream: what is left of a cut character goes through
-                // the same path as any other text, once.
-                val text = if (n < 0) decoder.finish() else decoder.decode(buffer, 0, n)
-                if (text.isEmpty()) {
-                    if (n < 0) break
-                    continue
-                }
-                appendTail(text)
+                if (n < 0) break
+                val text = String(buffer, 0, n, StandardCharsets.UTF_8)
 
                 val cb = pendingCallback
                 if (cb != null) {
@@ -589,21 +366,6 @@ class PersistentShell(
             cb.finishOnce(cb.output.toString(), -1, cb.truncated)
             pendingCallback = null
         }
-
-        // [T-android-shell-death-diagnosability] Name the cause in the FILE
-        // log. exitValue distinguishes death classes (signal deaths are
-        // 128+n: 132=SIGILL, 139=SIGSEGV, 159=SIGSYS/seccomp), and the tail
-        // carries proot's own error line in release builds. Without these,
-        // a field log reads "started → exited" 25ms apart and is
-        // unactionable — precisely the shape of the crDroid report.
-        val exit = runCatching { p.waitFor() }.getOrNull()
-        lastExitCode = exit
-        val tail = deathTail()
-        com.openminis.app.logging.AppLogger.error(
-            TAG,
-            "shell process exited code=$exit" +
-                (if (tail.isNotEmpty()) " capture=${tail.take(1200)}" else " capture=(no output)"),
-        )
 
         process = null
         stdinWriter = null
@@ -749,14 +511,7 @@ class PersistentShell(
             }
 
             if (result == null) {
-                // [T-android-shell-timeout-pgid] Issue #358. The old code
-                // here did nothing but drop the callback — "cancel pending,
-                // but don't kill the shell" — and the runaway kept running in
-                // this REUSED shell, still writing to stdout. /bin/sh reads
-                // stdin serially, so every later command in the session just
-                // queued behind it and burned its own timeout, `echo alive`
-                // included. That is the reported permanent wedge.
-                val cb = pendingCallback
+                // Timeout — cancel pending, but don't kill the shell
                 pendingCallback = null
                 CommandResult("[Command timed out after ${timeout / 1000}s]", 124)
             } else {
@@ -783,48 +538,7 @@ class PersistentShell(
         envVars: Map<String, String>,
         previousKeys: Set<String> = emptySet(),
     ) {
-        // [T-android-env-first-turn] Remember the snapshot BEFORE the liveness
-        // check, and remember it even if the write below fails.
-        //
-        // This is the first-turn bug. The old code opened with
-        // `if (!isAlive) return` and told the caller nothing, so on a cold
-        // start the sequence was:
-        //
-        //   1. the lease spawns shell #1 while PROOT_LOADER is still unset,
-        //      and SELinux kills it (`execve("/bin/sh"): Permission denied`);
-        //   2. the coordinator exports the user's env into that corpse — this
-        //      method returns silently, and the coordinator nonetheless records
-        //      the keys in lastInjectedKeys as though they had landed;
-        //   3. executeCommand() calls ensureStarted(), which quietly spawns
-        //      shell #2 — a brand new process that never saw an `export`.
-        //
-        // The command then ran with no env at all, which is exactly the
-        // reported "first tool call has no environment variables, retrying
-        // works". Retrying worked because by then a live shell existed and
-        // step 2 actually wrote to it.
-        //
-        // Holding the snapshot on the shell lets startProcess() replay it into
-        // whatever process comes up next, so a respawn can no longer silently
-        // drop the user's environment.
-        pendingEnv = envVars
-        pendingEnvPreviousKeys = previousKeys
         if (!isAlive) return
-        writeEnvironment(envVars, previousKeys)
-    }
-
-    /**
-     * [T-android-env-first-turn] The snapshot last handed to
-     * [applyEnvironment], replayed by [startProcess] into every subsequent
-     * shell incarnation.
-     */
-    private var pendingEnv: Map<String, String> = emptyMap()
-    private var pendingEnvPreviousKeys: Set<String> = emptySet()
-
-    /** Actually write the exports. Assumes the shell is up. */
-    private suspend fun writeEnvironment(
-        envVars: Map<String, String>,
-        previousKeys: Set<String>,
-    ) {
         val writer = stdinWriter ?: return
         withContext(Dispatchers.IO) {
             try {
@@ -841,55 +555,6 @@ class PersistentShell(
                 Log.w(TAG, "Failed to apply env vars: ${e.message}")
             }
         }
-    }
-
-    /**
-     * [T-android-env-first-turn] Re-export the remembered snapshot into a
-     * freshly spawned process. A respawn is a NEW `/bin/sh` with an empty
-     * environment, so without this the exports written to the previous
-     * incarnation are simply gone.
-     *
-     * `previousKeys` is deliberately empty: the new process has nothing to
-     * unset, and replaying the old unset list would be a no-op at best.
-     */
-    private suspend fun replayEnvironmentIfAny() {
-        if (pendingEnv.isEmpty()) return
-        if (!isAlive) return
-        writeEnvironment(pendingEnv, previousKeys = emptySet())
-    }
-
-    /**
-     * [T-stop-choice] "Stop Current Tool Only": kill the command running now
-     * and nothing else - the shell stays, and so does any work detached with
-     * setsid/nohup (it left this command's group; see ForegroundCommandGroup).
-     *
-     * The signal goes from the host: proot does not virtualise pids, so the
-     * group id the wrapper reported is the host's. Writing a kill into stdin,
-     * as the timeout path does, cannot work here because `/bin/sh` reads its
-     * next line only after the foreground command returns. Once the group is
-     * dead the shell prints the done marker as usual and the call returns with
-     * whatever the command had written.
-     *
-     * Without a group id (no setsid in the guest, or the wrapper has not
-     * reported yet) this one shell is recycled instead.
-     *
-     * @return whether a command was running.
-     */
-    fun interruptForeground(): Boolean {
-        val cb = pendingCallback ?: return false
-        val pgid = cb.pgid
-        if (pgid != null && pgid > 1) {
-            val sent = runCatching {
-                android.system.Os.kill(-pgid, android.system.OsConstants.SIGKILL)
-            }.onFailure { Log.w(TAG, "interrupt: kill -$pgid failed: ${it.message}") }.isSuccess
-            if (sent) {
-                Log.i(TAG, "[stop-tool] killed foreground process group $pgid")
-                return true
-            }
-        }
-        Log.i(TAG, "[stop-tool] no process group to kill (pgid=$pgid) - recycling this shell")
-        stop()
-        return true
     }
 
     /**

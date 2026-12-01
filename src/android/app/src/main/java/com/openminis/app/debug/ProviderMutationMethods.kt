@@ -201,8 +201,7 @@ internal object ProviderMutationMethods {
         val baseURL = instance.effectiveBaseURL ?: when (instance.providerType) {
             ProviderType.anthropic -> "https://api.anthropic.com"
             ProviderType.gemini -> "https://generativelanguage.googleapis.com"
-            // [T-android-provider-type-parity] Responses API shares the host.
-            ProviderType.openAI, ProviderType.openAIResponses -> "https://api.openai.com/v1"
+            ProviderType.openAI -> "https://api.openai.com/v1"
             ProviderType.openRouter -> "https://openrouter.ai/api/v1"
             ProviderType.xAI -> "https://api.x.ai/v1"
             ProviderType.kimiCode -> "https://api.kimi.com/coding/v1"
@@ -239,8 +238,7 @@ internal object ProviderMutationMethods {
         val key = repo.loadAnyUsableApiKey(id)
         when (instance.providerType) {
             ProviderType.anthropic -> if (!key.isNullOrEmpty()) builder.header("x-api-key", key).header("anthropic-version", "2023-06-01")
-            ProviderType.openAI, ProviderType.openAIResponses ->
-                if (!key.isNullOrEmpty()) builder.header("Authorization", "Bearer $key")
+            ProviderType.openAI -> if (!key.isNullOrEmpty()) builder.header("Authorization", "Bearer $key")
             ProviderType.openRouter -> if (!key.isNullOrEmpty()) builder.header("Authorization", "Bearer $key")
             ProviderType.gemini -> { /* key in URL */ }
             // xAI: OpenAI-compat bearer header. Manual API key OR OAuth
@@ -437,12 +435,8 @@ internal object ProviderMutationMethods {
 
         val before = repo.entriesFor(instanceId).map { it.baseModel.id }.toSet()
         val start = System.currentTimeMillis()
-        var outcome: com.openminis.app.data.repository.ProviderRepository.ModelRefreshOutcome? = null
         try {
-            // [T-codex-dynamic-discovery GH#319] Mirror the in-app Refresh
-            // button, which forces. Defaulted false so existing callers of this
-            // RPC keep exercising the cached path.
-            outcome = repo.refreshModels(instance, forceRefresh = params.optBoolean("forceRefresh", false))
+            repo.refreshModels(instance)
         } catch (e: Exception) {
             throw RPCException(-32000, "refreshModels failed: ${e.message}")
         }
@@ -455,12 +449,6 @@ internal object ProviderMutationMethods {
             put("disappeared", disappeared)
             put("total", after.size)
             put("durationMs", System.currentTimeMillis() - start)
-            // [T-android-model-refresh-visible] Where the list came from and,
-            // when it was not the vendor's own, why.
-            outcome?.let {
-                put("source", it.source.name)
-                it.vendorError?.let { e -> put("vendorError", e) }
-            }
         }
     }
 
@@ -519,11 +507,7 @@ internal object ProviderMutationMethods {
             val knownEntryIds = repo.config.value.modelEntries.map { it.id }.toSet()
             for (i in 0 until membersRaw.length()) {
                 val id = membersRaw.optString(i)
-                // Built-in System voice members are valid but never stored in
-                // modelEntries (see groupsUpdate).
-                if (id.isNotEmpty() &&
-                    (id in knownEntryIds || com.openminis.app.data.model.SystemVoiceEntries.resolve(id) != null)
-                ) members.add(id)
+                if (id.isNotEmpty() && id in knownEntryIds) members.add(id)
             }
         }
         val strategy = parseStrategy(params.optString("strategy", "fallback"))
@@ -534,7 +518,6 @@ internal object ProviderMutationMethods {
             memberEntryIds = members,
             strategy = strategy,
             fallbackStrategy = fallback,
-            contextLimitTokens = contextLimitParam(params),
         )
         repo.addGroup(group)
         return JSONObject().put("group", groupToJson(repo, group))
@@ -545,18 +528,8 @@ internal object ProviderMutationMethods {
         val id = params.optString("groupId", "").ifEmpty {
             throw RPCException(-32602, "Missing 'groupId' param")
         }
-        val published = repo.group(id)
+        val current = repo.group(id)
             ?: throw RPCException(-32602, "Group not found: $id")
-
-        // [T-android-provider-mutator-lock] Edit a COPY. `repo.group(id)`
-        // returns the live object out of the published config, so writing its
-        // fields — and especially `memberEntryIds.clear()` — mutated state that
-        // Compose readers (ModelGroupDetailScreen, enabledMemberEntries) are
-        // iterating, from the debug server's HTTP thread. The clear() was the
-        // worse half: it opens a window where the group has ZERO members, and a
-        // concurrent saveConfig from any other mutator would snapshot and
-        // persist that empty group — silent data loss, not just a CME.
-        val current = published.copy(memberEntryIds = published.memberEntryIds.toMutableList())
 
         if (params.has("name")) {
             val n = params.optString("name", "")
@@ -569,18 +542,11 @@ internal object ProviderMutationMethods {
             current.memberEntryIds.clear()
             for (i in 0 until arr.length()) {
                 val mid = arr.optString(i)
-                // Built-in System voice members ("__builtin_system_speech__/…")
-                // are synthesized, never stored in modelEntries, yet are valid
-                // members of voice groups; dropping them here silently removed
-                // them from a group on any update that listed them.
-                if (mid.isNotEmpty() &&
-                    (mid in knownIds || com.openminis.app.data.model.SystemVoiceEntries.resolve(mid) != null)
-                ) current.memberEntryIds.add(mid)
+                if (mid.isNotEmpty() && mid in knownIds) current.memberEntryIds.add(mid)
             }
         }
         if (params.has("strategy")) current.strategy = parseStrategy(params.optString("strategy"))
         if (params.has("fallbackStrategy")) current.fallbackStrategy = parseFallback(params.optString("fallbackStrategy"))
-        if (params.has("contextLimitTokens")) current.contextLimitTokens = contextLimitParam(params)
         repo.updateGroup(current)
         return JSONObject().put("group", groupToJson(repo, current))
     }
@@ -644,17 +610,6 @@ internal object ProviderMutationMethods {
         else -> FallbackStrategy.default
     }
 
-    /**
-     * The group's context cap (the "Context limit" switch on the group page):
-     * a positive token count, or null / 0 / absent for no cap.
-     */
-    private fun contextLimitParam(params: JSONObject): Int? {
-        if (!params.has("contextLimitTokens") || params.isNull("contextLimitTokens")) return null
-        val value = params.optInt("contextLimitTokens", -1)
-        if (value < 0) throw RPCException(-32602, "contextLimitTokens must be a token count, or null / 0 for no cap")
-        return value.takeIf { it > 0 }
-    }
-
     private fun groupToJson(repo: ProviderRepository, group: ModelGroup): JSONObject {
         val cfg = repo.config.value
         return JSONObject().apply {
@@ -664,7 +619,6 @@ internal object ProviderMutationMethods {
             put("fallbackStrategy", group.fallbackStrategy.name)
             put("isDefault", group.id == cfg.defaultPrimaryGroupId)
             put("inAgentLoop", group.id in cfg.agentLoopGroupIds)
-            put("contextLimitTokens", group.contextLimitTokens ?: JSONObject.NULL)
             val ids = JSONArray()
             for (m in group.memberEntryIds) ids.put(m)
             put("memberEntryIds", ids)

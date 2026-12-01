@@ -21,10 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Lan
-import androidx.compose.material.icons.outlined.Dns
-import androidx.compose.material.icons.outlined.Router
-import androidx.compose.material.icons.outlined.VpnLock
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.BatteryFull
@@ -54,7 +50,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -78,14 +73,7 @@ fun SettingsScreen(
     onProvidersClick: () -> Unit,
     onModelGroupsClick: () -> Unit,
     onRootfsClick: () -> Unit = {},
-    onBackupClick: () -> Unit = {},
     onEnvVarsClick: () -> Unit = {},
-    /** [T-net-android-phase2] Settings › Network › Network Routing. */
-    onNetworkClick: () -> Unit = {},
-    /** [FEAT-261021-04] The other rows of the Network section. */
-    onTailscaleClick: () -> Unit = {},
-    onProxiesClick: () -> Unit = {},
-    onContainerDnsClick: () -> Unit = {},
     onSkillsClick: () -> Unit = {},
     // [feat/subagent-roster-routing] P0-A — the editor for the configured
     // sub-agent roster. The roster had storage and CRUD from the start and
@@ -93,9 +81,6 @@ fun SettingsScreen(
     onSubAgentsClick: () -> Unit = {},
     onTerminalClick: () -> Unit = {},
     onMemoryClick: () -> Unit = {},
-    /** [T-p2-agent-settings] Settings › Agents (delegation on/off), below Memory. */
-    onAgentsClick: () -> Unit = {},
-    onAgentToolsClick: () -> Unit = {},
     // [T-mcp-integration-android] MCP Integrations page, listed directly below
     // Memory. Default no-op for callers that haven't wired the route yet.
     onMcpClick: () -> Unit = {},
@@ -191,32 +176,7 @@ fun SettingsScreen(
             }
 
             // -- Agent Runtime --
-            // [T-android-settings-runtime-order] Row order matches iOS
-            // (ContentView.swift, Section "Agent Runtime"): Agent Tools, Sub
-            // Agents, Skills, Soul, Memory, MCP, Environment Variables.
-            //
-            // The order is not alphabetical or historical — it runs from what
-            // the agent may DO (tools, and who it may hand work to) to what it
-            // is made OF (skills, identity, memory) and finally to what it
-            // connects to (MCP, env). Android had grown its own order simply by
-            // appending each row as it landed, which put the two capability
-            // switches in the middle of the identity rows.
             SettingsSection(title = stringResource(R.string.settings_section_agent_runtime)) {
-                // [T-tools-granular-switches] Which optional tools the agent may use.
-                SettingsItem(
-                    icon = Icons.Outlined.Handyman,
-                    iconColor = Color(0xFF5E5CE6),
-                    title = stringResource(R.string.settings_agent_tools),
-                    subtitle = stringResource(R.string.settings_agent_tools_subtitle),
-                    onClick = onAgentToolsClick,
-                )
-                SettingsItem(
-                    icon = Icons.Outlined.Groups,
-                    iconColor = com.openminis.app.ui.chat.HelperAccentStatic,
-                    title = stringResource(R.string.settings_agents),
-                    subtitle = stringResource(R.string.settings_agents_subtitle),
-                    onClick = onAgentsClick,
-                )
                 SettingsItem(
                     icon = Icons.Outlined.Extension,
                     iconColor = ChatColors.link,
@@ -250,7 +210,7 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_memory_subtitle),
                     onClick = onMemoryClick,
                 )
-                // [T-mcp-integration-android] MCP Integrations — below Memory.
+                // [T-mcp-integration-android] MCP Integrations — directly below Memory.
                 // [T-android-mcp-icon-distinct] Dashboard (2x2 block grid) instead of
                 // Extension so MCP no longer shares the Skills row's puzzle-piece icon —
                 // the grid reads as "multiple composed blocks/servers". teal unchanged.
@@ -392,7 +352,7 @@ private fun SettingsSection(
     ) {
         // Section header
         Text(
-            text = title.uppercaseForDisplay(),
+            text = title.uppercase(),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = FontWeight.Medium,
@@ -436,8 +396,6 @@ private fun SettingsItem(
     subtitle: String?,
     onClick: () -> Unit,
     showDivider: Boolean = true,
-    // [T-update-channels] A small dot before the chevron.
-    badge: Boolean = false,
 ) {
     Column {
         Row(
@@ -484,11 +442,6 @@ private fun SettingsItem(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-
-            if (badge) {
-                UpdateBadgeDot()
-                Spacer(Modifier.width(8.dp))
             }
 
             // Chevron

@@ -19,7 +19,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.openminis.app.R
 import org.json.JSONObject
 import java.io.File
@@ -33,26 +35,6 @@ import java.util.concurrent.ConcurrentHashMap
 class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
 
     companion object {
-        /**
-         * [GH #453] The idle-eviction loop, holding its pool WEAKLY. It used to
-         * capture the pool, and a coroutine parked in delay() on
-         * Dispatchers.Default is reachable from the dispatcher, so no pool was
-         * ever collected - the registry's weak reference never cleared, and
-         * every chat's pool kept its ChatViewModel (through onDownloadEvent)
-         * and its messages for the life of the process, a new one per chat
-         * opened and per sessions-list visit. The loop now ends at the first
-         * tick after its pool is gone; the strong reference lives only inside
-         * the Main block.
-         */
-        internal fun startEvictionLoop(scope: CoroutineScope, pool: java.lang.ref.WeakReference<BrowserTabPool>): Job =
-            scope.launch {
-                while (isActive) {
-                    delay(IDLE_CHECK_INTERVAL_MS)
-                    val alive = withContext(Dispatchers.Main) { pool.get()?.evictIdleTabs() != null }
-                    if (!alive) break
-                }
-            }
-
         private const val TAG = "BrowserTabPool"
 
         // ── [perf/webview-lifecycle] App-foreground WebView suspension ──────
@@ -203,22 +185,6 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
          */
         internal const val MAX_SESSION_VIEWPORT_CSS = 4096
         private const val MAX_TABS = 3
-
-        /** [T-android-browser-tab-ownership] Tabs one agent may hold at once. */
-        const val AGENT_TAB_QUOTA = 2
-
-        /**
-         * [T-android-browser-tab-ownership] Absolute pool ceiling while agents
-         * run.
-         *
-         * Android has no cross-pool global cap (iOS has BrowserTabPoolRegistry
-         * at 8), and a pool is created per chat view model, so this ceiling is
-         * per chat rather than per device. Six is chosen to stay close to the
-         * old three in the common single-agent case (3 + 2 = 5) while bounding
-         * the fan-out case, precisely because WebView memory is the real
-         * constraint here.
-         */
-        const val MAX_TABS_WITH_AGENTS = 6
         private const val IDLE_CHECK_INTERVAL_MS = 60_000L  // 60 seconds
         /** Default idle timeout — matches iOS BrowserTabPool.idleTimeout (15 minutes). */
         const val DEFAULT_IDLE_TIMEOUT_MINUTES = 15
@@ -259,12 +225,11 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
          * [T-browser-use-per-tab-serial-android] Max time a browser_use call
          * waits to acquire the per-tab-id serial lock before giving up. This is
          * ONLY the lock-acquisition wait (waiting for another tool's operation
-         * on the SAME explicit tab id to finish). (GH#245) It really is only
-         * that now: it used to wrap the whole locked action too, so a frozen
-         * page was reported as "tab busy". The operation has its own ceiling,
-         * [BrowserActionGuard.ACTION_DEAD_TIMEOUT_MS].
+         * on the SAME explicit tab id to finish) — it is NOT the browser task
+         * timeout. Once the lock is held the actual page operation keeps its
+         * existing per-action timeout (BrowserUseManager), untouched.
          */
-        private const val TAB_SERIAL_WAIT_TIMEOUT_MS = BrowserActionGuard.TAB_SERIAL_WAIT_TIMEOUT_MS
+        private const val TAB_SERIAL_WAIT_TIMEOUT_MS = 60_000L
 
         /**
          * [T-android-browser-download-ux] Files-app-style middle truncation
@@ -326,13 +291,6 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
 
     private fun lockForTab(id: Int): Mutex = tabLocks.getOrPut(id) { Mutex() }
 
-    /**
-     * (GH#245) new tab id → note for the model that the tab it named was
-     * rebuilt. Written by [acquireTab] (Main), consumed once by
-     * [runAcquiredAction] on the caller's dispatcher, hence concurrent.
-     */
-    private val rebuildNotices = ConcurrentHashMap<Int, String>()
-
     data class Tab(
         val id: Int,
         val manager: BrowserUseManager,
@@ -392,104 +350,6 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
 
     private var sessionId: String? = null
     private val savedURLs = mutableMapOf<Int, String>()
-
-    // ── Tab ownership  [T-android-browser-tab-ownership] ────────────────────
-    //
-    // One pool per chat, with ownership enforced INSIDE it. Deliberately not a
-    // pool per agent: three agents would mean twelve WebViews, and Android's
-    // WebView is heavier than iOS's — that is a memory-reclaim storm, not
-    // isolation. Also deliberately not per-agent tab id remapping: two
-    // numbering schemes make a human takeover and the logs unreadable. Tab ids
-    // stay globally unique and the pool simply decides who may touch what.
-    //
-    // Ports iOS BrowserTabPool.swift (2026-09-04, 4487da4b1), added after three
-    // research sub agents ping-ponged on tab 0: one agent's get_readable
-    // returned another's page, "Maximum of 3 tabs" made them close each other's
-    // work, and two sat ~3 minutes in the per-tab serial queue. Android has
-    // concurrent sub agent fan-out now, so the same incident is reproducible
-    // here — it just has not been reported yet.
-
-    /** tab id → owning agent's session id. Absent = the chat's own tab. */
-    private val tabOwner = mutableMapOf<Int, String>()
-
-    /** Each agent's most recently used tab, for implicit targeting. */
-    private val lastTabByOwner = mutableMapOf<String, Int>()
-
-    /** Tabs one agent may hold at once. The chat itself keeps [MAX_TABS]. */
-    private val agentTabQuota = AGENT_TAB_QUOTA
-
-    /**
-     * The chat that owns this pool, or a human (null) — full access.
-     *
-     * `owner == sessionId` counts as privileged: a parent chat driving its own
-     * pool is not an agent competing for tabs.
-     */
-    private fun isPrivileged(owner: String?): Boolean =
-        owner == null || owner == sessionId
-
-    /** Agent owners with at least one tab right now. */
-    private fun agentOwners(): Set<String> =
-        tabOwner.values.toSet() - setOfNotNull(sessionId)
-
-    /**
-     * The pool ceiling as it stands: [MAX_TABS] alone, +[AGENT_TAB_QUOTA] per
-     * active agent, hard-capped at [MAX_TABS_WITH_AGENTS].
-     */
-    fun effectiveMaxTabs(requestingOwner: String? = null): Int {
-        val owners = agentOwners().toMutableSet()
-        if (requestingOwner != null && !isPrivileged(requestingOwner)) owners.add(requestingOwner)
-        return if (owners.isEmpty()) MAX_TABS
-        else minOf(MAX_TABS + AGENT_TAB_QUOTA * owners.size, MAX_TABS_WITH_AGENTS)
-    }
-
-    /** True when [owner] may act on [tabId]. */
-    internal fun mayUse(tabId: Int, owner: String?): Boolean {
-        if (isPrivileged(owner)) return true
-        return tabOwner[tabId] == owner
-    }
-
-    /** Tabs currently attributed to [owner], ascending. */
-    internal fun tabIdsOwnedBy(owner: String): List<Int> =
-        tabOwner.filterValues { it == owner }.keys.sorted()
-
-    /**
-     * The error an agent gets for touching someone else's tab.
-     *
-     * It names the tabs the agent DOES own: without them the model has no way
-     * to correct itself and will simply retry the same rejected id.
-     */
-    private fun notYourTabError(tabId: Int, owner: String): BrowserActionResult {
-        val mine = tabIdsOwnedBy(owner)
-        val hint = if (mine.isEmpty()) "open one with action: new_tab"
-        else "use your own tab id(s) ${mine.joinToString(", ")} or action: new_tab"
-        return BrowserActionResult.error(
-            "Tab $tabId belongs to another agent or to the main chat and cannot be used from here — " +
-                "$hint. list_tabs shows only your tabs.",
-        )
-    }
-
-    /**
-     * The tab an agent's implicit (no tab_id) action should prefer: its own
-     * most recently used one, when it still exists.
-     */
-    private fun preferredTab(owner: String?): Int? {
-        val o = owner ?: return null
-        val id = lastTabByOwner[o] ?: return null
-        return if (_tabs.value.any { it.id == id }) id else null
-    }
-
-    /**
-     * Close every tab an agent owns and forget its bookkeeping, so the slots
-     * return to the chat and to other agents. Idempotent.
-     */
-    suspend fun releaseTabs(owner: String) {
-        val mine = tabIdsOwnedBy(owner)
-        for (id in mine) closeTab(id)
-        lastTabByOwner.remove(owner)
-        if (mine.isNotEmpty()) {
-            Log.i(TAG, "[agent] released ${mine.size} tab(s) of owner ${owner.take(8)}")
-        }
-    }
 
     /**
      * Global custom viewport. `0` means "use the UA profile default".
@@ -566,16 +426,6 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
         // Load user-configured idle timeout (default 15 min, matches iOS).
         val storedMinutes = prefs.getInt(PREF_IDLE_TIMEOUT_MINUTES, DEFAULT_IDLE_TIMEOUT_MINUTES)
         idleTimeoutMs = storedMinutes.coerceIn(MIN_IDLE_TIMEOUT_MINUTES, MAX_IDLE_TIMEOUT_MINUTES) * 60_000L
-
-        // [T-android-browser-global-tab-cap] Join the process-wide gate. Done
-        // here rather than at each construction site because there are three
-        // of them (MinisApp, ChatViewModel, SessionListScreen) and
-        // `adoptBrowserTabPool` SHARES an existing pool rather than building
-        // one — registering in the constructor is the only placement that
-        // covers every pool exactly once. The registry holds this weakly, so
-        // no unregister call site is required when a chat's ViewModel is
-        // cleared; the pool simply stops being counted once collected.
-        BrowserTabPoolRegistry.register(this)
 
         // Start idle tab eviction timer (60-second interval, matching iOS)
         evictionJob = evictionScope.launch {
@@ -790,20 +640,17 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
         val id = registerDownload(dest, contentLength)
         val job = downloadScope.launch {
             try {
-                val headers = buildMap {
-                    userAgent?.takeIf { it.isNotEmpty() }?.let { put("User-Agent", it) }
-                    // Reuse the WebView's cookies so authenticated downloads work.
-                    android.webkit.CookieManager.getInstance().getCookie(url)?.let { put("Cookie", it) }
+                val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 30_000
+                conn.instanceFollowRedirects = true
+                userAgent?.takeIf { it.isNotEmpty() }?.let { conn.setRequestProperty("User-Agent", it) }
+                // Reuse the WebView's cookies so authenticated downloads work.
+                android.webkit.CookieManager.getInstance().getCookie(url)?.let {
+                    conn.setRequestProperty("Cookie", it)
                 }
-                // [FEAT-261021-16] A download takes the browser's route in
-                // Settings > Network, like the page it came from (unrouted:
-                // the same HttpURLConnection, which follows redirects).
-                val conn = com.openminis.app.network.NetworkUrlRequest.open(
-                    com.openminis.app.network.NetworkScope.BROWSER.tag, url,
-                    headers = headers, connectTimeoutMs = 15_000, readTimeoutMs = 30_000,
-                )
-                val total = if (contentLength > 0) contentLength else conn.contentLength
-                conn.body().use { input ->
+                val total = if (contentLength > 0) contentLength else conn.contentLengthLong
+                conn.inputStream.use { input ->
                     dest.outputStream().use { out ->
                         val buf = ByteArray(64 * 1024)
                         var copied = 0L
@@ -819,7 +666,7 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
                         }
                     }
                 }
-                conn.close()
+                conn.disconnect()
                 finishDownload(id, dest)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // User cancel is not a failure notice-worthy event: delete the
@@ -913,19 +760,9 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
      *   `BrowserTabPool.execute(action:singleTab:)`. Explicit tab_id always
      *   routes to that tab regardless of this flag.
      */
-    /**
-     * @param owner [T-android-browser-tab-ownership] The agent acting, or null.
-     *
-     *   Null DEFAULTS TO PRIVILEGED on purpose: every existing UI and human
-     *   call site keeps working untouched and unchanged, and only the two agent
-     *   entry points opt into the constraint by passing an id. `owner ==
-     *   sessionId` is privileged too — a chat driving its own pool is not an
-     *   agent competing with itself.
-     */
     suspend fun execute(
         input: BrowserActionInput,
         singleTab: Boolean = false,
-        owner: String? = null,
     ): BrowserActionResult {
         // [browser-rss P4] 打点定位：每个 action 执行前后各读一次主进程 VmRSS，
         // 把增量归因到具体 action（navigate/screenshot/click/…）。WebView 渲染
@@ -939,7 +776,6 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
             BrowserAction.LIST_TABS -> listTabs()
             BrowserAction.SET_VIEWPORT -> handleSetViewport(input)
             else -> {
-                ownershipViolation(input.tabId)?.let { return it }
                 // [T-browser-use-per-tab-serial-android] Serialize per explicit
                 // tab id. Only an explicit tab_id that names an EXISTING tab can
                 // be contended by two concurrent tools — that's the trampling
@@ -973,31 +809,9 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
                     //    in its inUse grace window).
                     //  - opens-new-page actions (navigate, fetch): keep the
                     //    grace-based fan-out so an agent's concurrent navigates
-                    //    still open distinct tabs instead of trampling.
+                    //    still open distinct tabs (#595) instead of trampling.
                     val mustFollowSelected = singleTab || !input.action.opensNewPage
-                    // [T-android-browser-tab-ownership] An agent's implicit
-                    // target is its OWN last tab, then a free tab it owns, then
-                    // a fresh one — never the chat's selected tab and never a
-                    // sibling's. This is the actual incident: three agents with
-                    // no tab_id all resolved to the same selected tab, so one
-                    // agent's get_readable returned another's page.
-                    val agentTarget = if (isPrivileged(owner)) null else {
-                        preferredTab(owner)
-                            ?: _tabs.value.firstOrNull { !it.inUse && tabOwner[it.id] == owner }?.id
-                    }
-                    if (agentTarget != null) {
-                        // Keep every ownership-map write on Main, the same
-                        // dispatcher newTab / closeTab / acquireTab mutate from.
-                        // The value here is what preferredTab just read, so this
-                        // is idempotent — but relying on that would leave the
-                        // one write that is not serialised with the rest.
-                        withContext(Dispatchers.Main) { lastTabByOwner[owner!!] = agentTarget }
-                        executeSerialized(agentTarget, input)
-                    } else if (!isPrivileged(owner)) {
-                        // The agent owns nothing usable yet: give it a fresh tab
-                        // of its own rather than borrowing the chat's.
-                        runAcquiredAction(input, implicitTab = true, owner = owner)
-                    } else if (mustFollowSelected && _tabs.value.isNotEmpty()) {
+                    if (mustFollowSelected && _tabs.value.isNotEmpty()) {
                         // Route to the selected tab under its serial lock. If the
                         // selected id was evicted, fall back to the most-recent
                         // existing tab so we still operate on a real page rather
@@ -1009,7 +823,7 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
                     } else {
                         // Empty pool (first call) OR an opens-new-page action in
                         // the default agent path → original acquire/fan-out.
-                        runAcquiredAction(input, implicitTab = true, owner = owner)
+                        runAcquiredAction(input, implicitTab = true)
                     }
                 }
             }
@@ -1030,34 +844,25 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
      */
     private suspend fun executeSerialized(tabId: Int, input: BrowserActionInput): BrowserActionResult {
         val mutex = lockForTab(tabId)
-        // (GH#245) Two separate limits. Only a lock that ANOTHER call kept past
-        // the window is "tab busy"; the operation run under the lock has its own
-        // deadline inside runAcquiredAction, with its own message. The timeout
-        // used to wrap both, so a frozen page on a tab nobody else was using
-        // told the model to go open a new tab.
-        if (!BrowserActionGuard.lockWithin(mutex, TAB_SERIAL_WAIT_TIMEOUT_MS)) {
-            return BrowserActionResult.error(
-                context.getString(
-                    R.string.browser_use_tab_busy_timeout,
-                    tabId,
-                    (TAB_SERIAL_WAIT_TIMEOUT_MS / 1000L).toInt(),
-                ),
-            )
+        val result = withTimeoutOrNull(TAB_SERIAL_WAIT_TIMEOUT_MS) {
+            mutex.withLock {
+                // [T-browser-readaction-follow-tab-and-yolo-android] Pin
+                // acquisition to the locked tab id. The follow-selected and
+                // YOLO paths resolve a target tab id whose lock we hold here,
+                // but input.tabId may be null (tab-less call) — without this
+                // override acquireTab(null) would re-run the fan-out and could
+                // land on a DIFFERENT tab than the one we locked, defeating
+                // both the serialization and the follow-tab fix.
+                runAcquiredAction(input, implicitTab = false, acquireTabId = tabId)
+            }
         }
-        try {
-            // [T-browser-readaction-follow-tab-and-yolo-android] Pin
-            // acquisition to the locked tab id. The follow-selected and
-            // YOLO paths resolve a target tab id whose lock we hold here,
-            // but input.tabId may be null (tab-less call) — without this
-            // override acquireTab(null) would re-run the fan-out and could
-            // land on a DIFFERENT tab than the one we locked, defeating
-            // both the serialization and the follow-tab fix.
-            return runAcquiredAction(input, implicitTab = false, acquireTabId = tabId)
-        } finally {
-            // Also runs on cancellation (the CLI's 90s timeout), so an
-            // abandoned call never leaves the tab locked.
-            mutex.unlock()
-        }
+        return result ?: BrowserActionResult.error(
+            context.getString(
+                R.string.browser_use_tab_busy_timeout,
+                tabId,
+                (TAB_SERIAL_WAIT_TIMEOUT_MS / 1000L).toInt(),
+            ),
+        )
     }
 
     /**
@@ -1074,21 +879,9 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
         input: BrowserActionInput,
         implicitTab: Boolean,
         acquireTabId: Int? = null,
-        owner: String? = null,
     ): BrowserActionResult {
-        // [T-android-browser-global-tab-cap] If the registry reclaimed the tab
-        // this call names, report that BEFORE acquiring — otherwise acquireTab
-        // silently creates a replacement under the same id and the agent gets a
-        // blank page where its session used to be, with nothing to explain it.
-        val requestedId = acquireTabId ?: input.tabId
-        if (requestedId != null) {
-            consumePreemptNotice(requestedId)?.let { return BrowserActionResult.error(it) }
-        }
-        val tab = acquireTab(requestedId, owner)
+        val tab = acquireTab(acquireTabId ?: input.tabId)
             ?: return BrowserActionResult.error("Failed to acquire browser tab")
-        // (GH#245) If acquireTab just rebuilt the tab this call named, say so
-        // first: element references and page state from before are gone.
-        val rebuildNote = rebuildNotices.remove(tab.id)
         return try {
             val result = tab.manager.execute(input)
 
@@ -1178,9 +971,6 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
         }
     }
 
-    private fun withRebuildNote(note: String?, text: String): String =
-        if (note == null) text else "$note\n$text"
-
     /**
      * [T-android-browser-result-tab-id] Stamp [targetId] onto a tab-contextual
      * result so the agent can see exactly which tab it just operated on, with no
@@ -1247,14 +1037,8 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
 
         // Find requested tab, falling back to default-or-create when the
         // requested id doesn't exist (covers `tab_id: 0` against an empty pool).
-        // [T-android-browser-tab-ownership] An agent may only be handed a tab
-        // it owns; anything else falls through to pick-or-create below rather
-        // than silently borrowing a sibling's.
-        val mayTakeRequested = requested != null &&
-            currentTabs.any { it.id == requested } &&
-            mayUse(requested, owner)
-        val tab = if (mayTakeRequested) {
-            currentTabs.first { it.id == requested }
+        val tab = if (requestedTabId != null && currentTabs.any { it.id == requestedTabId }) {
+            currentTabs.first { it.id == requestedTabId }
         } else {
             // [T-browser-use-per-tab-serial-android] No explicit (existing)
             // tab id: prefer a tab that is NOT already in use, and create a new
@@ -1272,11 +1056,7 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
             // — that's the trampling this task forbids. Wait (bounded) for a tab
             // to free up; only fall back to reusing the least-recently-active tab
             // if nothing frees within the wait window.
-            // [T-android-browser-tab-ownership] "Free" means free AND mine (or
-            // unowned when privileged): grabbing a sibling's idle tab is the
-            // trampling this exists to stop.
-            var picked = currentTabs.firstOrNull { !it.inUse && mayUse(it.id, owner) }
-                ?: createTab(currentTabs, owner = owner)
+            var picked = currentTabs.firstOrNull { !it.inUse } ?: createTab(currentTabs)
             if (picked == null) {
                 val waitDeadline = IMPLICIT_TAB_WAIT_MS
                 var waited = 0L
@@ -1284,8 +1064,7 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
                     delay(IMPLICIT_TAB_WAIT_POLL_MS)
                     waited += IMPLICIT_TAB_WAIT_POLL_MS
                     currentTabs = _tabs.value.toMutableList()
-                    picked = currentTabs.firstOrNull { !it.inUse && mayUse(it.id, owner) }
-                        ?: createTab(currentTabs, owner = owner)
+                    picked = currentTabs.firstOrNull { !it.inUse } ?: createTab(currentTabs)
                     if (picked != null) break
                 }
             }
@@ -1299,23 +1078,8 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
             tab.inUseGraceJob = null
             tab.inUse = true
             tab.lastActivityDate = Date()
-            // [T-android-browser-tab-ownership] selectedTabId is what a human
-            // sees when they take over, so only the chat and the human move it.
-            // An agent acquiring a tab used to drag the user's view onto it —
-            // and with several agents running, onto whichever one acted last.
-            if (isPrivileged(owner)) _selectedTabId.value = tab.id
+            _selectedTabId.value = tab.id
             _tabs.value = currentTabs
-            // Claim it for this agent, and record it as their most recent so
-            // the next implicit call comes back here instead of fanning out.
-            //
-            // Done HERE rather than in the caller because this block already
-            // runs on Dispatchers.Main, which is what serialises these two maps
-            // against newTab / closeTab. Claiming from the caller's context
-            // would race them.
-            if (owner != null && !isPrivileged(owner)) {
-                tabOwner.putIfAbsent(tab.id, owner)
-                if (tabOwner[tab.id] == owner) lastTabByOwner[owner] = tab.id
-            }
         }
 
         // Apply the pending blank-page load from createTab() now that we're
@@ -1328,50 +1092,8 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
         tab
     }
 
-    /**
-     * (GH#245, Android counterpart of iOS `rebuildDeadTab`) Remove every tab
-     * whose WebView can no longer be driven — renderer died, or renderer
-     * frozen ([BrowserUseManager.isWedged]) — and release its WebView and
-     * bookkeeping. Before, a dead tab was only filtered out of [_tabs]: its
-     * WebView was never destroyed and its lock entry never removed.
-     *
-     * A tab the caller NAMED (the requested id, or the selected tab the CLI's
-     * single-tab driver follows) is rebuilt in place: a fresh tab under a new
-     * id, reloading the last URL, inheriting the owner, the selection and any
-     * agent's "last tab" pointer. Other unusable tabs are just dropped — nobody
-     * is waiting on them, and a later action recreates tabs on demand.
-     *
-     * Returns the replacement id for [requestedTabId] if that tab was rebuilt,
-     * else null. Main thread only (WebView teardown and the ownership maps).
-     */
-    private fun dropAndRebuildUnusableTabs(requestedTabId: Int?): Int? {
-        val bad = _tabs.value.filter { it.manager.isUnusable }
-        if (bad.isEmpty()) return null
-        Log.w(
-            TAG,
-            "acquireTab: dropping ${bad.size} unusable tab(s) " +
-                bad.joinToString(prefix = "(", postfix = ")") {
-                    "${it.id}:" + if (it.manager.isRendererDead) "renderer-gone" else "unresponsive"
-                },
-        )
-        // Derived from the snapshot above, not re-filtered: the flags are
-        // written from other threads, and a tab flagged between two filters
-        // would leave the pool without ever being released.
-        val badIds = bad.map { it.id }.toSet()
-        val survivors = _tabs.value.filterNot { it.id in badIds }.toMutableList()
-        _tabs.value = survivors.toList()
-        var replacementForRequested: Int? = null
-        for (dead in bad) {
-            val url = dead.manager.currentURL.value.takeIf { it.isNotEmpty() && it != "about:blank" }
-            val owner = tabOwner[dead.id]
-            val wasSelected = _selectedTabId.value == dead.id
-            val pointingOwners = lastTabByOwner.filterValues { it == dead.id }.keys.toList()
-            val cause = if (dead.manager.isRendererDead) "crashed (its renderer process died)"
-                else "stopped responding"
-            releaseTabResources(dead)
-            tabOwner.remove(dead.id)
-            lastTabByOwner.entries.removeAll { it.value == dead.id }
-            savedURLs.remove(dead.id)
+    private fun createTab(tabs: MutableList<Tab>, url: String? = null): Tab? {
+        if (tabs.size >= MAX_TABS) return null
 
         // [perf/webview-lifecycle] A WebView created while the process-wide
         // timers are paused would start frozen. createTab is only ever called
@@ -1394,7 +1116,6 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
         // Honor the resolved viewport (session override > global custom > UA default).
         val (vpW, vpH) = resolvedViewportSize()
         manager.applyViewport(vpW, vpH)
-        manager.viewportOverride = { customViewportOverride() }
 
         // Setup window.open / close handlers
         manager.onNewWindow = { resultMsg -> handleNewWindow(resultMsg) }
@@ -1474,51 +1195,14 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
 
     private suspend fun newTab(url: String?): BrowserActionResult = withContext(Dispatchers.Main) {
         val currentTabs = _tabs.value.toMutableList()
-        // [T-android-browser-tab-ownership] An agent is bounded by its own
-        // quota first: the point is that one agent cannot consume the whole
-        // pool and starve its siblings, which is what the incident looked like.
-        if (owner != null && !isPrivileged(owner)) {
-            val mine = tabIdsOwnedBy(owner)
-            if (mine.size >= agentTabQuota) {
-                return@withContext BrowserActionResult.error(
-                    "You already have ${mine.size} tab(s) (limit $agentTabQuota per agent). " +
-                        "Reuse tab id(s) ${mine.joinToString(", ")} — navigate them to the next page — " +
-                        "or close_tab one of yours first.",
-                )
-            }
+        if (currentTabs.size >= MAX_TABS) {
+            return@withContext BrowserActionResult.error("Maximum $MAX_TABS tabs reached")
         }
-        // The ceiling is dynamic now, so the old hardcoded "Maximum 3 tabs"
-        // text would be a lie whenever an agent is running.
-        val ceiling = effectiveMaxTabs(owner)
-        if (currentTabs.size >= ceiling) {
-            return@withContext BrowserActionResult.error("Maximum $ceiling tabs reached")
-        }
-        val tab = createTab(currentTabs, url, owner)
+        val tab = createTab(currentTabs, url)
         if (tab == null) {
-            // [T-android-browser-global-tab-cap] The local ceiling was already
-            // checked above, so reaching here with tabs below it means the
-            // process-wide registry declined. Say so, and say what works: the
-            // model can act on "reuse a tab you have" but not on a bare
-            // "failed", which reads as a defect and invites a retry loop.
-            return@withContext BrowserActionResult.error(
-                if (currentTabs.size < ceiling) {
-                    "Cannot open another browser tab: the device-wide limit of " +
-                        "${BrowserTabPoolRegistry.GLOBAL_TAB_CAP} is reached and every other " +
-                        "tab is busy. Reuse one of your existing tabs (list_tabs) or " +
-                        "close_tab one first."
-                } else {
-                    "Failed to create new tab"
-                },
-            )
+            return@withContext BrowserActionResult.error("Failed to create new tab")
         }
-        if (owner != null && !isPrivileged(owner)) {
-            tabOwner[tab.id] = owner
-            lastTabByOwner[owner] = tab.id
-        }
-        // [T-android-browser-tab-ownership] selectedTabId follows the CHAT and
-        // the human only. It is the tab a person sees when they take over, so
-        // an agent opening a tab must not silently move their view.
-        if (isPrivileged(owner)) _selectedTabId.value = tab.id
+        _selectedTabId.value = tab.id
         if (tab.needsInitialBlankPage) {
             tab.needsInitialBlankPage = false
             tab.manager.loadBlankPage()
@@ -1533,21 +1217,6 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
         )
     }
 
-    /**
-     * [T-android-browser-tab-ownership] Which tab a `close_tab` should target.
-     *
-     * `closeTab(null)` falls back to [_selectedTabId], which is the CHAT's tab
-     * — so an agent closing "the current tab" without an id would close the
-     * human's. An agent with no id closes its own most recent tab instead, and
-     * an agent with no tabs at all closes nothing (-1 produces "not found"
-     * rather than silently taking someone else's).
-     */
-    internal fun resolveCloseTarget(tabId: Int?, owner: String?): Int? {
-        if (isPrivileged(owner)) return tabId
-        if (tabId != null) return tabId
-        return preferredTab(owner) ?: tabIdsOwnedBy(owner!!).firstOrNull() ?: -1
-    }
-
     private suspend fun closeTab(tabId: Int?): BrowserActionResult = withContext(Dispatchers.Main) {
         val id = tabId ?: _selectedTabId.value
         val currentTabs = _tabs.value.toMutableList()
@@ -1556,15 +1225,6 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
 
         destroyTab(currentTabs, currentTabs[idx])
         _tabs.value = currentTabs
-        // [T-android-browser-global-tab-cap] Actually release the WebView.
-        // Dropping the list entry alone left the renderer process alive, so a
-        // "closed" tab kept costing what an open one did while no longer being
-        // counted — which would make the global cap under-report real usage.
-        releaseTabResources(closing)
-        // [T-android-browser-tab-ownership] Forget the bookkeeping with the
-        // tab, or a later tab reusing this id would inherit a stale owner.
-        tabOwner.remove(id)
-        lastTabByOwner.entries.removeAll { it.value == id }
 
         // Select next tab
         if (currentTabs.isNotEmpty() && _selectedTabId.value == id) {
@@ -1574,23 +1234,15 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
         BrowserActionResult(text = "Closed tab $id")
     }
 
-    private fun listTabs(owner: String? = null): BrowserActionResult {
-        // [T-android-browser-tab-ownership] An agent sees only its own tabs.
-        // This is what makes the rule discoverable rather than arbitrary: the
-        // ids it is allowed to use are exactly the ids it can see.
-        val visible = if (isPrivileged(owner)) _tabs.value
-        else _tabs.value.filter { tabOwner[it.id] == owner }
-        val lines = visible.map { tab ->
+    private fun listTabs(): BrowserActionResult {
+        val lines = _tabs.value.map { tab ->
             val marker = if (tab.id == _selectedTabId.value) "*" else " "
             val title = tab.manager.pageTitle.value.ifEmpty { "(blank)" }
             val url = tab.manager.currentURL.value.ifEmpty { "about:blank" }
             "$marker Tab ${tab.id}: $title — $url"
         }
         return if (lines.isEmpty()) {
-            BrowserActionResult(
-                text = if (isPrivileged(owner)) "No open tabs"
-                else "You have no tabs open. Use action: new_tab to open one.",
-            )
+            BrowserActionResult(text = "No open tabs")
         } else {
             BrowserActionResult(text = lines.joinToString("\n"))
         }
@@ -1604,7 +1256,6 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
             Log.w(TAG, "window.open rejected: max tabs reached")
             return
         }
-        syncGlobalDefaultsFromStore()
         val id = nextTabId++
         val newWebView = WebView(context)
         val manager = BrowserUseManager(newWebView, userAgentProfile, customUserAgentString)
@@ -1613,7 +1264,6 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
         }
         val (vpW, vpH) = resolvedViewportSize()
         manager.applyViewport(vpW, vpH)
-        manager.viewportOverride = { customViewportOverride() }
         manager.onNewWindow = { msg -> handleNewWindow(msg) }
         manager.onCloseWindow = { handleCloseWindow(manager) }
         // [T-ua-global-default-android] Same pool-wide UA hook as createTab —
@@ -1680,10 +1330,6 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
         if (idx < 0) return@withContext
         destroyTab(currentTabs, currentTabs[idx])
         _tabs.value = currentTabs
-        // [T-android-browser-global-tab-cap] See closeTab: release, don't just
-        // forget. A user closing tabs by hand is the most common way tabs go
-        // away, so leaking here would defeat the cap in ordinary use.
-        releaseTabResources(closing)
         if (_selectedTabId.value == tabId && currentTabs.isNotEmpty()) {
             _selectedTabId.value = currentTabs.first().id
         }
@@ -1807,22 +1453,7 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
 
     // -- Release --
 
-    /**
-     * [T-android-browser-release-all-semantics] Hand every tab back to the
-     * user WITHOUT destroying anything.
-     *
-     * This is the "Takeover" action: the user is watching a page the agent is
-     * driving (AgentBrowsingOverlay, "Minis is browsing · Takeover") and wants
-     * the wheel. Dropping `inUse` is the whole job — the page they are looking
-     * at must survive, so this deliberately does NOT release WebView
-     * resources. Destroying here would blank the screen at the exact moment
-     * the user asked to take control.
-     *
-     * Renamed from `releaseAllTabs()`, which promised far more than it did and
-     * was called from two sites wanting opposite things — see
-     * [destroyAllTabs].
-     */
-    fun releaseAllTabsToUser() {
+    fun releaseAllTabs() {
         _tabs.value = _tabs.value.map { it.copy(inUse = false) }
         saveState()
     }
@@ -1998,17 +1629,6 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
         return userAgentProfile.viewportSize
     }
 
-    /** [ISS-033] Session or global custom viewport, or null when the profile decides. */
-    private fun customViewportOverride(): Pair<Int, Int>? {
-        if (_sessionViewportWidth.value > 0 && _sessionViewportHeight.value > 0) {
-            return _sessionViewportWidth.value to _sessionViewportHeight.value
-        }
-        if (_customViewportWidth.value > 0 && _customViewportHeight.value > 0) {
-            return _customViewportWidth.value to _customViewportHeight.value
-        }
-        return null
-    }
-
     /** True if a session or global custom viewport is active. */
     fun hasCustomViewport(): Boolean =
         (_sessionViewportWidth.value > 0 && _sessionViewportHeight.value > 0) ||
@@ -2026,8 +1646,7 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
             .putInt(PREF_GLOBAL_VIEWPORT_WIDTH, _customViewportWidth.value)
             .putInt(PREF_GLOBAL_VIEWPORT_HEIGHT, _customViewportHeight.value)
             .apply()
-        // [ISS-033] Part of the same global setting as the UA: open tabs keep
-        // their viewport; tabs opened from now on use the new one.
+        applyViewportToAllTabs()
     }
 
     /**
@@ -2069,12 +1688,9 @@ class BrowserTabPool(private val context: Context) : ComponentCallbacks2 {
      * `applyViewportToAllTabs`, which rebuilds the WKWebView and re-navigates.
      */
     private suspend fun applyViewportToAllTabs() {
-        val override = customViewportOverride()
+        val (w, h) = resolvedViewportSize()
         withContext(Dispatchers.Main) {
             for (tab in _tabs.value) {
-                // [ISS-033] Each tab keeps its own profile: with no override it
-                // falls back to ITS profile's size, not the pool default's.
-                val (w, h) = override ?: tab.manager.profileFlow.value.viewportSize
                 tab.manager.applyViewport(w, h)
                 // Await navigation so a follow-up `get_page_info` reads
                 // the post-reload `window.innerWidth/Height` instead of

@@ -124,7 +124,7 @@ private class QuickTestRun(val kind: QuickTestKind) {
  * Text is always included as a baseline if the model has text output;
  * if nothing matches we fall back to text so there is always one test.
  */
-internal fun applicableKinds(entry: ModelEntry): List<QuickTestKind> {
+private fun applicableKinds(entry: ModelEntry): List<QuickTestKind> {
     val model = entry.model
     val outputs = (model.outputModalities ?: emptyList()).map { it.normalizeModalityName() }
     val inputs = (model.inputModalities ?: emptyList()).map { it.normalizeModalityName() }
@@ -433,7 +433,7 @@ private fun runAll(
 }
 
 /** Run one smoke test against a real provider (no mocks). */
-internal suspend fun performTest(
+private suspend fun performTest(
     kind: QuickTestKind,
     entry: ModelEntry,
     providerRepository: ProviderRepository,
@@ -467,7 +467,6 @@ internal suspend fun performTest(
                                 input = "Hi! This is RikkaMinis testing text to speech.",
                                 model = entry.model.id,
                                 voice = entry.model.id,
-                                resolvedModel = entry.model,
                             ),
                         )
                         if (data.isEmpty()) {

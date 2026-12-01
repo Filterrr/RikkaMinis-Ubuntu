@@ -26,9 +26,6 @@ data class SessionMetaRow(
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     @ColumnInfo(name = "msg_count") val msgCount: Int,
-    /** [T-sessions-cli-update] Group membership and icon (category) for `list`. */
-    @ColumnInfo(name = "folder_id") val folderId: String? = null,
-    val category: String? = null,
 )
 
 /**
@@ -56,20 +53,6 @@ data class SessionTailRow(
     val role: String,
     @ColumnInfo(name = "parts_json") val partsJson: String,
 )
-
-/**
- * [T-android-error-persist-current-turn] One row of a session read newest-first
- * while looking for the current turn's assistant row (see
- * [ChatDao.messageHeadNewestFirst]).
- */
-data class MessageHeadRow(
-    val id: String,
-    val role: String,
-    @ColumnInfo(name = "parts_json") val partsJson: String,
-)
-
-/** [T-android-chat-title-follows-store] What a chat's top bar shows of its session row. */
-data class SessionTitleRow(val title: String?, val category: String?)
 
 @Dao
 interface ChatDao {
@@ -114,28 +97,11 @@ interface ChatDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSession(session: ChatSessionEntity)
 
-    /**
-     * [T-android-chat-title-follows-store] The stored title and category of
-     * one session, re-emitted when the sessions table changes; null while the
-     * row does not exist. No schema change - a projection of existing columns.
-     */
-    @Query("SELECT title, category FROM sessions WHERE id = :id")
-    fun observeSessionTitle(id: String): Flow<SessionTitleRow?>
-
     @Query("UPDATE sessions SET title = :title, updated_at = :updatedAt WHERE id = :id")
     suspend fun updateSessionTitle(id: String, title: String, updatedAt: Long)
 
     @Query("UPDATE sessions SET title = :title, category = COALESCE(:category, category), updated_at = :updatedAt WHERE id = :id")
     suspend fun updateSessionTitleAndCategory(id: String, title: String, category: String?, updatedAt: Long)
-
-    /**
-     * [T-sessions-cli-update] Writes the category (the session's icon) as
-     * given, null included - the one way to go back to the default icon, which
-     * [updateSessionTitleAndCategory]'s COALESCE cannot express. Stamps
-     * `updated_at` like every other title / category edit.
-     */
-    @Query("UPDATE sessions SET category = :category, updated_at = :updatedAt WHERE id = :id")
-    suspend fun updateSessionCategory(id: String, category: String?, updatedAt: Long)
 
     @Query("UPDATE sessions SET updated_at = :updatedAt WHERE id = :id")
     suspend fun touchSession(id: String, updatedAt: Long)
@@ -149,153 +115,17 @@ interface ChatDao {
     @Query("UPDATE sessions SET model_binding = :binding, model_id = :modelId, updated_at = :updatedAt WHERE id = :id")
     suspend fun updateSessionBinding(id: String, binding: String, modelId: String, updatedAt: Long = System.currentTimeMillis())
 
-    /**
-     * [T-backup-restore-semantics / B01] Sessions whose binding mentions
-     * [needle] (a group id), for rewriting a group a restore merged away.
-     */
-    @Query("SELECT * FROM sessions WHERE model_binding LIKE '%' || :needle || '%'")
-    suspend fun sessionsWithBindingLike(needle: String): List<ChatSessionEntity>
-
-    /** Rewrite a binding WITHOUT touching updated_at, so the list order stays. */
-    @Query("UPDATE sessions SET model_binding = :binding WHERE id = :id")
-    suspend fun updateSessionBindingOnly(id: String, binding: String)
-
     @Query("DELETE FROM sessions WHERE id = :id")
     suspend fun deleteSession(id: String)
 
-    /** [T-p1-delegate-task] Children of a parent, for cascade delete. */
-    @Query("SELECT id FROM sessions WHERE parent_session_id = :parentId")
-    suspend fun childSessionIds(parentId: String): List<String>
-
-    /** Number of sub-agent child sessions; OrphanChildSweeper logs it. */
-    @Query("SELECT COUNT(*) FROM sessions WHERE parent_session_id IS NOT NULL")
-    suspend fun childSessionCount(): Int
-
-    /**
-     * [T-android-zombie-child-sweep] Child sessions whose parent row is gone.
-     *
-     * A sub agent runs in a hidden child session. If the process is killed
-     * mid-run, or a parent is removed by a path that did not cascade, the child
-     * stays in the table forever: it is filtered out of every picker, so the
-     * user cannot see it, let alone delete it.
-     *
-     * The NOT EXISTS is the whole judgement — a child with a live parent is
-     * never a candidate, including one whose sub agent is running right now.
-     * [olderThanMs] additionally spares anything recently touched, so a row
-     * being written this instant is out of scope no matter what else is true.
-     */
-    @Query(
-        """
-        SELECT id FROM sessions c
-        WHERE c.parent_session_id IS NOT NULL
-          AND c.parent_session_id != ''
-          AND c.updated_at < :olderThanMs
-          AND NOT EXISTS (SELECT 1 FROM sessions p WHERE p.id = c.parent_session_id)
-        """
-    )
-    suspend fun orphanChildSessionIds(olderThanMs: Long): List<String>
-
-    /**
-     * [T-android-search-visible-only] Session-list search. Raw because the SQL
-     * (SessionSearch.VISIBLE_SEARCH_SQL) uses SQLite's JSON functions, which an
-     * older device's SQLite may lack — the caller catches that and re-runs
-     * SessionSearch.LEGACY_SEARCH_SQL.
-     */
-    @RawQuery
-    suspend fun runSessionSearchQuery(query: SupportSQLiteQuery): List<SessionSearchRow>
-
-    /** [T-android-search-visible-only] A session's older matching messages. */
-    @RawQuery
-    suspend fun runPartsJsonQuery(query: SupportSQLiteQuery): List<PartsJsonRow>
-
-    // ─── Folders (session groups) ──────────────────────────────────────────
-    // [T-android-session-grouping] "Folder" in code, "Group" in the UI.
-
-    /**
-     * Ordered `updated_at DESC` to match iOS `listFolders()`. Rows with a blank
-     * id are skipped — such a row could not be opened, filed into, or synced,
-     * so surfacing it would only produce a dead card.
-     */
-    @Query("SELECT * FROM folders WHERE id != '' ORDER BY updated_at DESC")
-    fun observeFolders(): Flow<List<FolderEntity>>
-
-    @Query("SELECT * FROM folders WHERE id != '' ORDER BY updated_at DESC")
-    suspend fun listFolders(): List<FolderEntity>
-
-    @Query("SELECT * FROM folders WHERE id = :id")
-    suspend fun getFolder(id: String): FolderEntity?
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertFolder(folder: FolderEntity)
-
-    /**
-     * `description = COALESCE(:description, description)` so passing null LEAVES
-     * the stored description alone while an empty string clears it — the
-     * caller's two intents stay distinguishable, matching iOS renameFolder.
-     */
-    @Query(
-        """
-        UPDATE folders
-        SET name = :name,
-            description = COALESCE(:description, description),
-            updated_at = :updatedAt
-        WHERE id = :id
-        """,
-    )
-    suspend fun renameFolder(id: String, name: String, description: String?, updatedAt: Long)
-
-    /** Pin toggles bump `updated_at` too, so the change carries a fresh LWW stamp. */
-    @Query("UPDATE folders SET pinned_at = :pinnedAt, updated_at = :updatedAt WHERE id = :id")
-    suspend fun setFolderPinned(id: String, pinnedAt: Long?, updatedAt: Long)
-
-    @Query("DELETE FROM folders WHERE id = :id")
-    suspend fun deleteFolder(id: String)
-
-    @Query("SELECT id FROM sessions WHERE folder_id = :folderId ORDER BY updated_at DESC")
-    suspend fun sessionIdsInFolder(folderId: String): List<String>
-
-    /**
-     * [T-autogroup-folder-titles] Titled, non-child member sessions of every
-     * group, by group and newest first; FolderOfferFormat.group keeps the
-     * newest few per group. iOS uses ROW_NUMBER() OVER (PARTITION BY ...),
-     * but window functions need SQLite 3.25 (Android 11+), so the per-group
-     * cut happens in Kotlin. Only the three columns are read.
-     */
-    @Query(
-        "SELECT folder_id AS folderId, title, updated_at AS updatedAt FROM sessions " +
-            "WHERE folder_id IS NOT NULL AND folder_id != '' " +
-            "AND title IS NOT NULL AND TRIM(title) != '' " +
-            "AND (parent_session_id IS NULL OR parent_session_id = '') " +
-            "ORDER BY folder_id, updated_at DESC",
-    )
-    suspend fun titledFolderMembers(): List<FolderMemberTitle>
-
-    @Query("SELECT COUNT(*) FROM sessions WHERE folder_id = :folderId")
-    suspend fun sessionCountInFolder(folderId: String): Int
-
-    /**
-     * Move a session in (non-null) or out (null) of a group.
-     *
-     * Writes ONLY `folder_id` — `updated_at` is deliberately untouched, because
-     * an organizational move must not re-sort the session list (which orders by
-     * `updated_at DESC`). Filing a months-old chat should not shove it to the
-     * top of Today.
-     */
-    @Query("UPDATE sessions SET folder_id = :folderId WHERE id = :sessionId")
-    suspend fun setSessionFolder(sessionId: String, folderId: String?)
-
-    /**
-     * Conditional variant for any future automatic-grouping path: the
-     * `AND folder_id IS NULL` lives in the STATEMENT rather than a caller-side
-     * read-then-write, so a group the user chose by hand can never be
-     * overwritten by a machine guess racing it.
-     */
-    @Query("UPDATE sessions SET folder_id = :folderId WHERE id = :sessionId AND folder_id IS NULL")
-    suspend fun setSessionFolderIfUnfiled(sessionId: String, folderId: String): Int
-
-    /** Clear membership for every session of a group — the dissolve half. */
-    @Query("UPDATE sessions SET folder_id = NULL WHERE folder_id = :folderId")
-    suspend fun clearFolderForSessions(folderId: String)
+    // Full-text search across session titles and message content
+    @Query("""
+        SELECT DISTINCT s.* FROM sessions s
+        LEFT JOIN messages m ON m.session_id = s.id
+        WHERE s.title LIKE :pattern OR m.parts_json LIKE :pattern
+        ORDER BY s.updated_at DESC
+    """)
+    suspend fun searchSessions(pattern: String): List<ChatSessionEntity>
 
     // Messages
     @Query("SELECT * FROM messages WHERE session_id = :sessionId ORDER BY sort_order ASC")
@@ -353,12 +183,7 @@ interface ChatDao {
     @Query("SELECT COUNT(*) FROM messages")
     suspend fun totalMessageCount(): Int
 
-    // [T-ctx-measure-outbound] Conversation order, explicitly. Callers take the
-    // LAST row that has something (the calibration seed, the stats sheet's
-    // latest context size), and without ORDER BY SQLite returns storage order —
-    // which a backup restore or an iCloud-synced row inserted late does not
-    // keep in step with the conversation.
-    @Query("SELECT token_usage FROM messages WHERE session_id = :sessionId AND token_usage IS NOT NULL ORDER BY sort_order ASC")
+    @Query("SELECT token_usage FROM messages WHERE session_id = :sessionId AND token_usage IS NOT NULL")
     suspend fun tokenUsages(sessionId: String): List<String>
 
     /**
@@ -468,11 +293,6 @@ interface ChatDao {
      * the load-side merge that folds consecutive assistant rows keeping the last
      * row's identity. No-op when the session has no assistant row yet (e.g. a
      * first-turn failure before any turn persisted).
-     *
-     * [T-android-error-persist-current-turn] Used for CLEARS only now. Writing
-     * an error through this stamped the PREVIOUS turn's good reply whenever the
-     * failing turn had not persisted a row of its own (GH#263); writes go
-     * through [com.openminis.app.data.repository.ChatRepository.persistTurnError].
      */
     @Query("""
         UPDATE messages SET error_info = :errorInfo
@@ -483,21 +303,6 @@ interface ChatDao {
         )
     """)
     suspend fun updateLastAssistantError(sessionId: String, errorInfo: String?)
-
-    /**
-     * [T-android-error-persist-current-turn] The session's row at [offset]
-     * counting back from the newest (offset 0 = newest). One row per call on
-     * purpose: the caller stops at the first assistant row or turn-starting
-     * user row, which is almost always within the last two or three rows, so
-     * it never pulls a whole transcript (or several large tool_result blobs)
-     * through a CursorWindow just to place an error sticker.
-     */
-    @Query("""
-        SELECT id, role, parts_json FROM messages
-        WHERE session_id = :sessionId
-        ORDER BY sort_order DESC LIMIT 1 OFFSET :offset
-    """)
-    suspend fun messageHeadNewestFirst(sessionId: String, offset: Int): MessageHeadRow?
 
     // Pinned sessions first, then by updated_at
     @Query("SELECT * FROM sessions ORDER BY CASE WHEN pinned_at IS NOT NULL THEN 0 ELSE 1 END, pinned_at DESC, updated_at DESC")
@@ -565,32 +370,6 @@ interface ChatDao {
         LIMIT :limit OFFSET :offset
     """)
     suspend fun loadMessagesPage(sessionId: String, offset: Int, limit: Int): List<MessageEntity>
-
-    /**
-     * [T-android-sessions-cli-messages-daterange] GH#200 (iOS 8f3189a73).
-     * Date-filtered variant of [loadMessagesPage]. `--start` / `--end` were
-     * documented in the CLI help and honoured by `list` / `search`, but
-     * `messages` parsed neither and silently returned the whole session.
-     *
-     * Both bounds are inclusive and independently optional — a NULL bound means
-     * "unbounded on that side", which keeps one query serving all four
-     * combinations instead of four hand-written ones.
-     */
-    @Query("""
-        SELECT * FROM messages
-        WHERE session_id = :sessionId
-          AND (:startMs IS NULL OR created_at >= :startMs)
-          AND (:endMs IS NULL OR created_at <= :endMs)
-        ORDER BY sort_order ASC, created_at ASC
-        LIMIT :limit OFFSET :offset
-    """)
-    suspend fun loadMessagesPageInRange(
-        sessionId: String,
-        offset: Int,
-        limit: Int,
-        startMs: Long?,
-        endMs: Long?,
-    ): List<MessageEntity>
 
     /** Used by `minis-sessions-cli messages` to surface the total count
      *  alongside the paginated slice so callers can compute `hasMore`. */
@@ -660,21 +439,3 @@ interface ChatDao {
     @Query("DELETE FROM folders WHERE id = :id")
     suspend fun deleteFolder(id: String)
 }
-
-/** [T-android-search-visible-only] A search hit: the session, and its newest matching message. */
-data class SessionSearchRow(
-    @androidx.room.Embedded val session: ChatSessionEntity,
-    @ColumnInfo(name = "hit_parts_json") val hitPartsJson: String?,
-)
-
-/** [T-android-search-visible-only] One message's parts, for the look-further-back pass. */
-data class PartsJsonRow(
-    @ColumnInfo(name = "parts_json") val partsJson: String,
-)
-
-/** [T-autogroup-folder-titles] One row of [ChatDao.titledFolderMembers]. */
-data class FolderMemberTitle(
-    val folderId: String,
-    val title: String,
-    val updatedAt: Long,
-)

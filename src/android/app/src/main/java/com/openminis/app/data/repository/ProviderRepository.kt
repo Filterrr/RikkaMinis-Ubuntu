@@ -3,15 +3,9 @@ package com.openminis.app.data.repository
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Base64
-import com.openminis.app.backup.BackupSecrets
-import com.openminis.app.backup.BackupCredentialRestore.Slot as CredentialSlot
 import com.openminis.app.data.db.ProviderConfigDao
 import com.openminis.app.data.db.ProviderConfigMetaKeys
 import com.openminis.app.data.db.ProviderConfigSnapshot
-import com.openminis.app.data.db.ProviderThinkingRuleEntity
-import com.openminis.app.provider.thinking.ThinkingRule
-import com.openminis.app.provider.thinking.ThinkingRuleCoding
-import com.openminis.app.provider.thinking.ThinkingRuleResolver
 import com.openminis.app.data.db.ProviderDatabase
 import com.openminis.app.data.db.compositeEntryKey
 import com.openminis.app.data.db.toProviderConfig
@@ -29,17 +23,12 @@ import com.openminis.app.data.model.ProviderType
 import com.openminis.app.data.model.SubAgentDefinition
 import com.openminis.app.data.model.SubAgentRoster
 import com.openminis.app.data.model.RoutingStrategy
-import com.openminis.app.data.model.SubAgentDefinition
-import com.openminis.app.data.model.SubAgentRoster
-import com.openminis.app.logging.AppLogger
 import com.openminis.app.data.model.SystemVoiceIds
 import com.openminis.app.data.model.ThinkingLevel
 import com.openminis.app.data.model.VoiceProviderTemplate
-import com.openminis.app.data.model.hasImageInput
+import com.openminis.app.data.model.hasAudioInput
+import com.openminis.app.data.model.hasAudioOutput
 import com.openminis.app.data.model.hasVoiceModality
-import com.openminis.app.data.model.isVoiceCandidate
-import com.openminis.app.data.model.isVoiceInputCandidate
-import com.openminis.app.data.model.isVoiceOutputCandidate
 import com.openminis.app.data.model.isVoiceTemplateSeedShape
 import com.openminis.app.data.model.withInferredVoiceModality
 import com.openminis.app.provider.registerModelListProviders
@@ -70,23 +59,6 @@ private const val MODALITY_BIT_VID_IN = 1 shl 5
 private const val MODALITY_BIT_IMG_OUT = 1 shl 6
 private const val MODALITY_BIT_AUD_OUT = 1 shl 7
 private const val MODALITY_BIT_VID_OUT = 1 shl 8
-
-/**
- * [T-codex-dynamic-discovery GH#319] The Codex discovery endpoint rejected the
- * stored OAuth credential (HTTP 401/403).
- *
- * Thrown ONLY from a user-initiated refresh. The requirement it serves is that
- * an expired or revoked token must surface as an authentication error rather
- * than as "refreshed, list unchanged" — the latter looks like success while the
- * account is actually signed out, and sends the user hunting for a bug in the
- * model list instead of re-authenticating.
- *
- * Background/auto refresh deliberately does NOT throw: nobody is watching, and
- * an unhandled throw there would abort the whole daily refresh pass for the
- * other providers.
- */
-class CodexDiscoveryAuthException(val status: Int) :
-    Exception("Codex model discovery rejected the credential (HTTP $status)")
 
 class ProviderRepository(private val context: Context) {
 
@@ -120,9 +92,6 @@ class ProviderRepository(private val context: Context) {
         ProviderDatabase.getInstance(context).providerConfigDao()
 
     companion object {
-        /** [T-sub-agents-v1] Log category for roster repairs. */
-        private const val SUB_AGENT_LOG = "SubAgents"
-
         /**
          * [T-antigravity-oauth] Marker stored in apikey_<id> for OAuth-backed
          * antigravity instances; the real tokens live in AntigravityCredentialStore.
@@ -159,34 +128,6 @@ class ProviderRepository(private val context: Context) {
          * stale-while-revalidate refresh should fire.
          */
         private const val MODEL_CACHE_TTL_MS = 24 * 60 * 60 * 1000L
-
-        /**
-         * [T-android-models-refresh-window] How long a whole-app model refresh
-         * stays fresh. iOS parity (`modelsRefreshWindow`, fe625d5fd).
-         *
-         * Distinct from [MODEL_CACHE_TTL_MS], which is the per-instance cache
-         * used by the stale-while-revalidate path. This one gates the
-         * launch/foreground sweep across every enabled instance.
-         */
-        private const val MODELS_REFRESH_WINDOW_MS = 6 * 60 * 60 * 1000L
-
-        /**
-         * [T-android-model-absence-grace] How long a catalog model may stay
-         * unlisted by its provider before the entry (and its overrides) is
-         * really deleted. iOS parity (`modelAbsenceGracePeriod`).
-         *
-         * 7 days, chosen against [MODELS_REFRESH_WINDOW_MS] above: automatic
-         * refreshes are at most every 6h, so this spans roughly 28 of them. A
-         * model has to be missing from many consecutive responses — not one
-         * unlucky one — before anything is lost, which is the whole point.
-         * Deliberately generous: keeping a dead entry a few days too long costs
-         * one greyed-out row, while deleting a live one costs the user's
-         * overrides, silently and permanently.
-         *
-         * Internal rather than private so the unit test can assert the window
-         * spans many refreshes instead of hardcoding a duplicate constant.
-         */
-        internal const val MODEL_ABSENCE_GRACE_MS = 7L * 24 * 60 * 60 * 1000
 
         /** Per-instance `lastFetchAt` pref key. */
         private fun lastFetchKey(instanceId: String) = "modelsLastFetchAt_$instanceId"
@@ -345,65 +286,18 @@ class ProviderRepository(private val context: Context) {
         // the marker for OAuth-backed instances).
         initWorkBuddyAdapter(context)
         loadScope.launch {
-            var adoptedByAsyncLoader = false
-            // [T-android-provider-empty-load-wipe] loadConfig() THROWS when the
-            // store is unreadable (rather than returning an empty config that a
-            // later save would write over real data). Contain it here: an
-            // uncaught throw in this coroutine reaches the default uncaught
-            // handler and crashes cold start — in a LOOP, for as long as the DB
-            // stays unreadable, which is precisely the post-crash state the
-            // refusal exists for. Swallowing it leaves _configLoaded false, so
-            // ensureConfigLoaded retries on the next access.
-            try {
-                val loaded = loadConfig()
-                synchronized(configLock) {
-                    // Only adopt the disk config if nothing has written in the
-                    // meantime. A write during the load window (rare — writes come
-                    // from user/refresh actions that themselves need config) flips
-                    // _configLoaded true and takes precedence; we must not clobber
-                    // it with the stale on-disk snapshot.
-                    if (!_configLoaded.value) {
-                        _config.value = loaded
-                        _configLoaded.value = true
-                        adoptedByAsyncLoader = true
-                        android.util.Log.i(
-                            "ProviderRepo",
-                            "[ProviderStore] async loader adopted ${loaded.instances.size} instances",
-                        )
-                    }
+            val loaded = loadConfig()
+            synchronized(configLock) {
+                // Only adopt the disk config if nothing has written in the
+                // meantime. A write during the load window (rare — writes come
+                // from user/refresh actions that themselves need config) flips
+                // _configLoaded true and takes precedence; we must not clobber
+                // it with the stale on-disk snapshot.
+                if (!_configLoaded.value) {
+                    _config.value = loaded
+                    _configLoaded.value = true
                 }
-                // [GH#306] Warm the thinking-rule cache HERE too, not only from
-                // ensureConfigLoaded().
-                //
-                // ensureConfigLoaded() calls loadAllThinkingRulesIntoCache() only after
-                // its synchronized block — and it early-returns at the top when
-                // `_configLoaded` is already true. This coroutine is what sets that flag,
-                // so the two raced on every cold start:
-                //
-                //   loader wins  -> _configLoaded true -> every later ensureConfigLoaded()
-                //                   early-returns -> the cache is NEVER warmed -> custom
-                //                   thinking rules silently fall back to built-ins, with
-                //                   the rule still sitting on disk looking active.
-                //   caller wins  -> takes the synchronized path -> falls through to the
-                //                   warm -> rules work.
-                //
-                // Reproduced as a race, not a constant: on a Pixel 6 the synchronous
-                // callers won 3/3 cold starts, which is exactly why the report ("works
-                // after I edit the rule, wrong after a restart") was hard to pin down.
-                // Warming from the branch that sets the flag closes the window.
-                //
-                // Guarded so this only runs when THIS coroutine adopted the config: if a
-                // writer won the race, `ensureConfigLoaded()` already warmed the cache and
-                // a second full reload would be pure work.
-                if (adoptedByAsyncLoader) loadAllThinkingRulesIntoCache()
-            } catch (e: Exception) {
-                android.util.Log.e(
-                    "ProviderRepo",
-                    "[ProviderStore] initial load failed; leaving config unloaded for retry: ${e.message}",
-                )
             }
-            // Completed in every path, including the failure one: awaitConfigLoaded()
-            // callers (refreshAllModelsIfNeeded) would otherwise suspend forever.
             if (!configLoadComplete.isCompleted) configLoadComplete.complete(Unit)
             // [T-android-provider-voice] Reconcile voice-template seeds after
             // the initial load (add new template models, drop retired seeds,
@@ -455,27 +349,12 @@ class ProviderRepository(private val context: Context) {
     private suspend fun loadConfigSuspending(): ProviderConfig {
         val tLoad = System.nanoTime()
         val rawJson = prefs.getString("config", null)
-        // [T-android-provider-empty-load-wipe] Distinguish "the DB says zero"
-        // from "we could not ask the DB". Swallowing the exception as 0 made a
-        // transient DAO failure (locked/mid-write file after a crash) look
-        // exactly like a fresh install: the loader fell through to an empty
-        // ProviderConfig(), and the next mutation's persistToDbAndMirror wrote
-        // that emptiness over a fully populated store — wiping every provider.
-        // Observed on Pixel 6 after a ConcurrentModificationException crash
-        // left provider.db mid-write: 18 instances became 5.
-        var daoReadFailed = false
         val instanceCount = try {
             providerDao.instanceCount()
         } catch (e: Exception) {
             android.util.Log.w("ProviderRepo", "[ProviderStore] DAO instanceCount failed: ${e.message}")
-            daoReadFailed = true
             0
         }
-        android.util.Log.i(
-            "ProviderRepo",
-            "[ProviderStore] load: dbInstances=$instanceCount daoFailed=$daoReadFailed " +
-                "mirrorBytes=${rawJson?.length ?: -1}",
-        )
 
         val (dbConfig, dbHashStored) = if (instanceCount > 0) {
             try {
@@ -503,7 +382,6 @@ class ProviderRepository(private val context: Context) {
                 cfg to storedHash
             } catch (e: Exception) {
                 android.util.Log.w("ProviderRepo", "[ProviderStore] DB load failed, falling back to JSON: ${e.message}")
-                daoReadFailed = true
                 null to null
             }
         } else {
@@ -591,25 +469,6 @@ class ProviderRepository(private val context: Context) {
                     "${dbConfig.instances.size} DB instances as authoritative",
             )
             return dbConfig
-        }
-
-        // [T-android-provider-empty-load-wipe] Reaching here means BOTH stores
-        // came back empty. That is legitimate on a fresh install — but if the
-        // DB read actually FAILED (rather than honestly reporting zero rows),
-        // an empty config is a lie we are about to persist over real data.
-        // Refuse: throwing keeps _configLoaded false, so ensureConfigLoaded
-        // retries on the next access instead of caching the empty value, and
-        // no mutation can run against a phantom-empty config.
-        if (daoReadFailed) {
-            android.util.Log.e(
-                "ProviderRepo",
-                "[ProviderStore] REFUSING empty config — DB read failed and JSON mirror " +
-                    "unusable; not overwriting a possibly-populated store",
-            )
-            throw IllegalStateException(
-                "Provider store unreadable (DB read failed, JSON mirror unusable) — " +
-                    "refusing to load an empty config that would overwrite existing providers",
-            )
         }
         return ProviderConfig()
     }
@@ -704,36 +563,13 @@ class ProviderRepository(private val context: Context) {
      * Idempotent and cheap once loaded (just a volatile read). Synchronized on
      * [configLock] so it can't race the async loader's emit.
      */
-    // internal (was private): the debug server's read-only provider.* handlers
-    // read `config.value` directly and must be able to force the lazy load —
-    // on a cold process they otherwise report an EMPTY config, which reads as
-    // "all your providers are gone" rather than "not loaded yet".
-    internal fun ensureConfigLoaded() {
+    private fun ensureConfigLoaded() {
         if (_configLoaded.value) return
         synchronized(configLock) {
             if (_configLoaded.value) return
-            // [T-android-provider-empty-load-wipe] loadConfig() throws when the
-            // store is unreadable. Do NOT let that escape into the caller: this
-            // runs from UI handlers (every read-modify-write mutator calls it),
-            // and a throw there crashes whichever gesture triggered it. Leaving
-            // _configLoaded false means the next access retries, and callers
-            // see the empty placeholder — which is safe, because the mutators'
-            // saves cannot overwrite a store the loader refused to read.
-            val loaded = try {
-                loadConfig()
-            } catch (e: Exception) {
-                android.util.Log.e(
-                    "ProviderRepo",
-                    "[ProviderStore] ensureConfigLoaded failed; staying unloaded for retry: ${e.message}",
-                )
-                return
-            }
-            _config.value = loaded
+            _config.value = loadConfig()
             _configLoaded.value = true
         }
-        // [T-android-thinking-rules-phase2] Warm the resolver's custom-rule cache once
-        // config is available, so the (sync) request builder can read user rules.
-        loadAllThinkingRulesIntoCache()
         if (!configLoadComplete.isCompleted) configLoadComplete.complete(Unit)
     }
 
@@ -751,14 +587,6 @@ class ProviderRepository(private val context: Context) {
         // suppresses the emission. T273 bumps `revision` so equals always
         // returns false and 18+ collectAsState callers see the new value.
         synchronized(configLock) {
-            // [T-android-provider-empty-load-wipe] No "block empty saves" guard
-            // here on purpose: mutators pass the SAME object as _config.value
-            // and mutate it in place, so at this point an empty `config` and an
-            // empty `_config.value` are the same list — a legitimate
-            // "user deleted their last provider" is indistinguishable from a
-            // phantom-empty load. The wipe is prevented at the source instead
-            // (loadConfigSuspending refuses to return a blank config when the
-            // DB read failed rather than honestly reporting zero rows).
             // persistToDbAndMirror returns the canonicalized config (entries'
             // uuid in composite "{instanceId}/{modelId}" form). Emit that so
             // subsequent in-memory reads — which compare entry.id by string
@@ -790,7 +618,7 @@ class ProviderRepository(private val context: Context) {
                 modelGroups = canonical.modelGroups.toMutableList(),
                 agentLoopModelEntryIds = canonical.agentLoopModelEntryIds.toMutableList(),
                 agentLoopGroupIds = canonical.agentLoopGroupIds.toMutableList(),
-                revision = ProviderConfig.nextRevision(),
+                revision = config.revision + 1,
             )
         }
     }
@@ -1020,12 +848,6 @@ class ProviderRepository(private val context: Context) {
 
         saveConfig(config)
         deleteApiKey(instanceId)
-        // [T-android-thinking-rules-phase2] The instance is gone — drop its custom
-        // rules from Room and the resolver cache (they can never fire again).
-        runCatching {
-            runBlocking { providerDao.deleteThinkingRulesForInstance(instanceId) }
-            ThinkingRuleResolver.setCustomRules(instanceId, emptyList())
-        }
     }
 
     /**
@@ -1082,33 +904,16 @@ class ProviderRepository(private val context: Context) {
     }
 
     fun entriesFor(instanceId: String): List<ModelEntry> =
-        _config.value.modelEntries
-            .filter { it.providerInstanceId == instanceId }
-            .sortedByReleaseRank()
+        _config.value.modelEntries.filter { it.providerInstanceId == instanceId }
 
     fun visibleEntries(instanceId: String): List<ModelEntry> =
-        _config.value.modelEntries
-            .filter { it.providerInstanceId == instanceId && !it.isHidden }
-            .sortedByReleaseRank()
+        _config.value.modelEntries.filter { it.providerInstanceId == instanceId && !it.isHidden }
 
     fun allVisibleEntries(): List<ModelEntry> =
         _config.value.let { config ->
             val enabledIds = config.instances.filter { it.isEnabled }.map { it.id }.toSet()
-            config.modelEntries
-                .filter { it.providerInstanceId in enabledIds && !it.isHidden }
-                .sortedByReleaseRank()
+            config.modelEntries.filter { it.providerInstanceId in enabledIds && !it.isHidden }
         }
-
-    /**
-     * [T-model-release-ranking] Newest / most capable model first, so a picker
-     * never opens on a stale (or, as in OpenMinis#83, an uncallable) model.
-     *
-     * The ordering itself now lives in [ModelEntryRanking] so the model-picker
-     * sheets can apply the SAME order to lists they build straight from a
-     * `ProviderConfig` snapshot, without a second copy of the comparator.
-     */
-    private fun List<ModelEntry>.sortedByReleaseRank(): List<ModelEntry> =
-        ModelEntryRanking.sortedByReleaseRank(this)
 
     // ── [T-newchat-default-model-fallback-android] last-used + newest-model ──
 
@@ -1227,100 +1032,13 @@ class ProviderRepository(private val context: Context) {
         val enabledIds = config.instances.filter { it.isEnabled }.map { it.id }.toSet()
         return group.memberEntryIds.mapNotNull { entryId ->
             val entry = config.modelEntries.find { it.id == entryId }
-            // [T-android-model-absence-grace] Skip a model the provider has
-            // stopped listing. The entry is deliberately RETAINED (with its
-            // overrides) through the grace window so it can come back intact,
-            // but routing must not pick it meanwhile — the request would go to
-            // a model the endpoint no longer serves. Same treatment as a
-            // disabled provider: filtered here, at the one choke point every
-            // resolve/display path already goes through.
-            if (entry != null &&
-                entry.providerInstanceId in enabledIds &&
-                !entry.isUnavailableFromProvider
-            ) {
-                entry
-            } else {
-                null
-            }
+            if (entry != null && entry.providerInstanceId in enabledIds) entry else null
         }
     }
 
     /** Convenience: first enabled member of [group] in declaration order. */
     fun firstEnabledMemberEntry(group: ModelGroup): ModelEntry? =
         enabledMemberEntries(group).firstOrNull()
-
-    /**
-     * [T-android-group-resolve-skip-uncredentialed] Whether [instance] has ANY
-     * usable credential — API key, manual bearer, or a stored OAuth token.
-     *
-     * Mirrors iOS `ProviderInstance.hasAnyCredential`. The distinction that
-     * matters here is OAuth: [usableApiKey] only reads `apikey_<id>`, so an
-     * instance that is logged in via OAuth (Claude Code / Codex login) reads
-     * as "no credential" to every `?: return`/`?: continue` call site even
-     * though the chat path authenticates with it perfectly well. Routing must
-     * not skip a provider the user is actually signed into.
-     *
-     * Deliberately synchronous and allocation-light: this runs inside model
-     * selection on the main thread. It only probes credential STORAGE — it
-     * never refreshes a token or performs I/O beyond an EncryptedSharedPrefs
-     * read, so an expired-but-present token still counts as credentialed and
-     * the refresh happens later on the request path (same as iOS).
-     */
-    fun hasAnyCredential(instance: ProviderInstance): Boolean {
-        // API-key path, including the keyless-by-design compat endpoints that
-        // [usableApiKey] already models via allowsEmptyAPIKey.
-        if (usableApiKey(instance) != null) return true
-        // [T-android-copilot-not-connected] OAuth path — ask the instance's own
-        // manager FIRST, because not every provider stores its credential in
-        // the shared `oauth_tokens_<id>` blob.
-        //
-        // This used to go straight to the static prefs read below. That read
-        // knows only an instance id, so it cannot dispatch on provider type,
-        // and Copilot — whose credential is the two-tier pair under its own
-        // keys — was reported as having none. The provider was therefore never
-        // constructed and sending a message answered "No provider configured",
-        // on a session whose header showed the model and a green dot.
-        //
-        // The static read stays as the fallback: it covers provider types
-        // `forInstance` deliberately omits (notably gemini), which would
-        // otherwise be misreported as uncredentialed.
-        // [T-oauth-keep-credentials] A token bundle whose refresh was rejected
-        // is kept (never auto-deleted) but is not usable, so routing skips it
-        // just as it skipped the deleted bundle before. (needsReauth is already
-        // false when a manual bearer is stored — that credential still works.)
-        if (com.openminis.app.auth.OAuthManager.needsReauth(context, instance.id)) return false
-        val mgr = com.openminis.app.auth.OAuthManager.forInstance(context, instance)
-        if (mgr != null && mgr.isAuthenticated()) return true
-        return com.openminis.app.auth.OAuthManager.hasStoredCredential(context, instance.id)
-    }
-
-    /**
-     * [T-android-group-resolve-skip-uncredentialed] Members of [group] that are
-     * actually usable RIGHT NOW: not hidden, provider enabled, and provider
-     * holding a credential.
-     *
-     * This is the Android counterpart of iOS `ModelGroupRouter.availableEntryIds`
-     * and exists because [enabledMemberEntries] answers a narrower question
-     * ("is the provider switched on"), which is the right filter for the
-     * settings UI but too weak for routing: a member whose provider has no
-     * credential cannot serve a request, so selecting it only produces an
-     * immediate auth failure.
-     *
-     * Order is preserved from [ModelGroup.memberEntryIds] so "primary = first
-     * member" still holds — the filter removes candidates, it never reorders.
-     */
-    fun availableMemberEntries(group: ModelGroup): List<ModelEntry> {
-        val config = _config.value
-        return group.memberEntryIds.mapNotNull { entryId ->
-            val entry = config.modelEntries.find { it.id == entryId } ?: return@mapNotNull null
-            if (entry.isHidden) return@mapNotNull null
-            val instance = config.instances.find { it.id == entry.providerInstanceId }
-                ?: return@mapNotNull null
-            if (!instance.isEnabled) return@mapNotNull null
-            if (!hasAnyCredential(instance)) return@mapNotNull null
-            entry
-        }
-    }
 
     /**
      * [T-android-regenerate-title-submodel] The dedicated title-generation
@@ -1334,11 +1052,7 @@ class ProviderRepository(private val context: Context) {
     fun resolveTitleSubEntry(): ModelEntry? {
         val subGroupId = defaultSubGroupId ?: return null
         val group = group(subGroupId) ?: return null
-        // [T-android-group-resolve-skip-uncredentialed] Routing decision, so it
-        // needs the credential-aware filter: firstEnabledMemberEntry would hand
-        // back a member whose provider has no credential and title generation
-        // would fail on it instead of using the next usable member.
-        return availableMemberEntries(group).firstOrNull()
+        return firstEnabledMemberEntry(group)
     }
 
     /**
@@ -1366,16 +1080,6 @@ class ProviderRepository(private val context: Context) {
         val existing = config.modelEntries.filter { it.providerInstanceId == instanceId }
         val existingEntryIds = existing.map { it.id }.toSet()
 
-        // [DIAG-restore] Snapshot of the provider's modelEntries as they stood
-        // right before this refresh, i.e. what removeAll below is meant to wipe.
-        android.util.Log.i(
-            "ProviderRepo",
-            "[Restore][DIAG] replaceEntries existing(before) instanceId=$instanceId count=${existing.size}: " +
-                existing.joinToString { e ->
-                    "(baseModel.id=${e.baseModel.id}, displayName=${e.baseModel.displayName}, uuid=${e.id}, isCustom=${e.isCustom})"
-                },
-        )
-
         // Build lookup: baseModel.id → existing entry (prefer non-custom if duplicates exist)
         val existingByModelId = mutableMapOf<String, ModelEntry>()
         for (entry in existing) {
@@ -1400,15 +1104,6 @@ class ProviderRepository(private val context: Context) {
             ?: emptyMap()
         val newEntries = models.map { model ->
             val prior = existingByModelId[model.id]
-            // [DIAG-restore] Lookup outcome for this model.id against the
-            // existing-entries map built above — the crux of the "duplicate
-            // instead of replace" investigation: was `model.id` recognized as
-            // already having an entry, and if so, whose?
-            android.util.Log.i(
-                "ProviderRepo",
-                "[Restore][DIAG] replaceEntries lookup key=${model.id} hit=${prior != null}" +
-                    (if (prior != null) " prior.baseModel.id=${prior.baseModel.id}" else ""),
-            )
             // Dedicated ASR/TTS id/name patterns fill the exact voice shape when
             // the API returned no modality info; the template's shape wins last.
             var resolved = model.withInferredVoiceModality()
@@ -1418,18 +1113,6 @@ class ProviderRepository(private val context: Context) {
                     outputModalities = tplModel.outputModalities,
                 )
             }
-            // [fix] Preserve a prior entry's human-readable displayName when the API
-            // returns a bare model id as the displayName. Prevents regressions like:
-            //   prior: displayName="DeepSeek V4 Pro"  →  refresh  →  displayName="deepseek-v4-pro"
-            val resolvedDisplayName = when {
-                model.displayName.isBlank() || model.displayName == model.id ->
-                    // Remote gave no meaningful name — keep prior's good name if available
-                    prior?.baseModel?.displayName
-                        ?.takeIf { it.isNotBlank() && it != model.id }
-                        ?: model.displayName
-                else -> model.displayName  // Remote gave a real name; use it
-            }
-            resolved = resolved.copy(displayName = resolvedDisplayName)
             ModelEntry(
                 providerInstanceId = instanceId,
                 baseModel = resolved,
@@ -1455,24 +1138,11 @@ class ProviderRepository(private val context: Context) {
                 isHidden = prior?.isHidden ?: true,
                 uuid = prior?.id ?: java.util.UUID.randomUUID().toString(),
                 userModifiedAt = prior?.userModifiedAt,
-                // [T-android-model-absence-grace] Listed again ⇒ clear any
-                // absence mark. A model that comes back is indistinguishable
-                // from one that never left, overrides included.
-                absentSince = null,
             )
         }
 
         // Keep custom entries that weren't in the refreshed list
         val remainingCustom = existing.filter { it.isCustom && it.baseModel.id !in refreshedModelIds }
-        if (remainingCustom.isNotEmpty()) {
-            // [DIAG-restore] "preserve part of the old records" branch #1: custom
-            // entries not present in the refreshed list are kept as-is.
-            android.util.Log.i(
-                "ProviderRepo",
-                "[Restore][DIAG] replaceEntries remainingCustom BRANCH HIT instanceId=$instanceId count=${remainingCustom.size}: " +
-                    remainingCustom.joinToString { e -> "(baseModel.id=${e.baseModel.id}, uuid=${e.id})" },
-            )
-        }
 
         // [T-android-provider-voice] Preserve voice-template SEED entries the
         // /models list didn't return. Vendors like MiMo never expose their
@@ -1485,100 +1155,14 @@ class ProviderRepository(private val context: Context) {
                 e.baseModel.id !in refreshedModelIds &&
                 e.baseModel.id in templateVoiceModelById
         }
-        if (preservedVoice.isNotEmpty()) {
-            // [DIAG-restore] "preserve part of the old records" branch #2:
-            // voice-template seed entries not returned by /models.
-            android.util.Log.i(
-                "ProviderRepo",
-                "[Restore][DIAG] replaceEntries preservedVoice BRANCH HIT instanceId=$instanceId count=${preservedVoice.size}: " +
-                    preservedVoice.joinToString { e -> "(baseModel.id=${e.baseModel.id}, uuid=${e.id})" },
-            )
-        }
 
-        // [T-android-model-absence-grace] Catalog entries the provider did NOT
-        // list this time are KEPT, marked unavailable, and only deleted once the
-        // absence has outlived MODEL_ABSENCE_GRACE_MS. Mirrors iOS
-        // replaceEntries (T-model-absence-grace).
-        //
-        // Previously they were deleted on the spot, which conflated two
-        // different facts: "this response did not mention the model" and "this
-        // model is gone". Relay/aggregator endpoints drop a model from
-        // /v1/models transiently and list it again minutes later — and the
-        // deletion took the user's overrides with it, permanently.
-        //
-        // isCustom entries (remainingCustom) and voice-template seeds
-        // (preservedVoice) already had their own protection; this extends the
-        // same courtesy to ordinary provider-supplied entries, which is where
-        // user overrides actually live. Excludes both of those sets so an entry
-        // is never added twice.
-        val nowMs = System.currentTimeMillis()
-        val absentCatalog = existing.filter { e ->
-            !e.isCustom &&
-                e.baseModel.id !in refreshedModelIds &&
-                e.baseModel.id !in templateVoiceModelById
-        }
-        val keptAbsent = mutableListOf<ModelEntry>()
-        val expiredAbsent = mutableListOf<ModelEntry>()
-        for (entry in absentCatalog) {
-            val since = entry.absentSince ?: nowMs
-            if (nowMs - since > MODEL_ABSENCE_GRACE_MS) {
-                expiredAbsent.add(entry)
-            } else {
-                // First miss stamps the clock; later misses keep it, so the
-                // window measures real elapsed absence rather than restarting.
-                keptAbsent.add(entry.copy(absentSince = since))
-            }
-        }
-        if (keptAbsent.isNotEmpty()) {
-            android.util.Log.i(
-                "ProviderRepo",
-                "[ModelList] replaceEntries kept ${keptAbsent.size} unlisted catalog entr(ies) within the " +
-                    "${MODEL_ABSENCE_GRACE_MS / 3_600_000}h grace window: ${keptAbsent.map { it.baseModel.id }.take(10)}",
-            )
-        }
-        if (expiredAbsent.isNotEmpty()) {
-            android.util.Log.i(
-                "ProviderRepo",
-                "[ModelList] replaceEntries dropped ${expiredAbsent.size} catalog entr(ies) absent beyond the " +
-                    "grace window: ${expiredAbsent.map { it.baseModel.id }.take(10)}",
-            )
-        }
-
-        val entriesToRemove = config.modelEntries.filter { it.providerInstanceId == instanceId }
-        // [DIAG-restore] Exactly what removeAll below is about to delete —
-        // if this list is non-empty but stale entries still show up afterward,
-        // the predicate itself (providerInstanceId matching) is the suspect.
-        android.util.Log.i(
-            "ProviderRepo",
-            "[Restore][DIAG] replaceEntries removeAll about to remove instanceId=$instanceId count=${entriesToRemove.size} ids=" +
-                entriesToRemove.map { it.baseModel.id },
-        )
         config.modelEntries.removeAll { it.providerInstanceId == instanceId }
-        // [DIAG-restore] Post-removeAll / pre-addAll: should be 0 for this
-        // provider if the providerInstanceId filter above actually took effect.
-        val remainingAfterRemove = config.modelEntries.count { it.providerInstanceId == instanceId }
-        android.util.Log.i(
-            "ProviderRepo",
-            "[Restore][DIAG] replaceEntries post-removeAll instanceId=$instanceId remaining=$remainingAfterRemove (expected 0)",
-        )
         config.modelEntries.addAll(newEntries)
         config.modelEntries.addAll(remainingCustom)
-        config.modelEntries.addAll(keptAbsent)
         if (preservedVoice.isNotEmpty()) {
             config.modelEntries.addAll(preservedVoice)
             android.util.Log.i("ProviderRepo", "[ModelList] replaceEntries preserved ${preservedVoice.size} voice-template seed entries: ${preservedVoice.map { it.baseModel.id }.take(10)}")
         }
-        // [DIAG-restore] Final state for this provider after addAll(newEntries)
-        // + addAll(remainingCustom) + addAll(preservedVoice) — the ground truth
-        // for whether a duplicate now exists.
-        val finalForInstance = config.modelEntries.filter { it.providerInstanceId == instanceId }
-        android.util.Log.i(
-            "ProviderRepo",
-            "[Restore][DIAG] replaceEntries FINAL instanceId=$instanceId count=${finalForInstance.size}: " +
-                finalForInstance.joinToString { e ->
-                    "(baseModel.id=${e.baseModel.id}, displayName=${e.baseModel.displayName}, uuid=${e.id})"
-                },
-        )
 
         // Prune stale group member references
         val survivingEntryIds = config.modelEntries.map { it.id }.toSet()
@@ -1627,20 +1211,6 @@ class ProviderRepository(private val context: Context) {
     }
 
     // --- Model Entry management ---
-    //
-    // [T-android-provider-mutator-lock] Every read-modify-write mutator below
-    // holds configLock for its WHOLE body, not just the saveConfig at the end.
-    //
-    // These mutate `_config.value`'s inner MutableLists IN PLACE — the very
-    // lists already handed to collectors (the pickers filter over
-    // config.modelEntries on the main thread). Mutating them from an IO thread
-    // while a composition iterates throws ConcurrentModificationException in
-    // the READER. 5399fe270 removed one such walk (ProviderConfig.equals inside
-    // StateFlow emission) but left every consumer exposed; the shared mutable
-    // list is the actual defect, and the lock is what serialises it against
-    // saveConfig's defensive copy (which only snapshots AFTER the mutation).
-    // configLock is a plain JVM monitor, so the nested saveConfig re-entry is
-    // fine — replaceEntries / ensureVoiceTemplateModels already rely on that.
 
     fun addEntry(entry: ModelEntry) = synchronized(configLock) {
         ensureConfigLoaded()
@@ -1717,20 +1287,7 @@ class ProviderRepository(private val context: Context) {
         if (config.voiceOutputGroupId == groupId) {
             config.voiceOutputGroupId = null
         }
-        if (config.visionGroupId == groupId) {
-            config.visionGroupId = null
-        }
         config.agentLoopGroupIds.removeAll { it == groupId }
-        // [T-sub-agents-v1] A sub agent pinned to this group reverts to Auto.
-        // Leaving the dangling id would make the definition resolve to
-        // "pinned, but unroutable" on every delegation — the child would
-        // silently run on the parent's model while the settings screen still
-        // claimed a group the user had deleted.
-        config.subAgents.forEachIndexed { i, def ->
-            if (def.modelGroupId == groupId) {
-                config.subAgents[i] = def.copy(modelGroupId = null)
-            }
-        }
         saveConfig(config)
     }
 
@@ -1856,118 +1413,6 @@ class ProviderRepository(private val context: Context) {
     }
 
     /**
-     * [T-android-provider-reorder] Reorder provider instances (drag-to-sort in
-     * the Providers list). Mirrors iOS `ProviderConfigStore.reorderInstances`.
-     *
-     * [newOrder] is a list of instance ids. Unknown ids are dropped and any
-     * instance missing from it is appended in its existing relative order, so a
-     * caller that only knows about ONE provider-type section can pass just that
-     * section's ids and leave the rest untouched — which is exactly what the
-     * per-section drag in ProviderListScreen does.
-     *
-     * Persistence: `sort_order` is derived from list position at save time
-     * (ProviderConfigMapping writes `sortOrder = idx`) and the DAO reads back
-     * `ORDER BY sort_order ASC`, so permuting the list IS the persistence — no
-     * per-row column write is needed.
-     *
-     * Unlike iOS there is no dirty-marking step here: Android keeps provider
-     * config local-only (Room + the JSON mirror), with no CloudKit upload, so
-     * the "pure reorder doesn't mark dirty" bug iOS had to fix has no analogue.
-     * `saveConfig` bumps `revision`, which is the Android-side equivalent
-     * concern — it guarantees the StateFlow re-emits even though a pure
-     * permutation compares equal under data-class structural equality.
-     */
-    fun reorderInstances(newOrder: List<String>): Unit = synchronized(configLock) {
-        ensureConfigLoaded()
-        val config = workingCopy()
-        val current = config.instances.toList()
-        if (current.isEmpty()) return
-
-        val byId = current.associateBy { it.id }
-        val seen = LinkedHashSet<String>()
-        val reordered = ArrayList<ProviderInstance>(current.size)
-        for (id in newOrder) {
-            val inst = byId[id] ?: continue      // drop unknown ids
-            if (!seen.add(id)) continue          // drop duplicates
-            reordered.add(inst)
-        }
-        // Anything the caller didn't mention keeps its existing relative order.
-        for (inst in current) {
-            if (seen.add(inst.id)) reordered.add(inst)
-        }
-
-        // No-op guard: skip the DB write + StateFlow churn when nothing moved.
-        if (reordered.map { it.id } == current.map { it.id }) return
-
-        // [T-android-reorder-unlocked-mutation] Mutate under configLock.
-        //
-        // `config.instances` is the shared MutableList inside _config.value,
-        // and clear()/addAll() ran unprotected here — exactly the window the
-        // configLock KDoc above was written to close (it cites the
-        // "ConcurrentModificationException → ArrayList.next" crash seen on
-        // Pixel 6 / 4a). Concurrent readers iterate that same list with no
-        // lock: hasFoldedShadowDuplicates() and shadowVoiceProviders() are
-        // called from ProviderListScreen during composition — on the main
-        // thread, and recomposition fires precisely BECAUSE this reorder just
-        // emitted — while the background model-refresh fan-out reads it too.
-        //
-        // The empty window was the worse half: a saveConfig snapshotting
-        // between clear() and addAll() would persist ZERO instances to Room
-        // and the JSON mirror, wiping the user's providers.
-        //
-        // synchronized is reentrant, so the nested saveConfig (which takes the
-        // same lock) is fine. Matches ensureVoiceTemplateModels / replaceEntries.
-        synchronized(configLock) {
-            config.instances.clear()
-            config.instances.addAll(reordered)
-            saveConfig(config)
-        }
-    }
-
-    /**
-     * [T-android-modelgroup-reorder] Reorder the user's Model Groups
-     * (drag-to-sort in the Model Groups screen). Mirrors iOS
-     * `ProviderConfigStore.reorderGroups` (4ba54ff5) and follows the exact
-     * contract of [reorderInstances] above: unknown ids dropped, duplicates
-     * collapsed, unmentioned groups appended in their existing relative order,
-     * no-op guard, and the list mutation held under [configLock] — same
-     * CME/empty-window rationale as documented on reorderInstances
-     * ([T-android-reorder-unlocked-mutation]).
-     *
-     * Persistence needs nothing extra: ProviderConfigMapping writes each
-     * group's `sort_order` from its list index at save time and the DAO reads
-     * `ORDER BY sort_order ASC`, so list position IS the stored order.
-     */
-    fun reorderModelGroups(newOrder: List<String>): Unit = synchronized(configLock) {
-        ensureConfigLoaded()
-        val config = workingCopy()
-        val current = config.modelGroups.toList()
-        if (current.isEmpty()) return
-
-        val byId = current.associateBy { it.id }
-        val seen = LinkedHashSet<String>()
-        val reordered = ArrayList<ModelGroup>(current.size)
-        for (id in newOrder) {
-            val group = byId[id] ?: continue     // drop unknown ids
-            if (!seen.add(id)) continue          // drop duplicates
-            reordered.add(group)
-        }
-        // Anything the caller didn't mention keeps its existing relative order.
-        for (group in current) {
-            if (seen.add(group.id)) reordered.add(group)
-        }
-
-        // No-op guard: skip the DB write + StateFlow churn when nothing moved.
-        if (reordered.map { it.id } == current.map { it.id }) return
-
-        synchronized(configLock) {
-            config.modelGroups.clear()
-            config.modelGroups.addAll(reordered)
-            saveConfig(config)
-        }
-    }
-
-    /**
      * Resolve the effective model entries visible to the agent loop (minis-model-use).
      * Expands groups to their members, unions with individual entries, dedupes by ID,
      * and filters to entries of enabled provider instances. Mirrors iOS
@@ -2001,72 +1446,6 @@ class ProviderRepository(private val context: Context) {
 
     fun group(id: String): ModelGroup? =
         _config.value.modelGroups.find { it.id == id }
-
-    // ---------------------------------------------------------------- sub agents
-
-    /**
-     * [T-sub-agents-v1] The sub agent roster, always normalized.
-     *
-     * Normalizing on READ rather than only on write is what makes the built-in
-     * unconditional: the stored list can arrive from a newer build, from
-     * another platform, or from a device set to a different language, and every
-     * consumer (the tool schema's `agent` enum, the system-prompt roster, the
-     * settings list) has to see the same repaired view. Cheap enough to do per
-     * read — the list is bounded at 10.
-     */
-    val subAgents: List<SubAgentDefinition>
-        get() = SubAgentRoster.normalize(_config.value.subAgents) { msg ->
-            AppLogger.info(SUB_AGENT_LOG, msg)
-        }
-
-    /** One definition by id, from the normalized roster. */
-    fun subAgent(id: String): SubAgentDefinition? = subAgents.find { it.id == id }
-
-    /**
-     * Insert or replace a definition, then persist the normalized roster.
-     *
-     * Writing the normalized form back (rather than the caller's list) keeps
-     * the stored blob and the in-memory view identical, so a later read cannot
-     * produce a different order or a different count than the write did.
-     */
-    fun upsertSubAgent(def: SubAgentDefinition): Unit = synchronized(configLock) {
-        ensureConfigLoaded()
-        val config = workingCopy()
-        val stamped = def.copy(updatedAt = System.currentTimeMillis())
-        val idx = config.subAgents.indexOfFirst { it.id == stamped.id }
-        if (idx >= 0) config.subAgents[idx] = stamped else config.subAgents.add(stamped)
-        val normalized = SubAgentRoster.normalize(config.subAgents) { AppLogger.info(SUB_AGENT_LOG, it) }
-        config.subAgents.clear()
-        config.subAgents.addAll(normalized)
-        saveConfig(config)
-    }
-
-    /** Delete a custom definition. The built-in cannot be deleted. */
-    fun deleteSubAgent(id: String): Unit = synchronized(configLock) {
-        if (id == SubAgentDefinition.BUILT_IN_ID) return
-        ensureConfigLoaded()
-        val config = workingCopy()
-        config.subAgents.removeAll { it.id == id }
-        val normalized = SubAgentRoster.normalize(config.subAgents) { AppLogger.info(SUB_AGENT_LOG, it) }
-        config.subAgents.clear()
-        config.subAgents.addAll(normalized)
-        saveConfig(config)
-    }
-
-    /** Apply a new order, by id. Unknown ids are ignored; missing ones keep their place. */
-    fun reorderSubAgents(orderedIds: List<String>): Unit = synchronized(configLock) {
-        ensureConfigLoaded()
-        val config = workingCopy()
-        val byId = config.subAgents.associateBy { it.id }
-        val reordered = mutableListOf<SubAgentDefinition>()
-        orderedIds.forEach { id -> byId[id]?.let { reordered.add(it) } }
-        config.subAgents.forEach { if (it.id !in orderedIds) reordered.add(it) }
-        reordered.forEachIndexed { i, def -> reordered[i] = def.copy(sortOrder = i) }
-        val normalized = SubAgentRoster.normalize(reordered) { AppLogger.info(SUB_AGENT_LOG, it) }
-        config.subAgents.clear()
-        config.subAgents.addAll(normalized)
-        saveConfig(config)
-    }
 
     var defaultPrimaryGroupId: String?
         get() = _config.value.defaultPrimaryGroupId
@@ -2105,182 +1484,6 @@ class ProviderRepository(private val context: Context) {
             config.voiceOutputGroupId = value
             saveConfig(config)
         }
-
-    // --- Vision group [T-android-vision-group / GH#182] ---
-
-    var visionGroupId: String?
-        get() = _config.value.visionGroupId
-        set(value) = synchronized(configLock) {
-            ensureConfigLoaded()
-            val config = workingCopy()
-            config.visionGroupId = value
-            saveConfig(config)
-        }
-
-    /** True when a Vision Group is bound AND still exists. Gates read_image
-     *  tool exposure for main models that cannot natively see images. */
-    fun hasVisionGroupConfigured(): Boolean {
-        val gid = _config.value.visionGroupId ?: return false
-        return _config.value.modelGroups.any { it.id == gid }
-    }
-
-    /** Bound Vision group's display name, or null. */
-    fun visionGroupName(): String? {
-        val gid = _config.value.visionGroupId ?: return null
-        return _config.value.modelGroups.find { it.id == gid }?.name
-    }
-
-    /**
-     * [T-android-vision-group] Ordered vision-capable fail-over candidates from
-     * the bound Vision Group. Mirrors resolveVoiceInputCandidates: filters
-     * members to enabled instances whose model declares image input, honours
-     * the group's routing strategy (`fallback` keeps order; `loadBalance`
-     * rotates the start by [loadBalanceSeed] so separate reads spread across
-     * members). Returns [] when no group is bound or no member is usable — the
-     * caller (ReadImageTool) then returns a clear failure text.
-     */
-    fun resolveVisionCandidates(loadBalanceSeed: Int = 0): List<Pair<ProviderInstance, ModelEntry>> {
-        ensureConfigLoaded()
-        val config = _config.value
-
-        fun providerEntry(memberId: String): Pair<ProviderInstance, ModelEntry>? {
-            val entry = config.modelEntries.find { it.id == memberId } ?: return null
-            val inst = config.instances.find { it.id == entry.providerInstanceId } ?: return null
-            if (!inst.isEnabled || !entry.model.hasImageInput) return null
-            return inst to entry
-        }
-
-        val gid = config.visionGroupId ?: return emptyList()
-        val group = config.modelGroups.find { it.id == gid } ?: return emptyList()
-        var members = group.memberEntryIds.mapNotNull { providerEntry(it) }
-        if (group.strategy == RoutingStrategy.loadBalance && members.size > 1) {
-            val offset = kotlin.math.abs(loadBalanceSeed) % members.size
-            members = members.drop(offset) + members.take(offset)
-        }
-        val out = mutableListOf<Pair<ProviderInstance, ModelEntry>>()
-        for (m in members) {
-            if (out.none { it.second.id == m.second.id }) out.add(m)
-        }
-        return out
-    }
-
-    // --- Thinking rules (custom) [T-android-thinking-rules-phase2] ---
-    //
-    // User-authored rules live in provider.db (provider_thinking_rules), keyed by
-    // provider-instance id, in sort_order priority order. Built-in vendor rules are
-    // never stored. On every mutation we publish the instance's rules into the
-    // ThinkingRuleResolver cache so the (sync) request-builder can read them.
-
-    /** Load one instance's custom rules from Room, in stored order. */
-    fun thinkingRules(instanceId: String): List<ThinkingRule> = runBlocking {
-        runCatching { providerDao.loadThinkingRules(instanceId).map { ThinkingRuleCoding.toRule(it) } }
-            .getOrDefault(emptyList())
-    }
-
-    /** The persisted ids for one instance's custom rules, parallel to [thinkingRules]. */
-    fun thinkingRuleIds(instanceId: String): List<String> = runBlocking {
-        runCatching { providerDao.loadThinkingRules(instanceId).map { it.id } }.getOrDefault(emptyList())
-    }
-
-    /** First model id served by [instanceId], for the resolution-trace sample. Null if none. */
-    fun firstModelId(instanceId: String): String? {
-        ensureConfigLoaded()
-        return _config.value.modelEntries.firstOrNull { it.providerInstanceId == instanceId }?.model?.id
-    }
-
-    /** Warm the resolver cache with every instance's custom rules (called on config load). */
-    fun loadAllThinkingRulesIntoCache() {
-        runCatching {
-            val rows = runBlocking { providerDao.loadAllThinkingRules() }
-            val byInstance = rows.groupBy { it.providerInstanceId }
-                .mapValues { (_, rs) -> rs.sortedBy { it.sortOrder }.map { ThinkingRuleCoding.toRule(it) } }
-            ThinkingRuleResolver.setAllCustomRules(byInstance)
-        }
-    }
-
-    private fun republishThinkingCache(instanceId: String) {
-        ThinkingRuleResolver.setCustomRules(instanceId, thinkingRules(instanceId))
-    }
-
-    /**
-     * Insert or update a custom rule. [id] null ⇒ new rule minted at the TOP of the
-     * list (position 0) — a rule overriding a built-in is useless below it; existing
-     * rules shift down. A non-null [id] updates in place, preserving position.
-     * Returns the rule id.
-     */
-    fun saveThinkingRule(instanceId: String, rule: ThinkingRule, id: String? = null): String = runBlocking {
-        val existing = providerDao.loadThinkingRules(instanceId).toMutableList()
-        val ruleId = id ?: java.util.UUID.randomUUID().toString()
-        val idx = existing.indexOfFirst { it.id == ruleId }
-        if (idx >= 0) {
-            // Update in place at its current sort_order.
-            existing[idx] = ThinkingRuleCoding.toEntity(rule, ruleId, instanceId, existing[idx].sortOrder)
-        } else {
-            // New rule at the top; everything else shifts down.
-            existing.add(0, ThinkingRuleCoding.toEntity(rule, ruleId, instanceId, 0))
-        }
-        val renumbered = existing.mapIndexed { i, e -> e.copy(sortOrder = i) }
-        providerDao.replaceThinkingRules(instanceId, renumbered)
-        republishThinkingCache(instanceId)
-        ruleId
-    }
-
-    /** Delete a custom rule by id. Hard delete — Android provider config is local-only,
-     *  so there is no sync channel that could resurrect it (no tombstone needed). */
-    fun deleteThinkingRule(instanceId: String, id: String) = runBlocking {
-        providerDao.deleteThinkingRule(id)
-        // Renumber survivors so sort_order stays dense.
-        val survivors = providerDao.loadThinkingRules(instanceId)
-            .sortedBy { it.sortOrder }
-            .mapIndexed { i, e -> e.copy(sortOrder = i) }
-        providerDao.replaceThinkingRules(instanceId, survivors)
-        republishThinkingCache(instanceId)
-    }
-
-    /** Reorder an instance's custom rules to match [orderedIds] (a permutation). */
-    fun reorderThinkingRules(instanceId: String, orderedIds: List<String>) = runBlocking {
-        val byId = providerDao.loadThinkingRules(instanceId).associateBy { it.id }
-        val reordered = orderedIds.mapNotNull { byId[it] }
-            .mapIndexed { i, e -> e.copy(sortOrder = i) }
-        // Keep any id the caller omitted (defensive against a partial list) appended.
-        val omitted = byId.values.filter { it.id !in orderedIds }.map { it }
-        providerDao.replaceThinkingRules(instanceId, reordered + omitted)
-        republishThinkingCache(instanceId)
-    }
-
-    /**
-     * Built-in rules relevant to THIS instance, for the Provider-detail UI. Mirrors iOS
-     * builtInRulesForDisplay: resolve the vendor context from the instance's base URL,
-     * then keep every AllModels-scoped rule (endpoint/provider-type defaults) plus any
-     * ModelPattern rule the provider actually serves a matching model for. An empty
-     * catalog keeps everything (list must not be mysteriously empty before first fetch).
-     */
-    fun builtInThinkingRulesForDisplay(instanceId: String): List<ThinkingRule> {
-        ensureConfigLoaded()
-        val config = _config.value
-        val inst = config.instances.find { it.id == instanceId } ?: return emptyList()
-        val base = (inst.effectiveBaseURL ?: "").lowercase()
-        val ctx = com.openminis.app.provider.thinking.ThinkingResolveContext(
-            modelId = "",
-            supportsReasoning = null,
-            declaredEffortValues = null,
-            level = com.openminis.app.data.model.ThinkingLevel.OFF,
-            maxTokens = 0,
-            isOpenRouter = base.contains("openrouter.ai"),
-            usesUnifiedReasoningEffort = base.contains("volces") || base.contains("ark.") || base.contains("venice.ai"),
-            isMistral = base.contains("mistral.ai"),
-            isDashScope = base.contains("dashscope"),
-            offEffort = null,
-        )
-        val modelIds = config.modelEntries.filter { it.providerInstanceId == instanceId }.map { it.model.id }
-        return ThinkingRuleResolver.builtInRules(ctx).filter { rule ->
-            when (rule.scope) {
-                is ThinkingRule.Scope.AllModels -> true
-                is ThinkingRule.Scope.ModelPattern ->
-                    modelIds.isEmpty() || modelIds.any { rule.scope.matches(it) }
-            }
-        }
-    }
 
     /**
      * Ensure a default Voice INPUT group exists and is bound when the user
@@ -2347,7 +1550,7 @@ class ProviderRepository(private val context: Context) {
             prefs.edit().putString("voice.input.overrideEntryId", value).apply()
             synchronized(configLock) {
                 val config = _config.value
-                _config.value = config.copy(revision = ProviderConfig.nextRevision())
+                _config.value = config.copy(revision = config.revision + 1)
             }
         }
 
@@ -2378,7 +1581,7 @@ class ProviderRepository(private val context: Context) {
         fun providerEntry(memberId: String): Pair<ProviderInstance, ModelEntry>? {
             val entry = config.modelEntries.find { it.id == memberId } ?: return null
             val inst = config.instances.find { it.id == entry.providerInstanceId } ?: return null
-            if (!inst.isEnabled || !entry.model.isVoiceInputCandidate) return null
+            if (!inst.isEnabled || !entry.model.hasAudioInput) return null
             return inst to entry
         }
 
@@ -2432,7 +1635,7 @@ class ProviderRepository(private val context: Context) {
         fun providerEntry(memberId: String): Pair<ProviderInstance, ModelEntry>? {
             val entry = config.modelEntries.find { it.id == memberId } ?: return null
             val inst = config.instances.find { it.id == entry.providerInstanceId } ?: return null
-            if (!inst.isEnabled || !entry.model.isVoiceInputCandidate) return null
+            if (!inst.isEnabled || !entry.model.hasAudioInput) return null
             return inst to entry
         }
 
@@ -2482,7 +1685,7 @@ class ProviderRepository(private val context: Context) {
             prefs.edit().putString("voice.output.overrideEntryId", value).apply()
             synchronized(configLock) {
                 val config = _config.value
-                _config.value = config.copy(revision = ProviderConfig.nextRevision())
+                _config.value = config.copy(revision = config.revision + 1)
             }
         }
 
@@ -2505,8 +1708,8 @@ class ProviderRepository(private val context: Context) {
      * (a System sentinel member selects the device engine), then the System
      * default as the terminal fallback.
      *
-     * The capability gate is `isVoiceOutputCandidate` (vs
-     * `isVoiceInputCandidate` on the input side) — a model that only *accepts* audio must never be picked to
+     * The capability gate is `hasAudioOutput` (vs `hasAudioInput` on the input
+     * side) — a model that only *accepts* audio must never be picked to
      * *produce* it.
      */
     fun resolveVoiceOutputChoice(): VoiceOutputChoice {
@@ -2516,7 +1719,7 @@ class ProviderRepository(private val context: Context) {
         fun providerEntry(memberId: String): Pair<ProviderInstance, ModelEntry>? {
             val entry = config.modelEntries.find { it.id == memberId } ?: return null
             val inst = config.instances.find { it.id == entry.providerInstanceId } ?: return null
-            if (!inst.isEnabled || !entry.model.isVoiceOutputCandidate) return null
+            if (!inst.isEnabled || !entry.model.hasAudioOutput) return null
             return inst to entry
         }
 
@@ -2538,41 +1741,6 @@ class ProviderRepository(private val context: Context) {
             }
         }
         return VoiceOutputChoice(isSystemEngine = true, entry = null)
-    }
-
-    /**
-     * [T-android-voice-picker-active] Which MEMBER of a bound voice group is
-     * the one that would actually serve the next request — the id the picker
-     * marks "Active" when no explicit override is set.
-     *
-     * Deliberately derived here rather than recomputed in the picker: this is
-     * the same first-usable-member-in-group-order walk that
-     * [resolveVoiceInputChoice] / [resolveVoiceOutputChoice] perform, and a
-     * second copy in the UI would silently drift from the runtime rule the
-     * moment either resolver's usability test changes. Returns null when no
-     * member is usable (the group can serve nothing).
-     *
-     * Note this reports the group's *static* first choice. Under
-     * `loadBalance`, or after a fail-over, the request may land on a later
-     * member; the badge answers "which one leads", which is what the row's
-     * fallback-strategy chip already promises.
-     */
-    fun activeVoiceGroupMemberId(output: Boolean): String? {
-        ensureConfigLoaded()
-        val config = _config.value
-        val gid = if (output) config.voiceOutputGroupId else config.voiceInputGroupId
-        val group = config.modelGroups.find { it.id == gid } ?: return null
-        for (memberId in group.memberEntryIds) {
-            // System sentinels are always usable — the on-device engine needs
-            // no instance and is never disabled.
-            if (memberId.startsWith(SystemVoiceIds.BUILTIN_PROVIDER_ID)) return memberId
-            val entry = config.modelEntries.find { it.id == memberId } ?: continue
-            val inst = config.instances.find { it.id == entry.providerInstanceId } ?: continue
-            if (!inst.isEnabled) continue
-            val usable = if (output) entry.model.isVoiceOutputCandidate else entry.model.isVoiceInputCandidate
-            if (usable) return memberId
-        }
-        return null
     }
 
     /** Bound Voice Output group's display name, or null. */
@@ -2599,7 +1767,7 @@ class ProviderRepository(private val context: Context) {
     /** True if [instanceId] has ANY model entry with an audio modality. */
     fun hasVoiceModels(instanceId: String): Boolean =
         _config.value.modelEntries.any {
-            it.providerInstanceId == instanceId && it.model.isVoiceCandidate
+            it.providerInstanceId == instanceId && it.model.hasVoiceModality
         }
 
     /**
@@ -2641,9 +1809,7 @@ class ProviderRepository(private val context: Context) {
     fun shadowVoiceProviders(): List<ShadowVoiceProvider> {
         ensureConfigLoaded()
         val config = _config.value
-        // [T-android-reorder-unlocked-mutation] Snapshot first — same
-        // main-thread composition reader as hasFoldedShadowDuplicates.
-        val candidates = config.instances.toList().filter { inst ->
+        val candidates = config.instances.filter { inst ->
             inst.isEnabled && hasVoiceModels(inst.id) && !isVoiceShadowDisabled(inst.id) &&
                 com.openminis.app.provider.voice.VoiceProviderFactory.supports(inst, loadAnyUsableApiKey(inst.id))
         }
@@ -2671,8 +1837,8 @@ class ProviderRepository(private val context: Context) {
             ShadowVoiceProvider(
                 instanceId = rep.id,
                 displayName = rep.label,
-                inputModels = entries.filter { it.model.isVoiceInputCandidate },
-                outputModels = entries.filter { it.model.isVoiceOutputCandidate },
+                inputModels = entries.filter { it.model.hasAudioInput },
+                outputModels = entries.filter { it.model.hasAudioOutput },
             )
         }.sortedWith(compareBy({ it.displayName }, { it.instanceId }))
     }
@@ -2683,13 +1849,7 @@ class ProviderRepository(private val context: Context) {
      */
     fun hasFoldedShadowDuplicates(): Boolean {
         val seen = mutableSetOf<String>()
-        // [T-android-reorder-unlocked-mutation] Snapshot before iterating.
-        // This runs on the MAIN thread from ProviderListScreen's composition,
-        // so taking configLock here would block the UI behind a DB write.
-        // toList() copies under no contention and removes the CME risk
-        // outright — the writer's structural edits can no longer be observed
-        // mid-iteration.
-        for (inst in _config.value.instances.toList()) {
+        for (inst in _config.value.instances) {
             if (!inst.isEnabled || !hasVoiceModels(inst.id)) continue
             val key = normalizedShadowKey(inst.customBaseURL)
             if (key.isEmpty()) continue
@@ -2722,31 +1882,16 @@ class ProviderRepository(private val context: Context) {
                 // a registered fetcher.
                 ModelListProviderRegistry.fetchModels(instance, apiKey, isThirdParty, forceRefresh)
             } catch (e: Exception) {
-                // Rethrow only if THIS coroutine was cancelled (the onboarding
-                // page's budget ran out); an inner timeout is an ordinary
-                // failure and still falls through to models.dev as before.
-                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 android.util.Log.e("ProviderRepo", "refreshModels fetch error: ${e.message}", e)
-                reportVendorError(e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName)
                 emptyList()
             }
             android.util.Log.i("ProviderRepo", "refreshModels: got ${models.size} models")
-            // [DIAG-restore] Step1 (vendor API) raw model list — id + displayName —
-            // exactly as returned before it reaches replaceEntries.
-            android.util.Log.i(
-                "ProviderRepo",
-                "[Restore][DIAG] refreshModels STEP1(vendor-api) id=${instance.id} models=" +
-                    models.joinToString { m -> "(id=${m.id}, displayName=${m.displayName})" },
-            )
 
             // Step 2: If API returned results, use them
             if (models.isNotEmpty()) {
                 replaceEntries(instance.id, models)
                 return ModelRefreshResult.SUCCESS_API
             }
-            reportVendorError("the provider returned no models")
-        } else {
-            reportVendorError("no API key for this provider")
         }
 
         // [model-list-source] The provider's live API is the ONLY source of
@@ -2772,25 +1917,11 @@ class ProviderRepository(private val context: Context) {
      * so we never overwrite hand-edited entries. Mirrors iOS `autoRefreshModels(for:)`.
      */
     private suspend fun autoRefreshModels(instance: ProviderInstance) {
-        // [DIAG-restore] How many entries this provider already has, and
-        // whether the isCustom-skip branch below will fire, BEFORE refreshModels
-        // (and therefore replaceEntries) runs. Ties a restored-then-duplicated
-        // provider back to whether autoRefresh even reached replaceEntries.
-        val existingCountBeforeRefresh = _config.value.modelEntries.count { it.providerInstanceId == instance.id }
         val hasCustom = _config.value.modelEntries.any {
             it.providerInstanceId == instance.id && it.isCustom
         }
-        android.util.Log.i(
-            "ProviderRepo",
-            "[Restore][DIAG] autoRefreshModels ENTER id=${instance.id} label=${instance.label} " +
-                "existingEntries=$existingCountBeforeRefresh hasCustom=$hasCustom",
-        )
         if (hasCustom) {
             android.util.Log.i("ProviderRepo", "[ModelList] autoRefresh SKIP ${instance.label} — has custom models")
-            android.util.Log.i(
-                "ProviderRepo",
-                "[Restore][DIAG] autoRefreshModels SKIP-branch HIT id=${instance.id} — refreshModels/replaceEntries NOT called",
-            )
             return
         }
         refreshModels(instance)
@@ -2819,64 +1950,26 @@ class ProviderRepository(private val context: Context) {
     }
 
     /**
-     * Refresh model lists for all enabled instances, at most once per
-     * [MODELS_REFRESH_WINDOW_MS] rolling window.
-     *
-     * Mirrors iOS `refreshAllModelsIfNeeded()`. Called from
-     * Application.onCreate AND on every foreground return, so a model a
-     * provider enables while the app sits open appears on the next visit
-     * rather than the next day.
+     * Refresh model lists for all enabled instances, at most once per calendar day.
+     * Mirrors iOS `refreshAllModelsIfNeeded()` — called from Application.onCreate.
      * Refreshes run in parallel; failures are logged but don't block other instances.
      */
     fun refreshAllModelsIfNeeded(scope: kotlinx.coroutines.CoroutineScope) {
-        // [T-android-startup-prefs-stall] EVERYTHING here, including the
-        // daily-flag read, must happen inside the coroutine.
-        //
-        // `prefs.getLong` looks free but blocks in
-        // SharedPreferencesImpl.awaitLoadedLocked until the prefs file has been
-        // parsed off disk. This is called straight from MinisApp.onCreate, so
-        // that wait lands on the main thread during cold start: HangDetector
-        // caught it stalling ~9.6s on a Pixel 4a with a large prefs file,
-        // immediately before the model-sort stall in the same launch.
-        //
-        // The early-return-before-launch shape is what made it main-thread
-        // work; moving the read inside costs nothing, because every branch of
-        // this function was already asynchronous.
-        scope.launch {
-            val key = "lastModelsRefreshDate"
-            val lastMs = prefs.getLong(key, 0L)
-            val now = System.currentTimeMillis()
-            // [T-android-models-refresh-window] A ROLLING WINDOW, not a
-            // calendar day.
-            //
-            // The old gate was `isSameCalendarDay`, so a model a provider
-            // enabled during the day could not appear until the next one.
-            // Reported on iOS (fe625d5fd): GitHub turned on gpt-6-astra
-            // account-wide mid-morning, the app had already refreshed at 09:55,
-            // and it made ZERO further /models calls until a manual refresh at
-            // 22:20 — which then returned it. Nothing was whitelisted; the app
-            // simply would not ask again that day.
-            //
-            // Six hours bounds the cost at four calls per provider per day of
-            // continuous use while cutting the worst-case staleness from ~24h
-            // to ~6h.
-            val elapsed = now - lastMs
-            if (lastMs > 0L && elapsed < MODELS_REFRESH_WINDOW_MS) {
-                android.util.Log.i(
-                    "ProviderRepo",
-                    "[ModelList] refreshAllModelsIfNeeded SKIP — refreshed ${elapsed / 60_000}m ago " +
-                        "(window ${MODELS_REFRESH_WINDOW_MS / 60_000}m)",
-                )
-                return@launch
-            }
+        val key = "lastModelsRefreshDate"
+        val lastMs = prefs.getLong(key, 0L)
+        val now = System.currentTimeMillis()
+        if (lastMs > 0L && isSameCalendarDay(lastMs, now)) {
+            android.util.Log.i("ProviderRepo", "[ModelList] refreshAllModelsIfNeeded SKIP — already refreshed today")
+            return
+        }
 
-            // [T-android-startup-config-stall] Config now loads asynchronously,
-            // so at cold start `_config.value` may still be the empty
-            // placeholder when this fires from MinisApp.onCreate. Wait for the
-            // load before reading the enabled-instance set, otherwise the daily
-            // refresh would no-op on "no enabled instances" and skip this
-            // launch entirely. Runs on the caller's (IO) scope — does not touch
-            // the main thread.
+        // [T-android-startup-config-stall] Config now loads asynchronously, so
+        // at cold start `_config.value` may still be the empty placeholder when
+        // this fires from MinisApp.onCreate. Wait for the load before reading
+        // the enabled-instance set, otherwise the daily refresh would no-op on
+        // "no enabled instances" and skip this launch entirely. Runs on the
+        // caller's (IO) scope — does not touch the main thread.
+        scope.launch {
             awaitConfigLoaded()
             val enabled = _config.value.instances.filter { it.isEnabled }
             if (enabled.isEmpty()) {
@@ -2885,11 +1978,6 @@ class ProviderRepository(private val context: Context) {
             }
 
             android.util.Log.i("ProviderRepo", "[ModelList] refreshAllModelsIfNeeded FIRE — ${enabled.size} instances")
-            android.util.Log.i(
-                "ProviderRepo",
-                "[Restore][DIAG] refreshAllModelsIfNeeded enabled providers: " +
-                    enabled.joinToString { ei -> "(id=${ei.id}, label=${ei.label})" },
-            )
             prefs.edit().putLong(key, now).apply()
 
             for (instance in enabled) {
@@ -3277,8 +2365,6 @@ class ProviderRepository(private val context: Context) {
                     if (entry.isCustom) put("isCustom", true)
                     entry.baseModel.contextWindow?.let { put("contextWindow", it) }
                     entry.baseModel.maxOutputTokens?.let { put("maxOutputTokens", it) }
-                    // [OpenMinis#438] Additive; older builds and iOS ignore it.
-                    if (entry.baseModel.limitsReportedByEndpoint == true) put("limitsReportedByEndpoint", true)
                     entry.baseModel.supportsReasoning?.let { put("supportsReasoning", it) }
                     entry.baseModel.interleavedReasoningField?.let { put("interleavedReasoningField", it) }
                     // [T-fix-backup-field-evap] Export the user-visible ModelEntry
@@ -3322,43 +2408,6 @@ class ProviderRepository(private val context: Context) {
                         }
                         entry.overrides.outputModalities?.let {
                             o.put("outputModalities", JSONArray(it))
-                        }
-                        // [T-android-model-custom-params] The per-model
-                        // request-tuning layer. This export path is
-                        // field-by-field rather than whole-object serialization,
-                        // so a new field that is not written here is silently
-                        // dropped on backup even though it decodes fine
-                        // everywhere else. Each key stays additive + optional,
-                        // matching the keys above: an older build ignores what
-                        // it does not know, and the import side reads each
-                        // independently.
-                        // [T-provider-export-thinking-ceiling] The user's
-                        // per-model thinking CEILING. kotlinx carries it (so
-                        // backup keeps it) but this hand-written list did not,
-                        // so sharing a provider silently reset the recipient's
-                        // ceiling to "inherit the catalog rule". Written as the
-                        // LOWERCASE level id to match iOS's ThinkingLevel
-                        // rawValue on the shared wire — thinkingLevelFromWire
-                        // reads either casing back.
-                        entry.overrides.maxThinkingLevel?.let {
-                            o.put("maxThinkingLevel", it.name.lowercase())
-                        }
-                        entry.overrides.temperature?.let { o.put("temperature", it) }
-                        entry.overrides.topP?.let { o.put("topP", it) }
-                        entry.overrides.customHeaders?.let { headers ->
-                            if (headers.isNotEmpty()) {
-                                val h = JSONObject()
-                                for ((k, v) in headers) h.put(k, v)
-                                o.put("customHeaders", h)
-                            }
-                        }
-                        entry.overrides.extraBodyParams?.let { extra ->
-                            // JsonObject -> org.json via its serialized form, so
-                            // nested structure survives instead of being
-                            // flattened to a toString().
-                            runCatching { JSONObject(extra.toString()) }
-                                .getOrNull()
-                                ?.let { o.put("extraBodyParams", it) }
                         }
                         val bitfield = modalityBitfieldFromLists(
                             entry.overrides.inputModalities,
@@ -3460,284 +2509,6 @@ class ProviderRepository(private val context: Context) {
             writeRunConfigFields(this, instance)
         }
         return obj.toString(2)
-    }
-
-    /**
-     * [T-android-backup-secrets] Collect ONE instance's credentials for the
-     * backup `secrets.json`, base64-encoded exactly as [exportInstanceJSON]
-     * does (same keychain + OAuth-manager access paths, same field semantics).
-     * Returns null when the instance carries no usable credential, so the
-     * caller can skip empty entries — matching iOS `BackupSecretsCollector`'s
-     * `if !secret.isEmpty` guard.
-     */
-    fun collectBackupProviderSecret(
-        instance: ProviderInstance,
-    ): BackupSecrets.ProviderSecret? {
-        fun b64(s: String): String =
-            Base64.encodeToString(s.toByteArray(), Base64.NO_WRAP)
-
-        val apiKey = loadApiKey(instance.id)?.let(::b64)
-        val manualOAuth = com.openminis.app.auth.OAuthManager
-            .forInstance(context, instance)?.loadManualBearerToken()
-            ?.takeIf { it.isNotEmpty() }?.let(::b64)
-
-        var oauthToken: String? = null
-        var oauthEmail: String? = null
-        var oauthGcpProject: String? = null
-        val mgr = oauthManagerFor(instance)
-        if (mgr != null) {
-            // [T-android-copilot-backup-token] Copilot keeps its credential in
-            // its own two keys, not the generic `oauth_tokens_<id>` blob that
-            // exportStoredTokensJson reads — so without this branch the export
-            // found nothing and a restore silently produced a signed-out
-            // instance. Written in iOS CopilotTokenStorage's shape so a package
-            // from either platform restores on the other.
-            oauthToken = if (instance.providerType == ProviderType.githubCopilot) {
-                (mgr as? com.openminis.app.auth.CopilotOAuthManager)
-                    ?.exportCopilotTokensJson()?.let(::b64)
-            } else {
-                mgr.exportStoredTokensJson()?.let(::b64)
-            }
-            if (instance.providerType == ProviderType.gemini) {
-                oauthEmail = mgr.exportOAuthString("email")
-                    ?.takeIf { it.isNotEmpty() }?.let(::b64)
-                oauthGcpProject = mgr.exportOAuthString("gcp_project")
-                    ?.takeIf { it.isNotEmpty() }?.let(::b64)
-            }
-        }
-
-        val secret = BackupSecrets.ProviderSecret(
-            instanceId = instance.id,
-            label = instance.label,
-            providerType = instance.providerType.name,
-            apiKey = apiKey,
-            manualOAuthToken = manualOAuth,
-            oauthToken = oauthToken,
-            oauthEmail = oauthEmail,
-            oauthGcpProject = oauthGcpProject,
-        )
-        return if (secret.isEmpty) null else secret
-    }
-
-    /**
-     * [T-android-backup-secrets] Restore one instance's credentials from a
-     * backup `secrets.json` entry. Returns true if any credential was WRITTEN,
-     * false if every one was kept (or the secret was empty) — this true/false
-     * is what the importer accumulates into `providersRestored` vs
-     * `providersSkippedExisting` (the counts that drive the restore-complete
-     * credentials message, iOS parity).
-     *
-     * [T-backup-restore-semantics / B01] Which value wins is
-     * [com.openminis.app.backup.BackupCredentialRestore]: an API key (or a
-     * pasted manual bearer) from the backup REPLACES this device's; an OAuth
-     * sign-in on this device is kept unless it is already marked as needing a
-     * new login ([com.openminis.app.auth.OAuthManager.needsReauth]). It used to
-     * keep every credential already present.
-     */
-    fun restoreBackupProviderSecret(secret: BackupSecrets.ProviderSecret): Boolean {
-        fun deb64(s: String?): String? = s?.let {
-            runCatching { String(Base64.decode(it, Base64.NO_WRAP)) }.getOrNull()
-        }
-        val instance = instance(secret.instanceId) ?: return false
-        val bearerMgr = com.openminis.app.auth.OAuthManager.forInstance(context, instance)
-        val mgr = oauthManagerFor(instance)
-        // [T-android-copilot-backup-token] Copilot keeps its credential in its
-        // own two keys, not the generic `oauth_tokens_<id>` blob; read and
-        // write the store the export used.
-        val copilotMgr = (mgr as? com.openminis.app.auth.CopilotOAuthManager)
-            ?.takeIf { instance.providerType == ProviderType.githubCopilot }
-        val isGemini = instance.providerType == ProviderType.gemini
-        val store = object : com.openminis.app.backup.BackupCredentialRestore.Store {
-            override fun supports(slot: CredentialSlot) = when (slot) {
-                CredentialSlot.API_KEY -> true
-                CredentialSlot.MANUAL_OAUTH_TOKEN -> bearerMgr != null
-                CredentialSlot.OAUTH_TOKEN -> mgr != null
-                CredentialSlot.OAUTH_EMAIL, CredentialSlot.OAUTH_GCP_PROJECT -> mgr != null && isGemini
-            }
-
-            override fun read(slot: CredentialSlot): String? = when (slot) {
-                CredentialSlot.API_KEY -> loadApiKey(instance.id)
-                CredentialSlot.MANUAL_OAUTH_TOKEN -> bearerMgr?.loadManualBearerToken()
-                CredentialSlot.OAUTH_TOKEN -> if (copilotMgr != null) copilotMgr.exportCopilotTokensJson() else mgr?.exportStoredTokensJson()
-                CredentialSlot.OAUTH_EMAIL -> mgr?.exportOAuthString("email")
-                CredentialSlot.OAUTH_GCP_PROJECT -> mgr?.exportOAuthString("gcp_project")
-            }
-
-            override fun write(slot: CredentialSlot, value: String) {
-                when (slot) {
-                    CredentialSlot.API_KEY -> saveApiKey(instance.id, value)
-                    CredentialSlot.MANUAL_OAUTH_TOKEN -> bearerMgr?.saveManualBearerToken(value)
-                    CredentialSlot.OAUTH_TOKEN -> if (copilotMgr != null) copilotMgr.importCopilotTokensJson(value) else mgr?.importStoredTokensJson(value)
-                    CredentialSlot.OAUTH_EMAIL -> mgr?.importOAuthString("email", value)
-                    CredentialSlot.OAUTH_GCP_PROJECT -> mgr?.importOAuthString("gcp_project", value)
-                }
-            }
-
-            // The app's existing "sign-in expired" mark: set only when the
-            // token endpoint rejected a refresh, never on a network error.
-            override fun oauthNeedsReauth() =
-                com.openminis.app.auth.OAuthManager.needsReauth(context, instance.id)
-        }
-        val backup = buildMap {
-            deb64(secret.apiKey)?.let { put(CredentialSlot.API_KEY, it) }
-            deb64(secret.manualOAuthToken)?.let { put(CredentialSlot.MANUAL_OAUTH_TOKEN, it) }
-            deb64(secret.oauthToken)?.let { put(CredentialSlot.OAUTH_TOKEN, it) }
-            deb64(secret.oauthEmail)?.let { put(CredentialSlot.OAUTH_EMAIL, it) }
-            deb64(secret.oauthGcpProject)?.let { put(CredentialSlot.OAUTH_GCP_PROJECT, it) }
-        }
-        return com.openminis.app.backup.BackupCredentialRestore.restore(backup, store)
-    }
-
-    /** What a restore merge did; destructures to (beforeInstances, afterInstances). */
-    data class RestoreMergeOutcome(
-        val before: Int,
-        val after: Int,
-        val groupIdRewrites: Map<String, String>,
-        /** [T-b01-restore-counts] What the merge changed, for the restore counts. */
-        val merge: com.openminis.app.backup.BackupProviderMerge.Result? = null,
-    )
-
-    /**
-     * [T-android-backup-restore-order] Non-destructive, ORDER-PRESERVING merge
-     * of a restored [remote] ProviderConfig into the live config: the package
-     * decides POSITION for the items it carries (iOS fix b33eb1ff6), and
-     * nothing only on this device is removed.
-     *
-     * [T-backup-restore-semantics / B01] WHAT wins is
-     * [com.openminis.app.backup.BackupProviderMerge], the restore-only merge
-     * (owner decision 2026-10-15, same on iOS): the backup wins same-id
-     * instances, groups and entry parameters, a same-name group is merged into
-     * the local one, agent-loop lists are a union. This used to keep the LOCAL
-     * copy of every same-id item. [RestoreMergeOutcome.groupIdRewrites] names
-     * the backup group ids merged away, for the references outside this config
-     * (sessions, scheduled tasks, sub_agents.jsonl) that the importer rewrites.
-     * Per-device pointers are kept, except that one naming a merged-away id is
-     * moved to the group it was merged into.
-     *
-     * Counting: the caller derives the restore counts from [RestoreMergeOutcome.merge]
-     * with [com.openminis.app.backup.BackupProviderMerge.counts] (B01 counts).
-     */
-    fun mergeBackupProviderConfig(remote: ProviderConfig): RestoreMergeOutcome {
-        ensureConfigLoaded()
-        return synchronized(configLock) {
-            val local = _config.value
-            val before = local.instances.size
-
-            // [DIAG-restore] Snapshot of the incoming backup payload, before any
-            // merging happens, to compare against what actually lands post-merge.
-            android.util.Log.i(
-                "ProviderRepo",
-                "[Restore][DIAG] remote.instances count=${remote.instances.size}: " +
-                    remote.instances.joinToString { ri -> "(id=${ri.id}, label=${ri.label}, type=${ri.providerType})" },
-            )
-            android.util.Log.i(
-                "ProviderRepo",
-                "[Restore][DIAG] remote.modelEntries count=${remote.modelEntries.size}",
-            )
-            for (re in remote.modelEntries) {
-                android.util.Log.i(
-                    "ProviderRepo",
-                    "[Restore][DIAG] remote entry providerInstanceId=${re.providerInstanceId} " +
-                        "baseModel.id=${re.baseModel.id} baseModel.displayName=${re.baseModel.displayName} uuid=${re.id}",
-                )
-            }
-
-            val result = com.openminis.app.backup.BackupProviderMerge.merge(local, remote) {
-                AppLogger.info(SUB_AGENT_LOG, it)
-            }
-            val merged = result.config
-            val orderedInstances = merged.instances
-            val mergedEntries = merged.modelEntries
-            val orderedGroups = merged.modelGroups
-            saveConfig(merged)
-            val after = orderedInstances.size
-            android.util.Log.i(
-                "ProviderRepo",
-                "[Restore] provider merge: instances $before→$after " +
-                    "entries=${mergedEntries.size} groups=${orderedGroups.size}",
-            )
-            // [DIAG-restore] Final merged state actually persisted to disk.
-            android.util.Log.i(
-                "ProviderRepo",
-                "[Restore][DIAG] orderedInstances count=${orderedInstances.size}: " +
-                    orderedInstances.joinToString { oi -> "(id=${oi.id}, label=${oi.label}, type=${oi.providerType})" },
-            )
-            android.util.Log.i(
-                "ProviderRepo",
-                "[Restore][DIAG] mergedEntries count=${mergedEntries.size}",
-            )
-            for (me in mergedEntries) {
-                android.util.Log.i(
-                    "ProviderRepo",
-                    "[Restore][DIAG] merged entry providerInstanceId=${me.providerInstanceId} " +
-                        "baseModel.id=${me.baseModel.id} baseModel.displayName=${me.baseModel.displayName} uuid=${me.id}",
-                )
-            }
-            if (result.groupIdRewrites.isNotEmpty()) {
-                AppLogger.info("ProviderRepo", "[Restore] same-name groups merged: ${result.groupIdRewrites}")
-            }
-            android.util.Log.i(
-                "ProviderRepo",
-                "[Restore] entries added=${result.entriesAdded} parameters replaced=${result.entriesUpdated}",
-            )
-            RestoreMergeOutcome(before, after, result.groupIdRewrites, result)
-        }
-    }
-
-    /**
-     * [T-android-backup-thinking-rules] Restore custom thinking rules by
-     * id-keyed replace. Returns (written, skipped).
-     *
-     * Divergence from iOS, called out deliberately: iOS does `updated_at` LWW
-     * (local equal-or-newer wins). Android's `provider_thinking_rules` table has
-     * NO time columns, so there is nothing to compare — a rule already present
-     * by id is left as-is (skipped), an absent one is inserted. This is the
-     * closest faithful behaviour the local schema allows; the record's carried
-     * createdAt/updatedAt are ignored on import.
-     */
-    /**
-     * [T-android-backup-subagents] Merge the custom sub agents a backup package
-     * carried in `data/sub_agents.jsonl` (iOS writes them only there). Rules in
-     * [SubAgentRoster.mergeBackup]. Returns (written, skipped).
-     */
-    fun restoreBackupSubAgents(incoming: List<SubAgentDefinition>): Pair<Int, Int> = synchronized(configLock) {
-        if (incoming.isEmpty()) return@synchronized 0 to 0
-        ensureConfigLoaded()
-        val config = workingCopy()
-        val merged = SubAgentRoster.mergeBackup(config.subAgents, incoming) { AppLogger.info(SUB_AGENT_LOG, it) }
-        if (merged.written > 0) {
-            config.subAgents.clear()
-            config.subAgents.addAll(merged.roster)
-            saveConfig(config)
-        }
-        merged.written to merged.skipped
-    }
-
-    fun restoreBackupThinkingRules(
-        rules: List<com.openminis.app.backup.BackupThinkingRuleRecord>,
-    ): Pair<Int, Int> = runBlocking {
-        if (rules.isEmpty()) return@runBlocking 0 to 0
-        val existing = providerDao.loadAllThinkingRules().map { it.id }.toSet()
-        var written = 0
-        var skipped = 0
-        for (r in rules) {
-            if (r.id in existing) { skipped++; continue }
-            providerDao.upsertThinkingRule(
-                com.openminis.app.data.db.ProviderThinkingRuleEntity(
-                    id = r.id,
-                    providerInstanceId = r.instanceId,
-                    label = r.label,
-                    scopeKind = r.scopeKind,
-                    scopePattern = r.scopePattern,
-                    wireFormatJson = r.wireFormatJson.takeIf { it.isNotBlank() && it != "{}" },
-                    reasoningEchoJson = null,
-                    sortOrder = r.sortOrder,
-                )
-            )
-            written++
-        }
-        loadAllThinkingRulesIntoCache()
-        written to skipped
     }
 
     /**

@@ -23,9 +23,9 @@
     <!-- Session Memory Sheet -->
     <string name="session_memory_title">Memories in Session</string>
     <string name="memory_section_auto_injected">Auto-Injected</string>
-    <string name="memory_section_auto_injected_footer">Loaded into the system prompt at the start of each Agent turn.</string>
+    <string name="memory_section_auto_injected_footer">Loaded into the system prompt at the start of each agent turn.</string>
     <string name="memory_section_tool_activity">Tool Activity</string>
-    <string name="memory_section_tool_activity_footer">Memory reads and writes performed by the Agent during this session.</string>
+    <string name="memory_section_tool_activity_footer">Memory reads and writes performed by the agent during this session.</string>
     <string name="memory_section_written_content">Written Content</string>
     <string name="memory_section_tool_result">Tool Result</string>
     <string name="memory_section_keywords">Keywords</string>
@@ -40,7 +40,7 @@
     <string name="memory_revoke_result_io_error">Error writing file: %1$s</string>
     <string name="memory_save_toast">Saved</string>
     <string name="memory_save_error">Save failed: %1$s</string>
-    <string name="memory_global_footer">Persistent instructions and preferences visible to the Agent in every session. The Agent cannot modify this file.</string>
+    <string name="memory_global_footer">Persistent instructions and preferences visible to the agent in every session. The agent cannot modify this file.</string>
 
     <!-- Permissions (Settings → Permissions) -->
     <string name="permissions_title">Permissions</string>
@@ -79,7 +79,7 @@
     <!-- T50: Background & notifications -->
     <string name="bg_section_header">Background &amp; notifications</string>
     <string name="bg_section_subtitle">Battery optimisation and OEM autostart</string>
-    <string name="bg_section_footer">Long-running Agent tasks need permission to keep the CPU awake while the screen is off. Without these settings, the system may pause inference after a few minutes in the background.</string>
+    <string name="bg_section_footer">Long-running agent tasks need permission to keep the CPU awake while the screen is off. Without these settings, the system may pause inference after a few minutes in the background.</string>
     <string name="bg_service_channel_name">Agent Status</string>
     <string name="bg_service_channel_description">Shows status of running agent sessions.</string>
     <!-- OPT3-fgs-modelservice: silent ongoing row while an LLM stream is in flight -->
@@ -92,21 +92,6 @@
     <string name="bg_overlay_nudge_body">Grant "Display over other apps" to let RikkaMinis show the current tool while you switch to another app. Tap to open the permission screen.</string>
     <!-- T-android-overlay-reply-status-34599 — manual-dismiss button on the floating overlay -->
     <string name="overlay_dismiss">Dismiss</string>
-    <!-- Floating capsule task indicator: %1$d is the 1-based task number, %2$d the total.
-         Non-Latin-script locales render this as "%1$d/%2$d" — the English "of" reads as a
-         foreign word there and CJK has no short equivalent that fits the chip. -->
-    <string name="overlay_task_index">%1$d of %2$d</string>
-    <string name="restore_stop_title">Stop restoring</string>
-    <string name="restore_stop_message">Stop the restore now? What has already been restored is kept; the rest is skipped.</string>
-    <string name="restore_stop_confirm">Stop restoring</string>
-    <string name="restore_stop_cancel">Keep going</string>
-    <string name="restore_stop_action">Stop restoring</string>
-    <string name="backup_restoring_percent">Restoring %1$s %2$d%% (%3$d/%4$d)</string>
-    <string name="restore_eta_almost_done">Almost done…</string>
-    <string name="restore_eta_seconds">about %1$d seconds left</string>
-    <string name="restore_eta_minutes">about %1$d min %2$d s left</string>
-    <string name="overlay_streaming">Generating…</string>
-    <string name="overlay_thinking">Thinking…</string>
     <!-- T-android-overlay-finalize item 3 — completion fallback labels -->
     <string name="overlay_completion_completed">Completed</string>
     <string name="overlay_completion_failed">Failed</string>
@@ -116,12 +101,6 @@
     <string name="overlay_completion_timeout">Timed out</string>
     <string name="bg_service_notification_title">RikkaMinis Agent Active</string>
     <string name="bg_service_notification_text">%1$s | %2$s | %3$s</string>
-    <string name="bg_service_notification_text_running">%1$s | %2$s</string>
-    <!-- Shown on the ongoing notification / Live Update chip once the agent
-         task has finished but the service is still alive because the user is
-         still in the chat. %1$s = session count label, %2$s = total run time. -->
-    <string name="bg_service_notification_title_completed">Task completed</string>
-    <string name="bg_service_notification_text_completed">%1$s | Completed in %2$s</string>
     <string name="bg_service_stop_action">Stop</string>
     <plurals name="bg_service_sessions">
         <item quantity="one">%d session</item>
@@ -147,7 +126,7 @@
     <!-- T135 — Settings + About i18n keys -->
     <string name="settings_title">Settings</string>
     <string name="settings_section_llm_providers">LLM Providers</string>
-    <string name="settings_section_llm_providers_footer">Configure which models the Agent uses, manage API keys &amp; OAuth for each provider, and create model groups for fallback or load balancing.</string>
+    <string name="settings_section_llm_providers_footer">Configure which models the agent uses, manage API keys &amp; OAuth for each provider, and create model groups for fallback or load balancing.</string>
     <string name="settings_manage_providers">Manage Providers</string>
     <string name="settings_manage_providers_subtitle">API keys and OAuth sign-in</string>
     <string name="settings_model_groups">Model Groups</string>
@@ -158,7 +137,7 @@
     <string name="settings_appearance_subtitle">Theme, font size, and display</string>
     <string name="settings_section_agent_runtime">Agent Runtime</string>
     <string name="settings_skills">Skills</string>
-    <string name="settings_skills_subtitle">Manage Minis Agent skills and instructions</string>
+    <string name="settings_skills_subtitle">Manage AI agent skills and instructions</string>
     <string name="settings_memory">Memory</string>
     <string name="settings_memory_subtitle">Persistent knowledge across sessions</string>
     <!-- [T-mcp-integration-android] MCP Integrations settings entry + management screen -->
@@ -178,7 +157,7 @@
     <string name="mcp_tab_import">Import JSON</string>
     <string name="mcp_form_name">Name</string>
     <string name="mcp_form_name_placeholder">e.g. notion</string>
-    <string name="mcp_form_note">Note (shown to the Agent)</string>
+    <string name="mcp_form_note">Note (shown to the agent)</string>
     <string name="mcp_form_note_placeholder">What this server is for</string>
     <string name="mcp_form_url">Server URL</string>
     <string name="mcp_form_url_placeholder">https://mcp.example.com/mcp</string>
@@ -254,7 +233,7 @@
     <string name="soul_lang_auto">Auto</string>
     <string name="soul_lang_zh">中文</string>
     <string name="soul_lang_en">English</string>
-    <string name="soul_body_placeholder">Describe how the Agent should sound, think, and behave…</string>
+    <string name="soul_body_placeholder">Describe how the agent should sound, think, and behave…</string>
     <string name="soul_length_indicator">%1$d characters</string>
     <string name="soul_count_zero">0 chars</string>
     <string name="soul_count_chars">%1$d / %2$d chars</string>
@@ -265,10 +244,6 @@
     <string name="soul_cancel">Cancel</string>
     <string name="soul_ok">OK</string>
     <string name="soul_restore_default">Restore Default</string>
-    <string name="soul_discard_confirm_title">Discard changes?</string>
-    <string name="soul_discard_confirm_body">Your edits to the persona have not been saved.</string>
-    <string name="soul_discard_confirm">OK, Discard</string>
-    <string name="soul_discard_cancel">Cancel, Keep Editing</string>
     <string name="soul_restore_confirm_title">Restore default SOUL.md?</string>
     <string name="soul_restore_confirm_body">Your current changes will be overwritten with the default personality file. The original is provided as a starting point and can be re-edited at any time.</string>
     <string name="soul_save_error_title">Couldn\'t save</string>
@@ -282,7 +257,7 @@
     <string name="settings_section_storage">Storage</string>
     <string name="settings_storage_subtitle">Manage Ubuntu Linux rootfs and browse files</string>
     <string name="settings_section_permissions">Permissions</string>
-    <string name="settings_permissions_subtitle">Control Agent access to privacy-sensitive features</string>
+    <string name="settings_permissions_subtitle">Control agent access to privacy-sensitive features</string>
     <string name="settings_section_logs">Logs</string>
     <string name="settings_logs_subtitle">View and export app logs</string>
 
@@ -298,7 +273,7 @@
     <string name="time_yesterday">Yesterday</string>
     <string name="time_today">Today</string>
     <string name="offload_perm_dialog_title">Permission Request</string>
-    <string name="offload_perm_dialog_intro">The Minis Agent wants to use:</string>
+    <string name="offload_perm_dialog_intro">The AI agent wants to use:</string>
     <string name="offload_perm_dialog_tool_label">Tool: %1$s</string>
     <!-- T338: session-scoped tri-action labels for the ASK_ONCE dialog.
          None of these persist a PermissionLevel — the user goes to
@@ -313,22 +288,11 @@
     <string name="session_skills_footer">Toggle skills for this session only. Defaults come from Settings → Skills.</string>
     <string name="session_skills_empty_title">No skills installed</string>
     <string name="session_skills_empty_subtitle">Import skills from Settings → Skills.</string>
-    <string name="session_skill_other_files">Other Files</string>
     <!-- [T-mcp-integration-android] MCPs in Session sheet -->
     <string name="session_mcps_title">MCPs in Session</string>
     <string name="session_mcps_footer">Toggle MCP servers for this session only. Defaults come from Settings → MCP Integrations.</string>
     <string name="session_mcps_empty_title">No MCP servers</string>
     <string name="session_mcps_empty_subtitle">Add servers from Settings → MCP Integrations.</string>
-    <string name="mcps_search_placeholder">Search MCP servers</string>
-    <string name="mcps_search_no_match">No MCP servers match \"%1$s\".</string>
-    <string name="session_mcp_detail_transport">Transport</string>
-    <string name="session_mcp_detail_args">Args</string>
-    <string name="session_mcp_detail_note">Note</string>
-    <string name="session_mcp_detail_headers">Headers</string>
-    <string name="session_mcp_detail_env">Environment Variables</string>
-    <string name="session_mcp_detail_values_hidden">Values are hidden because they can contain keys. View or edit them in Settings → MCP Integrations.</string>
-    <string name="session_mcp_oauth_not_authorized">Not authorized</string>
-    <string name="session_mcp_url_copied">URL copied</string>
     <string name="skills_search_placeholder">Search skills</string>
     <string name="skills_search_no_match">No skills match \"%1$s\".</string>
     <string name="speech_lang_picker_title">Voice language</string>
@@ -356,9 +320,6 @@
     <string name="token_usage_section_cache">Cache (Session Total)</string>
     <string name="token_usage_cache_read">Cache Read</string>
     <string name="token_usage_cache_write">Cache Write</string>
-    <string name="token_usage_cache_hit_rate">Cache Hit Rate</string>
-    <string name="token_usage_section_speed">Speed</string>
-    <string name="token_usage_output_speed">Output Speed</string>
     <string name="token_usage_section_agent_loop">Agent Loop</string>
     <string name="token_usage_total_loops">Total Loops</string>
     <string name="common_on">On</string>
@@ -385,10 +346,6 @@
     <string name="onboarding_filter_models">Filter models</string>
     <string name="onboarding_done_count">Done (%1$d/3)</string>
     <string name="onboarding_loading_models">Loading models…</string>
-    <string name="onboarding_models_fetch_failed">Could not fetch the model list automatically.</string>
-    <string name="onboarding_models_fetch_timeout">Timed out after %1$d seconds.</string>
-    <string name="onboarding_models_retry">Retry</string>
-    <string name="onboarding_models_add_manually">Add Model Manually</string>
     <string name="webpreview_close">Close</string>
     <string name="webpreview_stop">Stop loading</string>
     <string name="webpreview_reload">Reload</string>
@@ -441,9 +398,6 @@
     <string name="filepreview_loading_archive">Reading archive…</string>
     <string name="filepreview_open_externally">Open externally</string>
     <string name="filepreview_office_subtitle">Office documents preview in an external viewer.</string>
-    <!-- T-android-apk-preview — APK package card -->
-    <string name="filepreview_apk_install">Install</string>
-    <string name="filepreview_apk_unreadable">Package details could not be read.</string>
     <string name="filepreview_pdf_render_failed">Couldn\'t render PDF: %1$s</string>
     <string name="filepreview_pdf_empty">Empty document</string>
     <string name="filepreview_image_decode_error">Unable to decode image</string>
@@ -464,40 +418,6 @@
     <string name="sessionlist_select_all">Select All</string>
     <string name="sessionlist_deselect_all">Deselect All</string>
     <string name="sessionlist_select_action">Select</string>
-
-    <!-- [T-android-session-grouping] Session groups. Keys mirror the iOS
-         wording so the two platforms read identically. -->
-    <string name="group_move_to">Move to Group</string>
-    <string name="group_change">Change Group</string>
-    <string name="group_picker_title_move">Move to Group</string>
-    <string name="group_picker_title_change">Change Group</string>
-    <string name="group_picker_title_move_n">Move %1$d to Group</string>
-    <string name="group_picker_title_change_n">Change Group for %1$d</string>
-    <string name="group_new_name_hint">New Group Name</string>
-    <string name="group_name_hint">Group Name</string>
-    <string name="group_desc_hint">Description (optional, guides auto-grouping)</string>
-    <string name="group_create">Create</string>
-    <string name="group_section_header">Groups</string>
-    <string name="group_none">No Group</string>
-    <string name="group_none_subtitle">Remove from its current group</string>
-    <string name="group_n_chats">%1$d chats</string>
-    <string name="group_empty">Empty group</string>
-    <string name="group_rename">Rename Group</string>
-    <string name="group_new_chat_in">New Chat in Group</string>
-    <string name="group_dissolve">Dissolve Group</string>
-    <string name="group_dissolve_confirm_title">Dissolve Group?</string>
-    <string name="group_dissolve_confirm_message">%1$d sessions will move back to the main list. No session will be deleted.</string>
-    <string name="group_delete_with_sessions">Delete Group &amp; %1$d Sessions</string>
-    <string name="group_delete_confirm_title">Delete Group?</string>
-    <string name="group_delete_confirm_message">The group and its %1$d sessions will be permanently deleted. This cannot be undone.</string>
-    <string name="group_duplicate_exists">“%1$s” already exists</string>
-    <string name="group_duplicate_hint">Rename to something else, or tap to use it</string>
-    <string name="group_suggest">AI Suggest</string>
-    <string name="group_suggest_failed">AI Suggest (failed — try again)</string>
-    <string name="group_suggest_merge">Move into “%1$s”?</string>
-    <string name="group_move_action">Move</string>
-    <string name="group_collapse">Collapse group</string>
-    <string name="group_expand">Expand group</string>
     <string name="sessionlist_settings">Settings</string>
     <string name="sessionlist_shell">Shell</string>
     <string name="sessionlist_shell_terminal">Shell Terminal</string>
@@ -513,7 +433,6 @@
     <string name="export_summary_format">Format</string>
     <string name="export_summary_format_value_json">JSON</string>
     <string name="export_summary_format_value_txt">Plain Text</string>
-    <string name="export_summary_sessions">Sessions</string>
     <string name="export_summary_messages">Messages</string>
     <string name="export_summary_messages_value">%1$d messages</string>
     <string name="export_summary_timerange">Time range</string>
@@ -574,7 +493,6 @@
     <string name="browser_settings_cookies_stored">Cookies are stored on this device</string>
     <string name="browser_settings_no_cookies">No cookies stored</string>
     <string name="browser_settings_clear_cookies_for">Clear cookies for %1$s</string>
-    <string name="browser_settings_clear_cookies_for_failed">Some cookies for %1$s could not be removed. Use “Clear All Cookies &amp; Data” to remove them.</string>
     <string name="browser_settings_clear_all_cookies">Clear All Cookies &amp; Data</string>
     <string name="browser_settings_clear_all_dialog_title">Clear All Website Data?</string>
     <string name="browser_settings_clear_all_dialog_message">This will remove all cookies and website data. You will be signed out of all websites.</string>
@@ -602,44 +520,6 @@
     <string name="common_delete">Delete</string>
     <string name="common_save">Save</string>
     <string name="common_edit">Edit</string>
-    <!-- [T-android-thinking-rules-phase2] Provider-detail Thinking Rules section -->
-    <string name="thinking_rules_section">Thinking Rules</string>
-    <string name="thinking_rules_footer">Rules are evaluated top to bottom. The first rule matching the model decides which thinking parameters are sent. Default rules are built in and cannot be deleted — add a rule above them to override one.</string>
-    <string name="thinking_rules_official_protocol_notice">This provider uses an official protocol, so its thinking parameters are maintained by Minis. Custom rules apply to OpenAI-compatible providers on the Chat Completions API.</string>
-    <string name="thinking_rules_default_rules_count">Default rules (%1$d)</string>
-    <string name="thinking_rules_add_rule">Add Rule</string>
-    <string name="thinking_rules_move_up">Move up</string>
-    <string name="thinking_rules_move_down">Move down</string>
-    <string name="thinking_rules_new_rule">New Rule</string>
-    <string name="thinking_rules_edit_rule">Edit Rule</string>
-    <string name="thinking_rules_rule_name">Rule name</string>
-    <string name="thinking_rules_all_models">All models</string>
-    <string name="thinking_rules_model_pattern">Model pattern (e.g. deepseek-v4*)</string>
-    <string name="thinking_rules_glob_hint">"*" matches any characters. Matching ignores case and treats "." and "-" as the same character.</string>
-    <string name="thinking_rules_what_to_send">What to send</string>
-    <string name="thinking_rules_send_off_value">Send a value when thinking is off</string>
-    <string name="thinking_rules_off_value">Off value (e.g. none, minimal)</string>
-    <string name="thinking_rules_field_path">Field path</string>
-    <string name="thinking_rules_dotted_path">Dotted path</string>
-    <string name="thinking_rules_value_at_high">Value at High</string>
-    <string name="thinking_rules_request_preview">Request preview</string>
-    <!-- Wire-format picker: titles + one-line explanations (protocol field names left in English on purpose) -->
-    <string name="thinking_fmt_omit_title">Send nothing</string>
-    <string name="thinking_fmt_omit_desc">Send no thinking field at all. Use for endpoints that reject an unknown key.</string>
-    <string name="thinking_fmt_effort_title">reasoning_effort (root)</string>
-    <string name="thinking_fmt_effort_desc">Root-level reasoning_effort string, the OpenAI Chat Completions shape.</string>
-    <string name="thinking_fmt_effort_nested_title">reasoning.effort (nested)</string>
-    <string name="thinking_fmt_effort_nested_desc">Nested reasoning: {effort} — the Responses / OpenRouter shape.</string>
-    <string name="thinking_fmt_bool_title">Boolean toggle</string>
-    <string name="thinking_fmt_bool_desc">A plain boolean switch at a root field path (no tiers).</string>
-    <string name="thinking_fmt_extrabody_title">extra_body toggle</string>
-    <string name="thinking_fmt_extrabody_desc">A boolean nested under extra_body, e.g. extra_body.thinking.enabled.</string>
-    <string name="thinking_fmt_deepseek_title">thinking + reasoning_effort</string>
-    <string name="thinking_fmt_deepseek_desc">DeepSeek V4 shape: a thinking switch and reasoning_effort as root siblings.</string>
-    <string name="thinking_fmt_qwen_title">enable_thinking + budget</string>
-    <string name="thinking_fmt_qwen_desc">Qwen/DashScope: enable_thinking plus a thinking_budget below max tokens.</string>
-    <string name="thinking_fmt_custom_title">Custom field path</string>
-    <string name="thinking_fmt_custom_desc">Escape hatch: a dotted path plus a value at High for an endpoint not covered above.</string>
     <string name="common_share">Share</string>
     <string name="common_copy">Copy</string>
     <string name="appearance_title">Appearance</string>
@@ -666,16 +546,11 @@
     <string name="appearance_show_chat_title_subtitle">Show a sticky title pill while scrolling</string>
     <string name="appearance_show_chat_title_footer">Display the current session title as a floating pill at the top of the chat while scrolling through history.</string>
     <string name="chat_title_pill_session_default">Untitled</string>
-    <string name="appearance_section_grouping">Grouping</string>
-    <string name="appearance_auto_grouping">Auto-Grouping</string>
-    <string name="appearance_auto_grouping_subtitle">File new chats into a matching group</string>
-    <string name="appearance_auto_grouping_footer">When a chat\'s title is first generated, also file it into a matching existing group. Runs once per chat, only uses groups you already created, and leaves the chat ungrouped when nothing matches.</string>
     <string name="appearance_section_tool_preview">Tool Status Bar</string>
     <string name="appearance_tool_preview_footer">Control the floating bar shown above the composer while the agent calls tools: hide the whole bar, or just the live preview thumbnail.</string>
     <string name="appearance_tool_status_bar_title">Tool Status Bar</string>
     <string name="appearance_tool_preview_title">Tool Preview Window</string>
     <string name="appearance_section_deep_thinking">Deep Thinking</string>
-    <string name="chat_thinking_block_title">Deep Thinking</string>
     <string name="appearance_auto_expand_thinking_title">Expand Thinking While Streaming</string>
     <string name="appearance_auto_expand_thinking_footer">When on, a new thinking block expands automatically while the model is reasoning and collapses when it finishes. When off, thinking blocks stay collapsed — tap one to read it.</string>
     <string name="appearance_section_font_size">Font Size</string>
@@ -725,10 +600,6 @@
     <string name="log_share_all">Share All</string>
     <string name="log_section_logging">Logging</string>
     <string name="log_section_logging_footer">When enabled, all console output is captured to daily log files in the app\'s private storage.</string>
-    <string name="log_section_detail_level">Detail Level</string>
-    <string name="log_detail_level_info">Info</string>
-    <string name="log_detail_level_verbose">Verbose</string>
-    <string name="log_detail_level_footer">Info keeps logs small. Verbose also records debug-level detail and system logs and can be many times larger. Use it only while reproducing a problem.</string>
     <string name="log_enable_switch">Enable Logging</string>
     <string name="log_section_files">Log Files</string>
     <string name="log_section_files_footer">Tap a file to view its contents. Logs rotate daily.</string>
@@ -752,7 +623,7 @@
     <string name="settings_memory_global_enabled_title">Memory enabled by default</string>
     <string name="settings_memory_global_enabled_subtitle">When off, new sessions skip GLOBAL.md and daily memory by default</string>
     <string name="memory_empty_title">No Memory Files</string>
-    <string name="memory_empty_description">Memory files store persistent knowledge across sessions. Edit GLOBAL.md to add instructions visible to the Agent.</string>
+    <string name="memory_empty_description">Memory files store persistent knowledge across sessions. Edit GLOBAL.md to add instructions visible to the agent.</string>
     <string name="memory_section_files">Files</string>
     <string name="memory_section_footer">GLOBAL.md contains persistent instructions visible to the agent. Daily logs are created automatically during conversations.</string>
     <string name="memory_section_view_more">View more files</string>
@@ -781,9 +652,9 @@
     <string name="perm_tool_shizuku_cli">android-shizuku-cli</string>
     <string name="perm_section_a11y">Accessibility</string>
     <string name="perm_section_shizuku">Shizuku</string>
-    <string name="perm_a11y_section_footer">android-a11y-cli lets the Agent read on-screen UI structure, perform taps and gestures, and watch system events. Both rows below must be set: pick an Agent permission and enable the Accessibility service in system Settings.</string>
-    <string name="perm_shizuku_section_footer">android-shizuku-cli grants the Agent privileged Android APIs (package install, settings put, force-stop, …) via the Shizuku service authorized over wireless ADB or root. Both rows below must be set.</string>
-    <string name="perm_a11y_cli_description">Lets the Agent read screen UI, tap, type, and watch events</string>
+    <string name="perm_a11y_section_footer">android-a11y-cli lets the agent read on-screen UI structure, perform taps and gestures, and watch system events. Both rows below must be set: pick an Agent permission and enable the Accessibility service in system Settings.</string>
+    <string name="perm_shizuku_section_footer">android-shizuku-cli grants the agent privileged Android APIs (package install, settings put, force-stop, …) via the Shizuku service authorized over wireless ADB or root. Both rows below must be set.</string>
+    <string name="perm_a11y_cli_description">Lets the agent read screen UI, tap, type, and watch events</string>
     <string name="perm_shizuku_cli_description">Privileged Android APIs via the Shizuku service</string>
     <string name="perm_a11y_open_settings">Open Accessibility Settings</string>
     <string name="perm_system_authorization">System authorization</string>
@@ -814,14 +685,13 @@
     <string name="shizuku_grant_footer">The service is running. Tap Authorize RikkaMinis to grant access. A system dialog from the manager app will ask you to confirm.</string>
 
     <string name="shizuku_state_not_installed">Manager Not Installed</string>
-    <string name="shizuku_state_not_installed_subtitle">Install Shizuku, AXManager, or Sui — any one works.</string>
+    <string name="shizuku_state_not_installed_subtitle">Install Shizuku or AXManager — either one works.</string>
     <string name="shizuku_state_not_running">Service Not Running</string>
     <string name="shizuku_state_not_running_subtitle">Open the manager app and press Start.</string>
     <string name="shizuku_state_need_permission">Authorization Required</string>
     <string name="shizuku_state_need_permission_subtitle">The service is running but RikkaMinis is not authorized.</string>
     <string name="shizuku_state_ready">Ready</string>
     <string name="shizuku_ready_subtitle">version=%1$d, uid=%2$d</string>
-    <string name="shizuku_ready_subtitle_sui">Sui (root) · version=%1$d, uid=%2$d</string>
 
     <string name="shizuku_badge_not_installed">Not Installed</string>
     <string name="shizuku_badge_not_running">Stopped</string>
@@ -832,8 +702,6 @@
     <string name="shizuku_install_btn_subtitle">RikkaApps · opens the GitHub releases page</string>
     <string name="shizuku_install_btn_axmanager">Install AXManager</string>
     <string name="shizuku_install_btn_axmanager_subtitle">Axeron · opens the GitHub releases page</string>
-    <string name="shizuku_install_btn_sui">Install Sui</string>
-    <string name="shizuku_install_btn_sui_subtitle">RikkaApps · for rooted devices (Magisk/KernelSU) · no app, survives reboots</string>
     <string name="shizuku_open_btn">Open Manager App</string>
     <string name="shizuku_open_btn_subtitle">Launch the installed manager to start or manage the service</string>
     <string name="shizuku_recheck_btn">Recheck</string>
@@ -843,12 +711,12 @@
 
     <!-- [T-android-privileged-backend] Privileged backend (Shizuku / AXManager) -->
     <string name="perm_section_privileged_backend">Privileged Backend</string>
-    <string name="perm_privileged_cli_description">Let the Agent run ADB-level system commands through a privileged backend (Shizuku or AXManager)</string>
+    <string name="perm_privileged_cli_description">Let the agent run ADB-level system commands through a privileged backend (Shizuku or AXManager)</string>
 
     <string name="skill_title">Skills</string>
     <string name="skill_add">Add Skill</string>
     <string name="skill_section_installed">Installed</string>
-    <string name="skill_section_footer">Skills extend the Minis Agent with specialized instructions and workflows. They are loaded into the system prompt when enabled.</string>
+    <string name="skill_section_footer">Skills extend the AI agent with specialized instructions and workflows. They are loaded into the system prompt when enabled.</string>
     <string name="skill_empty_title">No Skills Installed</string>
     <string name="skill_subagent_badge">sub-agent</string>
     <string name="settings_sub_agents">Sub-agents</string>
@@ -904,8 +772,6 @@
     <string name="skill_detail_label_version">Version</string>
     <string name="skill_detail_label_modified">Last Modified</string>
     <string name="skill_detail_label_source">Source</string>
-    <string name="skill_copy_source_url">Copy Source URL</string>
-    <string name="skill_source_url_copied">Source URL copied</string>
     <string name="skill_detail_update_url">Update from URL</string>
     <string name="skill_detail_update_file">Update from File…</string>
     <string name="skill_detail_rescan">Rescan from Disk</string>
@@ -956,13 +822,6 @@
     <string name="storage_clearing_status">Clearing…</string>
     <string name="storage_clear_session_button">Clear Session Files</string>
     <string name="storage_clear_confirm_title">Clear Session Files?</string>
-    <string name="storage_overview_logs_caches">Logs &amp; Caches</string>
-    <string name="storage_clear_logs_caches_button">Clear Logs &amp; Caches</string>
-    <string name="storage_clear_logs_caches_footer">Deletes all logs, including crash reports, and cached data such as model lists and old share files. Logs older than 15 days are also deleted automatically. Chats, files and settings are not affected.</string>
-    <string name="storage_clear_logs_caches_confirm_title">Clear Logs &amp; Caches?</string>
-    <string name="storage_clear_logs_caches_confirm_message">Crash reports are deleted too, so send any you need first. Chats, files and settings are not affected.</string>
-    <string name="storage_clear_logs_caches_confirm">Clear</string>
-    <string name="storage_clear_partial_failure">Could not delete %1$d item(s), e.g. %2$s. They may be read-only; see the sandbox cleanup steps.</string>
     <string name="storage_clear_confirm_text">This will delete %1$s of files. This action cannot be undone.</string>
     <string name="storage_clear_confirm_button">Clear %1$s</string>
     <string name="storage_section_orphans">Reclaimable space</string>
@@ -990,12 +849,6 @@
     <string name="usage_label_cache_creation">Cache Creation</string>
     <string name="usage_label_cache_hit_rate">Cache Hit Rate</string>
     <string name="usage_detail_input">Input</string>
-    <string name="newer_db_title">Your data is from a newer version</string>
-    <string name="newer_db_body">This copy of Minis is older than the one that created your data, so it can\'t open it safely.\n\nNothing has been deleted — your conversations are intact on this device. Reinstall the newer version of Minis and everything will be there.</string>
-    <string name="newer_db_versions">This version supports data format %1$d</string>
-    <string name="newer_db_exit">Close</string>
-    <string name="usage_attr_unknown_session">Model unknown — the session record was deleted</string>
-    <string name="usage_attr_removed">No longer in your configured providers</string>
     <string name="usage_detail_output">Output</string>
     <string name="usage_detail_cache_read">Cache Read</string>
     <string name="usage_detail_cache_creation">Cache Creation</string>
@@ -1057,16 +910,11 @@
     <string name="provider_import_read_error">Failed to read file</string>
     <!-- [T-android-json-open-provider-import-prompt] Shown when a JSON opened/shared into RikkaMinis looks like a Provider export. -->
     <string name="share_provider_json_title">Provider configuration detected</string>
-    <string name="share_expired_toast">Shared content expired. Please share again.</string>
-    <string name="share_added_new_chat">Added to a new chat</string>
-    <string name="share_added_to_chat">Added to “%1$s”</string>
-    <string name="share_added_this_chat">Added to this chat</string>
     <string name="share_provider_json_message">This JSON file looks like an exported provider. What would you like to do?</string>
     <string name="share_provider_json_import">Import Provider</string>
     <string name="share_provider_json_attach">Add as chat attachment</string>
     <string name="share_provider_json_imported">Imported provider \"%1$s\"</string>
     <string name="share_provider_json_import_failed">Invalid provider configuration file</string>
-    <string name="share_open_app_failed">Content saved. Couldn\'t open Minis automatically — please open the app to continue.</string>
     <string name="provider_list_api_key">API Key</string>
     <!-- [provider-mgmt-opt] OAuth providers show this credential label in the
          list row instead of "API Key". -->
@@ -1104,8 +952,6 @@
     <string name="settings_network_doh_url">DoH server URL</string>
     <string name="settings_network_doh_invalid">Must be an https:// URL to an RFC 8484 dns-query endpoint. DoH stays off until fixed.</string>
     <string name="provider_detail_api_format">API Format</string>
-    <string name="provider_detail_api_format_footer_chat">Standard /v1/chat/completions format. Compatible with most OpenAI-compatible services.</string>
-    <string name="provider_detail_api_format_footer_responses">Uses /v1/responses endpoint format. Required for some Responses-API-only services.</string>
     <string name="provider_detail_chat_completions">Chat Completions</string>
     <string name="provider_detail_responses_api">Responses API</string>
     <string name="provider_detail_azure_openai">Azure OpenAI</string>
@@ -1230,10 +1076,6 @@
     <string name="model_group_no_models">No models in this group.</string>
     <string name="model_group_model_unavailable">Model no longer available</string>
     <string name="model_group_detail_drag_to_reorder">Drag to reorder</string>
-    <!-- [T-android-model-absence-grace] Shown when the provider has stopped
-         listing a model; the entry is retained with its overrides through the
-         grace window rather than being deleted. -->
-    <string name="model_not_listed_by_provider">Not listed by provider</string>
     <string name="model_group_detail_more_options">More options</string>
     <string name="model_group_detail_remove_from_group">Remove from group</string>
     <string name="model_group_detail_add_models">Add Models</string>
@@ -1315,17 +1157,12 @@
          EnhancedBackgroundSettingsView + BackgroundKeepAliveManager. -->
     <string name="settings_section_notifications">Notifications</string>
     <string name="settings_task_notifications">Task Notifications</string>
-    <string name="settings_task_notifications_footer">Notify when an Agent task finishes while the app is in the background. Shows progress in the notification shade and on the lock screen.</string>
+    <string name="settings_task_notifications_footer">Notify when an agent task finishes while the app is in the background. Shows progress in the notification shade and on the lock screen.</string>
     <string name="notif_one_task_running">1 task running</string>
     <string name="notif_n_tasks_running">%1$d tasks running</string>
     <string name="notif_in_session">In session</string>
-    <string name="chat_stop_scheduled_tasks">Stop scheduled tasks</string>
-    <string name="chat_scheduled_stop_confirm_title">Scheduled Tasks Planned</string>
-    <string name="chat_scheduled_stop_confirm_message">This conversation has scheduled tasks planned. Stopping will also cancel them.</string>
-    <string name="chat_scheduled_stop_confirm_stop_all">Stop All</string>
-    <string name="notif_scheduled_waiting">Waiting for scheduled tasks</string>
     <string name="notif_task_completed_channel_name">Task Completion</string>
-    <string name="notif_task_completed_channel_description">Notifies when an Agent session finishes while the app is backgrounded.</string>
+    <string name="notif_task_completed_channel_description">Notifies when an agent session finishes while the app is backgrounded.</string>
     <string name="notif_task_completed_default_title">Task completed</string>
     <string name="notif_task_completed_body">Tap to open the chat and read the response.</string>
     <string name="notif_config_confirm_channel_name">Config Approvals</string>
@@ -1429,10 +1266,6 @@
     <string name="selection_copy">Copy</string>
     <string name="selection_copy_markdown">Copy Markdown</string>
     <string name="selection_copy_rich_text">Copy Rich Text</string>
-    <string name="selection_copy_full_markdown">Copy Full Markdown</string>
-    <string name="selection_copy_full_rich_text">Copy Full Rich Text</string>
-    <string name="selection_copy_full_plain_text">Copy Full Plain Text</string>
-    <string name="selection_copied_as_plain_text_toast">Copied as Plain Text</string>
     <!-- Toast messages shown after a selection-menu Copy action fires. %1$s = preview of copied text. -->
     <string name="selection_copied_toast">Copied: %1$s</string>
     <string name="selection_copied_as_markdown_toast">Copied as Markdown</string>
@@ -1451,8 +1284,8 @@
     <!-- [T-android-dynamic-island] Android 16 Live Updates / dynamic-island toggle. -->
 
     <!-- T182 agent loop section i18n -->
-    <string name="agent_loop_section_title">Models Minis Can Call at Runtime</string>
-    <string name="agent_loop_section_footer">During a Minis task, the agent calls these models for sub-tasks such as generating an image or summarizing text — work its own model can\'t do. Also callable from the terminal via minis-model-use. Only these are visible to the Agent.</string>
+    <string name="agent_loop_section_title">Available Models in Agent Loop</string>
+    <string name="agent_loop_section_footer">Models and groups listed here can be invoked from the terminal via minis-model-use. Only these are visible to the agent.</string>
     <string name="agent_loop_section_empty_hint">No models or groups added</string>
     <string name="agent_loop_section_add_models">Add Models</string>
     <string name="agent_loop_section_add_groups">Add Groups</string>
@@ -1461,7 +1294,7 @@
     <string name="agent_loop_section_no_available_models">All eligible models are already added.</string>
     <string name="agent_loop_section_no_available_groups">All groups are already added.</string>
     <string name="agent_loop_section_empty_group_subtitle">(empty group)</string>
-    <string name="agent_loop_section_remove">Remove from Agent loop</string>
+    <string name="agent_loop_section_remove">Remove from agent loop</string>
     <string name="agent_loop_section_group_badge">Group</string>
 
     <!-- T184-chatmenu-i18n — ChatScreen overflow ⋮ menu, longpress, attach -->
@@ -1513,8 +1346,6 @@
     <string name="fork_failed_compacting">Wait for the reply to finish, then branch again.</string>
     <string name="fork_failed_empty">Compacting context</string>
     <string name="chat_edit_exit_button">Exit Edit Mode</string>
-    <string name="chat_show_sidebar">Show session list</string>
-    <string name="chat_hide_sidebar">Hide session list</string>
     <string name="chat_clear_dialog_body">Remove all messages from this session? Files in workspace, attachments, and offloads are kept.</string>
     <string name="chat_clear_dialog_confirm">Clear</string>
 
@@ -1522,7 +1353,7 @@
     <string name="settings_shared_folders">Shared Folders</string>
     <string name="settings_shared_folders_subtitle">Browse /var/minis shared, skills, and memory</string>
     <string name="shared_folders_title">Shared Folders</string>
-    <string name="shared_folders_info_banner">These directories are visible inside the Linux sandbox. Skills and Memory are maintained by Minis Agent tools — do not edit manually.</string>
+    <string name="shared_folders_info_banner">These directories are visible inside the Linux sandbox. Skills and Memory are maintained by AI agent tools — do not edit manually.</string>
     <string name="shared_folder_name_shared">Shared</string>
     <string name="shared_folder_name_skills">Skills</string>
     <string name="shared_folder_name_memory">Memory</string>
@@ -1619,9 +1450,6 @@
     <string name="backup_err_unknown">Unknown error</string>
     <string name="mount_folders_title">Mounted Folders</string>
     <string name="mount_folders_info_banner">Picked folders are bind-mounted at /var/minis/mounts/&lt;name&gt;. Up to 10 folders can be mounted at a time.</string>
-    <string name="mount_picker_intro_title">Choose a folder</string>
-    <string name="mount_picker_intro_message">Android doesn\'t allow mounting the whole internal storage — pick a specific folder inside it, such as Documents or Download.\n\nThe file picker that opens next belongs to the system. If a folder shows \u201ccan\u2019t use this folder\u201d, go into one of its subfolders, or use the system Back gesture to return here.</string>
-    <string name="mount_picker_intro_continue">Choose folder</string>
     <string name="mount_folders_empty_title">No mounted folders</string>
     <string name="mount_folders_empty_subtitle">Tap + to pick a folder</string>
     <string name="mount_folders_limit_reached">Mount limit reached (10)</string>
@@ -1639,7 +1467,6 @@
     <string name="mount_badge_locked">Locked</string>
     <string name="mount_badge_readonly">Read-only</string>
     <string name="mount_only_on_device_supported">Only on-device folders are supported (cloud providers like Google Drive are not supported).</string>
-    <string name="mount_picker_unavailable">This device has no system file picker, so an external folder cannot be mounted.</string>
     <string name="mount_all_files_access_required">All files access not granted</string>
     <string name="mount_all_files_access_required_desc">Without this, the shell will only see files this app created — files written by other apps (e.g. Obsidian) will be hidden. Tap to grant in Settings.</string>
     <string name="mount_detail_title">Edit Mount</string>
@@ -1672,26 +1499,16 @@
     <string name="model_picker_search_clear">Clear</string>
     <string name="model_picker_groups_section">Model Groups</string>
     <string name="model_picker_groups_edit">Edit</string>
-    <string name="model_picker_jump_current">Show current model</string>
-    <!-- [T-android-picker-provider-edit] Accessibility label of the edit button on a provider section header in the model picker; %1$s is the provider name. -->
-    <string name="model_picker_edit_provider">Edit %1$s</string>
     <string name="model_picker_groups_footer">Bind this session to a group for automatic fallback or load balancing.</string>
     <string name="model_picker_all_providers">All Providers</string>
     <string name="model_picker_default_badge">Default</string>
-    <string name="model_picker_no_model_selected">No model selected</string>
     <string name="model_picker_active_badge">Active</string>
     <string name="model_picker_no_linked_models">No models linked to this group.</string>
     <string name="model_picker_models_count_unlinked">%d models (unlinked)</string>
     <string name="model_picker_no_results">No results</string>
-    <string name="model_picker_search_capped">Showing the %1$d best matches of %2$d. Type more to narrow the search.</string>
     <string name="model_picker_no_models">No models available</string>
     <string name="model_picker_configure_hint">Configure providers in Settings to see models here.</string>
     <string name="model_picker_try_different_search">Try a different search term.</string>
-    <plurals name="model_picker_show_models">
-        <item quantity="one">Show %d model</item>
-        <item quantity="other">Show %d models</item>
-    </plurals>
-    <string name="model_picker_quick_test">Quick test</string>
     <plurals name="model_picker_models_count">
         <item quantity="one">%d model</item>
         <item quantity="other">%d models</item>
@@ -1705,7 +1522,7 @@
     <string name="voice_system_online_subtitle">Android built-in, needs network</string>
     <string name="voice_system_offline_subtitle">Android built-in, works offline</string>
     <string name="model_picker_non_text_warning_title">This model may not work as an Agent</string>
-    <string name="model_picker_non_text_warning_body">%1$s outputs %2$s and usually can\'t drive an Agent task. Pick a text-output model for the session, or add this model to an Agent loop as a tool so the Agent can call it on demand to generate %3$s.</string>
+    <string name="model_picker_non_text_warning_body">%1$s outputs %2$s and usually can\'t drive an Agent task. Pick a text-output model for the session, or add this model to an Agent loop as a tool so the agent can call it on demand to generate %3$s.</string>
     <string name="model_picker_non_text_warning_use_anyway">Use anyway</string>
     <string name="model_picker_non_text_warning_choose_other">Choose another model</string>
 
@@ -1767,7 +1584,6 @@
     <string name="sessionlist_welcome_step3_title">Start a Conversation</string>
     <string name="sessionlist_welcome_step3_subtitle">Tap to begin</string>
     <string name="sessionlist_welcome_step3_locked">Complete step 2 first</string>
-    <string name="sessionlist_welcome_restore_backup">Have a backup? Restore from it</string>
     <string name="sessionlist_welcome_step_done">Done</string>
 
     <!-- T-pwa-1: WebApp shortcut foundation (renamed from PWA) -->
@@ -1801,9 +1617,11 @@
     <string name="import_zip_summary">Imported %1$d of %2$d files</string>
 
     <!-- T-imgsize: composer-side image-budget Snackbar messages -->
-    <string name="image_input_rejected_hint">The request included %1$d image(s) and this model may not accept image input — try a vision-capable model, or turn off “Image Input” for it in the model’s details.</string>
+    <string name="image_budget_compressed">Compressed %1$d image(s) before send</string>
+    <string name="image_budget_dropped">Skipped %1$d oversized URL(s) (&gt;5MB)</string>
     <string name="image_budget_total_exceeded">Total image size exceeds 25MB; later images dropped</string>
     <!-- T-request-imgsize: request-level image-budget Snackbar message -->
+    <string name="image_budget_request_elided">Older %1$d image(s) elided from request to fit 25MB budget</string>
     <string name="composer_swipe_release_to_send">Release to send</string>
     <string name="composer_swipe_release_to_queue">Release to queue</string>
     <!-- [ui-polish-C] Composer status bar. "%1$d" is the number of prompts
@@ -1815,6 +1633,7 @@
     <string name="chat_message_large_expand">Tap to expand</string>
     <string name="chat_message_large_export">Export to file</string>
     <string name="chat_message_large_export_ok">Exported</string>
+    <string name="chat_stream_degraded_notice">Performance protection: simplified rendering while streaming</string>
     <string name="chat_resume_crash_warning">Last time this app became unresponsive while streaming. Tap again to resume anyway.</string>
     <string name="chat_message_large_export_fail">Export failed</string>
     <!-- T-android-update-check-403-hint — friendly update-check failure hints -->
@@ -1864,7 +1683,6 @@
     <string name="file_save_failed_toast">Save failed</string>
     <string name="file_share_chooser_title">Share file</string>
     <string name="file_share_failed_toast">Share failed: %1$s</string>
-    <string name="file_open_failed_toast">Couldn\'t open the file: %1$s</string>
     <string name="file_print_failed_toast">Print failed: %1$s</string>
     <string name="debug_trigger_crash_menu">Trigger crash (Debug)</string>
     <!-- [T-android-larky-longsession-followup] Tappable header at the top of the chat list, shown only when more older messages exist behind the windowed slice. -->
@@ -2279,7 +2097,7 @@
 <string name="backup_restore_servers_footer">Pick a server to see the backups stored on it.</string>
 <string name="backup_restoring">Restoring…</string>
 <string name="backup_restoring_category">Restoring %1$s…</string>
-
+<string name="backup_restoring_percent">Restoring %1$s %2$d%% (%3$d/%4$d)</string>
 <string name="backup_restoring_running">Restoring %1$s %2$d</string>
 <string name="backup_result_delivered">Saved on this device, and copied to %1$d of %2$d destination(s).</string>
 <string name="backup_result_delivered_cleaned">Delivered to all %1$d destination(s) and verified. The copy on this device was removed to save space.</string>
@@ -2320,20 +2138,20 @@
 <string name="restore_download_note">“%1$s” is %2$s. It will be downloaded to this device before restoring.</string>
 <string name="restore_download_title">Download this backup?</string>
 <string name="restore_downloading">Downloading</string>
-
-
-
+<string name="restore_eta_almost_done">Almost done…</string>
+<string name="restore_eta_minutes">about %1$d min %2$d s left</string>
+<string name="restore_eta_seconds">about %1$d seconds left</string>
 <string name="restore_open_progress">%1$d files · %2$s extracted</string>
 <string name="restore_opening">Opening backup</string>
 <string name="restore_stage_almost">Almost there…</string>
 <string name="restore_stage_checking">Checking contents…</string>
 <string name="restore_stage_expanding">Expanding files…</string>
 <string name="restore_stage_reading">Reading the package…</string>
-
-
-
-
-
+<string name="restore_stop_action">Stop restoring</string>
+<string name="restore_stop_cancel">Keep going</string>
+<string name="restore_stop_confirm">Stop restoring</string>
+<string name="restore_stop_message">Stop the restore now? What has already been restored is kept; the rest is skipped.</string>
+<string name="restore_stop_title">Stop restoring</string>
 <string name="restore_time_left">About %1$s left</string>
 <string name="backup_notif_channel">Backups</string>
 <string name="backup_notif_done_text">Your backup was delivered.</string>
@@ -2384,6 +2202,9 @@
         <string name="check_update_install_launch_failed">Failed to launch installer. Check \"install unknown apps\" permission or open the downloaded APK manually.</string>
         <string name="check_update_install_hint">Tip: If installation gives no feedback, the signature may not match — uninstall the previous version first, then download again.</string>
         <string name="check_update_open_install_settings">Open Settings</string>
+        <string name="overlay_task_index">%1$d of %2$d</string>
+        <string name="overlay_streaming">Generating…</string>
+        <string name="overlay_thinking">Thinking…</string>
         <string name="a11y_repair_dialog_title">Accessibility turned off</string>
         <string name="a11y_repair_dialog_message_shizuku">Minis lost its accessibility permission — this happens after the app is force-stopped. Shizuku is available, so it can be restored right now without opening Settings.</string>
         <string name="a11y_repair_dialog_message_manual">Minis lost its accessibility permission — this happens after the app is force-stopped. Re-enable Minis under Settings → Accessibility to continue.</string>
@@ -2398,6 +2219,9 @@
         <string name="a11y_repair_failed">Repair failed — try enabling it in Settings</string>
         <string name="a11y_repair_footer_shizuku">Android removes the accessibility grant whenever an app is force-stopped, and does not restore it automatically. Shizuku can write it back directly.</string>
         <string name="a11y_repair_footer_manual">Android removes the accessibility grant whenever an app is force-stopped, and does not restore it automatically. Install and authorize Shizuku to repair this in one tap in future.</string>
+        <string name="bg_service_notification_text_running">%1$s | %2$s</string>
+        <string name="bg_service_notification_title_completed">Task completed</string>
+        <string name="bg_service_notification_text_completed">%1$s | Completed in %2$s</string>
         <string name="settings_back">Back</string>
         <string name="voice_services_section">Voice Services</string>
         <string name="voice_services_duplicate_hint">A voice service is configured more than once. Voice is merged into a single row here; you can delete the extra provider above if you want.</string>
@@ -2419,6 +2243,10 @@
         <string name="model_groups_voice_input">Voice Input</string>
         <string name="model_groups_voice_output">Voice Output</string>
         <string name="model_groups_vision">Vision Input</string>
+        <string name="soul_discard_confirm_title">Discard changes?</string>
+        <string name="soul_discard_confirm_body">Your edits to the persona have not been saved.</string>
+        <string name="soul_discard_confirm">OK, Discard</string>
+        <string name="soul_discard_cancel">Cancel, Keep Editing</string>
         <string name="soul_icon_choose_emoji">Choose Emoji</string>
         <string name="soul_icon_choose_image">Choose Image</string>
         <string name="soul_icon_image_hint">Cropped to a square and rounded</string>
@@ -2443,21 +2271,119 @@
         <string name="about_github_repository">GitHub Repository</string>
         <string name="about_version_format">Version %1$s (build %2$s)</string>
         <string name="about_built_format">Built %1$s</string>
+        <string name="session_skill_other_files">Other Files</string>
+        <string name="mcps_search_placeholder">Search MCP servers</string>
+        <string name="mcps_search_no_match">No MCP servers match \"%1$s\".</string>
+        <string name="session_mcp_detail_transport">Transport</string>
+        <string name="session_mcp_detail_args">Args</string>
+        <string name="session_mcp_detail_note">Note</string>
+        <string name="session_mcp_detail_headers">Headers</string>
+        <string name="session_mcp_detail_env">Environment Variables</string>
+        <string name="session_mcp_detail_values_hidden">Values are hidden because they can contain keys. View or edit them in Settings → MCP Integrations.</string>
+        <string name="session_mcp_oauth_not_authorized">Not authorized</string>
+        <string name="session_mcp_url_copied">URL copied</string>
+        <string name="token_usage_cache_hit_rate">Cache Hit Rate</string>
+        <string name="token_usage_section_speed">Speed</string>
+        <string name="token_usage_output_speed">Output Speed</string>
+        <string name="onboarding_models_fetch_failed">Could not fetch the model list automatically.</string>
+        <string name="onboarding_models_fetch_timeout">Timed out after %1$d seconds.</string>
+        <string name="onboarding_models_retry">Retry</string>
+        <string name="onboarding_models_add_manually">Add Model Manually</string>
+        <string name="filepreview_apk_install">Install</string>
+        <string name="filepreview_apk_unreadable">Package details could not be read.</string>
+        <string name="group_move_to">Move to Group</string>
+        <string name="group_change">Change Group</string>
+        <string name="group_picker_title_move">Move to Group</string>
+        <string name="group_picker_title_change">Change Group</string>
+        <string name="group_picker_title_move_n">Move %1$d to Group</string>
+        <string name="group_picker_title_change_n">Change Group for %1$d</string>
+        <string name="group_new_name_hint">New Group Name</string>
+        <string name="group_name_hint">Group Name</string>
+        <string name="group_desc_hint">Description (optional, guides auto-grouping)</string>
+        <string name="group_create">Create</string>
+        <string name="group_section_header">Groups</string>
+        <string name="group_none">No Group</string>
+        <string name="group_none_subtitle">Remove from its current group</string>
+        <string name="group_n_chats">%1$d chats</string>
+        <string name="group_empty">Empty group</string>
+        <string name="group_rename">Rename Group</string>
+        <string name="group_new_chat_in">New Chat in Group</string>
+        <string name="group_dissolve">Dissolve Group</string>
+        <string name="group_dissolve_confirm_title">Dissolve Group?</string>
+        <string name="group_dissolve_confirm_message">%1$d sessions will move back to the main list. No session will be deleted.</string>
+        <string name="group_delete_with_sessions">Delete Group &amp; %1$d Sessions</string>
+        <string name="group_delete_confirm_title">Delete Group?</string>
+        <string name="group_delete_confirm_message">The group and its %1$d sessions will be permanently deleted. This cannot be undone.</string>
+        <string name="group_duplicate_exists">“%1$s” already exists</string>
+        <string name="group_duplicate_hint">Rename to something else, or tap to use it</string>
+        <string name="group_suggest">AI Suggest</string>
+        <string name="group_suggest_failed">AI Suggest (failed — try again)</string>
+        <string name="group_suggest_merge">Move into “%1$s”?</string>
+        <string name="group_move_action">Move</string>
+        <string name="group_collapse">Collapse group</string>
+        <string name="group_expand">Expand group</string>
+        <string name="export_summary_sessions">Sessions</string>
         <string name="read_aloud_unavailable">Read aloud failed: no usable voice engine. Check Voice Output settings or install a system speech engine.</string>
         <string name="chat_error_stream_dropped_partial">The connection dropped — this reply may be incomplete. Tap Retry to continue.</string>
         <string name="chat_input_placeholder_hint_1">Try @ to mention files for %1$s to read</string>
         <string name="chat_input_placeholder_hint_2">Type / for SKILLs and quick commands</string>
         <string name="chat_input_placeholder_hint_3">Try dragging text into the chat to send it</string>
         <string name="chat_input_placeholder_hint_4">Long-press anywhere in a reply to select and copy it all</string>
+        <string name="browser_settings_clear_cookies_for_failed">Some cookies for %1$s could not be removed. Use “Clear All Cookies &amp; Data” to remove them.</string>
+        <string name="thinking_rules_section">Thinking Rules</string>
+        <string name="thinking_rules_footer">Rules are evaluated top to bottom. The first rule matching the model decides which thinking parameters are sent. Default rules are built in and cannot be deleted — add a rule above them to override one.</string>
+        <string name="thinking_rules_official_protocol_notice">This provider uses an official protocol, so its thinking parameters are maintained by Minis. Custom rules apply to OpenAI-compatible providers on the Chat Completions API.</string>
+        <string name="thinking_rules_default_rules_count">Default rules (%1$d)</string>
+        <string name="thinking_rules_add_rule">Add Rule</string>
+        <string name="thinking_rules_move_up">Move up</string>
+        <string name="thinking_rules_move_down">Move down</string>
+        <string name="thinking_rules_new_rule">New Rule</string>
+        <string name="thinking_rules_edit_rule">Edit Rule</string>
+        <string name="thinking_rules_rule_name">Rule name</string>
+        <string name="thinking_rules_all_models">All models</string>
+        <string name="thinking_rules_model_pattern">Model pattern (e.g. deepseek-v4*)</string>
+        <string name="thinking_rules_glob_hint">"*" matches any characters. Matching ignores case and treats "." and "-" as the same character.</string>
+        <string name="thinking_rules_what_to_send">What to send</string>
+        <string name="thinking_rules_send_off_value">Send a value when thinking is off</string>
+        <string name="thinking_rules_off_value">Off value (e.g. none, minimal)</string>
+        <string name="thinking_rules_field_path">Field path</string>
+        <string name="thinking_rules_dotted_path">Dotted path</string>
+        <string name="thinking_rules_value_at_high">Value at High</string>
+        <string name="thinking_rules_request_preview">Request preview</string>
+        <string name="thinking_fmt_omit_title">Send nothing</string>
+        <string name="thinking_fmt_omit_desc">Send no thinking field at all. Use for endpoints that reject an unknown key.</string>
+        <string name="thinking_fmt_effort_title">reasoning_effort (root)</string>
+        <string name="thinking_fmt_effort_desc">Root-level reasoning_effort string, the OpenAI Chat Completions shape.</string>
+        <string name="thinking_fmt_effort_nested_title">reasoning.effort (nested)</string>
+        <string name="thinking_fmt_effort_nested_desc">Nested reasoning: {effort} — the Responses / OpenRouter shape.</string>
+        <string name="thinking_fmt_bool_title">Boolean toggle</string>
+        <string name="thinking_fmt_bool_desc">A plain boolean switch at a root field path (no tiers).</string>
+        <string name="thinking_fmt_extrabody_title">extra_body toggle</string>
+        <string name="thinking_fmt_extrabody_desc">A boolean nested under extra_body, e.g. extra_body.thinking.enabled.</string>
+        <string name="thinking_fmt_deepseek_title">thinking + reasoning_effort</string>
+        <string name="thinking_fmt_deepseek_desc">DeepSeek V4 shape: a thinking switch and reasoning_effort as root siblings.</string>
+        <string name="thinking_fmt_qwen_title">enable_thinking + budget</string>
+        <string name="thinking_fmt_qwen_desc">Qwen/DashScope: enable_thinking plus a thinking_budget below max tokens.</string>
+        <string name="thinking_fmt_custom_title">Custom field path</string>
+        <string name="thinking_fmt_custom_desc">Escape hatch: a dotted path plus a value at High for an endpoint not covered above.</string>
         <string name="appearance_launch_home">Home</string>
+        <string name="appearance_section_grouping">Grouping</string>
+        <string name="appearance_auto_grouping">Auto-Grouping</string>
+        <string name="appearance_auto_grouping_subtitle">File new chats into a matching group</string>
+        <string name="appearance_auto_grouping_footer">When a chat\'s title is first generated, also file it into a matching existing group. Runs once per chat, only uses groups you already created, and leaves the chat ungrouped when nothing matches.</string>
         <string name="appearance_section_auto_focus_after_reply">Auto-Focus Input After Reply</string>
         <string name="appearance_auto_focus_after_reply_title">Auto-Focus Input After Reply</string>
         <string name="appearance_auto_focus_after_reply_footer">When on, the keyboard pops up automatically after the model finishes replying so the input is ready for a follow-up. On by default; turn off if you prefer to read the response without an unexpected keyboard.</string>
+        <string name="chat_thinking_block_title">Deep Thinking</string>
         <string name="appearance_section_app_icon">App Icon</string>
         <string name="appearance_app_icon_footer">Change the launcher icon. The home-screen icon may take a few seconds to refresh after a tap.</string>
         <string name="appearance_app_icon_auto">Automatic</string>
         <string name="appearance_app_icon_light">Light</string>
         <string name="appearance_app_icon_dark">Dark</string>
+        <string name="log_section_detail_level">Detail Level</string>
+        <string name="log_detail_level_info">Info</string>
+        <string name="log_detail_level_verbose">Verbose</string>
+        <string name="log_detail_level_footer">Info keeps logs small. Verbose also records debug-level detail and system logs and can be many times larger. Use it only while reproducing a problem.</string>
         <string name="shizuku_cap_package">package</string>
         <string name="shizuku_cap_package_desc">Install, uninstall, list, and query apps</string>
         <string name="shizuku_cap_permission">permission</string>
@@ -2483,6 +2409,18 @@
         <string name="shizuku_cap_service">service</string>
         <string name="shizuku_cap_service_desc">Call and inspect system services</string>
         <string name="shizuku_grant_footer_sui">Sui is running. Tap Authorize Minis to grant access — Sui will show the confirmation dialog itself. There is no separate manager app to open.</string>
+        <string name="shizuku_ready_subtitle_sui">Sui (root) · version=%1$d, uid=%2$d</string>
+        <string name="shizuku_install_btn_sui">Install Sui</string>
+        <string name="shizuku_install_btn_sui_subtitle">RikkaApps · for rooted devices (Magisk/KernelSU) · no app, survives reboots</string>
+        <string name="skill_copy_source_url">Copy Source URL</string>
+        <string name="skill_source_url_copied">Source URL copied</string>
+        <string name="storage_overview_logs_caches">Logs &amp; Caches</string>
+        <string name="storage_clear_logs_caches_button">Clear Logs &amp; Caches</string>
+        <string name="storage_clear_logs_caches_footer">Deletes all logs, including crash reports, and cached data such as model lists and old share files. Logs older than 15 days are also deleted automatically. Chats, files and settings are not affected.</string>
+        <string name="storage_clear_logs_caches_confirm_title">Clear Logs &amp; Caches?</string>
+        <string name="storage_clear_logs_caches_confirm_message">Crash reports are deleted too, so send any you need first. Chats, files and settings are not affected.</string>
+        <string name="storage_clear_logs_caches_confirm">Clear</string>
+        <string name="storage_clear_partial_failure">Could not delete %1$d item(s), e.g. %2$s. They may be read-only; see the sandbox cleanup steps.</string>
         <string name="storage_batch_clear_button">Clear Files</string>
         <plurals name="storage_batch_clear_title">
         <item quantity="one">Clear files of %d session?</item>
@@ -2498,10 +2436,23 @@
         <item quantity="one">Deleted %1$d conversation, freed %2$s</item>
         <item quantity="other">Deleted %1$d conversations, freed %2$s</item>
     </plurals>
+        <string name="newer_db_title">Your data is from a newer version</string>
+        <string name="newer_db_body">This copy of Minis is older than the one that created your data, so it can\'t open it safely.\n\nNothing has been deleted — your conversations are intact on this device. Reinstall the newer version of Minis and everything will be there.</string>
+        <string name="newer_db_versions">This version supports data format %1$d</string>
+        <string name="newer_db_exit">Close</string>
+        <string name="usage_attr_unknown_session">Model unknown — the session record was deleted</string>
+        <string name="usage_attr_removed">No longer in your configured providers</string>
+        <string name="share_expired_toast">Shared content expired. Please share again.</string>
+        <string name="share_added_new_chat">Added to a new chat</string>
+        <string name="share_added_to_chat">Added to “%1$s”</string>
+        <string name="share_added_this_chat">Added to this chat</string>
+        <string name="share_open_app_failed">Content saved. Couldn\'t open Minis automatically — please open the app to continue.</string>
         <string name="provider_detail_manual_bearer_token">Manual Bearer Token</string>
         <string name="provider_detail_use_a_static_bearer_token_instead_of_the">Use a static bearer token instead of the OAuth sign-in flow. </string>
         <string name="provider_detail_auto_append_v1">Auto-append /v1</string>
         <string name="provider_detail_save_url_settings">Save URL Settings</string>
+        <string name="provider_detail_api_format_footer_chat">Standard /v1/chat/completions format. Compatible with most OpenAI-compatible services.</string>
+        <string name="provider_detail_api_format_footer_responses">Uses /v1/responses endpoint format. Required for some Responses-API-only services.</string>
         <string name="provider_refresh_model_list">Refresh model list</string>
         <string name="provider_refreshing_models">Refreshing…</string>
         <string name="provider_refresh_auth_failed_title">Sign-in expired</string>
@@ -2529,11 +2480,21 @@
         <string name="add_provider_pick_the_auth_method_that_matches_your_a">Pick the auth method that matches your account. OAuth signs in via the provider\'s web flow; API Key uses a key from your account dashboard.</string>
         <string name="add_provider_oauth_network_unreachable">Couldn\'t reach the sign-in server. Check your network or proxy settings and try again.</string>
         <string name="model_group_detail_stale_member">Model no longer available</string>
+        <string name="model_not_listed_by_provider">Not listed by provider</string>
         <string name="model_groups_primary_is_used_for_main_agent_tasks_sub">Primary is used for main Agent tasks. Sub is used for lightweight tasks like title generation. If Sub is not set, it inherits from Primary.</string>
         <string name="add_provider_auto_append_v1_quoted">Auto Append \"/v1\"</string>
+        <string name="chat_stop_scheduled_tasks">Stop scheduled tasks</string>
+        <string name="chat_scheduled_stop_confirm_title">Scheduled Tasks Planned</string>
+        <string name="chat_scheduled_stop_confirm_message">This conversation has scheduled tasks planned. Stopping will also cancel them.</string>
+        <string name="chat_scheduled_stop_confirm_stop_all">Stop All</string>
+        <string name="notif_scheduled_waiting">Waiting for scheduled tasks</string>
         <string name="selection_read_aloud">Read Selection</string>
         <string name="selection_read_from_start">Read from Start</string>
         <string name="read_aloud_group">Read Aloud</string>
+        <string name="selection_copy_full_markdown">Copy Full Markdown</string>
+        <string name="selection_copy_full_rich_text">Copy Full Rich Text</string>
+        <string name="selection_copy_full_plain_text">Copy Full Plain Text</string>
+        <string name="selection_copied_as_plain_text_toast">Copied as Plain Text</string>
         <string name="settings_dynamic_island">Dynamic Island (Live Updates)</string>
         <string name="settings_dynamic_island_footer">Show live Agent status on the Android 16 status chip. When on, this replaces the floating overlay so you don\'t see two status indicators at once.</string>
         <string name="settings_scheduled_countdown">Scheduled Task Countdown</string>
@@ -2596,6 +2557,8 @@
         <string name="chat_longpress_compact_above">Compact Above</string>
         <string name="chat_compact_above_dialog_body">Messages above this point will be compacted into a summary. You can undo it later from the info button on the divider.</string>
         <string name="chat_compact_above_confirm">Compact</string>
+        <string name="chat_show_sidebar">Show session list</string>
+        <string name="chat_hide_sidebar">Hide session list</string>
         <string name="settings_backup_restore">Backup &amp; Restore</string>
         <string name="settings_backup_restore_subtitle">Export an encrypted backup, or restore from one</string>
         <string name="backup_working">Working…</string>
@@ -2639,6 +2602,19 @@
         <string name="backup_dest_edit_failed">Couldn\'t connect with these settings, so they weren\'t saved. %1$s</string>
         <string name="backup_dest_remove_footer">Removing forgets this server and its password on this device. Backups already stored on the server are left untouched.</string>
         <string name="backup_dest_details">Server details</string>
+        <string name="mount_picker_intro_title">Choose a folder</string>
+        <string name="mount_picker_intro_message">Android doesn\'t allow mounting the whole internal storage — pick a specific folder inside it, such as Documents or Download.\n\nThe file picker that opens next belongs to the system. If a folder shows \u201ccan\u2019t use this folder\u201d, go into one of its subfolders, or use the system Back gesture to return here.</string>
+        <string name="mount_picker_intro_continue">Choose folder</string>
+        <string name="mount_picker_unavailable">This device has no system file picker, so an external folder cannot be mounted.</string>
+        <string name="model_picker_jump_current">Show current model</string>
+        <string name="model_picker_edit_provider">Edit %1$s</string>
+        <string name="model_picker_no_model_selected">No model selected</string>
+        <string name="model_picker_search_capped">Showing the %1$d best matches of %2$d. Type more to narrow the search.</string>
+        <plurals name="model_picker_show_models">
+        <item quantity="one">Show %d model</item>
+        <item quantity="other">Show %d models</item>
+    </plurals>
+        <string name="model_picker_quick_test">Quick test</string>
         <string name="voice_panel_collapse">Collapse voice panel</string>
         <string name="voice_panel_no_engine_title">No speech recognition available</string>
         <string name="voice_panel_no_engine_body">Voice input needs a recognition engine. Enable your device\'s speech service, or configure a transcription provider in Minis.</string>
@@ -2680,6 +2656,8 @@
         <string name="system_permissions_a11y_restricted_shizuku_sub">One tap — clears the flag without leaving Minis</string>
         <string name="system_permissions_a11y_restricted_working">Allowing…</string>
         <string name="system_permissions_a11y_restricted_failed">Failed — use the manual steps below</string>
+        <string name="sessionlist_welcome_restore_backup">Have a backup? Restore from it</string>
+        <string name="image_input_rejected_hint">The request included %1$d image(s) and this model may not accept image input — try a vision-capable model, or turn off “Image Input” for it in the model’s details.</string>
         <string name="crash_safe_mode_restart_needed">Minis needs to restart to finish recovering. Please tap the app icon again.</string>
         <string name="shortcut_voice_chat_short">Chat with Voice</string>
         <string name="shortcut_voice_chat_long">Chat with Voice</string>
@@ -2743,6 +2721,7 @@
         <string name="scheduled_task_runs_title">Run records</string>
         <string name="scheduled_task_runs_empty">No runs yet. This task hasn\'t fired — runs will appear here after it does.</string>
         <string name="scheduled_task_runs_open_session">Open session</string>
+        <string name="file_open_failed_toast">Couldn\'t open the file: %1$s</string>
         <string name="chat_error_model_refused">The model declined to respond to this request. Try rephrasing, or switch to a different model.</string>
         <string name="chat_error_model_refused_category">Blocked by the model provider\'s usage policy (category: %1$s). Continuing or rephrasing in this chat will likely be blocked again — switch to a different model, or start a new chat.</string>
         <string name="chat_error_max_tokens_truncated">Response truncated (max tokens reached)</string>
@@ -3281,10 +3260,6 @@
         <string name="mcp_dcr_registration_unreadable">The registration response could not be read.</string>
         <string name="mcp_dcr_http_status">%1$s returned HTTP %2$d.</string>
         <string name="mcp_dcr_unreadable">%1$s returned data that could not be read.</string>
-        <string name="image_budget_compressed">Compressed %1$d image(s) before send</string>
-        <string name="image_budget_dropped">Skipped %1$d oversized URL(s) (&gt;5MB)</string>
-        <string name="image_budget_request_elided">Older %1$d image(s) elided from request to fit 25MB budget</string>
-        <string name="chat_stream_degraded_notice">Performance protection: simplified rendering while streaming</string>
         <string name="backup_history_log_omitted">Earlier lines omitted: %1$d</string>
         <string name="backup_history_log_show_all">Show all (%1$d lines)</string>
         <string name="backup_restore_merge_footer">Restore merges the backup into this device. When an item exists in both — a provider, a model\'s settings or a model group with the same name — the backup\'s version is used, even if the one on this device is newer. That includes API keys; an account signed in on this device is kept unless its sign-in has expired. Nothing that exists only on this device is deleted.</string>

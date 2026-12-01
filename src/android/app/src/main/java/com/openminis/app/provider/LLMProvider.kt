@@ -7,8 +7,6 @@ import com.openminis.app.data.model.LLMModel
 import com.openminis.app.data.model.LLMResponse
 import com.openminis.app.data.model.LLMStreamChunk
 import com.openminis.app.data.model.ThinkingLevel
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -33,12 +31,7 @@ interface LLMProvider {
     fun effectiveMaxOutputTokens(model: LLMModel): Int =
         model.maxOutputTokens ?: defaultMaxOutputTokens
 
-    /**
-     * Provider-level fallback when model.maxOutputTokens is unknown. 16K is the
-     * iOS default for Gemini and Antigravity; OpenAIProvider (16K Chat
-     * Completions / 32K Responses) and AnthropicProvider (64K) override it,
-     * as their iOS counterparts do. [T-android-max-tokens-default]
-     */
+    /** Provider-level fallback when model.maxOutputTokens is unknown. */
     val defaultMaxOutputTokens: Int get() = 16_384
 
     /**
@@ -203,14 +196,6 @@ interface LLMProvider {
      * default entries above; the catalog ceiling is resolved off the live
      * `model`.
      */
-    /**
-     * [T-ctx-count-reasoning] True when this provider's requests replay past
-     * assistant turns' `reasoningContent` (DeepSeek-style `reasoning_content`
-     * echo, unsigned interleaved thinking). The context meter counts it then,
-     * and the trim ladder may empty it on older turns. Default: not replayed.
-     */
-    fun echoesReasoningContent(thinkingLevel: ThinkingLevel): Boolean = false
-
     fun clampThinkingLevel(level: ThinkingLevel): ThinkingLevel {
         val ceiling = model.catalogMaxThinkingLevel
         return if (level.rank > ceiling.rank) ceiling else level

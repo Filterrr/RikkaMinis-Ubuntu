@@ -37,10 +37,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.VerticalAlignTop
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.FolderZip
@@ -64,7 +62,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
@@ -136,15 +133,12 @@ import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.ripple
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Switch
-import com.openminis.app.ui.settings.SettingsSwitch
 import com.openminis.app.BuildConfig
 import com.openminis.app.R
 import com.openminis.app.config.AttachActionCatalog
@@ -155,19 +149,6 @@ import com.openminis.app.data.FileMentionIndex
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.ui.components.MinisAlertDialog
 import com.openminis.app.ui.components.MinisMenu
-import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.CloseFullscreen
-import androidx.compose.material.icons.outlined.Tag
-import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material.icons.outlined.Handyman
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material.icons.outlined.Delete
-import com.openminis.app.ui.components.MinisIcons
-import com.openminis.app.ui.components.MenuItemIcon
 import com.openminis.app.ui.components.MinisMenuDivider
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.window.Dialog
@@ -215,12 +196,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.boundsInWindow
@@ -250,7 +229,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBars
@@ -265,7 +243,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -311,7 +288,6 @@ import com.openminis.app.data.model.ProviderConfig
 import com.openminis.app.data.model.ProviderType
 import com.openminis.app.data.model.RoutingStrategy
 import com.openminis.app.data.model.ThinkingLevel
-import com.openminis.app.agent.jobs.AgentJobRegistry
 import com.openminis.app.data.repository.ChatRepository
 import com.openminis.app.data.repository.MemoryRepository
 import com.openminis.app.data.repository.ProviderRepository
@@ -320,7 +296,6 @@ import com.openminis.app.ui.subagent.ChatSubagentRunsHolder
 import com.openminis.app.ui.subagent.SubagentApprovalDialog
 import com.openminis.app.ui.theme.ChatColors
 import com.openminis.app.ui.components.MinisTextButton
-import com.openminis.app.ui.components.safeLaunchPicker
 
 // iOS ChatColors equivalent — semantic status colors read from the chat
 // palette so they follow the active light/dark theme.
@@ -386,105 +361,8 @@ private const val ScrollBottomKey = "__scroll_bottom__"
  * 10→7dp) so rowHeight ≈ 42dp covers a 14sp title + 11sp subtitle + 7dp
  * vertical padding; 42*4 + 8 ≈ 176dp. Keeps 4 rows visible with no extra
  * blank space at the bottom.
- *
- * This is the height at the DEFAULT font scale only — see
- * [slashPickerHeight], which is what the pickers actually use.
  */
 private val SLASH_PICKER_FIXED_HEIGHT: Dp = 176.dp
-
-/**
- * Upper bound for [slashPickerHeight]. At the largest accessibility font
- * sizes an honestly-scaled 4-row band would grow past 300dp and the popup
- * would cover most of a small screen, pushing the composer out of reach.
- * Past this point the band stops growing and the rows scroll instead —
- * which is the same fallback overflow already uses.
- */
-private val SLASH_PICKER_MAX_HEIGHT: Dp = 280.dp
-
-/**
- * [T-android-slash-picker-fontscale] The picker band's height, scaled with
- * the system font size.
- *
- * Why this is not a constant any more: the row's text is sized in `sp`, so
- * at fontScale > 1 a 14sp title and 11sp subtitle render TALLER than the
- * 14dp+11dp the fixed 176dp band was budgeted against, while the band
- * itself — being `dp` — does not move, so the last visible row gets
- * clipped mid-glyph. Reported on a Xiaomi 23127PN0CC (Android 16) whose
- * display defaults to a font scale above 1.0.
- *
- * Measured on a Pixel 4a (density 2.75) while fixing this, and worth
- * recording because it contradicts the constant's own arithmetic: the
- * real row pitch is ~61.7dp, not the ~42dp the 176dp figure assumes. So
- * the band only ever showed ~2.8 rows, and the third row's subtitle was
- * already clipped at fontScale 1.0 — font scaling makes an existing bug
- * worse rather than causing it. The 4-row budget is therefore aspirational
- * at every scale; this function keeps the same intent (and the same
- * default-scale pixels) while letting the band grow with the text, and
- * deliberately does NOT re-lock the default-scale height to ~256dp, which
- * would fit 4 real rows but is a visual change nobody asked for.
- *
- * The scaling is applied to the TEXT portion only, because that is the
- * only part that scales: the 7dp vertical padding and the 18dp leading
- * icon are `dp` and stay put. Modelling the row as
- * `max(textHeight, iconHeight) + padding` mirrors the `Row`'s own
- * `CenterVertically` measurement, so the band tracks what is actually
- * drawn instead of a second, independent guess at it.
- *
- * At fontScale 1.0 this returns [SLASH_PICKER_FIXED_HEIGHT] verbatim, so
- * the default-font layout is byte-identical to before — the computed path
- * is only consulted when the user has actually scaled their font up.
- */
-/**
- * [T-android-chat-max-content-width] Reading-measure cap for the conversation
- * and the composer on a wide window.
- *
- * 900dp verbatim from iOS `AIChatView.maxContentWidth`, which returns 900 in the
- * regular horizontal size class and nil in compact. The unit maps directly: an
- * iOS point and an Android dp are both 1/160 inch at baseline density, so the
- * two platforms cap at the same physical measure.
- *
- * No explicit compact branch is needed to match "nil when compact": `widthIn`
- * is an upper bound, so on any window narrower than this — every phone, and a
- * tablet's list pane — it is inert and the content still fills the width.
- */
-private val CHAT_MAX_CONTENT_WIDTH = 900.dp
-
-@Composable
-private fun slashPickerHeight(
-    titleSp: TextUnit = 14.sp,
-    subtitleSp: TextUnit = 11.sp,
-    verticalPadding: Dp = 7.dp,
-    iconSize: Dp = 18.dp,
-): Dp {
-    val fontScale = LocalDensity.current.fontScale
-    if (fontScale <= 1f) return SLASH_PICKER_FIXED_HEIGHT
-
-    val density = LocalDensity.current
-    return with(density) {
-        // Compose applies a ~1.2x line-height multiplier to a bare
-        // fontSize; the two Text rows are maxLines=1 so each contributes
-        // exactly one line.
-        val textHeight = (titleSp.toDp() + subtitleSp.toDp()) * 1.2f
-        val rowHeight = maxOf(textHeight, iconSize) + verticalPadding * 2
-        (rowHeight * SLASH_PICKER_VISIBLE_ROWS + 8.dp)
-            .coerceIn(SLASH_PICKER_FIXED_HEIGHT, SLASH_PICKER_MAX_HEIGHT)
-    }
-}
-
-/** Rows visible in the picker band before it starts scrolling. */
-/**
- * [T-android-fab-up-anr] How many viewport-sized probes the scroll-to-previous-
- * turn fallback may spend hunting an off-screen row.
- *
- * Each probe is a synchronous `scrollToItem`, i.e. a full Compose measure and
- * layout on the main thread. The old value was 200, which on a long sub-agent
- * conversation exceeded the 5s input-dispatch deadline and ANR'd on the tap.
- * The primary resolution path is now a key->index map lookup, so this only
- * covers the brief window before a flatten has published one.
- */
-private const val MAX_FAB_UP_SEEK_PROBES = 12
-
-private const val SLASH_PICKER_VISIBLE_ROWS = 4
 
 /**
  * Draw a thin scroll thumb on the right edge of a [LazyColumn] (or any
@@ -570,7 +448,7 @@ private data class ScrollFollowKey(
     val blockSig: Long,
 )
 
-@OptIn(ExperimentalMaterial3Api::class, kotlinx.coroutines.FlowPreview::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, kotlinx.coroutines.FlowPreview::class)
 @Composable
 fun ChatScreen(
     sessionId: String,
@@ -591,27 +469,6 @@ fun ChatScreen(
     skillRepository: com.openminis.app.data.repository.SkillRepository? = null,
     mcpRepository: com.openminis.app.data.repository.MCPRepository? = null,
     onBack: () -> Unit,
-    /**
-     * [T-android-tablet-split] True when this chat is rendered as the DETAIL
-     * pane beside the session list. The back arrow is suppressed then: it means
-     * "return to the list", and the list is already on screen, so the arrow has
-     * nowhere meaningful to go. SwiftUI's NavigationSplitView omits the
-     * detail-column back button for the same reason; ListDetailPaneScaffold
-     * does not, so it has to be done by hand.
-     */
-    isTwoPane: Boolean = false,
-    /**
-     * [T-android-tablet-sidebar-collapse] Show/hide the session list, or null
-     * when there is nothing to toggle.
-     *
-     * Two-pane frees up the navigation slot (the back arrow means "return to
-     * the list", which is pointless while the list is visible), and that slot
-     * is exactly where a user looks for the list. So the collapse control
-     * takes it over rather than being added somewhere new.
-     */
-    onToggleSidebar: (() -> Unit)? = null,
-    /** Whether the list is currently hidden — decides which way the icon points. */
-    sidebarCollapsed: Boolean = false,
     /** [T-new-chat-menu-entry] "New Chat" from the chat "..." menu: caller
      *  navigates to a fresh draft chat (same funnel as the session list's
      *  new-chat button), replacing this chat on the back stack. */
@@ -621,9 +478,6 @@ fun ChatScreen(
      *  (no trailing newline — the user reviews and presses Enter manually).
      *  Wired to the top-right Terminal button on a shell_execute ToolDetailSheet. */
     onOpenTerminalWithCommand: (command: String) -> Unit = {},
-    /** [T-p2-agent-series] Open the full-screen read-only transcript of an
-     *  agent's child session (from the tool sheet's chat-bubble button). */
-    onOpenAgentTranscript: (childSessionId: String) -> Unit = {},
     /** "Move to…" capsule (T51): called when the user picks a target session
      *  from MoveToSessionSheet after a share-injected turn. The caller is
      *  responsible for navigating; this screen has already stashed the
@@ -671,26 +525,6 @@ fun ChatScreen(
             mcpRepository = mcpRepository,
         ),
     )
-    // [UI-261023-07] While this chat is in the foreground it is being read:
-    // clear its unread dot, and keep a turn that ends now from raising one.
-    val unreadLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    DisposableEffect(viewModel, unreadLifecycleOwner) {
-        val token = Any()
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_RESUME ->
-                    com.openminis.app.service.SessionUnreadStore.startViewing(token) { viewModel.currentSessionId }
-                androidx.lifecycle.Lifecycle.Event.ON_PAUSE ->
-                    com.openminis.app.service.SessionUnreadStore.stopViewing(token)
-                else -> Unit
-            }
-        }
-        unreadLifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            unreadLifecycleOwner.lifecycle.removeObserver(observer)
-            com.openminis.app.service.SessionUnreadStore.stopViewing(token)
-        }
-    }
     // [T-android-larky-longsession-followup] Consume the tail-windowed
     // view instead of the canonical full list. For sessions with ≤300
     // messages this is the SAME reference (zero overhead); for longer
@@ -699,33 +533,13 @@ fun ChatScreen(
     // Callers needing the full history (compact / fork / regenerate / send)
     // continue to read viewModel.messages directly inside the VM.
     val messages by viewModel.uiMessages.collectAsState()
-    // [T-android-usage-capsule-style] Which replies currently show their usage
-    // capsule. Empty by default — it is revealed by tapping the reply's tail.
-    val revealedUsageIds by viewModel.revealedUsageIds.collectAsState()
     val hasOlderMessages by viewModel.hasOlderMessages.collectAsState()
     val isStreaming by viewModel.isStreaming.collectAsState()
-    // [T-android-jankdiag] Tag frame summaries with "a reply is streaming".
-    LaunchedEffect(isStreaming) { com.openminis.app.diagnostics.JankDiag.setStreaming(isStreaming) }
-    // [T-android-jankdiag] A chat opens inside the sessions route on a phone: name it.
-    DisposableEffect(sessionId) {
-        com.openminis.app.diagnostics.JankDiag.enterScreen("chat")
-        onDispose { com.openminis.app.diagnostics.JankDiag.leaveScreen("chat") }
-    }
     val canResume by viewModel.canResume.collectAsState()
-    // [T-android-context-usage-hint] Context-window pressure. `contextUsage`
-    // is live (drives the glow on every usage chunk); `contextUsageHint` is
-    // the discrete, generation-keyed placeholder line.
-    val contextUsage by viewModel.contextUsage.collectAsState()
-    val contextUsageHint by viewModel.contextUsageHint.collectAsState()
-    // [T-android-compact-progress] null when no compaction is running.
-    val compactProgress by viewModel.compactProgress.collectAsState()
     val error by viewModel.error.collectAsState()
     val modelName by viewModel.modelName.collectAsState()
     val sessionCategory by viewModel.sessionCategory.collectAsState()
     val attachments by viewModel.attachments.collectAsState()
-    // [T-android-paste-placeholder] Folded pastes, rendered as chips above the
-    // attachment row.
-    val pastedTexts by viewModel.pastedTexts.collectAsState()
     val availableGroups by viewModel.availableGroups.collectAsState()
     val selectedGroupId by viewModel.selectedGroupId.collectAsState()
     val showBrowserSheet by viewModel.showBrowserSheet.collectAsState()
@@ -781,24 +595,13 @@ fun ChatScreen(
     val shareBufferVersion by com.openminis.app.share.ShareCoordinator.bufferVersion.collectAsState()
     androidx.compose.runtime.LaunchedEffect(shareBufferVersion) {
         if (shareBufferVersion == 0) return@LaunchedEffect
-        // [T-android-share-routing] Only the chat the share was addressed to
-        // takes it (the router - ChatSplitScaffold / AppNavigation - picks the
-        // visible chat or opens a new draft). Any other chat composing at the
-        // same moment gets null here and leaves it alone.
-        val pending = com.openminis.app.share.ShareCoordinator.consumeBuffer(context, sessionId)
+        val pending = com.openminis.app.share.ShareCoordinator.consumeBuffer(context)
             ?: return@LaunchedEffect
         com.openminis.app.logging.AppLogger.info(
             "ChatScreen",
             "[Share] injecting ${pending.items.size} item(s) into chat session=$sessionId",
         )
         val sharedDir = com.openminis.app.share.SharedShareStore.sharedFileDirectory(context)
-        // [T-android-share-buffer-merge] Accumulate locally rather than
-        // reading `inputText` inside the loop. `inputText` is captured from
-        // composition and does NOT observe the setInputText calls made here,
-        // so every text item was appended to the same stale base and only the
-        // last one survived — a two-text share landed as just the second one
-        // even after the store-level merge delivered both.
-        var draft = inputText
         for (item in pending.items) {
             when (item.kind) {
                 com.openminis.app.share.PendingShare.Item.Kind.INLINE_TEXT -> {
@@ -816,36 +619,8 @@ fun ChatScreen(
                 }
             }
         }
-        // [XSessionDiag] Hypothesis 2: the composer state AFTER injection. If the
-        // reported corrupted input was assembled here, this line holds it verbatim
-        // (head-truncated) together with the session that received it — which is
-        // the direct check against a user's "I only typed 你好" report.
-        com.openminis.app.logging.AppLogger.info(
-            "XSessionDiag",
-            "[XSessionDiag] share/injected: session=${sessionId.take(8)} " +
-                "items=${pending.items.size} draftLen=${draft.length} " +
-                "draftHead=\"${draft.take(200).replace("\n", "\\n")}\"",
-        )
         viewModel.markShareInjected()
         com.openminis.app.share.SharedShareStore.cleanSharedFiles(context)
-        // [T-android-share-routing] Say where it went. The composer chip alone
-        // was easy to miss, and a share that seemed to vanish was retried.
-        // "New chat" means an empty one: a chat opened with the New Chat
-        // button keeps its `__new__…` key for the life of the screen even
-        // after its first message, so the key cannot tell.
-        val isEmptyChat = viewModel.messages.value.isEmpty()
-        val title = viewModel.sessionTitle.value.takeIf {
-            it.isNotBlank() && it != ChatViewModel.UNTITLED_SESSION_TITLE
-        }
-        android.widget.Toast.makeText(
-            context,
-            when {
-                isEmptyChat -> context.getString(com.openminis.app.R.string.share_added_new_chat)
-                title != null -> context.getString(com.openminis.app.R.string.share_added_to_chat, title)
-                else -> context.getString(com.openminis.app.R.string.share_added_this_chat)
-            },
-            android.widget.Toast.LENGTH_SHORT,
-        ).show()
     }
 
     // T311: publish "this is the active chat" while ChatScreen is composed,
@@ -909,9 +684,7 @@ fun ChatScreen(
     // source ChatScreen stashed (inputText + attachments) into the global
     // ChatViewModelStore.pendingTransfer slot before navigating here.
     androidx.compose.runtime.LaunchedEffect(sessionId) {
-        // [T-android-moveto-stash-binding] Pass this screen's session so the
-        // store only hands over a stash addressed to it (and drops stale ones).
-        val transfer = ChatViewModelStore.consumePendingTransfer(sessionId) ?: return@LaunchedEffect
+        val transfer = ChatViewModelStore.consumePendingTransfer() ?: return@LaunchedEffect
         com.openminis.app.logging.AppLogger.info(
             "ChatScreen",
             "[MoveTo] draining transfer into session=$sessionId text=${transfer.inputText.length}ch attachments=${transfer.attachments.size}",
@@ -927,11 +700,7 @@ fun ChatScreen(
             viewModel.setInputText(appended, caretOverride = appended.length)
         }
         for (a in transfer.attachments) viewModel.addAttachment(a)
-        // [T-android-moveto-empty-content] The move is done: the content now
-        // belongs to this chat like anything typed here, so no "Move to…"
-        // capsule follows it in (iOS injectPendingTransferIfNeeded does not
-        // set hasInjectedShareContent either). It used to re-arm the capsule
-        // here, so the button jumped along with every move.
+        viewModel.markShareInjected()
     }
 
     val inputFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -939,42 +708,6 @@ fun ChatScreen(
     val coroutineScope = rememberCoroutineScope()
 
     var showModelPicker by remember { mutableStateOf(false) }
-    // [T-android-picker-provider-edit] Reopen the picker after a hand-off to
-    // a provider's settings or Model Groups (iOS shows those over the picker).
-    val reopenModelPickerOnResume = com.openminis.app.ui.components.rememberReopenOnResume {
-        showModelPicker = true
-    }
-    // [T-android-modelpicker-stuck-ripple] Interaction source for the navbar
-    // model-picker row, owned here so the press can be drained when the picker
-    // closes. See the clickable's comment for why the release never arrives on
-    // its own.
-    // [T-android-modelpicker-stuck-ripple] The row owns an InteractionSource
-    // that is REPLACED whenever the picker closes, rather than one whose
-    // presses we try to cancel individually.
-    //
-    // Why replacement: opening the picker puts a modal sheet over this row, so
-    // the pointer's UP never reaches the clickable — Compose emits
-    // PressInteraction.Press with no matching Release and the ripple stays
-    // lit, still visible after the sheet closes as a permanent grey highlight.
-    //
-    // The obvious fix (collect the interactions, remember the open presses,
-    // emit Cancel for each on close) does NOT work reliably, and shipping it
-    // was the first attempt: MutableInteractionSource's flow has replay=0 and
-    // the collector is started by a LaunchedEffect coroutine, so a Press that
-    // lands before that coroutine is dispatched is never observed. The
-    // bookkeeping list is then empty, no Cancel is emitted, and the ripple
-    // stays exactly as stuck as before — while the ripple's own internal
-    // subscriber, registered during composition, did see it.
-    //
-    // Handing the clickable a brand-new source drops every interaction the old
-    // one was holding, with no dependence on collector timing.
-    var modelPickerInteractionGeneration by remember { mutableIntStateOf(0) }
-    val modelPickerInteraction = remember(modelPickerInteractionGeneration) {
-        MutableInteractionSource()
-    }
-    LaunchedEffect(showModelPicker) {
-        if (!showModelPicker) modelPickerInteractionGeneration++
-    }
     // [T-android-thinking-badge-navbar] Whether the thinking-level sheet
     // (opened by tapping the navbar thinking badge) is presented. Mirrors iOS
     // AIChatView.showThinkingLevelSheet.
@@ -1357,8 +1090,10 @@ fun ChatScreen(
     //
     // Five iterations of "fight the LazyColumn" (anchor lock, fling-settle
     // gate, isStreaming/lastToolCount/lastAwaiting force-follow LEs) never
-    // truly stopped the streaming jitter. The pattern that works
-    // for a Compose chat list:
+    // truly stopped the streaming jitter. Survey of production Compose
+    // chat clients (google-ai-edge/gallery, GetStream/stream-chat-android-ai,
+    // lambiengcode/compose-chatgpt-kotlin-android-chatbot, Taewan-P/gpt_mobile)
+    // showed a consistent pattern:
     //
     //   1. Trust reverseLayout's native bottom anchor — do not call
     //      scrollToItem(0) on every streaming token.
@@ -1389,7 +1124,7 @@ fun ChatScreen(
     //   - reverseLayout=true on the LazyColumn — handles "stick to
     //     bottom while user is at bottom" natively.
 
-    // T128: tightened from 90 dp to 32 dp.
+    // T128: tightened from 90 dp (google-ai-edge/gallery) to 32 dp.
     // 90 dp made the JumpToBottom FAB appear well before the user had
     // really left the bottom — users reported the "Quick to bottom" button
     // appearing too often. 32 dp is roughly half the floating tool-bar height, so the
@@ -1466,14 +1201,32 @@ fun ChatScreen(
         }
     }
 
-    // [T-android-scrollbtn-turn-walk] Per-index observed item sizes. These once
-    // backed the up-button's isFarFromTop/isFarFromBottom gate (now removed in
-    // favour of the shared !isNearBottom condition); they are retained because
-    // the streaming-content glide still uses the running average to size its
-    // per-frame scroll steps.
-    //
+    // [T-android-scroll-to-first-message] One-screen distance checks driving the
+    // floating scroll buttons, mirroring iOS (T-ios-scroll-to-first-message):
+    //   - down-button: shown whenever scrolled away from the bottom (existing
+    //     userScrolledAway gate below).
+    //   - up-button (scroll to first/oldest message): shown ONLY in the MIDDLE
+    //     region — more than one screen from BOTH ends (isFarFromTop &&
+    //     isFarFromBottom) — so it never clutters the at-bottom resting state
+    //     and never appears on short chats.
     // The list is reverseLayout=true: index 0 is the NEWEST message (visual
-    // bottom), the highest index is the OLDEST (visual top).
+    // bottom), the highest index is the OLDEST (visual top). "Far from bottom" =
+    // scrolled up away from index 0 by > 1 viewport; "far from top" = the oldest
+    // item is still > 1 viewport below the viewport top.
+    // [T-android-scroll-to-first-message] "Far from an end" = that end's edge
+    // message has been scrolled entirely off-screen by MORE THAN one viewport.
+    // Anchoring on the edge item's actual pixel position (not "is it fully at
+    // the bottom") avoids the bug where the up-button appeared less than a
+    // screen from the bottom: it now requires the newest message to be a full
+    // viewport above the viewport bottom before the middle region begins.
+    // [T-android-scroll-to-first-message] Distance from each end, measured in
+    // viewports. Item heights vary wildly (a one-line bubble vs a screen-tall
+    // code block), so anchoring on a single edge item's pixel position breaks
+    // once it scrolls off (the earlier "index 0 not fully at bottom" check made
+    // the up-button appear less than a screen from the bottom). Instead estimate
+    // the scrolled distance: (whole items between the viewport and the end) ×
+    // average visible item height + the partial offset of the boundary item.
+    // The up-button shows only when BOTH ends are > one viewport away.
     // [T-android-scroll-to-first-message] Compose's LazyListLayoutInfo exposes
     // sizes of CURRENTLY visible items only — no contentSize / contentOffset
     // equivalent to iOS's UIScrollView. Earlier estimations (off-screen item
@@ -1841,13 +1594,17 @@ fun ChatScreen(
         }
     }
 
-    // T-imgsize: surface composer-side image-budget DROPS via Snackbar - the
-    // user's attachment did not go out, which they need to know.
-    // [T-silence-auto-notices] Compression is not surfaced any more (only the
-    // ViewModel's "[ImageBudget] compose" log): it changes nothing the user
-    // has to act on, and iOS never showed it.
+    // T-imgsize: surface composer-side image-budget actions (compress / drop)
+    // via Snackbar. Each event is one user send; we emit at most two short
+    // notices (compressed count + dropped count) so the user understands
+    // why we touched their attachments before the provider would 413.
     LaunchedEffect(Unit) {
         viewModel.imageBudgetEvent.collect { ev ->
+            if (ev.compressedCount > 0) {
+                snackbarHostState.showSnackbar(
+                    context.getString(R.string.image_budget_compressed, ev.compressedCount),
+                )
+            }
             if (ev.droppedCount > 0) {
                 snackbarHostState.showSnackbar(
                     context.getString(R.string.image_budget_total_exceeded),
@@ -1912,47 +1669,6 @@ fun ChatScreen(
         appearancePrefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { appearancePrefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    // [T-port-fold-tools] Folding of consecutive tool calls (ToolFoldRows.kt):
-    // the setting, the opened runs, and whether the user is scrolled up. Its
-    // `changes` re-runs the list pipeline below.
-    val toolFold = remember(sessionId) {
-        ToolFoldController().apply {
-            enabled = appearancePrefs.getBoolean(
-                com.openminis.app.ui.settings.KEY_FOLD_TOOLS, com.openminis.app.ui.settings.FOLD_TOOLS_DEFAULT,
-            )
-        }
-    }
-    DisposableEffect(appearancePrefs, toolFold) {
-        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
-            if (key == com.openminis.app.ui.settings.KEY_FOLD_TOOLS) {
-                toolFold.enabled = sp.getBoolean(key, com.openminis.app.ui.settings.FOLD_TOOLS_DEFAULT)
-            }
-        }
-        appearancePrefs.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { appearancePrefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
-    LaunchedEffect(toolFold) {
-        snapshotFlow { userScrolledAway }.collect { toolFold.browsing = it }
-    }
-    // [T-in-chat-search] Search in Chat for this conversation (ui/chat/search).
-    // Screen-held, not in ChatViewModel: typing or stepping must redraw the
-    // bar and a few highlighted texts, not the page. A new session starts
-    // closed. The list pipeline feeds it rows (chatSearch.onRows) below.
-    val chatSearch = remember(sessionId) {
-        com.openminis.app.ui.chat.search.ChatSearchController(
-            coroutineScope,
-            com.openminis.app.ui.chat.search.ResourceChatSearchTextSource(context.resources),
-        )
-    }
-    androidx.activity.compose.BackHandler(enabled = chatSearch.isActive) { chatSearch.deactivate() }
-    // [T-android-retry-badge] The retry log sheet, opened from the typing row's
-    // badge. Shows the live log, or the log as it was when opened once the
-    // generation has ended and the live one was emptied.
-    var retrySheetSnapshot by remember(sessionId) { mutableStateOf<List<RetryRecord>?>(null) }
-    retrySheetSnapshot?.let { snapshot ->
-        val liveRetries by viewModel.retryLog.collectAsState()
-        RetryLogSheet(records = liveRetries.ifEmpty { snapshot }, onDismiss = { retrySheetSnapshot = null })
-    }
     val markdownFontScale = com.openminis.app.ui.settings.fontScaleForLevel(messageFontLevel)
     val chatInputFontScale = com.openminis.app.ui.settings.fontScaleForLevel(chatInputLevel)
 
@@ -1974,11 +1690,7 @@ fun ChatScreen(
             // the user left off rather than reloading from scratch.
             val url = "file://${file.absolutePath}"
             val existing = htmlPreviewHolder
-            // [T-android-webview-render-process-gone] (GH#341) `isDead` joins
-            // the URL check: a holder whose renderer died has already been
-            // destroyed and cannot be revived, so reusing it would show a
-            // permanently blank preview.
-            if (existing == null || existing.currentUrl != url || existing.isDead) {
+            if (existing == null || existing.currentUrl != url) {
                 existing?.destroy()
                 htmlPreviewHolder = com.openminis.app.ui.preview.WebViewHolder(appCtx, url)
             }
@@ -2073,11 +1785,7 @@ fun ChatScreen(
                         else -> onPreviewAttachment(action.item)
                     }
                 }
-                is ChatLinkAction.SandboxFolder -> onBrowseChatFolder(action.linuxPath)
                 is ChatLinkAction.ExternalApp ->
-                    // [T-android-user-initiated-scheme-dispatch] The user
-                    // tapped this link in a chat message — dispatch whatever
-                    // scheme it carries.
                     com.openminis.app.ui.browser.BrowserExternalSchemeHandler
                         .handle(context, action.url)
                 is ChatLinkAction.MissingFile ->
@@ -2178,16 +1886,6 @@ fun ChatScreen(
         LocalToolPreviewEnabled provides toolPreviewEnabled,
         LocalMarkdownUrlClickHandler provides urlClickHandler,
         LocalMarkdownImageTapHandler provides markdownImageTapHandler,
-        // [T-android-usage-capsule-blank-tap] Tapping blank space in any
-        // assistant text block toggles that message's usage capsule, the way
-        // iOS does. Provided here so every text shard in the list picks it up.
-        LocalMarkdownBlankTapHandler provides remember(viewModel) {
-            { msgId: String -> viewModel.toggleUsageCapsule(msgId.substringBefore('#')) }
-        },
-        // [T-414-usage-tap-band] #414: only a blank tap within five lines of
-        // text above the capsule reveals it (UsageTapBand). The registry holds
-        // where each reply's final text ends.
-        LocalUsageTapBandRegistry provides remember(viewModel) { UsageTapBandRegistry() },
         // Route markdown media resolution through this chat's session so
         // minis://attachments/* lookups don't rely on the global bindMounts
         // map (which is last-writer-wins across sessions).
@@ -2399,39 +2097,13 @@ fun ChatScreen(
                         )
                         // Fallback pulse animation (iOS: 3× red pulse on model switch)
                         val fallbackTrigger by viewModel.fallbackTrigger.collectAsState()
-                        // [T-navbar-failed-tint-residue] Keyed on the view model:
-                        // in the two-pane layout this screen is re-bound to
-                        // another chat in place, and an unkeyed alpha carried a
-                        // half-finished flash into it. See runFallbackPulse.
-                        val fallbackPulseAlpha = remember(viewModel) { androidx.compose.animation.core.Animatable(0f) }
-                        // [T-android-fallback-pulse-replay] Only pulse for a
-                        // fallback that happens while this screen is on show.
-                        //
-                        // `fallbackTrigger` is a monotonic counter that is never
-                        // reset, and ChatViewModel is reused across visits to a
-                        // session (ChatViewModelStore caches up to 4 normal /
-                        // 6 child VMs), so a session that fell back during an
-                        // EARLIER turn hands us a non-zero value the moment the
-                        // screen is composed. `LaunchedEffect(key)` runs on
-                        // first composition as well as on change, so the old
-                        // `== 0` guard only suppressed sessions that had never
-                        // fallen back at all: re-entering a session that had
-                        // recovered onto a working model replayed the red pulse
-                        // every time, reading as "it is switching models again"
-                        // when nothing was happening. (The model itself was
-                        // restored correctly from the persisted binding's
-                        // `lastEntryId` — this was purely the animation.)
-                        //
-                        // iOS does not have the bug because `.onChange(of:)`
-                        // ignores the initial value; baselining the counter at
-                        // first composition reproduces that semantic. Keyed on
-                        // `viewModel` so re-binding this composable to another
-                        // session's VM re-takes the baseline.
-                        val fallbackPulseBaseline = remember(viewModel) {
-                            viewModel.fallbackTrigger.value
-                        }
-                        LaunchedEffect(viewModel, fallbackTrigger) {
-                            runFallbackPulse(fallbackTrigger, fallbackPulseBaseline, fallbackPulseAlpha.asPulseAlpha())
+                        val fallbackPulseAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
+                        LaunchedEffect(fallbackTrigger) {
+                            if (fallbackTrigger == 0) return@LaunchedEffect
+                            repeat(3) {
+                                fallbackPulseAlpha.animateTo(1f, animationSpec = androidx.compose.animation.core.tween(350))
+                                fallbackPulseAlpha.animateTo(0f, animationSpec = androidx.compose.animation.core.tween(350))
+                            }
                         }
                         Column(
                             horizontalAlignment = Alignment.Start,
@@ -2493,20 +2165,7 @@ fun ChatScreen(
                                 horizontalAlignment = Alignment.Start,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    // [T-android-modelpicker-stuck-ripple] Own the
-                                    // interaction source so the press can be
-                                    // released explicitly. Opening the picker
-                                    // sheet puts a modal window over this row, so
-                                    // the pointer's UP never reaches the clickable:
-                                    // Compose emits PressInteraction.Press with no
-                                    // matching Release and the ripple stays lit
-                                    // behind the sheet — still there after the
-                                    // sheet closes, reading as a permanent grey
-                                    // highlight on the title bar.
-                                    .clickable(
-                                        interactionSource = modelPickerInteraction,
-                                        indication = ripple(),
-                                    ) { showModelPicker = true }
+                                    .clickable { showModelPicker = true }
                                     .padding(horizontal = 4.dp, vertical = 1.dp),
                             ) {
                                 // Line 1: green dot + group name + dropdown
@@ -2591,17 +2250,29 @@ fun ChatScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        // [T-codex-fast-mode] Speed badge ahead of the
-                                        // resolved model name, shown only while a
-                                        // faster tier is on AND the active model is
-                                        // eligible (iOS 9e3c76ef row-3 placement).
-                                        // [T-speed-tier-icons] Outline bolt for
-                                        // Fast, solid bolt for Ultrafast.
-                                        // displayedSpeedTier is already STANDARD for
-                                        // an ineligible model, and FAST where
-                                        // Ultrafast falls back.
-                                        val navSpeedTier by viewModel.displayedSpeedTier.collectAsState()
-                                        SpeedTierNavBadge(navSpeedTier)
+                                        // [T-codex-fast-mode] ⚡ badge ahead of the
+                                        // resolved model name — small orange circle
+                                        // + white bolt, shown only while Fast Mode
+                                        // is enabled AND the active model is
+                                        // eligible (iOS 9e3c76ef row-3 placement,
+                                        // 09944220 9pt sizing).
+                                        val fastBadgeEligible by viewModel.showFastModeToggle.collectAsState()
+                                        val fastBadgeOn by viewModel.fastModeEnabled.collectAsState()
+                                        if (fastBadgeEligible && fastBadgeOn) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(11.dp)
+                                                    .background(Color(0xFFFF9500), CircleShape),
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Bolt,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(9.dp),
+                                                )
+                                            }
+                                        }
                                         Text(
                                             text = if (providerName.isNotEmpty() && modelName.isNotEmpty()) {
                                                 "$providerName · $modelName"
@@ -3119,10 +2790,10 @@ fun ChatScreen(
                                         }
                                     },
                                     leadingIcon = {
-                                        MenuItemIcon(Icons.Outlined.History)
+                                        Icon(Icons.Default.Bolt, contentDescription = null)
                                     },
                                     trailingIcon = {
-                                        SettingsSwitch(
+                                        Switch(
                                             checked = enhancedCacheOn,
                                             onCheckedChange = {
                                                 if (enhancedCacheOn) {
@@ -3145,46 +2816,24 @@ fun ChatScreen(
                             // OAuth). App-level persisted toggle; while on, the
                             // Responses body carries service_tier="priority"
                             // (≈1.5x faster at 2x credit burn on the ChatGPT
-                            // subscription) and the nav model row shows a bolt
+                            // subscription) and the nav model row shows a ⚡
                             // badge. Sits next to Enhanced Cache — both are
                             // model-invocation controls (iOS 09944220 grouping).
                             if (showFastMode) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.chat_menu_fast_mode)) },
                                     onClick = { viewModel.setFastModeEnabled(!fastModeOn) },
-                                    // [T-speed-tier-icons] Fast = outline bolt,
-                                    // the same glyph as its submenu row.
                                     leadingIcon = {
-                                        MenuItemIcon(com.openminis.app.ui.components.SpeedTierIcons.BoltOutline)
+                                        Icon(Icons.Default.Bolt, contentDescription = null)
                                     },
                                     trailingIcon = {
-                                        SettingsSwitch(
+                                        Switch(
                                             checked = fastModeOn,
                                             onCheckedChange = { viewModel.setFastModeEnabled(it) },
                                         )
                                     },
                                 )
                             }
-                            // Auto Compact: app-level persisted toggle mirroring
-                            // iOS `autoCompactEnabled`. On → crossing the
-                            // compact threshold before a send compacts silently
-                            // and sends; off → the user is asked first. Lives
-                            // beside Fast Mode because both are model-invocation
-                            // controls the user flips mid-conversation.
-                            val autoCompactOn by viewModel.autoCompactEnabled.collectAsState()
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.chat_menu_auto_compact)) },
-                                onClick = { viewModel.setAutoCompactEnabled(!autoCompactOn) },
-                                leadingIcon = {
-                                    MenuItemIcon(Icons.Outlined.CloseFullscreen)
-                                },
-                                trailingIcon = {
-                                    SettingsSwitch(
-                                        checked = autoCompactOn,
-                                        onCheckedChange = { viewModel.setAutoCompactEnabled(it) },
-                                    )
-                                },
-                            )
                             // T287: debug-only crash trigger so the user can verify
                             // ACRA/native crash log generation (T283). Throws a
                             // RuntimeException from the click handler — the
@@ -3206,39 +2855,11 @@ fun ChatScreen(
                                         )
                                     },
                                     leadingIcon = {
-                                        MenuItemIcon(
-                                            Icons.Outlined.BugReport,
+                                        Icon(
+                                            Icons.Default.BugReport,
+                                            contentDescription = null,
                                             tint = MaterialTheme.colorScheme.error,
                                         )
-                                    },
-                                )
-                            }
-                        }
-                        // [T-speed-tier] Speed submenu: three mutually exclusive
-                        // tiers, the current one checked. Anchored like the chat
-                        // menu it came from.
-                        MinisMenu(
-                            expanded = showSpeedMenu,
-                            onDismissRequest = { showSpeedMenu = false },
-                        ) {
-                            val currentTier by viewModel.displayedSpeedTier.collectAsState()
-                            for (tier in com.openminis.app.data.SpeedTier.entries) {
-                                DropdownMenuItem(
-                                    text = { Text(speedTierLabel(tier)) },
-                                    onClick = {
-                                        viewModel.setSpeedTier(tier)
-                                        showSpeedMenu = false
-                                    },
-                                    leadingIcon = { SpeedTierMenuGlyph(tier) },
-                                    trailingIcon = {
-                                        if (tier == currentTier) {
-                                            Icon(
-                                                Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
                                     },
                                 )
                             }
@@ -3273,15 +2894,11 @@ fun ChatScreen(
         // events) appear "from above" and auto-dismiss, never polluting the
         // chat record.
     ) { padding ->
-        // [T-android-scroll-fab-content-inset] The chat pane's own width, used
-        // below to inset the scroll buttons to the capped content column.
-        var chatPaneWidthPx by remember { mutableStateOf(0) }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .imePadding()
-                .onGloballyPositioned { chatPaneWidthPx = it.size.width },
+                .imePadding(),
         ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -3295,19 +2912,6 @@ fun ChatScreen(
             // keystroke. [T-android-composer-input-blocked-while-streaming]
             LaunchedEffect(isUserDragging) {
                 if (isUserDragging) {
-                    // [FIX-261022-07 #472] Not while the IME is dictating:
-                    // hiding it ends the voice session (Gboard logs
-                    // stopVoiceInput reason SHUTDOWN right after our hide), and
-                    // a dictating user scrolls up to look at what they are
-                    // answering. See ImeDictation.
-                    if (ImeDictation.recordingActive(context)) {
-                        AppLogger.debug("ScrollFollow", "drag keeps the keyboard: audio recording active (IME voice typing)")
-                        return@LaunchedEffect
-                    }
-                    // Not releaseComposerAfterSend(): this is scroll-to-dismiss,
-                    // a direct request to get the keyboard out of the way, and
-                    // it must obey even with a hardware keyboard attached (the
-                    // user may be scrolling back to read something).
                     keyboardController?.hide()
                     focusManager.clearFocus()
                 }
@@ -3316,10 +2920,6 @@ fun ChatScreen(
             // Messages + scroll-to-bottom button
             Box(modifier = Modifier.weight(1f)) {
                 var toolBarHeightPx by remember { mutableStateOf(0) }
-                // [T-p2-agent-callback] Synthetic delegate block behind a tapped
-                // callback card; hosted at this stable scope so the sheet survives
-                // LazyColumn item disposal.
-                var callbackDetailBlock by remember { mutableStateOf<AssistantBlock?>(null) }
                 val density = LocalDensity.current
                 val toolBarHeightDp = with(density) { toolBarHeightPx.toDp() }
                 // T166 / T170 / T173: bottomReserve must clear the visible
@@ -3355,7 +2955,7 @@ fun ChatScreen(
                 // emitted (`hasFloatingTools` below) so reserve and bar
                 // visibility flip on the same frame.
                 // [T-android-chat-cannot-scroll-bottom-many-tools]
-                // Bug (user report): with 7+ tools the user couldn't scroll the
+                // Bug 𝙓𝙄𝙉 TG36286: with 7+ tools the user couldn't scroll the
                 // last messages above the floating tool status bar.
                 //
                 // Asymmetry between the bar's render condition and its
@@ -3377,26 +2977,6 @@ fun ChatScreen(
                 // mount uses `lastToolBlocks.isNotEmpty()` over the merged
                 // view; we mirror that semantically by checking the same
                 // filter on both sources.
-                // [T-android-session-entering-dots] Entering a session whose
-                // rows are not loaded yet showed an empty chat area until the
-                // whole history snapped in. Like iOS (AIChatView
-                // SessionLoadingCard), a centred "…" stands in, fading out as
-                // the list fades in. Only on entry: a reload with rows on
-                // screen never shows it.
-                val sessionLoadedForDots by viewModel.sessionLoadedState.collectAsState()
-                val enteringSession = showSessionEnteringIndicator(
-                    isDraft = viewModel.isDraftSession,
-                    sessionLoaded = sessionLoadedForDots,
-                    messagesEmpty = messages.isEmpty(),
-                    safeMode = com.openminis.app.crash.CrashFrequencyDetector.isSafeMode(),
-                )
-                // Starts at its first target, so a session whose rows are
-                // already in memory draws at full opacity with no fade.
-                val listEntryAlpha by androidx.compose.animation.core.animateFloatAsState(
-                    targetValue = if (enteringSession) 0f else 1f,
-                    animationSpec = tween(SessionEnteringDots.EXIT_MS),
-                    label = "listEntryAlpha",
-                )
                 val streamingById by viewModel.streamingById.collectAsState()
                 // Also gated on toolStatusBarEnabled: when the user hides the
                 // whole floating bar, hasFloatingTools must report false so
@@ -3413,6 +2993,7 @@ fun ChatScreen(
                         }
                     }
                 }
+                val visualOverlayHeight = 65.dp  // thumbnailHeight in FloatingToolStatusBar
                 // Halve the breathing room above the input bar in both
                 // states — felt too sparse before. The thumbnail's 65dp
                 // physical height is preserved (it has to clear the
@@ -3434,16 +3015,6 @@ fun ChatScreen(
                 // (user reported "the bottom of the text is slightly clipped"). The floating-tools branch
                 // already reserves visualOverlayHeight (65dp) + buffer and
                 // was not part of the report; keep its +14 buffer.
-                // [T-android-toolbar-gap] Measured from what is actually
-                // drawn: the thumbnail's top with Tool preview ON, the bar's
-                // own top with it OFF. Pinning to the 65dp thumbnail in both
-                // states left a 27dp-larger gap above a preview-less bar.
-                // The gap above the overlay's visible top is the same 8dp
-                // either way (ON: 6 + 65 + 8 = 79dp, the reserve it always
-                // had). It reads the same state the bar's LocalToolPreviewEnabled
-                // is fed from, so the reserve and the bar change in the same
-                // frame; a toggle
-                // re-pins through LaunchedEffect(bottomReserve) below.
                 val bottomReserve =
                     if (hasFloatingTools) visualOverlayHeight + 14.dp else 20.dp
                 // T120: removed three streaming-time LaunchedEffects that
@@ -3524,11 +3095,6 @@ fun ChatScreen(
                 var lastColdPrewarmMs by remember(sessionId) { mutableStateOf(-1L) }
                 var coldOpenSummaryEmitted by remember(sessionId) { mutableStateOf(false) }
                 val screenMountAtMs = remember(sessionId) { System.currentTimeMillis() }
-                // [T-android-row-keys-stable] Messages seen live on this
-                // screen keep one row per paragraph for good, so a reply's
-                // row keys never change under a reader (see
-                // LiveMessageTracker). Outlives the messages-keyed effect.
-                val liveMessageTracker = remember(sessionId) { LiveMessageTracker() }
                 // T-streaming-side-channel: messages-level changes (new
                 // message, retry, etc.) AND streamingById deltas both feed
                 // buildFlatChatItems, but we subscribe to streamingById
@@ -3605,10 +3171,7 @@ fun ChatScreen(
                     kotlinx.coroutines.flow.combine(
                         kotlinx.coroutines.flow.flowOf(messages),
                         viewModel.streamingById,
-                        // [T-port-fold-tools] Re-fold on a toggle, the setting,
-                        // or the user coming back to the bottom.
-                        toolFold.changes,
-                    ) { msgs, stream, _ -> msgs to stream }
+                    ) { msgs, stream -> msgs to stream }
                         .conflate()
                         // [perf/thermal-guard] The 80ms publication cadence is
                         // what drives the incremental flatten/reconcile below.
@@ -4021,9 +3584,6 @@ fun ChatScreen(
                             keyboardController?.show()
                         },
                         selectionController = selectionController,
-                        onShareChat = { messageId -> openSharePicker(messageId) },
-                        // [T-in-chat-search] The selection becomes the query.
-                        onSearchInChat = { text -> chatSearch.activate(text) },
                     )
                 }
                 // Wrap any callback that truncates / replaces / removes rows from
@@ -4049,8 +3609,6 @@ fun ChatScreen(
                 // read the LazyColumn's window-space root coords for edge
                 // auto-scroll calculations.
                 var listRootCoords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
-                toggleAnchor.listCoords = { listRootCoords }
-                toggleAnchor.bottomInsetPx = with(LocalDensity.current) { (if (bottomReserve == 0.dp) 12.dp else bottomReserve).toPx() }
                 // [Perf][LongCtx] T-android-long-ctx-reentry-perf:
                 // fires once per session when the LazyColumn first reports
                 // a layout. Combined with `buildFlatChatItems.firstBuild`
@@ -4091,30 +3649,7 @@ fun ChatScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        // [T-android-session-entering-dots] Fades the first
-                        // rows in under the leaving dots; 1f at all other times.
-                        .graphicsLayer { alpha = listEntryAlpha }
-                        // [T-android-userask-edge-bounce] See childScrollWatch.
-                        .nestedScroll(childScrollWatch)
-                        // [T-android-chat-max-content-width] Cap the reading
-                        // measure on a wide window, mirroring iOS
-                        // AIChatView.maxContentWidth (900pt when the horizontal
-                        // size class is regular, uncapped when compact). Without
-                        // it, a tablet stretches every bubble and code block the
-                        // full pane width and lines get too long to track.
-                        // Applied to the LazyColumn rather than to each row so
-                        // messages, tool cards and dividers all share one
-                        // measure and stay vertically aligned.
-                        // `wrapContentWidth` centres the capped column inside
-                        // the pane. `align` is unavailable here — the enclosing
-                        // AlwaysStretchOverscrollBox passes a plain lambda, not
-                        // a BoxScope.
-                        .wrapContentWidth(Alignment.CenterHorizontally)
-                        .widthIn(max = CHAT_MAX_CONTENT_WIDTH)
                         .padding(horizontal = 16.dp)
-                        // [#472] A shorter / taller list (keyboard, composer)
-                        // leaves a scrolled-away reader's text where it was.
-                        .then(readingAnchor.viewportModifier)
                         .onGloballyPositioned {
                             listRootCoords = it
                             if (perfFirstLayoutFired.compareAndSet(false, true)) {
@@ -4208,14 +3743,10 @@ fun ChatScreen(
                         // (before measure); onPlaced fires after layout.
                         if (item == flatItems.lastOrNull()) {
                             androidx.compose.runtime.SideEffect {
-                                // [T-android-jankdiag] Counted, not logged.
-                                com.openminis.app.diagnostics.JankDiag.onNewestRowRecompose()
-                                if (perfNewestLogged.add("compose:${item.key}")) {
-                                    com.openminis.app.diagnostics.PerfLongCtx.step(
-                                        sessionId,
-                                        "lazyColumn.firstItem.compose",
-                                    )
-                                }
+                                com.openminis.app.diagnostics.PerfLongCtx.step(
+                                    sessionId,
+                                    "lazyColumn.firstItem.compose",
+                                )
                             }
                         }
                         // [Perf][LongCtx] aggregate compose-count tracker.
@@ -4287,35 +3818,22 @@ fun ChatScreen(
                         )
                         Box(
                             modifier = Modifier
-                                .then(rowHold.modifier)
-                                .then(
-                                    if (growOwner != null && growOwner == growLiveMessageId) {
-                                        Modifier.streamGrowReveal()
-                                    } else {
-                                        Modifier
-                                    },
-                                )
                                 .alpha(rowAlpha)
                                 .background(focusTint)
                                 .then(
                                     if (isNewestItem) {
                                         Modifier.onPlaced {
-                                            if (perfNewestLogged.add("placed:${item.key}")) {
-                                                com.openminis.app.diagnostics.PerfLongCtx.step(
-                                                    sessionId,
-                                                    "lazyColumn.firstItem.placed",
-                                                    "size=${it.size.width}x${it.size.height}",
-                                                )
-                                            }
+                                            com.openminis.app.diagnostics.PerfLongCtx.step(
+                                                sessionId,
+                                                "lazyColumn.firstItem.placed",
+                                                "size=${it.size.width}x${it.size.height}",
+                                            )
                                             // [T-android-jank-diag-logging]
                                             // One quotable line per session
                                             // open, after the first frame's
                                             // newest row has laid out.
                                             if (!coldOpenSummaryEmitted) {
                                                 coldOpenSummaryEmitted = true
-                                                com.openminis.app.diagnostics.JankDiag.openStable(
-                                                    sessionId, messages.size, flatItems.size, lastColdPrewarmMs,
-                                                )
                                                 val totalChars = messages.sumOf { m -> m.content.length }
                                                 val maxChars = messages.maxOfOrNull { m -> m.content.length } ?: 0
                                                 AppLogger.info(
@@ -4346,8 +3864,6 @@ fun ChatScreen(
                                     },
                                 ),
                         ) {
-                        // [T-in-chat-search] This row's key + the current highlight for its Texts.
-                        com.openminis.app.ui.chat.search.ChatSearchRowScope(chatSearch, item.key) {
                         when (item) {
                             is FlatChatItem.UserBubble -> {
                                 // User bubbles intentionally don't register
@@ -4361,8 +3877,6 @@ fun ChatScreen(
                                 // gap when this bubble directly follows another
                                 // user bubble (back-to-back candidate sends).
                                 precededByUser = item.precededByUser,
-                                // [T-in-chat-search]
-                                onSearchInChat = { chatSearch.activate() },
                                 onCopy = {
                                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("message", item.message.content))
@@ -4378,23 +3892,6 @@ fun ChatScreen(
                                         tracedScrollToItem("RETRY-FROM-MSG", (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0), 0)
                                     }
                                     safeMutate { viewModel.retryFromMessage(item.message.id) }
-                                }),
-                                // [T-android-delete-from-here] Gated while
-                                // streaming for the same reason as Retry:
-                                // truncating rows under a live agent loop
-                                // leaves agentHistory describing messages that
-                                // no longer exist. Opens a confirmation rather
-                                // than cutting straight away — there is no undo.
-                                onDeleteFromHere = if (isStreaming) null else ({
-                                    deleteFromHereTargetId = item.message.id
-                                }),
-                                // [T-android-compact-above] iOS parity: long-press
-                                // a user bubble to summarize everything above it.
-                                // Gated on isStreaming like the actions above —
-                                // compactAll() refuses mid-turn, so offering the
-                                // entry there would only surface an error notice.
-                                onCompactAbove = if (isStreaming) null else ({
-                                    compactAboveTargetId = item.message.id
                                 }),
                                 // T187: long-press → Edit pulls the user message
                                 // text into the composer; the next send truncates
@@ -4438,10 +3935,6 @@ fun ChatScreen(
                                 onWithdraw = if (item.message.isQueued) {
                                     { safeMutate { viewModel.withdrawQueuedMessage(item.message.id) } }
                                 } else null,
-                                // [T-multi-select-share] Share Chat… with this round preselected.
-                                // Queued bubbles offer it too, as on iOS; a queued message is
-                                // not selectable, so the picker opens with nothing selected.
-                                onShareChat = { openSharePicker(originalMessageId(item.message.id)) },
                                 onPreviewFile = { uri, name ->
                                     // T150: turn the persisted file:// URI back
                                     // into a FileItem and hand off to the host
@@ -4496,13 +3989,6 @@ fun ChatScreen(
                                 slotKey = "mdblock:${item.parentBlockId}:${item.blockIndex}",
                                 markdown = item.messageMarkdown,
                             ) {
-                                // [T-414-usage-tap-band] Rows of the reply's final
-                                // text block carry the capsule's tap band.
-                                UsageTapBandRowScope(
-                                    messageId = item.messageId,
-                                    inFinalTextBlock = item.inFinalTextBlock,
-                                    isLastRow = item.isLastBlockOfMessage,
-                                ) {
                                 LargeContentGuard(
                                     content = item.rawText,
                                     isStreaming = item.isStreaming,
@@ -4519,7 +4005,6 @@ fun ChatScreen(
                                             shardId = "mdblock:${item.parentBlockId}:${item.blockIndex}",
                                         ),
                                     )
-                                }
                                 }
                             }
                             is FlatChatItem.AssistantThinking -> {
@@ -4595,14 +4080,12 @@ fun ChatScreen(
                                 block = item.block,
                                 allToolBlocks = item.allToolBlocks,
                                 onRetry = if (item.isLastCancelled && !isStreaming && !canResume) ({ safeMutate { viewModel.retryLast() } }) else null,
-                                // [T-android-stop-late-write] Per-tool stop:
-                                // a block of the running turn stops that turn;
-                                // a leftover from an earlier turn cancels only
-                                // itself and never the reply that is live now.
-                                // The button only renders while the block is
-                                // RUNNING/STREAMING (ToolCallPill
-                                // `isRunning && onStop != null`).
-                                onStop = { viewModel.stopTool(item.block.id) },
+                                // T14: route per-card stop to the global
+                                // cancelStream(). The button only renders
+                                // when the block is RUNNING/STREAMING — see
+                                // ToolCallPill `isRunning && onStop != null`
+                                // — so passing it unconditionally is safe.
+                                onStop = { viewModel.cancelStream() },
                                 onOpenTerminalWithCommand = onOpenTerminalWithCommand,
                                 // T261: route detail open through ViewModel so
                                 // the sheet is hoisted out of LazyColumn item
@@ -4643,8 +4126,6 @@ fun ChatScreen(
                                         android.widget.Toast.LENGTH_SHORT,
                                     ).show()
                                 },
-                                // [T-in-chat-search]
-                                onSearchInChat = { chatSearch.activate() },
                             )
                             is FlatChatItem.AssistantInfo -> FallbackInfoBlock(
                                 block = item.block,
@@ -4657,46 +4138,7 @@ fun ChatScreen(
                                     { viewModel.revertCompact() }
                                 } else null,
                             )
-                            is FlatChatItem.AssistantTyping -> {
-                                // [T-android-retry-badge] "↻ n/3" before "… is thinking"
-                                // while an automatic retry runs; tap lists the retries.
-                                val retryAttempt by viewModel.autoRetryAttempt.collectAsState()
-                                TypingIndicator(
-                                    retryAttempt = retryAttempt,
-                                    retryMax = viewModel.autoRetryMax,
-                                    onRetryBadgeClick = { retrySheetSnapshot = viewModel.retryLog.value },
-                                )
-                            }
-                            // [T-android-usage-capsule-time] Same composable the
-                            // classic renderer uses, so the two paths cannot drift.
-                            // [T-android-usage-capsule-style] Hidden until the
-                            // user taps the blank strip at the end of the reply,
-                            // matching iOS. The item still occupies its slot so
-                            // there is something to tap; only the capsule inside
-                            // it fades in and out.
-                            is FlatChatItem.AssistantUsage -> {
-                                val msgId = originalMessageId(item.messageId)
-                                val shown = msgId in revealedUsageIds
-                                // [T-android-usage-capsule-blank-tap-margin]
-                                // Dismiss-only, exact bounds (UsageCapsuleRow):
-                                // hidden, the zero-height row used to catch taps
-                                // ~24dp above it through the 48dp touch-target
-                                // expansion and reveal the capsule beside the
-                                // reply's last line, bypassing every rule.
-                                UsageCapsuleRow(
-                                    shown = shown,
-                                    onToggle = { viewModel.toggleUsageCapsule(msgId) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    androidx.compose.animation.AnimatedVisibility(
-                                        visible = shown,
-                                        enter = androidx.compose.animation.fadeIn(),
-                                        exit = androidx.compose.animation.fadeOut(),
-                                    ) {
-                                        UsageCapsule(usage = item.usage, completedAt = item.completedAt)
-                                    }
-                                }
-                            }
+                            is FlatChatItem.AssistantTyping -> TypingIndicator()
                             is FlatChatItem.AssistantError -> InlineErrorBanner(
                                 error = item.error,
                                 errorDetail = item.errorDetail,
@@ -4710,10 +4152,6 @@ fun ChatScreen(
                                 slotKey = "legacy",
                                 markdown = item.messageMarkdown,
                             ) {
-                                // [T-414-usage-tap-band] A legacy reply's content is
-                                // its only text and is drawn last: one row, the
-                                // capsule's anchor.
-                                UsageTapBandRowScope(messageId = item.messageId, inFinalTextBlock = true, isLastRow = true) {
                                 LargeContentGuard(
                                     content = item.content,
                                     isStreaming = item.isStreaming,
@@ -4730,7 +4168,6 @@ fun ChatScreen(
                                             shardId = "legacy",
                                         ),
                                     )
-                                }
                                 }
                             }
                             is FlatChatItem.AssistantMessageItem -> {
@@ -4840,7 +4277,6 @@ fun ChatScreen(
                                 }
                             }
                         }
-                        } // ChatSearchRowScope
                         } // Box (alpha wrapper)
                     }
                     val lastAssistantHasError = messages
@@ -4939,18 +4375,6 @@ fun ChatScreen(
                 } // Box (selection scope)
                 } // CompositionLocalProvider
 
-                // [T-android-session-entering-dots] Entry "…". Fades in after a
-                // short delay so a session that opens at once never flashes it.
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = enteringSession,
-                    modifier = Modifier.align(Alignment.Center),
-                    enter = fadeIn(tween(SessionEnteringDots.ENTER_MS, delayMillis = SessionEnteringDots.ENTER_DELAY_MS)),
-                    exit = fadeOut(tween(SessionEnteringDots.EXIT_MS)) +
-                        scaleOut(tween(SessionEnteringDots.EXIT_MS), targetScale = 0.92f),
-                ) {
-                    SessionEnteringDots()
-                }
-
                 // Floating tool status bar — shows only actual tool calls (not text/thinking/info).
                 // Matches iOS: filter on toolStatus != nil (text blocks have toolStatus = null).
                 //
@@ -4984,36 +4408,16 @@ fun ChatScreen(
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            // [T-android-chat-max-content-width] The tool status
-                            // bar is part of the conversation column, so it
-                            // takes the same cap as the message list and the
-                            // composer. Without it the bar alone spanned the
-                            // full pane while everything above and below it was
-                            // capped, so on a tablet it visibly overhung both.
-                            //
-                            // ORDER MATTERS: widthIn must come BEFORE
-                            // fillMaxWidth. fillMaxWidth pins the incoming
-                            // MIN width to the full pane as well as the max, so
-                            // a widthIn placed after it is raised back up by
-                            // that min and does nothing — which is exactly how
-                            // the first attempt at this failed. Declared first,
-                            // widthIn narrows the constraint and fillMaxWidth
-                            // then fills the already-narrowed one.
-                            //
-                            // BottomCenter on the parent centres the result, so
-                            // no extra alignment is needed.
-                            .widthIn(max = CHAT_MAX_CONTENT_WIDTH)
                             .fillMaxWidth()
                             .onGloballyPositioned { toolBarHeightPx = it.size.height }
                             .padding(horizontal = 12.dp)
-                            .padding(bottom = FloatingToolBarMetrics.WRAPPER_BOTTOM_PADDING),
+                            .padding(bottom = 6.dp),
                     ) {
-                        Column {
                         FloatingToolStatusBar(
                             toolBlocks = lastToolBlocks,
-                            // [T-android-stop-late-write] Same per-tool stop
-                            // as the message-list pill, for the shown block.
-                            onStop = { blockId -> viewModel.stopTool(blockId) },
+                            // T14: per-card stop on the floating bar — same
+                            // global cancel as the message-list pill button.
+                            onStop = { viewModel.cancelStream() },
                             onOpenTerminalWithCommand = onOpenTerminalWithCommand,
                             // T261: route detail open through the same VM
                             // state as in-list pills so both surfaces share
@@ -5026,45 +4430,10 @@ fun ChatScreen(
                                 else viewModel.openToolDetail(blockId)
                             },
                         )
-                        }
                     }
                 } else {
                     SideEffect { toolBarHeightPx = 0 }
                 }
-
-                // [T-android-tts-capsule] Floating speech-player control for
-                // "Read replies" TTS — expand/compact capsule with mute, model
-                // switch and speed cycling. Mounted LAST in this Box so it
-                // draws above the list, the FABs and the floating tool bar
-                // (iOS mounts its SpeechPlayerControl at app root; chat-screen
-                // scope is the Android first pass).
-                // [T-android-tts-capsule-avoid] toolBarHeightPx is the same
-                // measurement bottomReserve uses — the capsule lifts above the
-                // floating tool bar instead of covering its trailing edge.
-                // [T-android-tts-capsule-avoid-fabs] The scroll FABs share the
-                // capsule's bottom-end corner and OVERLAPPED it (user report:
-                // capsule stacked on the jump-to-user-message / scroll-to-
-                // bottom buttons). Mirror their exact placement math — same
-                // visibility predicates, same base offsets as the FAB blocks
-                // below — so the capsule clears the TOP of whatever part of
-                // the FAB stack is currently visible, and drops back when the
-                // FABs hide. This is the Android stand-in for iOS's
-                // protectedRects: derived from the same layout constants
-                // instead of measured rects, which keeps it deterministic.
-                val upFabVisible = messages.isNotEmpty() && !isNearBottom.value
-                val downFabVisible =
-                    userScrolledAway && contentOverflows.value && messages.isNotEmpty()
-                val fabBaseDp = if (lastToolBlocks.isNotEmpty()) 80.dp else 8.dp
-                val fabStackTopDp = when {
-                    upFabVisible -> fabBaseDp + 46.dp + 36.dp
-                    downFabVisible -> fabBaseDp + 36.dp
-                    else -> 0.dp
-                }
-                com.openminis.app.ui.chat.voice.SpeechPlayerCapsule(
-                    bottomObstructionPx = toolBarHeightPx,
-                    additionalObstructionDp = fabStackTopDp,
-                    onEditProvider = onEditProviderClick,
-                )
 
                 // T261: tool-detail sheet hoisted out of LazyColumn item
                 // scope. Visibility driven by ViewModel state so streaming /
@@ -5081,10 +4450,6 @@ fun ChatScreen(
                 val selectedToolBlock = selectedToolDetailId?.let { id ->
                     lastToolBlocks.firstOrNull { it.id == id }
                 }
-                // [T-agent-tool-sheet-unified] The agent block is a tool like
-                // any other: every entry point opens the same ToolDetailSheet
-                // (HelperDetailContent inside); the child transcript is reached
-                // from the sheet's chat-bubble button.
                 if (selectedToolBlock != null) {
                     val initialIdx = lastToolBlocks
                         .indexOfFirst { it.id == selectedToolBlock.id }
@@ -5098,42 +4463,7 @@ fun ChatScreen(
                             viewModel.closeToolDetail()
                             viewModel.openBrowserSheetForUrl(url)
                         },
-                        onOpenAgentTranscript = { childId ->
-                            viewModel.closeToolDetail()
-                            onOpenAgentTranscript(childId)
-                        },
                     )
-                }
-                // [T-p2-agent-callback] A tapped callback card opens the same
-                // sheet over a synthetic delegate block carrying its payload.
-                callbackDetailBlock?.let { block ->
-                    ToolDetailSheet(
-                        toolBlocks = listOf(block),
-                        initialIndex = 0,
-                        onDismiss = { callbackDetailBlock = null },
-                        onOpenAgentTranscript = { childId ->
-                            callbackDetailBlock = null
-                            onOpenAgentTranscript(childId)
-                        },
-                    )
-                }
-
-                // [T-android-scroll-fab-content-inset] Keep the two scroll
-                // buttons on the conversation's right edge, not the pane's.
-                //
-                // They are BottomEnd-aligned in the same Box as the message
-                // list, so a fixed end padding pins them to whatever the pane
-                // happens to be. Once the content gained a 900dp cap and
-                // centred itself, that left them stranded far outside the text
-                // on a tablet. Adding back half the leftover width puts them on
-                // the column's edge instead, so they track it at any pane
-                // width.
-                //
-                // Zero on a phone: the pane is narrower than the cap, leftover
-                // is 0, and the padding stays the original 12dp.
-                val fabEndInset = with(LocalDensity.current) {
-                    val leftover = chatPaneWidthPx.toDp() - CHAT_MAX_CONTENT_WIDTH
-                    if (leftover > 0.dp) leftover / 2 else 0.dp
                 }
 
                 // Scroll-to-bottom FAB (iOS: circle chevron.down, bottom-right)
@@ -5147,16 +4477,15 @@ fun ChatScreen(
                 // animation produces a synthetic drag-stop. iOS gets this
                 // for free via `maxOffset > 0`; Compose needs the explicit
                 // check.
-                // [T-android-scrollbtn-turn-walk] Floating up-button. Visibility
-                // is now the SHARED `!isNearBottom` condition (iOS dcdec3c5),
-                // replacing the separate isFarFromTop && isFarFromBottom
-                // middle-region gate: both floating buttons now appear together
-                // on the same signal, which is what the iOS refactor converged
-                // on. Sits ABOVE the scroll-to-bottom button (same BottomEnd
+                // [T-android-scroll-to-first-message] Floating "scroll to first
+                // message" up-button. Mirrors iOS: shown ONLY in the middle
+                // region (isFarFromTop && isFarFromBottom — more than one screen
+                // from both ends) so it never lingers at the bottom or on short
+                // chats. Sits ABOVE the scroll-to-bottom button (same BottomEnd
                 // anchor, extra bottom padding = down-button height 36dp + 10dp
-                // spacing). Tapping walks BACK one user turn at a time rather
-                // than jumping to the oldest message.
-                if (messages.isNotEmpty() && !isNearBottom.value) {
+                // spacing). Scrolls to the OLDEST message (highest index under
+                // reverseLayout).
+                if (messages.isNotEmpty() && isFarFromTop.value && isFarFromBottom.value) {
                     val upBaseBottom = if (lastToolBlocks.isNotEmpty()) 80.dp else 8.dp
                     androidx.compose.material3.FilledIconButton(
                         onClick = {
@@ -5169,7 +4498,7 @@ fun ChatScreen(
                         },
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = 12.dp + fabEndInset, bottom = upBaseBottom + 46.dp)
+                            .padding(end = 12.dp, bottom = upBaseBottom + 46.dp)
                             .shadow(4.dp, CircleShape)
                             .size(36.dp),
                         colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
@@ -5178,12 +4507,8 @@ fun ChatScreen(
                         ),
                     ) {
                         Icon(
-                            // Matches iOS's `arrow.up.to.line` (AIChatView.swift:2501):
-                            // an arrow pointing at a top line reads as "jump to a top
-                            // anchor" for the turn-walk, and keeps this button visually
-                            // distinct from the down button's plain chevron.
-                            imageVector = Icons.Default.VerticalAlignTop,
-                            contentDescription = "Scroll to previous message",
+                            imageVector = Icons.Default.KeyboardArrowUp,
+                            contentDescription = "Scroll to first message",
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -5213,7 +4538,7 @@ fun ChatScreen(
                         },
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = 12.dp + fabEndInset, bottom = fabBottomPadding)
+                            .padding(end = 12.dp, bottom = fabBottomPadding)
                             .shadow(4.dp, CircleShape)
                             .size(36.dp),
                         colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
@@ -5381,35 +4706,6 @@ fun ChatScreen(
                         }
                     }
                 }
-            }
-
-            // Pre-send context gate (iOS "Context Near Capacity" alert).
-            // Raised when the compact threshold is crossed and auto-compact is
-            // OFF; with it on the ViewModel compacts silently and never gets
-            // here. Three actions, matching iOS:
-            //   Send Anyway                  — skip compaction entirely
-            //   Compact & Send               — compact this once, pref untouched
-            //   Compact & Enable Auto-Compact— compact AND opt in, so the
-            //                                  threshold stops prompting from
-            //                                  now on (iOS T-chat-auto-compact-opt-in)
-            val showCompactBeforeSend by viewModel.showCompactBeforeSendPrompt.collectAsState()
-            if (showCompactBeforeSend) {
-                MinisAlertDialog(
-                    // Back-gesture / scrim dismissal must NOT silently drop the
-                    // user's text — cancelCompactBeforeSend puts it back in the
-                    // composer.
-                    onDismissRequest = { viewModel.cancelCompactBeforeSend() },
-                    title = stringResource(R.string.context_near_capacity_title),
-                    text = stringResource(R.string.context_near_capacity_message),
-                    confirmText = stringResource(R.string.context_compact_and_send),
-                    onConfirm = { viewModel.compactAndSendPending() },
-                    dismissText = stringResource(R.string.context_send_anyway),
-                    onDismiss = { viewModel.sendPendingWithoutCompacting() },
-                    neutralText = stringResource(R.string.context_compact_and_enable_auto),
-                    onNeutral = {
-                        viewModel.compactAndSendPending(alsoEnableAutoCompact = true)
-                    },
-                )
             }
 
             // T137: Clear Chat confirmation. Wipes messages + agent history +
@@ -5766,13 +5062,7 @@ fun ChatScreen(
             // sheet leaves the sheet lingering behind it on back.
             onEditGroups = {
                 showModelPicker = false
-                reopenModelPickerOnResume()
                 onModelGroupsClick()
-            },
-            onEditProvider = { instanceId ->
-                showModelPicker = false
-                reopenModelPickerOnResume()
-                onEditProviderClick(instanceId)
             },
         )
 

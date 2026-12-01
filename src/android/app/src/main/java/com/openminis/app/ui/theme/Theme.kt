@@ -11,29 +11,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Accent: iOS blue, desaturated. [T-android-accent-blue-parity]
-//
-// Was a teal (#2E8B8B / #4DD9D9) that predated iOS settling on blue. The hue
-// now comes from iOS Assets.xcassets/AccentColor.colorset (sRGB components
-// r0.212 g0.525 b0.933 -> #3686EE light, r0.329 g0.565 b0.894 -> #5490E4 dark),
-// but iOS's saturation (84% / 73%) read as glaring on Android's darker
-// surfaces, so SATURATION is dialled back ~30% with hue and lightness kept:
-//   light  #3686EE  S84% L57%  ->  #528AD2  S59% L57%
-//   dark   #5490E4  S73% L61%  ->  #6A94CE  S51% L61%
-//
-// Lightness is deliberately NOT raised, which is the other way to "lighten".
-// It would have softened dark mode further but pushed light-mode contrast on
-// white from 3.62 to 2.62 — below WCAG AA's 4.5 for text. Desaturating keeps
-// dark mode at 5.93 (passing) and leaves light mode where it was.
-//
-// Names keep the `Teal` prefix only to avoid churning 90+ call sites; the
-// value is the contract, not the name.
-private val TealPrimary = Color(0xFF528AD2)
+// Teal accent matching iOS visual appearance
+private val TealPrimary = Color(0xFF2E8B8B)
 private val TealOnPrimary = Color(0xFFFFFFFF)
 private val TealPrimaryContainer = Color(0xFFB2DFDB)
 private val TealOnPrimaryContainer = Color(0xFF00332F)
@@ -53,7 +35,7 @@ private val TealSurfaceVariant = Color(0xFFDAE5E2)
 private val TealOnSurfaceVariant = Color(0xFF3F4947)
 private val TealOutline = Color(0xFF6F7977)
 
-private val TealDarkPrimary = Color(0xFF6A94CE)
+private val TealDarkPrimary = Color(0xFF4DD9D9)
 private val TealDarkOnPrimary = Color(0xFF003737)
 private val TealDarkPrimaryContainer = Color(0xFF1A6B6B)
 private val TealDarkOnPrimaryContainer = Color(0xFFB2DFDB)
@@ -171,61 +153,26 @@ fun MinisTheme(
     }
 }
 
-/**
- * [T-multi-select-share] Re-themes a subtree light or dark regardless of the app's
- * own appearance, keeping the app's typography (font scale) and shapes. The chat
- * export uses it so a dark app can share a light page and the other way round:
- * every chat row reads its colours from MaterialTheme / LocalChatPalette.
- */
-@Composable
-fun MinisAppearance(darkTheme: Boolean, content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
-        shapes = MaterialTheme.shapes,
-        typography = MaterialTheme.typography,
-    ) {
-        CompositionLocalProvider(
-            LocalChatPalette provides if (darkTheme) DarkChatPalette else LightChatPalette,
-            content = content,
-        )
-    }
-}
-
 private fun TextStyle.scale(factor: Float): TextStyle =
     if (factor == 1f) this else copy(fontSize = fontSize * factor, lineHeight = lineHeight * factor)
-
-/**
- * [T-fa-locale] Each paragraph takes its direction from its own text, but
- * stays left-aligned.
- *
- * The app keeps a left-to-right layout in every language (LocaleWrap.forceLtr),
- * and under an LTR layout Compose otherwise lays every paragraph out LTR too.
- * Persian text that mixes in Latin words ("کلیدهای API و ورود با OAuth") then
- * comes out in left-to-right word order, which a Persian reader reads
- * scrambled. Content direction fixes the word order; Left (not Start, which
- * would follow an RTL paragraph to the right edge) keeps every label where it
- * sits today. For left-to-right text both are what it already had.
- */
-private fun TextStyle.bidi(): TextStyle =
-    copy(textDirection = TextDirection.Content, textAlign = TextAlign.Left)
 
 private fun scaledTypography(factor: Float): Typography {
     val base = Typography()
     return Typography(
-        displayLarge = base.displayLarge.scale(factor).bidi(),
-        displayMedium = base.displayMedium.scale(factor).bidi(),
-        displaySmall = base.displaySmall.scale(factor).bidi(),
-        headlineLarge = base.headlineLarge.scale(factor).bidi(),
-        headlineMedium = base.headlineMedium.scale(factor).bidi(),
-        headlineSmall = base.headlineSmall.scale(factor).bidi(),
-        titleLarge = base.titleLarge.scale(factor).bidi(),
-        titleMedium = base.titleMedium.scale(factor).bidi(),
-        titleSmall = base.titleSmall.scale(factor).bidi(),
-        bodyLarge = base.bodyLarge.scale(factor).bidi(),
-        bodyMedium = base.bodyMedium.scale(factor).bidi(),
-        bodySmall = base.bodySmall.scale(factor).bidi(),
-        labelLarge = base.labelLarge.scale(factor).bidi(),
-        labelMedium = base.labelMedium.scale(factor).bidi(),
-        labelSmall = base.labelSmall.scale(factor).bidi(),
+        displayLarge = base.displayLarge.scale(factor),
+        displayMedium = base.displayMedium.scale(factor),
+        displaySmall = base.displaySmall.scale(factor),
+        headlineLarge = base.headlineLarge.scale(factor),
+        headlineMedium = base.headlineMedium.scale(factor),
+        headlineSmall = base.headlineSmall.scale(factor),
+        titleLarge = base.titleLarge.scale(factor),
+        titleMedium = base.titleMedium.scale(factor),
+        titleSmall = base.titleSmall.scale(factor),
+        bodyLarge = base.bodyLarge.scale(factor),
+        bodyMedium = base.bodyMedium.scale(factor),
+        bodySmall = base.bodySmall.scale(factor),
+        labelLarge = base.labelLarge.scale(factor),
+        labelMedium = base.labelMedium.scale(factor),
+        labelSmall = base.labelSmall.scale(factor),
     )
 }

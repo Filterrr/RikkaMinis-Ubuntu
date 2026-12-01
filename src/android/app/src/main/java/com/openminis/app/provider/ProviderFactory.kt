@@ -241,37 +241,6 @@ object ProviderFactory {
                 instance.effectiveBaseURL ?: defaultBaseFor(instance.providerType),
             )
         }
-        // [T-android-thinking-rules-phase2] Tag OpenAI-family providers with their
-        // owning instance id so the thinking resolver can look up this instance's
-        // user-authored custom rules. Only OpenAIProvider consults the resolver's
-        // custom-rule path (Gemini/Anthropic use their own emitters), so this is the
-        // only type that needs it.
-        (provider as? OpenAIProvider)?.thinkingRuleInstanceId = instance.id
-        // [T-net-android-phase3] Settings > Network: this instance's route
-        // (providerRoutes, device-local) is looked up by its policy tag on
-        // every request; with no route set the client is untouched.
-        (provider as? com.openminis.app.network.NetworkTagged)?.netTag =
-            com.openminis.app.network.NetworkRuntime.providerTag(instance.id)
-        // [T-sse-idle-timeout] Per-device, per-instance; read when the provider
-        // is built, so a change applies from the next run.
-        if (context != null) {
-            (provider as? OpenAIProvider)?.responseIdleTimeoutSec =
-                ResponseIdleTimeoutSetting.seconds(context, instance.id)
-        }
-        // [T-android-opencode-session-header] Hand the conversation id to the
-        // provider; it derives OpenCode Go's `x-opencode-session` per request
-        // (gated on host + on the id being persisted, so nothing else sees it).
-        // Set here rather than per-branch so every OpenAI-compatible path is
-        // covered by one line.
-        (provider as? OpenAIProvider)?.sessionId = sessionId
-        // [T-android-model-custom-params] Per-model request tuning. Set here,
-        // beside the other post-construction wiring, so every OpenAI-compatible
-        // branch is covered by one line. `takeIf { !it.isEmpty }` keeps the
-        // field null in the overwhelmingly common no-override case, so the
-        // merge helpers early-return and the built body stays byte-identical to
-        // before this change.
-        (provider as? OpenAIProvider)?.modelOverrides = overrides?.takeIf { !it.isEmpty }
-        return provider
     }
 
     /** [OPT7-conn-warmup] Default origin for instances with no custom base. */

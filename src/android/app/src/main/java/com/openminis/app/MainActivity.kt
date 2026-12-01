@@ -7,8 +7,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
-import android.provider.Settings
-import com.openminis.app.accessibility.AccessibilityRecoveryManager
 import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -40,7 +38,6 @@ import com.openminis.app.service.SessionActivityTracker
 import com.openminis.app.ui.navigation.AppNavigation
 import com.openminis.app.ui.navigation.Routes
 import com.openminis.app.ui.navigation.safeNavigate
-import com.openminis.app.ui.NewerDatabaseGuidanceScreen
 import com.openminis.app.ui.settings.KEY_FONT_APP_BASE
 import com.openminis.app.ui.settings.KEY_KEEP_SCREEN_AWAKE
 import com.openminis.app.ui.settings.KEY_LANGUAGE
@@ -118,42 +115,6 @@ class MainActivity : ComponentActivity() {
         super.attachBaseContext(com.openminis.app.i18n.LocaleWrap.wrap(newBase))
     }
 
-    /**
-     * T-android-safemode-lateinit-crash: escape hatch for a process whose
-     * [MinisApp.onCreate] early-returned under safe-mode.
-     *
-     * That early return is irreversible within the process — the
-     * repositories stay unassigned no matter what the safe-mode flag says
-     * afterwards — so there is nothing this Activity can do to become
-     * usable. Killing the process is the recovery: the next launch runs
-     * Application.onCreate from the top, and by then the burst detector's
-     * 24h suppress window (set by the dismiss the user just performed)
-     * keeps safe-mode from tripping again, so init completes normally.
-     *
-     * We deliberately do NOT auto-relaunch an Activity here. Doing so from
-     * a dying process races the system's own task restart on some OEM
-     * builds (MIUI included) and can produce two tasks. Exiting cleanly
-     * and letting the user's next tap start the app is predictable.
-     */
-    private fun finishAndRestartProcess() {
-        try {
-            android.widget.Toast.makeText(
-                this,
-                getString(R.string.crash_safe_mode_restart_needed),
-                android.widget.Toast.LENGTH_LONG,
-            ).show()
-        } catch (t: Throwable) {
-            android.util.Log.w("MainActivity", "restart toast failed: ${t.message}")
-        }
-        finish()
-        // Let the toast render before tearing the process down. The delay
-        // runs on the main looper of a process we are about to kill, which
-        // is fine — nothing else is scheduled on it at this point.
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            android.os.Process.killProcess(android.os.Process.myPid())
-        }, 1200L)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -227,16 +188,7 @@ class MainActivity : ComponentActivity() {
             android.util.Log.w("MainActivity", "safe-mode ON — showing crash share dialog and finishing")
             com.openminis.app.crash.CrashFrequencyDetector.maybeShowOnActivity(
                 activity = this,
-                // T-android-safemode-lateinit-crash: plain finish() here is a
-                // dead end on the second launch. maybeShowOnActivity invokes
-                // onClosed immediately when pendingShareFiles is null, which
-                // is exactly the state after the user dismissed the dialog on
-                // the previous launch — the app would close the instant it was
-                // tapped, reading as "Minis won't open at all". The process
-                // still holds a permanently uninitialized Application, so the
-                // only real recovery is a fresh process: tell the user, then
-                // exit hard so the next tap gets a clean init.
-                onClosed = { finishAndRestartProcess() },
+                onClosed = { finish() },
                 saveLauncher = { zip, onSaveDone ->
                     pendingCrashZip = zip
                     pendingCrashSaveOnClosed = onSaveDone
@@ -305,28 +257,16 @@ class MainActivity : ComponentActivity() {
         // Bridge: in-app "open settings" dialog. Used for already-denied
         // runtime permissions AND for special-access capabilities like
         // Notification Access.
-        //
-        // [T-settings-gate-stale-dialog] The dialog lives exactly as long as its
-        // request: when the request times out (5 min) or another one takes
-        // its place, the shown dialog is dismissed, and an answer is only
-        // taken for the request it was shown for.
         lifecycleScope.launch {
-            var shown: AlertDialog? = null
             OffloadPermissionManager.pendingSettingsGate
+                .filterNotNull()
                 .collect { gate ->
-                    shown?.dismiss()
-                    shown = null
-                    if (gate == null) return@collect
-                    shown = AlertDialog.Builder(this@MainActivity)
+                    AlertDialog.Builder(this@MainActivity)
                         .setTitle(gate.title)
                         .setMessage(gate.message)
                         .setCancelable(false)
                         .setPositiveButton(gate.positiveLabel) { d, _ ->
                             d.dismiss()
-                            if (!OffloadPermissionManager.respondToSettingsGate(
-                                    gate, OffloadPermissionManager.SettingsGateDecision.OPEN,
-                                )
-                            ) return@setPositiveButton
                             val intent = Intent(gate.settingsAction).apply {
                                 if (gate.requiresPackageUri) {
                                     data = Uri.fromParts("package", packageName, null)
@@ -339,74 +279,17 @@ class MainActivity : ComponentActivity() {
                                 // Some OEMs don't expose every settings panel.
                                 // Fall through — the polling loop will time out.
                             }
+                            OffloadPermissionManager.respondToSettingsGate(
+                                OffloadPermissionManager.SettingsGateDecision.OPEN
+                            )
                         }
                         .setNegativeButton(gate.negativeLabel) { d, _ ->
                             d.dismiss()
                             OffloadPermissionManager.respondToSettingsGate(
-                                gate, OffloadPermissionManager.SettingsGateDecision.CANCEL,
+                                OffloadPermissionManager.SettingsGateDecision.CANCEL
                             )
                         }
                         .show()
-                }
-        }
-
-        // [T-android-a11y-force-stop-recovery] Bridge: the accessibility-grant
-        // repair prompt. Raised from the a11y tool path when the framework has
-        // stripped our component out of ENABLED_ACCESSIBILITY_SERVICES (the
-        // force-stop case). Two shapes depending on whether Shizuku can do the
-        // privileged write for us.
-        //
-        // setCancelable(true) + setOnCancelListener, unlike the settings gate
-        // above: the spec requires that an interrupted dialog counts as a
-        // cancel and does not wedge the waiting agent turn. Every exit path —
-        // button, back press, outside tap — resolves the continuation exactly
-        // once (respond() no-ops if already resolved, e.g. after a timeout).
-        lifecycleScope.launch {
-            AccessibilityRecoveryManager.pendingPrompt
-                .filterNotNull()
-                .collect { prompt ->
-                    val b = AlertDialog.Builder(this@MainActivity)
-                        .setTitle(getString(R.string.a11y_repair_dialog_title))
-                        .setCancelable(true)
-                        .setOnCancelListener {
-                            AccessibilityRecoveryManager.respond(
-                                AccessibilityRecoveryManager.Decision.CANCEL
-                            )
-                        }
-                        .setNegativeButton(R.string.a11y_repair_cancel) { d, _ ->
-                            d.dismiss()
-                            AccessibilityRecoveryManager.respond(
-                                AccessibilityRecoveryManager.Decision.CANCEL
-                            )
-                        }
-                    if (prompt.shizukuAvailable) {
-                        b.setMessage(getString(R.string.a11y_repair_dialog_message_shizuku))
-                            .setPositiveButton(R.string.a11y_repair_action_repair) { d, _ ->
-                                d.dismiss()
-                                AccessibilityRecoveryManager.respond(
-                                    AccessibilityRecoveryManager.Decision.REPAIR
-                                )
-                            }
-                    } else {
-                        b.setMessage(getString(R.string.a11y_repair_dialog_message_manual))
-                            .setPositiveButton(R.string.a11y_repair_action_open_settings) { d, _ ->
-                                d.dismiss()
-                                try {
-                                    startActivity(
-                                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        }
-                                    )
-                                } catch (_: Throwable) {
-                                    // Some OEMs hide this panel; the user can
-                                    // still reach it from Settings manually.
-                                }
-                                AccessibilityRecoveryManager.respond(
-                                    AccessibilityRecoveryManager.Decision.OPEN_SETTINGS
-                                )
-                            }
-                    }
-                    b.show()
                 }
         }
 
@@ -417,24 +300,9 @@ class MainActivity : ComponentActivity() {
         // `shared_content=true` extra after persisting a PendingShare to
         // share_prefs. Process it now so ShareCoordinator's in-memory
         // buffer is populated before any ChatScreen composes.
-        //
-        // [T-android-share-launch-crash] Deliberately UNCONDITIONAL, matching
-        // iOS `checkForPendingShare()` which runs on every launch
-        // (MinisApp.swift:279) rather than keying off a launch parameter.
-        // Gating on the extra made the share unrecoverable in exactly the case
-        // the OEM-crash fallback creates: when ShareReceiverActivity cannot
-        // start MainActivity at all, the extra is never delivered, so a user
-        // who then opens the app from the launcher had their already-persisted
-        // share sit unread — the toast tells them to open the app, and opening
-        // it did nothing. Reading it here is the safety net that makes that
-        // advice true.
-        //
-        // Safe to call on every launch: processPendingShare returns
-        // immediately when share_prefs holds no record (the overwhelmingly
-        // common case), and consumes-and-clears the record when it does, so a
-        // share is never injected twice. Staleness is still enforced inside
-        // (LAUNCH_MAX_AGE_MS), so an abandoned record cannot resurface later.
-        com.openminis.app.share.ShareCoordinator.processPendingShare(this)
+        if (intent?.getBooleanExtra("shared_content", false) == true) {
+            com.openminis.app.share.ShareCoordinator.processPendingShare(this)
+        }
 
         // Wire FLAG_KEEP_SCREEN_ON to (Appearance → Keep Screen Awake) AND
         // SessionActivityTracker.activeSessions. Lock held iff toggle is on
@@ -450,12 +318,11 @@ class MainActivity : ComponentActivity() {
         }
 
         // Register for debug screenshot capture (debug builds only)
-        if (BuildConfig.DEV_TOOLS) {
+        if (BuildConfig.DEBUG) {
             com.openminis.app.debug.DebugRPCHandler.currentActivity = java.lang.ref.WeakReference(this)
         }
 
-        // Non-null and fully initialized — proven by the guard above.
-        val app = requireNotNull(application as? MinisApp)
+        val app = application as MinisApp
 
         // Parse deep link from launch intent. A real deep-link in the
         // launch intent always wins over a saved-state restore (the
@@ -559,10 +426,6 @@ class MainActivity : ComponentActivity() {
                 DisposableEffect(navController) {
                     val job = lifecycleScope.launch {
                         navController.currentBackStackEntryFlow.collect { entry ->
-                            // [T-android-hang-caller-attribution] Let a stall
-                            // sample name the screen it happened on.
-                            com.openminis.app.diagnostics.HangDetector.noteScreen(entry.destination.route)
-                            com.openminis.app.diagnostics.JankDiag.setScreen(entry.destination.route)
                             val isChatRoute = entry.destination.route == Routes.CHAT
                             val sid = entry.arguments?.getString("sessionId").takeIf { isChatRoute }
                             val previous = currentChatSessionId
@@ -610,10 +473,6 @@ class MainActivity : ComponentActivity() {
                 // agent triggers a change. Mirrors iOS MinisApp.swift
                 // root-level `.sheet(item: gate.pending)`.
                 com.openminis.app.ui.settings.ConfigConfirmDialogHost()
-
-                // [FEAT-261021-05] A proxy or Tailscale that keeps failing:
-                // a floating banner over every screen (iOS ContentView).
-                com.openminis.app.ui.settings.NetworkAlertBannerHost(navController)
             }
         }
     }
@@ -680,21 +539,11 @@ class MainActivity : ComponentActivity() {
     /**
      * Apply (or release) the activity window's `FLAG_KEEP_SCREEN_ON` based on
      * the user's "Keep Screen Awake" toggle and whether any session has an
-     * active task right now.
-     *
-     * [T-android-orientation-user] (OpenMinis#401) Touch the window only when
-     * the flag actually changes. `Window.addFlags` / `clearFlags` are NOT
-     * no-ops when the flag is already in that state: both go through
-     * `setFlags`, which always dispatches a window-attributes change — a
-     * relayout round trip to the WindowManager. This runs on every
-     * activeSessions emission (each task start and stop, per session), and
-     * each of those redundant updates was a chance for the system to
-     * re-evaluate rotation; on OnePlus / Android 16 that rotated the screen
-     * against a portrait lock.
+     * active task right now. Idempotent — flipping with the same desired
+     * state is a no-op at the WindowManager level.
      */
     private fun applyKeepScreenAwakeFlag(hasActiveSession: Boolean) {
         val want = keepScreenAwakeEnabled(this) && hasActiveSession
-        if (!keepScreenOnNeedsChange(window.attributes.flags, want)) return
         if (want) {
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             AppLogger.info("KeepScreenAwake", "screen-on lock acquired (active sessions present)")
@@ -804,14 +653,4 @@ class MainActivity : ComponentActivity() {
             else -> {}
         }
     }
-}
-
-/**
- * [T-android-orientation-user] (OpenMinis#401) Whether the window's current
- * [flags] differ from the wanted `FLAG_KEEP_SCREEN_ON` state, i.e. whether
- * applyKeepScreenAwakeFlag has anything to do.
- */
-internal fun keepScreenOnNeedsChange(flags: Int, want: Boolean): Boolean {
-    val on = (flags and android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
-    return on != want
 }

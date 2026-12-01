@@ -6,7 +6,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -151,12 +150,6 @@ object SessionConcurrencyManager {
                 // 生产不可达；显式失败而不是静默折叠。
                 error("duplicate runId $runId for session $sessionId")
             }
-        } finally {
-            watchdog.cancel()
-            println(
-                "[T-STALL-DIAG] slot WAIT-END sid=$sessionId " +
-                    "waitedMs=${android.os.SystemClock.elapsedRealtime() - waitStartMs}",
-            )
         }
     }
 

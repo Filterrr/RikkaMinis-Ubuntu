@@ -36,16 +36,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 class TerminalSession(private val context: Context) {
 
     companion object {
-        /**
-         * [T-envvar-disable] A terminal's environment: the kernel's own
-         * variables, then the user's ENABLED variables ([user] comes from
-         * EnvVarRepository.allAsDict()). Pure, and it never writes back into
-         * [system], so turning every variable off leaves a new terminal with
-         * none of them.
-         */
-        internal fun terminalEnvironment(system: Map<String, String>, user: Map<String, String>): Map<String, String> =
-            LinkedHashMap(system).apply { putAll(user) }
-
         private const val TAG = "TerminalSession"
         const val DEFAULT_COLS = 80
         const val DEFAULT_ROWS = 24
@@ -137,9 +127,6 @@ class TerminalSession(private val context: Context) {
         _state.value = State.BOOTING
         cols = initialCols
         rows = initialRows
-        // Fresh per PTY incarnation, so a retry is judged on its own output
-        // rather than inheriting the dead attempt's.
-        sawOutput = false
 
         scope.launch {
             try {

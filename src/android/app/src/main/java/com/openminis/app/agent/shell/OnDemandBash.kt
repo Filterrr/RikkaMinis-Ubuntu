@@ -6,6 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * Confirms/installs bash on demand with the design-review guards
@@ -66,14 +68,10 @@ object OnDemandBash {
             is Availability.Unknown -> {}
         }
 
-        val probe = executor.run("command -v bash >/dev/null 2>&1", 15_000)
-        if (probe == 0) {
+        if (executor.run("command -v bash >/dev/null 2>&1", 15_000) == 0) {
             availability = Availability.Available
             return Outcome.Available
         }
-        // [FIX-261025-05] A user Stop (exit 130) says nothing about bash:
-        // leave every flag as it was so the next command can try again.
-        if (probe == STOPPED_EXIT) return Outcome.Unavailable(STOPPED_REASON)
 
         if (attemptedInstallThisLaunch) {
             markUnavailable()

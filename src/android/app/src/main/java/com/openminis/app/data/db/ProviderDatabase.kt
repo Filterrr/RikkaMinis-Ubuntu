@@ -34,7 +34,6 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ProviderModelGroupEntity::class,
         ProviderAgentLoopIdEntity::class,
         ProviderConfigMetaEntity::class,
-        ProviderThinkingRuleEntity::class,
     ],
     version = 9,
     exportSchema = false,
