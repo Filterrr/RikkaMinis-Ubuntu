@@ -1,9 +1,11 @@
 package com.openminis.app.tools
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -66,12 +68,14 @@ class SubagentSchedulerBudgetTotalTest {
         val scheduler = SubagentScheduler(globalLimit = 1)
         val budgetMs = 1_000L
         val skillReleaseAtMs = 700L
+        val mHolding = CompletableDeferred<Unit>()
 
         // M holds the only global permit AND the target skill's permit.
         // Its block is the "work", and its END is the release: `run`
         // frees the global permit first, then the skill permit.
         val m = launch(Dispatchers.Default) {
             scheduler.run("skillM", 1) {
+                mHolding.complete(Unit)
                 delay(skillReleaseAtMs)
             }
         }
@@ -88,6 +92,12 @@ class SubagentSchedulerBudgetTotalTest {
                 // cancelled below
             }
         }
+        // [batch1] Deterministic handshake instead of a blind sleep: on a
+        // loaded CI runner the fixed delay(250) could fire before M even
+        // held the global permit, so the target acquired instantly and
+        // "must give up" failed. Wait until M actually holds it, then park
+        // W on the global queue and give the dispatcher a beat to enqueue.
+        withTimeout(10_000) { mHolding.await() }
         delay(250) // let W reach the global wait
 
         val start = System.nanoTime()
