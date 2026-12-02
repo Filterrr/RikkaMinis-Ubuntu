@@ -39,6 +39,7 @@ import com.openminis.app.R
 import com.openminis.app.data.model.ModelGroup
 import com.openminis.app.data.model.SubAgentDefinition
 import com.openminis.app.data.model.SubAgentLimits
+import com.openminis.app.data.model.SubAgentRoster
 import com.openminis.app.data.model.ThinkingLevel
 
 /**
