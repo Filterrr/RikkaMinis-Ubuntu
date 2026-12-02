@@ -13,7 +13,6 @@ import com.openminis.app.data.model.ModelEntry
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.provider.LLMProvider
 import com.openminis.app.provider.ProviderFactory
-import com.openminis.app.data.model.AgentToolDefinition
 import com.openminis.app.tools.AgentTools
 import com.openminis.app.tools.SubagentOrchestration
 import com.openminis.app.tools.SubagentOrchestrationTools
