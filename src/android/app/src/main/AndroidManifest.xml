@@ -472,6 +472,15 @@
             android:exported="false"
             android:enabled="true" />
 
+        <!-- [feat/scheduled-agent] Runs a mode=agent scheduled task as a real
+             agent turn. Started from the exact-alarm broadcast (a documented
+             Android 12+ background-FGS exemption); dataSync matches the
+             long-running-work type and is declared above. -->
+        <service
+            android:name=".scheduled.ScheduledAgentService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- [T-docs-provider] Sandbox files in the system Files app.
              MinisDocumentsProvider was fully implemented (memory / skills /
              shared under filesDir/minis-global) but never registered, so it

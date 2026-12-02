@@ -59,6 +59,9 @@ def _read(path):
 EXTRA_TEST_NAMES = {
     "ToolOutputRedactionTest",
     "ToolOutputRedactionWiringTest",
+    # [feat/scheduled-agent] Scheduled-task tests live in the scheduled
+    # package but cover the sub-agent runtime they reuse (headless host).
+    "ScheduledAgentTaskTest",
 }
 
 

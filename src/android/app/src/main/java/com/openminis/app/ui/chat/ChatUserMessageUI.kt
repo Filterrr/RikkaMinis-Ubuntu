@@ -296,6 +296,9 @@ internal fun UserMessageBubble(
     // into a new session. Null while streaming / queued (same gating as
     // retry / edit) — forking mid-turn would copy partial state.
     onFork: (() -> Unit)? = null,
+    // [feat/scheduled-agent-ux] "Run this later" — pre-fills the task editor
+    // with this message. Null while streaming / queued (content may change).
+    onSchedule: (() -> Unit)? = null,
     onWithdraw: (() -> Unit)? = null,
     onPreviewFile: (Uri, String) -> Unit = { _, _ -> },
 ) {
@@ -522,6 +525,16 @@ internal fun UserMessageBubble(
                         text = { Text(stringResource(R.string.chat_longpress_fork)) },
                         onClick = { showMenu = false; onFork() },
                         leadingIcon = { Icon(Icons.Default.CallSplit, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    )
+                }
+                // [feat/scheduled-agent-ux] Turn this message into a scheduled
+                // agent task (the editor opens prefilled; nothing runs until
+                // the user saves).
+                if (onSchedule != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_longpress_schedule)) },
+                        onClick = { showMenu = false; onSchedule() },
+                        leadingIcon = { Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     )
                 }
             }

@@ -171,27 +171,56 @@ object AgentTools {
      */
     private fun scheduleTaskDefinition(): AgentToolDefinition = AgentToolDefinition(
         name = "schedule_task",
-        description = "Schedule a reminder on this device. action=add needs 'prompt' plus " +
+        description = "Schedule a task on this device. action=add needs 'prompt' plus " +
             "either 'at' (\"HH:mm\" or \"YYYY-MM-DD HH:mm\", device local time) or 'delay_minutes'. " +
-            "When it is due the phone shows a notification containing the prompt, and tapping it " +
-            "opens a chat with that prompt PRE-FILLED. It does NOT run the agent by itself — do not " +
-            "describe it to the user as automatic background work. action=list shows pending tasks; " +
-            "action=remove needs task_id.",
+            "mode='agent' (default when the user asks for work to be DONE) runs the prompt as a " +
+            "real background agent turn at that time: shell, file and browser tools are available, " +
+            "the report is written into the '⏰ Scheduled tasks' chat, and a notification carries " +
+            "the outcome. mode='notify' only reminds: the notification opens a chat with the prompt " +
+            "pre-filled and NOTHING runs. Say which mode you created — never describe notify as " +
+            "automatic work. action=list shows pending tasks with their last result; action=remove " +
+            "needs task_id; action=run_now needs task_id and starts an agent task immediately.",
         parameters = mapOf(
             "tool_title" to AgentToolParam("string", "A concise summary (e.g. 'Remind me at 09:30')."),
-            "action" to AgentToolParam("string", "add | list | remove"),
-            "prompt" to AgentToolParam("string", "What to remind about / the text to pre-fill (<= 2000 chars)."),
-            "label" to AgentToolParam("string", "Short notification title. Defaults to the prompt."),
+            "action" to AgentToolParam("string", "add | list | remove | run_now"),
+            "prompt" to AgentToolParam("string", "What to do / the text to pre-fill (<= 2000 chars)."),
+            "label" to AgentToolParam("string", "Short title for the notification and the task list."),
             "at" to AgentToolParam("string", "\"HH:mm\" (today, or tomorrow if already past) or \"YYYY-MM-DD HH:mm\"."),
             "delay_minutes" to AgentToolParam("integer", "Alternative to 'at': fire this many minutes from now."),
             "daily" to AgentToolParam("boolean", "Repeat every day at that time (default: false)."),
-            "session_id" to AgentToolParam("string", "Optional chat to open; omit for a fresh draft."),
-            "task_id" to AgentToolParam("string", "Required for action=remove."),
+            "mode" to AgentToolParam(
+                "string",
+                "agent | notify (default: agent). 'agent' runs the prompt automatically at the " +
+                    "scheduled time with tools and posts the result; 'notify' only reminds and " +
+                    "never runs anything.",
+            ),
+            "max_minutes" to AgentToolParam(
+                "integer",
+                "mode=agent only: wall-clock budget for one run, ${com.openminis.app.data.ScheduledTask.MIN_AGENT_MINUTES}-" +
+                    "${com.openminis.app.data.ScheduledTask.MAX_AGENT_MINUTES} (default " +
+                    "${com.openminis.app.data.ScheduledTask.DEFAULT_AGENT_MINUTES}). Transient failures " +
+                    "retry inside this budget.",
+            ),
+            "output" to AgentToolParam(
+                "string",
+                "mode=agent only: where the transcript goes. 'dedicated' (default) = the shared " +
+                    "'⏰ Scheduled tasks' chat; 'session' = an existing chat (needs output_session_id); " +
+                    "'new' = a fresh chat for every run.",
+            ),
+            "output_session_id" to AgentToolParam(
+                "string",
+                "Required when output='session': the id of an existing chat to write the run into.",
+            ),
+            "session_id" to AgentToolParam(
+                "string",
+                "mode=notify only: chat to open when the reminder is tapped; omit for a fresh draft.",
+            ),
+            "task_id" to AgentToolParam("string", "Required for action=remove and action=run_now."),
         ),
         required = listOf("tool_title", "action"),
         propertyOrdering = listOf(
             "tool_title", "action", "prompt", "label", "at", "delay_minutes", "daily",
-            "session_id", "task_id",
+            "mode", "max_minutes", "output", "output_session_id", "session_id", "task_id",
         ),
     )
 

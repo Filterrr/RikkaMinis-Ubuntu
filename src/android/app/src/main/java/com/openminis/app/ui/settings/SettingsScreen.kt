@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.Shield
@@ -79,6 +80,8 @@ fun SettingsScreen(
     // sub-agent roster. The roster had storage and CRUD from the start and
     // no way to reach it.
     onSubAgentsClick: () -> Unit = {},
+    // [feat/scheduled-agent-ux] Scheduled-task management screen.
+    onScheduledTasksClick: () -> Unit = {},
     onTerminalClick: () -> Unit = {},
     onMemoryClick: () -> Unit = {},
     // [T-mcp-integration-android] MCP Integrations page, listed directly below
@@ -194,6 +197,15 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_sub_agents),
                     subtitle = stringResource(R.string.settings_sub_agents_subtitle),
                     onClick = onSubAgentsClick,
+                )
+                // [feat/scheduled-agent-ux] Scheduled tasks: the visible half
+                // of the agent scheduler (list / edit / run now / results).
+                SettingsItem(
+                    icon = Icons.Outlined.Schedule,
+                    iconColor = Color(0xFF34C759),
+                    title = stringResource(R.string.scheduled_tasks_title),
+                    subtitle = stringResource(R.string.settings_scheduled_tasks_subtitle),
+                    onClick = onScheduledTasksClick,
                 )
                 // [T-soul-md] insertion between Skills and Memory per spec.
                 SettingsItem(
