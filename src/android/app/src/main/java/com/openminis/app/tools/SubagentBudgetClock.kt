@@ -42,6 +42,21 @@ class SubagentBudgetClock private constructor(
         this.nowNanos = nowNanos
     }
 
+    /**
+     * [batch3-user-controls] Add wall-clock budget to a LIVE run — the
+     * explicit user "extend" action on the detail page.
+     *
+     * Deliberately NOT reachable from the model's tools: a sub-agent must
+     * not silently enlarge its own budget. The caller records an audit
+     * notice so the transcript shows who added the time and when.
+     */
+    @Synchronized fun extend(millis: Long) {
+        // [batch3-user-controls] `deadline` is in System.nanoTime units;
+        // the public API takes MILLISECONDS so callers cannot forget the
+        // ×1_000_000 and silently add 0.3 ms instead of 5 minutes.
+        if (millis > 0L) deadline += millis * 1_000_000L
+    }
+
     /** The outcome of asking the clock whether a run may still proceed. */
     enum class Verdict {
         /** Plenty of budget left — keep going. */

@@ -1041,6 +1041,9 @@
     <string name="sub_agent_roster_explainer">子智能体是主智能体可以派活儿的专用智能体。描述决定「什么时候派到这里」，指令决定「它必须做什么」。名字如果和已安装的子智能体技能重名，就直接用那个技能作为运行时。</string>
     <string name="sub_agent_roster_header">子智能体</string>
     <string name="sub_agent_roster_inherit_thinking">跟随主智能体</string>
+    <string name="sub_agent_roster_test_role">测试此角色</string>
+    <string name="sub_agent_roster_diagnostics">角色诊断</string>
+    <string name="sub_agent_roster_diagnostics_ok">没有阻断问题——角色将按上述方式运行。</string>
     <string name="sub_agent_roster_instructions">指令</string>
     <string name="sub_agent_roster_limit">最多 %1$d 个子智能体</string>
     <string name="sub_agent_roster_model_group">模型组</string>

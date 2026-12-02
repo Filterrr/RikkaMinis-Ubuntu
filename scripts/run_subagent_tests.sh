@@ -106,6 +106,9 @@ for f in \
   tools/SubagentToolScope.kt \
   tools/SubagentMcpScope.kt \
   tools/SubagentNameKey.kt \
+  tools/SubagentRoleDiagnostics.kt \
+  tools/SubagentWorkingMemory.kt \
+  tools/SubagentTokenBudget.kt \
   data/model/SubAgentDefinition.kt \
   tools/SubagentSourceText.kt \
   tools/SubagentStatus.kt \

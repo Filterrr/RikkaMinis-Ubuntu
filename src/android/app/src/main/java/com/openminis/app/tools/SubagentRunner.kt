@@ -357,6 +357,27 @@ class SubagentRunner(
      * forgetting it.
      */
     private val runClocks = java.util.concurrent.ConcurrentHashMap<String, SubagentBudgetClock>()
+
+    /**
+     * [batch3-user-controls] Add [minutes] to a LIVE run's wall-clock budget
+     * (user action from the detail page). Returns the new remaining minutes,
+     * or null when the run has no live clock (finished, cancelled, unknown) —
+     * the caller must report that instead of pretending the time landed.
+     *
+     * The clock is the single authority every deadline check consults
+     * (`runClocks[run.id]?.runDeadlineNanos`), so extending it affects the
+     * loop and the retry gate alike. A notice records the user action.
+     */
+    fun extendRunBudget(runId: String, minutes: Int): Int? {
+        val clock = runClocks[runId] ?: return null
+        val clamped = minutes.coerceIn(1, 60)
+        clock.extend(clamped * 60_000L)
+        registry.appendNotice(
+            runId,
+            "[user extended the run budget by +$clamped min — ${clock.remainingMillis() / 60_000L} min left]",
+        )
+        return (clock.remainingMillis() / 60_000L).toInt()
+    }
     private val childSessionsByRun = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     // ── Entry point ──────────────────────────────────────────────────────
@@ -907,6 +928,30 @@ class SubagentRunner(
         // ceiling.
         val budgetConfig = config.copy(maxTurns = runBudget.maxTurns)
         val timeoutSeconds = runBudget.timeoutSeconds
+        // [batch3-token-budget] Per-run hard token ceiling (0 = uncapped).
+        // Provider-reported input + output; unknown usage cannot be capped.
+        val maxTokens = args.optLong("max_tokens", 0L).coerceAtLeast(0L)
+        // [batch3-dependency-orchestration] Pipeline dependencies. Validate
+        // BEFORE any run row exists: an unknown id must spawn nothing.
+        val dependsOn = args.optString("depends_on", "")
+            .split(',', ';', ' ')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        if (dependsOn.isNotEmpty()) {
+            val known = registry.runs.value.map { it.id }.toSet()
+            val unknown = dependsOn.filter { it !in known }
+            if (unknown.isNotEmpty()) {
+                return ToolExecutionResult(
+                    "Error: depends_on references run(s) this conversation does not have: " +
+                        unknown.joinToString(", ") +
+                        ". Spawn the dependency FIRST (run_until=detach), then pass its " +
+                        "full run id. Nothing was spawned.",
+                    false,
+                    toolTitle = args.optString("tool_title", "Sub-agent").ifBlank { "Sub-agent" },
+                )
+            }
+        }
         // Worst case a child can spend: every turn asking up to the (globally
         // capped) ceiling. Reserved against the parent's pool for the run's
         // lifetime, settled with the real usage at the end.
@@ -1100,6 +1145,16 @@ class SubagentRunner(
             } else null
             val detachedJob = deps.orchestrationScope().launch {
                 try {
+                    // [batch3-dependency-orchestration] Wait BEFORE taking a
+                    // scheduler slot: a waiting run must not occupy the very
+                    // capacity its dependency needs (a serial skill would
+                    // deadlock otherwise).
+                    awaitDependencies(run, dependsOn, deadlineNanos)?.let { failure ->
+                        registry.finishIfActive(
+                            run.id, SubagentRunRegistry.RunStatus.FAILED, error = failure,
+                        )
+                        return@launch
+                    }
                     scheduler.run(skill.id, config.maxParallel, deadlineNanos) {
                         registry.markExecuting(run.id)
                         executeLoopGuarded(
@@ -1123,6 +1178,7 @@ class SubagentRunner(
                                 resumeContext = resumeContext,
                                 resumeArtifacts = resumeSource?.artifacts.orEmpty(),
                                 resumeArtifactsDir = resumeArtifactsDir,
+                                maxTokens = maxTokens,
                             )
                         }
                     }
@@ -1214,6 +1270,20 @@ class SubagentRunner(
         // failed tool result (actionable: retry later, spawn detached, or
         // raise timeout_seconds), NOT as an exception crashing the parent
         // turn, and reconcile the registry so the pill does not spin forever.
+        // [batch3-dependency-orchestration] Same wait-before-slot rule as the
+        // detached path. A dependency that failed blocks this run instead of
+        // starting it on top of broken input.
+        awaitDependencies(run, dependsOn, deadlineNanos)?.let { failure ->
+            registry.finishIfActive(
+                run.id, SubagentRunRegistry.RunStatus.FAILED, error = failure,
+            )
+            return ToolExecutionResult(
+                "Error: '$skillName' was not started — $failure. Resume or re-spawn the " +
+                    "dependency, or drop depends_on, then retry.",
+                false,
+                toolTitle = "Sub-agent: $skillName",
+            )
+        }
         return try {
             scheduler.run(
                 skill.id, config.maxParallel,
@@ -1245,6 +1315,7 @@ class SubagentRunner(
                             resumeContext = resumeContext,
                             resumeArtifacts = resumeSource?.artifacts.orEmpty(),
                             resumeArtifactsDir = resumeArtifactsDir,
+                            maxTokens = maxTokens,
                         )
                     }
                     // [fix/subagent-inline-double-render] The report stored on
@@ -2107,8 +2178,16 @@ class SubagentRunner(
          * not end up split across two numbered folders.
          */
         resumeArtifactsDir: String = "",
+        /**
+         * [batch3-token-budget] Per-run hard token ceiling (0 = uncapped).
+         * Counts provider-reported input + output; the run stops at the next
+         * turn boundary once the total crosses it.
+         */
+        maxTokens: Long = 0L,
     ): ToolExecutionResult {
         runClocks[run.id] = SubagentBudgetClock.startRun(timeoutSeconds)
+        // [batch3-token-budget] 80% warning latch + hard stop at the cap.
+        val tokenBudget = SubagentTokenBudget(maxTokens)
         // [T-subagent-runtime-preamble] Inject a short runtime preamble
         // (current date/time + durable artifacts root) ahead of the skill
         // body. Sub-agents run without any shell-derived context and used
@@ -2302,7 +2381,46 @@ class SubagentRunner(
                 // `history` and journaled. Stopping here — never mid-stream —
                 // means the partial report is always coherent: whatever the
                 // run learned so far survives into the TIMED_OUT result below.
-                if (System.nanoTime() >= (runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos)) {
+                // [batch3-token-budget] Per-run hard token ceiling. The
+                // provider-reported total (input + output) is checked at the
+                // TURN BOUNDARY so a stop never cuts a stream mid-flight.
+                val tokenTotal = registry.runs.value.firstOrNull { it.id == run.id }?.let {
+                    (it.tokensIn.coerceAtLeast(0) + it.tokensOut.coerceAtLeast(0)).toLong()
+                } ?: 0L
+                val tokenAction = tokenBudget.check(tokenTotal)
+                if (tokenAction == SubagentTokenBudget.Action.WARN) {
+                    registry.appendNotice(
+                        run.id,
+                        "[token budget: $tokenTotal / ${tokenBudget.maxTokens} used — wrap up " +
+                            "and deliver the report; do not start new work]",
+                    )
+                }
+                val timeExhausted =
+                    System.nanoTime() >= (runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos)
+                val tokensExhausted = tokenAction == SubagentTokenBudget.Action.EXHAUSTED
+                if (timeExhausted || tokensExhausted) {
+                    val stopReasonText = if (tokensExhausted) {
+                        "TOKEN BUDGET EXHAUSTED after $tokenTotal of ${tokenBudget.maxTokens} tokens"
+                    } else {
+                        "TIMED OUT after ${timeoutSeconds}s"
+                    }
+                    val stopStatus = if (tokensExhausted) {
+                        SubagentRunRegistry.RunStatus.FAILED
+                    } else {
+                        SubagentRunRegistry.RunStatus.TIMED_OUT
+                    }
+                    val stopOutcome = if (tokensExhausted) {
+                        SubagentRunAssessment.Outcome.FAILED
+                    } else {
+                        SubagentRunAssessment.Outcome.TIMED_OUT
+                    }
+                    val stopError = if (tokensExhausted) {
+                        "token budget exhausted after $tokenTotal of ${tokenBudget.maxTokens} " +
+                            "tokens ($turns turn(s))"
+                    } else {
+                        "exceeded the $timeoutSeconds-second run budget after $turns turn(s)"
+                    }
+                    val stopJournalLabel = if (tokensExhausted) "FAILED" else "TIMED_OUT"
                     // [feat/subagent-roster-routing] P1-4 — a TIMED OUT run
                     // must deliver its evidence too. Same defect class as
                     // the crash path: the accumulated text is often empty for
@@ -2319,10 +2437,10 @@ class SubagentRunner(
                                 output = step.output,
                             )
                         },
-                        stopReason = "TIMED OUT after ${timeoutSeconds}s",
+                        stopReason = stopReasonText,
                     )
                     val partial = recovered.report
-                    AppLogger.warning(TAG, "[Subagent] '$skillName' exceeded ${timeoutSeconds}s run budget at turn $turns")
+                    AppLogger.warning(TAG, "[Subagent] '$skillName' stopped at turn $turns: $stopError")
                     // [fix/subagent-timedout-parsed] Reconcile BEFORE the
                     // terminal write, so the registry and the inline result
                     // describe the SAME text. The registry used to receive
@@ -2333,13 +2451,13 @@ class SubagentRunner(
                     val reconciledPartial = reconcileArtifactPaths(partial, artifacts, run.id, artifactsDir)
                     val timedOutParsed = SubagentReportContract.parse(reconciledPartial)
                     registry.finishIfActive(
-                        run.id, SubagentRunRegistry.RunStatus.TIMED_OUT,
+                        run.id, stopStatus,
                         resultText = reconciledPartial,
-                        error = "exceeded the $timeoutSeconds-second run budget after $turns turn(s)",
+                        error = stopError,
                         // [fix/subagent-verdict-and-report-gate] Persist the
                         // verdict so the detached paths report TIMED_OUT
                         // rather than a bare success.
-                        outcome = SubagentRunAssessment.Outcome.TIMED_OUT,
+                        outcome = stopOutcome,
                         reportSource = recovered.source,
                         executedToolCalls = executedToolCalls,
                     )
@@ -2351,7 +2469,7 @@ class SubagentRunner(
                     val timedOutResult = SubagentResult(
                         status = SubagentResult.Status.FAILED,
                         report = reconciledPartial,
-                        outcome = SubagentRunAssessment.Outcome.TIMED_OUT,
+                        outcome = stopOutcome,
                         reportSource = recovered.source,
                         // [feat/subagent-report-summary] A timed-out run
                         // often produced a real partial report, and that
@@ -2368,14 +2486,11 @@ class SubagentRunner(
                         // the run id the envelope prints — it used to print
                         // the SKILL id there.
                         runId = run.id,
-                        journalPath = journal(
-                            run, "TIMED_OUT", reconciledPartial, turns,
-                            "timed out after ${timeoutSeconds}s", artifacts, sessionId,
-                        ),
+                        journalPath = journal(run, stopJournalLabel, reconciledPartial, turns, stopError, artifacts, sessionId),
                         artifacts = artifacts.toList(),
-                        error = "TIMED_OUT after $turns turn(s): the run exceeded its $timeoutSeconds-second " +
-                            "budget. Its partial findings are above — re-spawn with a larger " +
-                            "timeout_seconds only if the work is genuinely unfinished.",
+                        error = "$stopJournalLabel after $turns turn(s): $stopError. Its partial findings are " +
+                            "above — continue with resume_run_id, or re-spawn with a larger " +
+                            "budget only if the work is genuinely unfinished.",
                     )
                     return ToolExecutionResult(
                         timedOutResult.toPromptText(), false, toolTitle = "Sub-agent: ${skill.name}",
@@ -3170,14 +3285,30 @@ class SubagentRunner(
                         history = history,
                         contextWindowTokens = window,
                         apiContextTokens = lastContextTokens,
+                        // [batch3-working-memory] Registered artifacts are
+                        // anchors; the full extractive notes are persisted
+                        // next to them BEFORE the in-context copy replaces
+                        // the dropped rounds.
+                        artifacts = artifacts.toList(),
+                        memoryPath = (artifactsDir.ifBlank {
+                            SubagentSkill.artifactsDirFor(run.id)
+                        }) + "/working-memory.md",
                     )
                     if (trimmed.didTrim) {
                         history.clear()
                         history.addAll(trimmed.messages)
+                        if (trimmed.workingMemory.isNotBlank()) {
+                            persistWorkingMemory(
+                                artifactsDir.ifBlank { SubagentSkill.artifactsDirFor(run.id) },
+                                turns,
+                                trimmed.workingMemory,
+                            )
+                        }
                         AppLogger.info(
                             TAG,
                             "[Subagent] '$skillName' context trim: dropped ${trimmed.droppedMessages} " +
-                                "messages (~${trimmed.estimatedTokens}t est) to fit ${window}t window",
+                                "messages (~${trimmed.estimatedTokens}t est) to fit ${window}t window" +
+                                if (trimmed.workingMemory.isNotBlank()) " (+working memory)" else "",
                         )
                     }
                 }
@@ -3933,6 +4064,76 @@ class SubagentRunner(
      * with this: the loop's deadline is only checked at TURN boundaries, so
      * without the cap a command could outlive the entire run.
      */
+    /**
+     * [batch3-working-memory] Append the extractive notes to
+     * `<artifacts>/working-memory.md` before the in-context copy replaces
+     * the dropped rounds. Best-effort: a failed write must not kill the run —
+     * the in-context block still carries the facts.
+     */
+    private fun persistWorkingMemory(dirPath: String, turn: Int, memory: String) {
+        runCatching {
+            val host = PRootKernel.resolveSessionHostPath(
+                deps.activeSessionId(),
+                "$dirPath/working-memory.md",
+                context,
+            ) ?: return
+            host.parentFile?.mkdirs()
+            host.appendText("\n## trim at turn $turn\n\n$memory\n")
+        }.onFailure {
+            AppLogger.warning(TAG, "[Subagent] working-memory persist failed: ${it.message}")
+        }
+    }
+
+    /**
+     * [batch3-dependency-orchestration] Block until every run in [dependsOn]
+     * reaches a terminal state. Returns null when all succeeded (or the list
+     * is empty), else a human-readable reason the dependent run must NOT
+     * start.
+     *
+     * MUST be called BEFORE acquiring a scheduler slot: a waiting run that
+     * holds a permit can deadlock a serial skill whose queued dependency
+     * needs that same permit. [deadlineNanos] is the spawn's QUEUE deadline —
+     * waiting is queue cost, not task cost, so it is bounded by that budget.
+     */
+    private suspend fun awaitDependencies(
+        run: SubagentRunRegistry.Run,
+        dependsOn: List<String>,
+        deadlineNanos: Long,
+    ): String? {
+        if (dependsOn.isEmpty()) return null
+        registry.appendNotice(
+            run.id,
+            "[waiting for ${dependsOn.size} dependency run(s) before starting]",
+        )
+        while (true) {
+            val runs = registry.runs.value
+            val missing = dependsOn.filter { id -> runs.none { it.id == id } }
+            if (missing.isNotEmpty()) {
+                return "dependency run(s) no longer exist: ${missing.joinToString(", ")}"
+            }
+            val targets = dependsOn.mapNotNull { id -> runs.firstOrNull { it.id == id } }
+            val blocked = targets.firstOrNull {
+                !it.isActive && it.status in setOf(
+                    SubagentRunRegistry.RunStatus.FAILED,
+                    SubagentRunRegistry.RunStatus.CANCELLED,
+                    SubagentRunRegistry.RunStatus.TIMED_OUT,
+                )
+            }
+            if (blocked != null) {
+                return "dependency '${blocked.id.take(8)}' ended " +
+                    "${blocked.status.name.lowercase()} — its work did not complete, so this " +
+                    "run was not started. Resume the dependency first, or spawn without depends_on."
+            }
+            if (targets.all { !it.isActive }) return null
+            if (deadlineNanos > 0L && System.nanoTime() >= deadlineNanos) {
+                val waiting = targets.filter { it.isActive }.joinToString(", ") { it.id.take(8) }
+                return "timed out waiting for dependency run(s): $waiting. Spawn them with a " +
+                    "larger budget or wait for them before spawning this one."
+            }
+            kotlinx.coroutines.delay(1_000L)
+        }
+    }
+
     private fun runSecondsLeft(deadlineNanos: Long): Int =
         ((deadlineNanos - System.nanoTime()) / 1_000_000_000L)
             .coerceIn(0L, Int.MAX_VALUE.toLong())

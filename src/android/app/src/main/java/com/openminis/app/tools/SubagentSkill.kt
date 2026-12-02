@@ -901,6 +901,34 @@ object SubagentSkill {
                     "unsure round UP." +
                     (if (durationHint.isNotBlank()) " $durationHint" else ""),
             ),
+            // [batch3-token-budget] Hard token ceiling. Distinct from the
+            // wall clock: a run can be fast and still burn the context (or
+            // a big model's output) — the user asked for a spend limit, not
+            // only a duration limit.
+            "max_tokens" to AgentToolParam(
+                "integer",
+                "Optional. HARD ceiling for this run's provider-reported " +
+                    "tokens (input + output). At 80% the sub-agent is told " +
+                    "to wrap up and deliver; at 100% it stops at the next " +
+                    "turn boundary with its partial findings. Omit or 0 = " +
+                    "no token cap (the wall clock and turn cap still " +
+                    "apply). Providers that report no usage cannot be " +
+                    "capped — the runtime never fabricates a count.",
+            ),
+            // [batch3-dependency-orchestration] Pipeline primitive: wait for
+            // other runs before this one starts. The parent orchestrates;
+            // children never spawn each other, so the fan-out stays bounded.
+            "depends_on" to AgentToolParam(
+                "string",
+                "Optional. Comma-separated run ids this run must WAIT for " +
+                    "before it starts. Use it for pipelines " +
+                    "(research -> code -> review): spawn the dependency first " +
+                    "(detach it), then spawn this run with its id. If a " +
+                    "dependency fails, is cancelled or times out, this run is " +
+                    "NOT started and the result says which one blocked it. " +
+                    "Keep genuinely independent work parallel — do not chain " +
+                    "runs that do not actually depend on each other.",
+            ),
             // [feat/subagent-budget-hardening] Continuation instead of a
             // re-run: a budget-stopped task keeps its evidence (artifacts on
             // disk + partial report), so paying for the same reads twice is

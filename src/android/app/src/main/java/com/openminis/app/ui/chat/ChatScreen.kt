@@ -577,6 +577,10 @@ fun ChatScreen(
             asks = viewModel.askUserQueue.requests,
             onAnswerAskUser = { id, index, text -> viewModel.answerAskUser(id, index, text) },
             onDismissAskUser = { id -> viewModel.dismissAskUser(id) },
+            // [batch3-user-controls] Direct user actions on the detail page.
+            onSteer = { id, message -> viewModel.steerSubagentRun(id, message) },
+            onExtend = { id -> viewModel.extendSubagentRun(id) },
+            onResume = { id -> viewModel.resumeSubagentRun(id) },
         )
     }
     val selectedGroupName by viewModel.selectedGroupName.collectAsState()

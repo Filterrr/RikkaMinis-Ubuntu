@@ -41,6 +41,7 @@ import com.openminis.app.data.model.SubAgentDefinition
 import com.openminis.app.data.model.SubAgentLimits
 import com.openminis.app.data.model.SubAgentRoster
 import com.openminis.app.data.model.ThinkingLevel
+import com.openminis.app.tools.SubagentRoleDiagnostics
 
 /**
  * [feat/subagent-roster-routing] P0-A — the editor for the CONFIGURED
@@ -83,6 +84,13 @@ fun SubAgentManagementScreen(
      * stored-but-unreachable field, now settable and honoured.
      */
     thinkingLevels: List<ThinkingLevel> = ThinkingLevel.entries,
+    /**
+     * [batch3-role-diagnostics] Installed sub-agent skill names, looked up
+     * lazily on "Test this role" (the settings route runs outside a chat,
+     * so there is no session-bound roster to pass). Empty = the preview
+     * cannot tell an installed skill from a custom role and says so.
+     */
+    availableSkillNames: () -> Set<String> = { emptySet() },
 ) {
     var editing by remember { mutableStateOf<SubAgentDefinition?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -185,6 +193,7 @@ fun SubAgentManagementScreen(
             initial = editing,
             definitions = definitions,
             modelGroups = modelGroups,
+            availableSkillNames = availableSkillNames,
             thinkingLevels = thinkingLevels,
             onDismiss = { creating = false; editing = null },
             onSave = { def ->
@@ -206,10 +215,11 @@ fun SubAgentManagementScreen(
 private fun SubAgentEditorDialog(
     initial: SubAgentDefinition?,
     definitions: List<SubAgentDefinition>,
-    onDismiss: () -> Unit,
-    onSave: (SubAgentDefinition) -> Unit,
     modelGroups: List<ModelGroup>,
     thinkingLevels: List<ThinkingLevel>,
+    availableSkillNames: () -> Set<String>,
+    onDismiss: () -> Unit,
+    onSave: (SubAgentDefinition) -> Unit,
 ) {
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
     var description by remember { mutableStateOf(initial?.description.orEmpty()) }
@@ -218,6 +228,9 @@ private fun SubAgentEditorDialog(
     var thinkingLevel by remember { mutableStateOf(initial?.thinkingLevelOverride) }
     var groupExpanded by remember { mutableStateOf(false) }
     var thinkingExpanded by remember { mutableStateOf(false) }
+    // [batch3-role-diagnostics] Pre-spawn explanation of what this role
+    // actually resolves to (runtime, instructions source, group, thinking).
+    var showDiagnostics by remember { mutableStateOf(false) }
 
     // [T-subagent-description-editable] The built-in agent's name and
     // description are canonical English constants: the name IS the
@@ -420,6 +433,12 @@ private fun SubAgentEditorDialog(
                         }
                     }
                 }
+                // [batch3-role-diagnostics] The roster is a multi-layer
+                // composition; this preview states what will ACTUALLY run
+                // before the model commits to a delegation.
+                TextButton(onClick = { showDiagnostics = true }) {
+                    Text(stringResource(R.string.sub_agent_roster_test_role))
+                }
             }
         },
         confirmButton = {
@@ -450,4 +469,61 @@ private fun SubAgentEditorDialog(
             }
         },
     )
+
+    // [batch3-role-diagnostics] The "Test this role" report. Rendered as a
+    // SECOND dialog so opening it does not discard the editor's unsaved
+    // field values.
+    if (showDiagnostics) {
+        val report = SubagentRoleDiagnostics.diagnose(
+            SubagentRoleDiagnostics.Input(
+                name = name.trim(),
+                description = description.trim(),
+                instructions = instructions,
+                modelGroupId = modelGroupId,
+                thinkingLabel = thinkingLevel?.displayName,
+                isBuiltIn = initial?.isBuiltIn == true,
+                conflictName = definitions.firstOrNull {
+                    it.id != initial?.id &&
+                        SubAgentRoster.nameKey(it.name) == SubAgentRoster.nameKey(name.trim())
+                }?.name,
+                installedSkillNames = availableSkillNames(),
+                modelGroupNames = modelGroups.associate { it.id to it.name },
+                artifactsDirTemplate = com.openminis.app.tools.SubagentSkill.ARTIFACTS_DIR,
+            ),
+        )
+        AlertDialog(
+            onDismissRequest = { showDiagnostics = false },
+            title = { Text(stringResource(R.string.sub_agent_roster_diagnostics)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    report.lines.forEach { line ->
+                        Text(
+                            text = "${line.label}: ${line.value}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (report.warnings.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.sub_agent_roster_diagnostics_ok),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    } else {
+                        report.warnings.forEach { warning ->
+                            Text(
+                                text = "⚠ ${warning.text}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDiagnostics = false }) {
+                    Text(stringResource(R.string.common_close))
+                }
+            },
+        )
+    }
 }

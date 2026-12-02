@@ -1209,6 +1209,83 @@ class ChatViewModel(
     }
 
     /**
+     * [batch3-user-controls] Queue a USER course correction for a running
+     * sub-agent — the detail page's steer box. Same mailbox the model's
+     * `steer_subagent` tool writes to, so both paths obey the same cap and
+     * the same "delivered at the next turn boundary, never mid-tool"
+     * semantics.
+     */
+    fun steerSubagentRun(runId: String, message: String): String {
+        val run = subagentRunRegistry.runs.value.firstOrNull { it.id == runId }
+            ?: return "That sub-agent run is no longer available."
+        if (!run.isActive) {
+            return "That sub-agent already finished (${run.status.name.lowercase()}) — its result stands."
+        }
+        val clean = message.trim()
+        if (clean.isEmpty()) return "Type what to change first."
+        return if (subagentRunRegistry.enqueueSteer(runId, clean)) {
+            "Queued — it reads this at its next turn boundary (a running tool call is not interrupted)."
+        } else {
+            "Could not queue it: the run already has " +
+                "${subagentRunRegistry.MAX_PENDING_STEERS_PER_RUN} unread corrections, or it just finished."
+        }
+    }
+
+    /**
+     * [batch3-user-controls] Explicit user "extend" for a running run. This
+     * is the ONLY caller of [SubagentRunner.extendRunBudget] — the model's
+     * tools cannot enlarge their own budget.
+     */
+    fun extendSubagentRun(runId: String, minutes: Int = 5): String {
+        val left = subagentRunner.extendRunBudget(runId, minutes)
+            ?: return "That run has no live budget to extend — it already finished or never started."
+        return "Extended by +${minutes.coerceIn(1, 60)} min — about $left min left."
+    }
+
+    /**
+     * [batch3-user-controls] Spawn a DETACHED continuation of a finished run
+     * (`resume_run_id`), preserving its workspace and artifacts. The spawned
+     * run goes through the normal spawn pipeline, so it is registered,
+     * journaled, cost-tracked and stoppable like any other.
+     *
+     * Returns immediately: the continuation runs in the background and its
+     * progress lands in the same run list.
+     */
+    fun resumeSubagentRun(runId: String): String {
+        val run = subagentRunRegistry.runs.value.firstOrNull { it.id == runId }
+            ?: return "That sub-agent run is no longer available."
+        if (run.isActive) {
+            return "It is still running — wait for it or stop it first."
+        }
+        val agent = run.skillName.ifBlank { run.skillId }
+        if (agent.isBlank()) return "The run does not record an agent to resume with."
+        val args = JSONObject()
+            .put("agent", agent)
+            .put(
+                "query",
+                "Continue the unfinished parts of the previous run. Verify the artifacts it " +
+                    "already wrote before redoing anything; do not repeat completed work.",
+            )
+            .put("resume_run_id", runId)
+            .put("run_until", "detach")
+            .put("max_minutes", 10)
+            .put("tool_title", "Continue: " + run.title.ifBlank { agent })
+        viewModelScope.launch {
+            runCatching {
+                subagentRunner.executeSpawnAgent(
+                    argsJson = args.toString(),
+                    blockId = "ui-resume-$runId",
+                    groupId = "",
+                )
+            }.onFailure { e ->
+                AppLogger.warning(TAG, "[Subagent] user resume of '$runId' failed: ${e.message}")
+            }
+        }
+        return "Continuing '" + run.title.ifBlank { agent } + "' in the background — the new run " +
+            "appears in the list and reuses the previous workspace."
+    }
+
+    /**
      * [port/upstream-stop-scope] What a Stop would reach in THIS chat.
      *
      * Read-only: the UI uses it to say what is about to happen. Without it the
