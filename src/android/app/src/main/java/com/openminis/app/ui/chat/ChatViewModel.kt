@@ -1285,6 +1285,41 @@ class ChatViewModel(
             "appears in the list and reuses the previous workspace."
     }
 
+    /** [feat/subagent-retry] Spawn a FRESH run of the same task — new runId,
+     * new workspace, no resume_run_id. Distinct from resumeSubagentRun which
+     * CONTINUES the previous workspace. */
+    fun retrySubagentRun(runId: String): String {
+        val run = subagentRunRegistry.runs.value.firstOrNull { it.id == runId }
+            ?: return "That sub-agent run is no longer available."
+        if (run.isActive) {
+            return "It is still running — wait for it or stop it first."
+        }
+        val agent = run.skillName.ifBlank { run.skillId }
+        if (agent.isBlank()) return "The run does not record an agent to retry with."
+        val args = JSONObject()
+            .put("agent", agent)
+            .put(
+                "query",
+                "Run the same task again from scratch: " + run.query,
+            )
+            .put("run_until", "detach")
+            .put("max_minutes", 10)
+            .put("tool_title", "Retry: " + run.title.ifBlank { agent })
+        viewModelScope.launch {
+            runCatching {
+                subagentRunner.executeSpawnAgent(
+                    argsJson = args.toString(),
+                    blockId = "ui-retry-$runId",
+                    groupId = "",
+                )
+            }.onFailure { e ->
+                AppLogger.warning(TAG, "[Subagent] user retry of '$runId' failed: ${e.message}")
+            }
+        }
+        return "Retrying '" + run.title.ifBlank { agent } + "' in the background — a fresh run " +
+            "appears in the list with a new workspace."
+    }
+
     /**
      * [port/upstream-stop-scope] What a Stop would reach in THIS chat.
      *
