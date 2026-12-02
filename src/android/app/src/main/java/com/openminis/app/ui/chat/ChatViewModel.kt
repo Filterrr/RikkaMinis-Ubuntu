@@ -12414,7 +12414,7 @@ Available tools:
 - browser_use: Web browsing (navigate, screenshot, click, type, get_text, scroll, scroll_and_collect, get_readable, get_backbone, fetch, etc.). Starts with a desktop Chrome user agent. Use screenshot to see the page.
 - todo_write: Maintain the session task list shown in the chat top bar. REPLACE the whole list each call with [{"content","status"}] (pending/in_progress/completed). Write it BEFORE starting multi-step work (plan of 3-7 items), mark the current item in_progress (max one) as you go, and completed when done. Skip it for single-step tasks. The user sees the summary badge at the top of the chat.
   当 browser_use 触达 Google 登录 / OAuth 页（accounts.google.com、signin.google.com、myaccount.google.com、oauth2.googleapis.com 等）或网页返回 "disallowed_useragent" / 403 包含 "browser is not secure" 字样时，**不要重试或尝试登录** — Google 永久禁止 in-app WebView 完成登录，重试只会浪费 turn。改为告诉用户："此页面需要在系统 Chrome 完成登录" 并给出可点击的 Markdown link [在 Chrome 中打开](https://accounts.google.com/...)。点该 link 时 app 会跳出 Custom Tab；用户在 Chrome 完成操作后，请他**把所需结果（邮件正文 / 文档摘要 / 表格数据）粘贴回 chat**，你再继续帮他处理。这是 Android 平台限制，不是 bug.${toolListMemoryBullets}
-- spawn_agent: Spawn a sub-agent (副 agent) to execute a delegated sub-task with its own context, system prompt, and budget. The sub-agent is a skill marked `subagent: true` (e.g. the built-in `general-agent`) and has the SAME tool capabilities as you — shell, browser, file read/write/edit — minus spawning further agents and memory. Use it when a sub-task is complex and self-contained (deep research, large codebase exploration, multi-step file processing, focused investigation). Rules:
+- spawn_agent: Delegate a self-contained sub-task with its own context and budget. Omit agent to use the configured default general profile; no SKILL.md is required. Select a built-in profile, a configured role, or an enabled installed sub-agent skill using list_agents. Configured instructions/model group/thinking apply to that role; an explicitly named enabled skill overrides a same-named profile (the reserved default general still uses its built-in runtime). Tool capabilities differ by role and may only be narrowed — never assume a read-only researcher can write files or run shell. Use for deep research, codebase exploration, multi-step file processing, or a focused investigation. Rules:
   * The task message (`query`) must be self-contained — the sub-agent cannot see this conversation. Include the goal, constraints, relevant file paths, and what the final report should contain.
   * While a sub-agent runs, the user sees a prompt pill under the chat and can open a second-level page streaming the sub-agent's execution process (every tool call + live output). Do not narrate sub-agent progress yourself — the UI already shows it; just summarize when the run returns.
   * Multiple spawn_agent calls emitted in ONE turn run in PARALLEL (bounded by the scheduler — over-limit spawns queue automatically and show as "queued" in the UI). Each spawn batch forms a group (group_id). When the chat is bound to a MODEL GROUP, a batch of ≥2 inherited-model spawns automatically spreads across the group's members (1 号 → member a, 2 号 → member b, …), skipping members already occupied by other live sub-agents; each spawn result names the member it got. The `model` argument may also name a group directly ('group:<name>' or a bare name/id) to spread over it.
@@ -14618,9 +14618,32 @@ Environment variables:
                 .append(p.capabilities.joinToString(", ") { it.name.lowercase() })
                 .append('\n')
         }
+        val configured = configuredSubagentDefinitions()
+        out.append("\nConfigured agents (user routing and standing instructions):\n")
+        if (configured.isEmpty()) out.append("  none\n")
+        for (definition in configured) {
+            out.append("  - ").append(definition.name).append(" — ")
+                .append(definition.description).append('\n')
+            out.append("    model group: ").append(definition.modelGroupId ?: "Auto")
+                .append("; thinking: ").append(definition.thinkingLevelOverride ?: "inherit").append('\n')
+            out.append("    runtime: ").append(
+                com.openminis.app.tools.SubagentDelegation.resolve(
+                    requested = definition.name,
+                    skillRoster = configuredSubagentRoster(),
+                    configured = configured,
+                    skillExists = { name ->
+                        com.openminis.app.tools.AgentProfiles.find(name) != null ||
+                            skillRepository?.skills?.value.orEmpty().any { it.id == name || it.name == name }
+                    },
+                    defaultRuntimeName = "general",
+                )?.skillName ?: "unavailable",
+            ).append('\n')
+        }
         val skills = runCatching {
             skillRepository?.skills?.value.orEmpty().filter {
-                com.openminis.app.tools.SubagentSkill.parseSubagentConfig(it).isSubagent
+                com.openminis.app.tools.SubagentSkill.parseSubagentConfig(
+                    it, skillRepository?.permissionsSnapshot(it.id),
+                ).isSubagent && skillRepository?.isEnabledForSession(it.id, activeSessionId) == true
             }
         }.getOrElse { emptyList() }
         if (skills.isEmpty()) {
@@ -14628,7 +14651,9 @@ Environment variables:
         } else {
             out.append("\nInstalled sub-agent skills (these override the profile they name):\n")
             for (skill in skills) {
-                val cfg = com.openminis.app.tools.SubagentSkill.parseSubagentConfig(skill)
+                val cfg = com.openminis.app.tools.SubagentSkill.parseSubagentConfig(
+                    skill, skillRepository?.permissionsSnapshot(skill.id),
+                )
                 val tools = cfg.allowedTools?.sorted()?.joinToString(", ") ?: "all non-forbidden tools"
                 out.append("  - ").append(skill.name)
                 if (cfg.readOnly) out.append(" [read-only]")

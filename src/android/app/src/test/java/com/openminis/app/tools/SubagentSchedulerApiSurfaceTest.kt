@@ -48,7 +48,7 @@ class SubagentSchedulerApiSurfaceTest {
         // version of this test failed exactly that way — it claimed the
         // scheduler did not expose `run`, which it does.
         val member = Regex(
-            """^\s*(?:public\s+|internal\s+)?(?:suspend\s+)?(?:inline\s+)?(?:fun|val|var)\s*(?:<[^>]*>\s*)?(\w+)""",
+            """^[ \t]*(?:public\s+|internal\s+)?(?:suspend\s+)?(?:inline\s+)?(?:fun|val|var)\s*(?:<[^>]*>\s*)?(\w+)""",
             RegexOption.MULTILINE,
         ).findAll(schedulerSource)
         for (m in member) {

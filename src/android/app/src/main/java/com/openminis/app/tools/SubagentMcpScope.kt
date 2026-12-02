@@ -104,19 +104,69 @@ internal object SubagentMcpScope {
      *   minis-mcp-cli --server SERVER ...
      *   minis-mcp-cli add --name SERVER ...
      */
-    fun attemptInCommand(command: String): Attempt? {
-        if (!command.contains(MCP_BINARY)) return null
-        // Split on shell separators so a command like
-        // `echo hi && minis-mcp-cli call evil x` is still seen.
+    fun attemptInCommand(command: String): Attempt? =
+        attemptsInCommand(command).firstOrNull()
+
+    /**
+     * EVERY MCP attempt the command makes, in order.
+     *
+     * [attemptInCommand] returning only the FIRST match was a real hole:
+     * `minis-mcp-cli call allowed x && minis-mcp-cli call evil y` passed the
+     * gate on the first invocation while the shell then ran BOTH — the
+     * second server was contacted without ever being checked. The gate
+     * must judge every invocation, not a sample of one.
+     *
+     * Conservative extras, all in the refuse direction:
+     *  - a segment that mentions the binary but yields no tokens for it
+     *    (e.g. inside an unparseable construct) is UNKNOWN-forbidden;
+     *  - `$(` / backtick command substitution containing the binary is
+     *    UNKNOWN-forbidden — the tokenizer cannot see inside it, and a
+     *    capability we cannot inspect must not run.
+     */
+    fun attemptsInCommand(command: String): List<Attempt> {
+        if (!command.contains(MCP_BINARY)) return emptyList()
+        val out = mutableListOf<Attempt>()
+        // Command substitution hides invocations from the segment splitter.
+        // Refuse rather than pretend the scan was complete.
+        if ((command.contains("$(") || command.contains('`')) &&
+            command.contains(MCP_BINARY)
+        ) {
+            out += Attempt.Forbidden(MCP_BINARY, Attempt.Reason.UNKNOWN)
+            return out
+        }
         val segments = splitSegments(command)
         for (segment in segments) {
             val tokens = tokenize(segment)
-            val idx = tokens.indexOfFirst { it == MCP_BINARY || it.endsWith("/$MCP_BINARY") }
-            if (idx < 0) continue
-            val attempt = attemptFrom(tokens, idx)
-            if (attempt != null) return attempt
+            var idx = tokens.indexOfFirst { it == MCP_BINARY || it.endsWith("/$MCP_BINARY") }
+            if (idx < 0) {
+                // The raw segment names the binary but tokenisation lost it
+                // (quotes spanning separators etc.) — cannot reason, refuse.
+                if (segment.contains(MCP_BINARY)) {
+                    out += Attempt.Forbidden(MCP_BINARY, Attempt.Reason.UNKNOWN)
+                }
+                continue
+            }
+            // One segment can chain several invocations via `env` wrappers
+            // or repeated binary tokens; walk every occurrence.
+            while (idx >= 0) {
+                val attempt = attemptFrom(tokens, idx)
+                if (attempt != null) out += attempt
+                idx = tokens.indexOfFirst(
+                    fromIndex = idx + 1,
+                ) { it == MCP_BINARY || it.endsWith("/$MCP_BINARY") }
+            }
         }
-        return null
+        return out
+    }
+
+    private inline fun List<String>.indexOfFirst(
+        fromIndex: Int,
+        predicate: (String) -> Boolean,
+    ): Int {
+        for (i in fromIndex.coerceAtLeast(0)..lastIndex) {
+            if (predicate(this[i])) return i
+        }
+        return -1
     }
 
     /**

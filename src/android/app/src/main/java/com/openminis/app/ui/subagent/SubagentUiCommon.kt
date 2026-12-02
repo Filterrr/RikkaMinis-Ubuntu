@@ -43,19 +43,7 @@ internal fun runStatusColor(run: SubagentRunRegistry.Run?): Color = when {
 }
 
 /** Short human label for a run state — identical wording on both surfaces. */
-internal fun runStatusLabel(run: SubagentRunRegistry.Run?): String = when {
-    run == null -> "Finished"
-    run.isQueued -> "Queued"
-    run.isExecuting -> "Running"
-    else -> when (run.status) {
-        SubagentRunRegistry.RunStatus.SUCCESS -> "Completed"
-        SubagentRunRegistry.RunStatus.FAILED -> "Failed"
-        SubagentRunRegistry.RunStatus.TIMED_OUT -> "Timed out"
-        SubagentRunRegistry.RunStatus.CANCELLED -> "Cancelled"
-        SubagentRunRegistry.RunStatus.QUEUED -> "Queued"
-        SubagentRunRegistry.RunStatus.RUNNING -> "Running"
-    }
-}
+internal fun runStatusLabel(run: SubagentRunRegistry.Run?): String = SubagentRunFormat.statusLabel(run)
 
 /**
  * Live elapsed time for a run, in ms. While the run is active the returned

@@ -23,10 +23,24 @@ package com.openminis.app.tools
  */
 class SubagentBudgetClock private constructor(
     /** The wall-clock deadline for the run, in [System.nanoTime] units. */
-    val runDeadlineNanos: Long,
+    runDeadlineNanos: Long,
     /** The moment the run started. */
     val startedAtNanos: Long,
 ) {
+    @Volatile private var deadline = runDeadlineNanos
+    @Volatile private var pausedAt: Long? = null
+    val runDeadlineNanos: Long get() = deadline
+
+    /** Human waits do not spend execution budget. Nesting is deliberately idempotent. */
+    @Synchronized fun pause(nowNanos: Long = System.nanoTime()) {
+        if (pausedAt == null) pausedAt = nowNanos
+        this.nowNanos = nowNanos
+    }
+    @Synchronized fun resume(nowNanos: Long = System.nanoTime()) {
+        pausedAt?.let { deadline += (nowNanos - it).coerceAtLeast(0L) }
+        pausedAt = null
+        this.nowNanos = nowNanos
+    }
 
     /** The outcome of asking the clock whether a run may still proceed. */
     enum class Verdict {
@@ -42,7 +56,7 @@ class SubagentBudgetClock private constructor(
 
     /** Milliseconds left in the run budget (never negative). */
     fun remainingMillis(): Long {
-        val left = runDeadlineNanos - nowNanos
+        val left = deadline - (pausedAt ?: nowNanos)
         return if (left <= 0L) 0L else left / 1_000_000L
     }
 

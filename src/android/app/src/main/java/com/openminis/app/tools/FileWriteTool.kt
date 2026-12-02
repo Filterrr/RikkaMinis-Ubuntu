@@ -16,11 +16,12 @@ object FileWriteTool {
             "tool_title" to AgentToolParam("string", "A concise 5-10 word summary of what this tool call does, shown to the user (e.g. 'Create Python statistics script', 'Write configuration file'). Use the same language as the user."),
             "path" to AgentToolParam("string", "Absolute Linux path to write (e.g. /root/test.txt)"),
             "content" to AgentToolParam("string", "The text content to write to the file"),
+            "expected_hash" to AgentToolParam("string", "Optional SHA-256 from file_read of the complete original bytes; mismatch or missing file rejects the write."),
             "append" to AgentToolParam("boolean", "If true, append to existing file instead of overwriting (default: false)"),
             "create_dirs" to AgentToolParam("boolean", "If true, create parent directories if they don't exist (default: false)"),
         ),
         required = listOf("tool_title", "path", "content"),
-        propertyOrdering = listOf("tool_title", "path", "content", "append", "create_dirs"),
+        propertyOrdering = listOf("tool_title", "path", "content", "append", "create_dirs", "expected_hash"),
     )
 
     fun execute(argsJson: String, sessionId: String, context: Context): ToolExecutionResult {
@@ -29,12 +30,13 @@ object FileWriteTool {
             val path = args.optString("path", "")
             val content = args.optString("content", "")
             val append = args.optBoolean("append", false)
-            val createDirs = args.optBoolean("create_dirs", false)
             val toolTitle = args.optString("tool_title", NAME)
 
             if (path.isBlank()) {
                 return ToolExecutionResult("Error: 'path' is required", false, toolTitle = toolTitle)
             }
+
+            FileTransactions.requireAbsolute(path)
 
             // T219: read-only mount guard. Reject before opening so we don't
             // half-create files inside a Locked external mount and surface a
@@ -57,61 +59,21 @@ object FileWriteTool {
             val file = PRootKernel.resolveSessionHostPath(sessionId, path, context)
                 ?: return ToolExecutionResult("Error: Cannot resolve path: $path", false, toolTitle = toolTitle)
 
-            // Validate UTF-8
-            try {
-                content.toByteArray(Charsets.UTF_8)
-            } catch (e: Exception) {
-                return ToolExecutionResult("Error: Content is not valid UTF-8", false, toolTitle = toolTitle)
-            }
-
-            // T123: mirror iOS AIChatViewModel L8339 — auto-create the
-            // parent dir whenever it doesn't exist, regardless of the
-            // create_dirs flag. Per-session subdirs (workspace, etc.) are
-            // materialized lazily, so a fresh session writing into
-            // /var/minis/workspace/foo/bar.md would otherwise hit "Parent
-            // directory does not exist" on the very first call.
-            val parent = file.parentFile
-            if (parent != null && (createDirs || !parent.exists())) {
-                parent.mkdirs()
-            }
-
-            // [T-skill-write-guard] SKILL.md 里的权限字段（allowed_tools /
-            // subagent / mcp_servers …）只能由用户改：agent 拿着 file_write
-            // 把它们改成 null，就能给下一次 spawn 开出 shell 权限。
-            val oldContent = if (file.exists()) runCatching { file.readText() }.getOrNull() else null
-            val nextContent = if (append && oldContent != null) oldContent + content else content
-            SkillWriteGuard.check(path, oldContent, nextContent)?.let {
-                return ToolExecutionResult(it, false, toolTitle = toolTitle)
-            }
-
-            if (append) {
-                file.appendText(content)
-            } else {
-                file.writeText(content)
-            }
-
-            val bytes = file.length()
-            // Diagnose "write reported success but nothing on disk" (Android 10
-            // legacy-storage FUSE shadow writes): confirm the file is actually
-            // there with the expected size right after writing. A mounted-folder
-            // write that silently no-ops shows exists=false / size mismatch here.
-            if (path.startsWith("/var/minis/mounts/")) {
-                val landed = file.exists() && file.length() == bytes
-                com.openminis.app.logging.AppLogger.info(
-                    "FileWrite",
-                    "mount write path=$path host=${file.absolutePath} bytes=$bytes " +
-                        "exists=${file.exists()} landedOk=$landed",
-                )
-                if (!landed) {
-                    com.openminis.app.logging.AppLogger.warning(
-                        "FileWrite",
-                        "mount write to $path reported success but did NOT persist to " +
-                            "${file.absolutePath} — likely missing WRITE_EXTERNAL_STORAGE / " +
-                            "shadowed FUSE view on this device",
-                    )
+            FileTransactions.withLocks(listOf(file)) { locked ->
+                val target = locked.single()
+                // All reads, hash checks, guard checks and append construction share this lock.
+                val original = FileTransactions.readExisting(target)
+                FileTransactions.checkHash(target, original, if (args.has("expected_hash")) args.getString("expected_hash") else null)
+                val bytes = content.toByteArray(Charsets.UTF_8)
+                val next = if (append && original != null) original + bytes else bytes
+                for (guardPath in listOf(path, target.path)) {
+                    SkillWriteGuard.check(guardPath, original?.toString(Charsets.UTF_8), next.toString(Charsets.UTF_8))?.let {
+                        throw IllegalArgumentException(it)
+                    }
                 }
+                val result = FileTransactions.commit(listOf(FileTransactions.Change(target, original, next)))
+                ToolExecutionResult("Wrote to $path (${next.size} bytes)" + result.notice(), true, toolTitle = toolTitle)
             }
-            ToolExecutionResult("Wrote to $path ($bytes bytes)", true, toolTitle = toolTitle)
         } catch (e: Exception) {
             ToolExecutionResult("Error writing file: ${e.message}", false)
         }

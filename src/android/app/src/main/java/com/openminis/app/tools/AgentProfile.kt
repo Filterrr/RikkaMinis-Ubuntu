@@ -183,8 +183,8 @@ internal object AgentProfiles {
     fun definition(): com.openminis.app.data.model.AgentToolDefinition =
         com.openminis.app.data.model.AgentToolDefinition(
             name = "list_agents",
-            description = "List every agent you can delegate to (built-in profiles plus " +
-                "installed sub-agent skills) and the capabilities each holds. Call it instead " +
+            description = "List every agent you can delegate to (configured user roles, built-in profiles and " +
+                "enabled installed sub-agent skills), with their effective runtime and capabilities. Call it instead " +
                 "of guessing a name.",
             parameters = mapOf(
                 "tool_title" to com.openminis.app.data.model.AgentToolParam(

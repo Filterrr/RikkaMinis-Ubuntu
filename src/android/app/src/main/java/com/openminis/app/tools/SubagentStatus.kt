@@ -186,7 +186,7 @@ object SubagentStatus {
      */
     fun stateLabel(run: Run): String = when (run.status) {
         RunStatus.QUEUED -> "QUEUED"
-        RunStatus.RUNNING -> "RUNNING"
+        RunStatus.RUNNING -> if (run.waitingUserSinceMs > 0L) "WAITING_USER" else "RUNNING"
         // Cancellation is the CALLER's action, not a judgement about the work,
         // so it outranks the verdict (which cancel records as FAILED).
         RunStatus.CANCELLED -> "CANCELLED"
@@ -205,6 +205,7 @@ object SubagentStatus {
      */
     fun currentActivity(run: Run): String? {
         if (!run.isActive) return null
+        if (run.waitingUserSinceMs > 0L) return "waiting for user answer (execution budget paused)"
         val running = run.steps.lastOrNull { it.status == ToolStepStatus.RUNNING }
         if (running != null) {
             val label = running.toolTitle.takeIf { it.isNotBlank() }

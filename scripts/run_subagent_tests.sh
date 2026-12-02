@@ -23,7 +23,8 @@ TEST=$REPO/src/android/app/src/test/java/com/openminis/app
 # The resolver walks from the PACKAGE root so it can read the package
 # declaration out of each file.
 TEST_ROOT=$REPO/src/android/app/src/test/java
-OUT=/tmp/subagent-tests-out
+OUT=$(mktemp -d /tmp/subagent-tests-out.XXXXXX)
+trap 'rm -rf "$OUT"' EXIT HUP INT TERM
 
 KOTLINC=/tmp/kotlinc/bin/kotlinc
 if [ ! -x "$KOTLINC" ]; then
@@ -31,7 +32,7 @@ if [ ! -x "$KOTLINC" ]; then
   exit 1
 fi
 
-jar1() { find /root/.gradle/caches -name "$1" 2>/dev/null | head -1; }
+jar1() { rg --files -uuu /root/.gradle/caches -g "$1" 2>/dev/null | head -1; }
 
 JSON=$(jar1 'json-20231013.jar')
 COR=$(jar1 'kotlinx-coroutines-core-jvm-1.9.0.jar')
@@ -40,7 +41,7 @@ SERJ=$(jar1 'kotlinx-serialization-json-jvm-*.jar')
 JUNIT=$(jar1 'junit-4.13.2.jar')
 HAM=$(jar1 'hamcrest-core-1.3.jar')
 
-ANDROID=$(find /opt/android-sdk /root -name 'android.jar' 2>/dev/null | sort -V | tail -1)
+ANDROID=$(rg --files -uuu /opt/android-sdk /root/.gradle/caches -g 'android.jar' 2>/dev/null | sort -V | tail -1)
 if [ -z "$ANDROID" ]; then echo "android.jar not found" >&2; exit 1; fi
 
 CP="$JSON:$COR:$SER:$SERJ:$JUNIT:$HAM:$ANDROID:/tmp/kotlinc/lib/kotlin-stdlib.jar:/tmp/kotlinc/lib/kotlin-stdlib-jdk8.jar:/tmp/kotlinc/lib/kotlin-stdlib-jdk7.jar"
@@ -61,7 +62,10 @@ for f in \
   data/model/AgentContentPart.kt \
   provider/RequestSanitizers.kt \
   tools/SubagentSkill.kt \
+  tools/AgentProfile.kt \
+  tools/SkillWriteGuard.kt \
   tools/AgentCapabilities.kt \
+  agent/SoulStore.kt \
   tools/SubagentAllowedTools.kt \
   tools/SubagentModelResolver.kt \
   tools/SubagentModelArg.kt \
@@ -185,7 +189,8 @@ done
 # "OutOfMemoryError: Java heap space" mid-analysis. 3g is comfortable on
 # a 15g host and leaves room for the test JVM.
 "$KOTLINC" -J-Xmx3g -nowarn -classpath "$CP" -d "$OUT" $PROD $ANDROIDISH \
-  "$REPO/scripts/test-stubs/EnvVarRepositoryStub.kt" $TESTS "$TEST/ProductionSources.kt"
+  "$REPO/scripts/test-stubs/EnvVarRepositoryStub.kt" \
+  "$REPO/scripts/test-stubs/AppLoggerStub.kt" $TESTS "$TEST/ProductionSources.kt"
 
 # ── Run ──────────────────────────────────────────────────────────────────
 # The class list is derived from the DECLARED class names, not the file

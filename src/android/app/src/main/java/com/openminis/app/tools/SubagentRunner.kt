@@ -356,6 +356,7 @@ class SubagentRunner(
      * thousand-line function to reach it is how a new exit path ends up
      * forgetting it.
      */
+    private val runClocks = java.util.concurrent.ConcurrentHashMap<String, SubagentBudgetClock>()
     private val childSessionsByRun = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     // ── Entry point ──────────────────────────────────────────────────────
@@ -380,14 +381,8 @@ class SubagentRunner(
         val agentArg = args.optString("agent", "").trim()
         val legacySkillArg = args.optString("skill_name", "").trim()
         val requestedAgent = agentArg.ifBlank { legacySkillArg }
-        // 只有显式点名时才尝试解析 profile：空字符串必须落到 general，
-        // 而不是被 find("") 静默当成某个 profile。
-        val profile = if (requestedAgent.isBlank()) AgentProfiles.default() else AgentProfiles.find(requestedAgent)
-        val skillName = when {
-            profile != null -> profile.id
-            requestedAgent.isNotBlank() -> requestedAgent
-            else -> AgentProfiles.default().id
-        }
+        // 原始请求先保留，默认配置不能在解析前被 general 吃掉。
+        val skillName = requestedAgent.ifBlank { AgentProfiles.default().id }
         // [T-agent-profiles] 能力名拼错必须报错，不能静默丢弃。
         //
         // 静默丢弃的后果是反的：调用方想"NARROW to file_read"，打错一个字母
@@ -491,19 +486,29 @@ class SubagentRunner(
         // Before this, `SubAgentRoster.resolve` had ZERO call sites and
         // the `subagent_task` tool was never registered: the configured
         // roster was a complete data model with no runtime behind it.
+        val configured = deps.configuredSubagents()
+        val defaultRequest = requestedAgent.isBlank() || requestedAgent.equals("general", true) ||
+            requestedAgent == "builtin.general" || configured.any {
+                it.isBuiltIn && SubagentDelegation.normalize(it.name) == SubagentDelegation.normalize(requestedAgent)
+            }
         val delegation = SubagentDelegation.resolve(
-            requested = skillName,
+            requested = requestedAgent,
             skillRoster = deps.subagentRoster(),
-            configured = deps.configuredSubagents(),
+            configured = configured,
+            // 显式安装且启用的同名技能覆盖内置 profile；默认 general 始终用内置运行时。
             skillExists = { n -> AgentProfiles.find(n) != null || deps.findSkill(n) != null },
+            defaultRuntimeName = AgentProfiles.default().id,
         )
-        val resolvedSkill: SkillInfo? = if (profile != null) {
-            // 合成 SkillInfo：id = "profile:<id>"，于是并发键、registry、
-            // 审批、resume 匹配全部沿用现有逻辑，不需要给它们各开一条分支。
-            AgentProfiles.toSkillInfo(profile)
-        } else {
-            delegation?.let { deps.findSkill(it.skillName) } ?: deps.findSkill(skillName)
+        val runtimeName = delegation?.skillName ?: skillName
+        val installed = if (defaultRequest || delegation?.fromRoster == true && runtimeName == "general") {
+            null
+        } else deps.findSkill(runtimeName)?.takeIf {
+            SubagentSkill.parseSubagentConfig(it, deps.permissionsSnapshot(it.id)).isSubagent &&
+                deps.isSkillEnabledForSession(it.id)
         }
+        val profile = if (installed == null) AgentProfiles.find(runtimeName) else null
+        val resolvedSkill: SkillInfo? = installed ?: profile?.let(AgentProfiles::toSkillInfo)
+            ?: deps.findSkill(runtimeName)
         val skill = resolvedSkill
             ?: return ToolExecutionResult(
                 // Name the valid alternatives. The parent's standing
@@ -964,7 +969,18 @@ class SubagentRunner(
         // authoritative check-then-register still happens below (registerOrReuse
         // is atomic); this early probe only decides whether the human is
         // bothered at all.
-        val earlyDuplicate = registry.findActiveDuplicate(skill.id, query)
+        // [batch1] 任务身份 = 任务文本 + 执行配置。同文案不同角色/工具集/
+        // 模型/知识包/resume 是不同工作，绝不能互相吞并；显式 idempotency_key
+        // 是独立命名空间，给了不同 key 就是故意要副本。
+        val identityKey = SubagentTaskFingerprint.scopedIdentityKey(
+            role = skill.id,
+            toolsHash = SubagentToolScope.fingerprint(config.allowedTools, config.disallowedTools),
+            model = deps.providerLabel(provider) + (if (spreadLabel.isNotBlank()) " [$spreadLabel]" else ""),
+            knowledge = knowledgeNames.sorted().joinToString(","),
+            resumeRunId = resumeRunId,
+        )
+        val idempotencyKey = args.optString("idempotency_key", "").trim().ifBlank { null }
+        val earlyDuplicate = registry.findActiveDuplicate(skill.id, query, identityKey, idempotencyKey)
         if (earlyDuplicate != null) {
             SubagentOrchestration.attachReusedRun(orchestration, earlyDuplicate.id, groupId)
             return deduplicatedSpawnResult(earlyDuplicate.id, skillName, batchGroupId = groupId)
@@ -1033,6 +1049,8 @@ class SubagentRunner(
             toolsHash = scopeFingerprint,
             profileVersion = profile?.version ?: 0,
             roleSummary = roleExtra.take(120),
+            identityKey = identityKey,
+            idempotencyKey = idempotencyKey,
         )
         if (outcome.reused) {
             // [T-subagent-orchestration-fix] The deduped run still belongs to
@@ -1978,6 +1996,7 @@ class SubagentRunner(
             // continuation stays possible after the process (and with it the
             // memory-only registry) is gone.
             persistResumeArchive(run.id, snapshot)
+            runClocks.remove(run.id)
         }
     }
 
@@ -2040,6 +2059,7 @@ class SubagentRunner(
          */
         resumeArtifactsDir: String = "",
     ): ToolExecutionResult {
+        runClocks[run.id] = SubagentBudgetClock.startRun(timeoutSeconds)
         // [T-subagent-runtime-preamble] Inject a short runtime preamble
         // (current date/time + durable artifacts root) ahead of the skill
         // body. Sub-agents run without any shell-derived context and used
@@ -2226,7 +2246,7 @@ class SubagentRunner(
                 // `history` and journaled. Stopping here — never mid-stream —
                 // means the partial report is always coherent: whatever the
                 // run learned so far survives into the TIMED_OUT result below.
-                if (System.nanoTime() >= deadlineNanos) {
+                if (System.nanoTime() >= (runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos)) {
                     // [feat/subagent-roster-routing] P1-4 — a TIMED OUT run
                     // must deliver its evidence too. Same defect class as
                     // the crash path: the accumulated text is often empty for
@@ -2315,7 +2335,7 @@ class SubagentRunner(
                 // report instead of dying mid-task.
                 val effectiveSystemPrompt = systemPromptWithPlan +
                     SubagentSkill.budgetNote(
-                        remainingSeconds = runSecondsLeft(deadlineNanos),
+                        remainingSeconds = runSecondsLeft(runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos),
                         totalSeconds = timeoutSeconds,
                         turnsLeft = (config.maxTurns - turns).coerceAtLeast(0),
                         maxTurns = config.maxTurns,
@@ -2542,7 +2562,7 @@ class SubagentRunner(
                         // and reports if this one fails too.
                         if (runLevelRetries < MAX_RUN_LEVEL_RETRIES &&
                             turns < config.maxTurns &&
-                            System.nanoTime() < deadlineNanos
+                            System.nanoTime() < (runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos)
                         ) {
                             runLevelRetries += 1
                             registry.appendNotice(
@@ -2789,7 +2809,7 @@ class SubagentRunner(
                                 // [feat/subagent-budget-hardening] The shell
                                 // branch caps its own timeout with this, so a
                                 // single command cannot eat the whole run.
-                                budgetLeftSeconds = runSecondsLeft(deadlineNanos),
+                                budgetLeftSeconds = runSecondsLeft(runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos),
                                 // [feat/subagent-budget-hardening] The last
                                 // turn is report-only.
                                 finalTurn = config.reportLastTurn && turns >= config.maxTurns,
@@ -3626,7 +3646,37 @@ class SubagentRunner(
             // run on the SAME per-chat queue the chat dialog renders, so the
             // answer resumes the child in place — no new turn boundary, no
             // context reload.
-            "ask_user" -> deps.executeAskUser(argsJson, agentLabel)
+            "ask_user" -> {
+                val clock = runClocks[runId]
+                clock?.pause()
+                registry.setWaitingForUser(runId, true)
+                try {
+                    deps.executeAskUser(argsJson, agentLabel)
+                } finally {
+                    clock?.resume()
+                    registry.setWaitingForUser(runId, false)
+                }
+            }
+            ApplyPatchTool.NAME -> {
+                val result = ApplyPatchTool.execute(argsJson, deps.activeSessionId(), context)
+                if (result.success && !runCatching { JSONObject(argsJson).optBoolean("dry_run", false) }.getOrDefault(false)) {
+                    val patch = runCatching { JSONObject(argsJson).optString("patch") }.getOrDefault("")
+                    runCatching { PatchEngine.parse(patch) }.getOrDefault(emptyList()).forEach { changed ->
+                        val path = changed.path
+                        if (artifactPathExists(path)) {
+                            artifacts?.add(path)
+                            registry.addArtifact(runId, path, SubagentArtifactSize.of(path))
+                            deps.maybeReloadSkillsForPath(JSONObject().put("path", path).toString())
+                        }
+                    }
+                }
+                result
+            }
+            "agent_status" -> {
+                val snapshot = registry.runs.value.firstOrNull { it.id == runId }
+                if (snapshot == null) ToolExecutionResult("Error: this sub-agent run is no longer available.", false)
+                else ToolExecutionResult(SubagentStatus.line(snapshot, System.currentTimeMillis()), true, toolTitle = "Sub-agent status")
+            }
             FileWriteTool.NAME, FileEditTool.NAME -> {
                 val result = executeFileTool(name, argsJson)
                 if (result.success) {
@@ -3831,33 +3881,36 @@ class SubagentRunner(
         }
         // [feat/subagent-roster-routing] The MCP scope gate. Refused BEFORE
         // the command runs, so an out-of-scope server is never contacted.
-        when (val attempt = SubagentMcpScope.attemptInCommand(command)) {
-            null -> Unit
-            is SubagentMcpScope.Attempt.Forbidden -> {
-                AppLogger.warning(
-                    TAG,
-                    "[Subagent] MCP command '${attempt.command}' REFUSED — not permitted " +
-                        "from a sub-agent",
-                )
-                return ToolExecutionResult(
-                    SubagentMcpScope.forbiddenText(attempt.command),
-                    false,
-                    toolTitle = toolTitle,
-                )
-            }
-            is SubagentMcpScope.Attempt.Server -> {
-                if (attempt.server !in mcpServers) {
+        // [batch1] EVERY invocation is judged — checking only the first let
+        // `call allowed && call evil` smuggle the second server through.
+        for (attempt in SubagentMcpScope.attemptsInCommand(command)) {
+            when (attempt) {
+                is SubagentMcpScope.Attempt.Forbidden -> {
                     AppLogger.warning(
                         TAG,
-                        "[Subagent] MCP server '${attempt.server}' REFUSED — outside the " +
-                            "skill's mcp_servers scope (allowed: " +
-                            "${mcpServers.joinToString(", ").ifEmpty { "none" }})",
+                        "[Subagent] MCP command '${attempt.command}' REFUSED — not permitted " +
+                            "from a sub-agent",
                     )
                     return ToolExecutionResult(
-                        SubagentMcpScope.refusalText(attempt.server, mcpServers),
+                        SubagentMcpScope.forbiddenText(attempt.command),
                         false,
                         toolTitle = toolTitle,
                     )
+                }
+                is SubagentMcpScope.Attempt.Server -> {
+                    if (attempt.server !in mcpServers) {
+                        AppLogger.warning(
+                            TAG,
+                            "[Subagent] MCP server '${attempt.server}' REFUSED — outside the " +
+                                "skill's mcp_servers scope (allowed: " +
+                                "${mcpServers.joinToString(", ").ifEmpty { "none" }})",
+                        )
+                        return ToolExecutionResult(
+                            SubagentMcpScope.refusalText(attempt.server, mcpServers),
+                            false,
+                            toolTitle = toolTitle,
+                        )
+                    }
                 }
             }
         }

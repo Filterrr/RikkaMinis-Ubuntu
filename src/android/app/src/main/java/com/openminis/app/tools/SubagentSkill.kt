@@ -794,9 +794,10 @@ object SubagentSkill {
             "are derived from your answer (~15 s per turn). Estimate the work, " +
             "and round UP when unsure: an under-estimate kills a healthy run " +
             "mid-task as TIMED_OUT. " +
-            "You can also omit `agent` entirely: the built-in `general` profile runs " +
-            "with the same tool set as you, so a one-off delegated task needs no " +
-            "SKILL.md. Installed sub-agent skills still work and override the profile. " +
+            "You can also omit `agent` entirely: the built-in `general` profile applies " +
+            "the user's default-role instructions, model group and thinking settings; " +
+            "a one-off delegated task needs no SKILL.md. Configured roles are callable by name. " +
+            "Explicitly named enabled skills override matching profiles, except reserved default general. " +
             "Recursive spawn_agent is forbidden. " +
             "While the sub-agent runs, the user sees a prompt pill in the chat " +
             "and can open a second-level page that streams the sub-agent's " +
@@ -820,7 +821,7 @@ object SubagentSkill {
             // SubagentRosterHint.unknownAgentMessage) and behind the
             // list_agents tool, where it is paid for only when needed.
             "Built-ins: general | researcher | coder | reviewer | ops. " +
-            "For installed sub-agent skills call list_agents.",
+            "For configured user roles and enabled installed sub-agent skills call list_agents.",
         parameters = mapOf(
             "tool_title" to AgentToolParam(
                 "string",
@@ -830,8 +831,8 @@ object SubagentSkill {
             "agent" to AgentToolParam(
                 "string",
                 "Which agent to run. Either a BUILT-IN profile id — general | " +
-                    "researcher | coder | reviewer | ops — or the name/id of an " +
-                    "installed sub-agent skill. Omit for `general`. " +
+                    "researcher | coder | reviewer | ops — a configured user role, or the name/id of an " +
+                    "enabled installed sub-agent skill. Omit for the configured default `general`. " +
                     "Do NOT invent a name: an unknown name is rejected and the " +
                     "delegation is lost for this turn.",
             ),
@@ -916,6 +917,16 @@ object SubagentSkill {
                     "and terminal runs are ALSO archived on disk, so a resume survives an app " +
                     "restart; an unknown id is an error, not a fresh spawn.",
             ),
+            "idempotency_key" to AgentToolParam(
+                "string",
+                "Optional. Explicit dedupe namespace for this spawn. While a run " +
+                    "with the SAME key is still active, re-spawning with that key joins " +
+                    "it instead of starting a copy; DIFFERENT keys always start separate " +
+                    "runs even when the task text is identical (use this to intentionally " +
+                    "run the same brief twice, e.g. two independent reviews). Omit it and " +
+                    "dedupe falls back to task text + execution configuration (role, tool " +
+                    "set, model, knowledge, resume source).",
+            ),
             "run_until" to AgentToolParam(
                 "string",
                 "Optional. 'done' (default): return only when the sub-agent " +
@@ -998,7 +1009,7 @@ object SubagentSkill {
         required = listOf("tool_title", "query", "max_minutes"),
         propertyOrdering = listOf(
             "tool_title", "agent", "skill_name", "query", "max_minutes",
-            "knowledge", "capabilities", "role", "resume_run_id",
+            "knowledge", "capabilities", "role", "resume_run_id", "idempotency_key",
             "run_until", "model", "timeout_seconds", "progress_report",
         ),
     )
