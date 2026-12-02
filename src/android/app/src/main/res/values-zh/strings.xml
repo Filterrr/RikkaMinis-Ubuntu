@@ -1046,6 +1046,8 @@
     <string name="sub_agent_roster_model_group">模型组</string>
     <string name="sub_agent_roster_name">名称</string>
     <string name="sub_agent_roster_name_invalid">只能用字母、数字、短横线和下划线，且必须以字母开头</string>
+    <string name="sub_agent_roster_name_duplicate">已存在同名子智能体</string>
+    <string name="sub_agent_roster_group_missing">模型组已失效——请另选或清除为任意模型</string>
     <string name="sub_agent_roster_name_required">必须填名称</string>
     <string name="sub_agent_roster_no_description">没有描述——主智能体没有理由选它</string>
     <string name="sub_agent_roster_thinking">推理等级</string>

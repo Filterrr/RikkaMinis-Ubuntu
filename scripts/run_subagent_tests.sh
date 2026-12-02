@@ -106,6 +106,7 @@ for f in \
   tools/SubagentToolScope.kt \
   tools/SubagentMcpScope.kt \
   tools/SubagentNameKey.kt \
+  data/model/SubAgentDefinition.kt \
   tools/SubagentSourceText.kt \
   tools/SubagentStatus.kt \
   tools/SubagentSteer.kt \
@@ -188,9 +189,12 @@ done
 # pushed the compile over the default heap and it died with
 # "OutOfMemoryError: Java heap space" mid-analysis. 3g is comfortable on
 # a 15g host and leaves room for the test JVM.
-"$KOTLINC" -J-Xmx3g -nowarn -classpath "$CP" -d "$OUT" $PROD $ANDROIDISH \
+"$KOTLINC" -J-Xmx3g -nowarn -classpath "$CP" -d "$OUT" \
+  -Xplugin=/tmp/kotlinc/lib/kotlinx-serialization-compiler-plugin.jar \
+  $PROD $ANDROIDISH \
   "$REPO/scripts/test-stubs/EnvVarRepositoryStub.kt" \
-  "$REPO/scripts/test-stubs/AppLoggerStub.kt" $TESTS "$TEST/ProductionSources.kt"
+  "$REPO/scripts/test-stubs/AppLoggerStub.kt" \
+  "$REPO/scripts/test-stubs/RStub.kt" $TESTS "$TEST/ProductionSources.kt"
 
 # ── Run ──────────────────────────────────────────────────────────────────
 # The class list is derived from the DECLARED class names, not the file

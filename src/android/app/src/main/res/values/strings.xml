@@ -728,6 +728,8 @@
     <string name="sub_agent_roster_name">Name</string>
     <string name="sub_agent_roster_name_required">A name is required</string>
     <string name="sub_agent_roster_name_invalid">Use letters, digits, dashes and underscores, starting with a letter</string>
+    <string name="sub_agent_roster_name_duplicate">An agent with this name already exists</string>
+    <string name="sub_agent_roster_group_missing">Group no longer exists — pick another or clear to Any model</string>
     <string name="sub_agent_roster_description">When to delegate here</string>
     <string name="sub_agent_roster_description_count">%1$d characters — this is the only part the main agent sees</string>
     <string name="sub_agent_roster_builtin_locked">Name and description are fixed for the built-in agent</string>

@@ -109,10 +109,17 @@ class SubagentCheckpointRecoveryTest {
             // Orphan: a checkpoint with no terminal journal — the killed-run case.
             java.io.File(dir, "subagent-1.ckpt").writeText(ckpt(query = "orphan task"))
             // Journaled: the terminal path ran (or partially ran) — already recorded.
+            // [batch2] A COMMITTED journal carries the commit marker; a bare
+            // "# terminal record" without it is a torn write and must NOT
+            // suppress recovery (see SubagentCheckpointIntegrityTest).
             java.io.File(dir, "subagent-2.ckpt").writeText(ckpt(query = "journaled task"))
-            java.io.File(dir, "subagent-2.md").writeText("# terminal record")
+            java.io.File(dir, "subagent-2.md").writeText(
+                "# terminal record\n${SubagentCheckpointFormat.JOURNAL_COMMIT_MARKER}\n",
+            )
             // A journal WITHOUT a checkpoint is the normal completed case.
-            java.io.File(dir, "subagent-3.md").writeText("# terminal record")
+            java.io.File(dir, "subagent-3.md").writeText(
+                "# terminal record\n${SubagentCheckpointFormat.JOURNAL_COMMIT_MARKER}\n",
+            )
 
             val found = SubagentCheckpointFormat.scanDirectory(dir)
 

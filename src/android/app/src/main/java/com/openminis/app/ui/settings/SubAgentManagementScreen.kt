@@ -182,6 +182,7 @@ fun SubAgentManagementScreen(
     if (creating || editing != null) {
         SubAgentEditorDialog(
             initial = editing,
+            definitions = definitions,
             modelGroups = modelGroups,
             thinkingLevels = thinkingLevels,
             onDismiss = { creating = false; editing = null },
@@ -203,6 +204,7 @@ fun SubAgentManagementScreen(
 @Composable
 private fun SubAgentEditorDialog(
     initial: SubAgentDefinition?,
+    definitions: List<SubAgentDefinition>,
     onDismiss: () -> Unit,
     onSave: (SubAgentDefinition) -> Unit,
     modelGroups: List<ModelGroup>,
@@ -239,6 +241,12 @@ private fun SubAgentEditorDialog(
             name.isBlank() -> stringResource(R.string.sub_agent_roster_name_required)
             !name.matches(Regex("^[A-Za-z][A-Za-z0-9_-]*$")) ->
                 stringResource(R.string.sub_agent_roster_name_invalid)
+            // [batch2] Duplicate names used to save "successfully" and then
+            // vanish: SubAgentRoster.normalize silently drops the later
+            // entry. Refuse at the editor, same rule as minis-config's
+            // SubAgentsCollection.add, sharing nameKey folding.
+            SubAgentRoster.nameConflict(name, definitions, excludingId = initial?.id) ->
+                stringResource(R.string.sub_agent_roster_name_duplicate)
             else -> null
         }
     }
@@ -315,16 +323,30 @@ private fun SubAgentEditorDialog(
                 // [feat/subagent-roster-routing] The model group and the
                 // reasoning level. Both were stored in the data model and
                 // unreachable from the UI — and unread by the runtime.
-                if (modelGroups.isNotEmpty()) {
+                // [batch2] ALWAYS render the group control. Hiding it when
+                // modelGroups was empty made a dangling modelGroupId (group
+                // deleted elsewhere) invisible AND unfixable — the row kept
+                // routing to a dead group with no way to clear it.
+                run {
+                    val selectedGroup = modelGroups.firstOrNull { it.id == modelGroupId }
+                    // null id → Auto; known id → its name; unknown id → the
+                    // group is GONE (removeGroup does not clean subagent
+                    // references). Show that honestly instead of pretending
+                    // it is Auto while the runtime still resolves the dead id.
+                    val groupMissing = modelGroupId != null && selectedGroup == null
                     ExposedDropdownMenuBox(
                         expanded = groupExpanded,
                         onExpandedChange = { groupExpanded = it },
                     ) {
                         OutlinedTextField(
-                            value = modelGroups.firstOrNull { it.id == modelGroupId }?.name
-                                ?: stringResource(R.string.sub_agent_roster_any_model),
+                            value = when {
+                                groupMissing -> stringResource(R.string.sub_agent_roster_group_missing)
+                                else -> selectedGroup?.name
+                                    ?: stringResource(R.string.sub_agent_roster_any_model)
+                            },
                             onValueChange = {},
                             readOnly = true,
+                            isError = groupMissing,
                             label = { Text(stringResource(R.string.sub_agent_roster_model_group)) },
                             trailingIcon = {
                                 ExposedDropdownMenuDefaults.TrailingIcon(expanded = groupExpanded)

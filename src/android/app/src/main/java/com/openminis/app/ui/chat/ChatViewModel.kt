@@ -864,9 +864,11 @@ class ChatViewModel(
      * [feat/subagent-roster-routing] P2-11 — the chat-level delegation
      * spend, as one label for the UI.
      *
-     * Two states, both honest:
-     *  - the provider reported usage → the measured total;
-     *  - it reported nothing → the CEILING, marked "≤".
+     * Three states, all honest ([batch2-cost-caliber]):
+     *  - every run reported usage → the measured total ("X tok");
+     *  - some runs reported → the known sum, flagged with how many runs
+     *    stayed silent ("X tok reported (+K run(s) usage unknown)");
+     *  - nothing reported → the display ESTIMATE ("~N tok output est.").
      *
      * Null when nothing was delegated. Never "0" for an unknown total —
      * a silent provider must not masquerade as a free run.

@@ -346,6 +346,15 @@ class SubagentRunRegistry {
          * checklist under the task header on the detail page.
          */
         val taskPlan: List<String> = emptyList(),
+        /**
+         * [batch2] The artifacts directory the run ACTUALLY writes into
+         * (sandbox absolute path). A continuation inherits the previous
+         * run's directory, so it must not be re-derived from the run id —
+         * resume reads this field first. Empty until the runner stamps it
+         * (tests / restored snapshots); callers fall back to
+         * SubagentSkill.artifactsDirFor(id).
+         */
+        val workspaceDir: String = "",
     ) {
         val isActive: Boolean get() = status == RunStatus.RUNNING || status == RunStatus.QUEUED
         val isExecuting: Boolean get() = status == RunStatus.RUNNING
@@ -690,6 +699,12 @@ class SubagentRunRegistry {
     fun setJournalPath(runId: String, path: String?) {
         if (path.isNullOrEmpty()) return
         updateRun(runId) { if (it.journalPath == path) it else it.copy(journalPath = path) }
+    }
+
+    /** [batch2] Stamp the artifacts directory the run actually writes into. */
+    fun setWorkspaceDir(runId: String, dir: String) {
+        if (dir.isBlank()) return
+        updateRun(runId) { if (it.workspaceDir == dir) it else it.copy(workspaceDir = dir) }
     }
 
     /**

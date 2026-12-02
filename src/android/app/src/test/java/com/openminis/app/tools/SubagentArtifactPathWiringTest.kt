@@ -40,7 +40,7 @@ class SubagentArtifactPathWiringTest {
     fun `the success exit reconciles the delivered report`() {
         assertTrue(
             "the delivered text must be reconciled",
-            runner.contains("val deliveredText = reconcileArtifactPaths(reportText, artifacts, run.id)"),
+            runner.contains("val deliveredText = reconcileArtifactPaths(reportText, artifacts, run.id, artifactsDir)"),
         )
     }
 
@@ -50,7 +50,7 @@ class SubagentArtifactPathWiringTest {
      */
     @Test
     fun `every terminal exit reconciles the report`() {
-        val callSites = Regex("""reconcileArtifactPaths\((\w+), artifacts, run\.id\)""").findAll(runner)
+        val callSites = Regex("""reconcileArtifactPaths\((\w+), artifacts, run\.id(?:, artifactsDir)?\)""").findAll(runner)
             .map { it.groupValues[1] }
             .toList()
 

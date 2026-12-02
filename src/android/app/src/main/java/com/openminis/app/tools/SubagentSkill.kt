@@ -382,19 +382,24 @@ object SubagentSkill {
      * Rounds UP: a 61-second budget must allow one turn, not zero.
      */
     /**
-     * [feat/subagent-budget-hardening] Turn cap used for the COST ceiling
-     * shown to the user. The ledger's "≤ N tok" is a theoretical maximum;
-     * multiplying it by a 240-turn ceiling made a normal delegation read as
-     * a million-token commitment. 60 turns is the realistic upper bound for
-     * a single delegated task (15 min at the calibrated pace) and keeps the
-     * number honest without pretending it is a reservation.
+     * [feat/subagent-budget-hardening] Turn cap used for the COST estimate
+     * shown to the user. The ledger's "~N tok output est." is a display
+     * estimate, not a bound; multiplying it by a 240-turn ceiling made a
+     * normal delegation read as a million-token commitment. 60 turns is the
+     * realistic upper bound for a single delegated task (15 min at the
+     * calibrated pace) and keeps the number honest without pretending it is
+     * a reservation.
      */
     const val WORST_CASE_TURN_CAP = 60
 
     /**
-     * [feat/subagent-budget-hardening] The run's cost CEILING for display.
+     * [feat/subagent-budget-hardening] The run's cost ESTIMATE for display.
      * NOT a reservation: the token guard is inert today (see
-     * [MAX_TURNS_CEILING]); this only feeds the "≤ N tok" readout.
+     * [MAX_TURNS_CEILING]); this only feeds the "~N tok output est."
+     * readout. [batch2-cost-caliber] Output-only and capped at
+     * [WORST_CASE_TURN_CAP] turns, while a run may take up to
+     * [MAX_TURNS_CEILING] turns and the settled spend includes input
+     * tokens — hence an estimate, never a "≤" bound.
      */
     fun worstCaseTokensForBudget(maxTurns: Int, perTurnOutputCeiling: Int): Long =
         maxTurns.coerceIn(0, WORST_CASE_TURN_CAP).toLong() *

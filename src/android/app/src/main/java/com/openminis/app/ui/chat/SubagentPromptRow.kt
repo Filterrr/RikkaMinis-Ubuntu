@@ -94,9 +94,11 @@ fun SubagentPromptRow(
      * DELEGATION as a whole cost — and a chat that quietly spawned five
      * sub-agents looked identical to one that did not. The label states
      * what is actually known:
-     *  - the reported total, when the provider reported usage;
-     *  - otherwise the CEILING, marked with "≤" so it is never read as a
-     *    measurement;
+     *  - the reported total, when every run reported usage;
+     *  - the known sum plus a "usage unknown" flag for silent runs, when
+     *    only some runs reported;
+     *  - otherwise the display ESTIMATE, marked "~…output est." so it is
+     *    never read as a measurement;
      *  - and never "0" when the provider reported nothing — unknown is
      *    rendered as unknown.
      */

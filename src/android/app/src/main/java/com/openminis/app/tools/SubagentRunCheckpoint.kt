@@ -46,6 +46,7 @@ object SubagentRunCheckpoint {
     const val DIR = "/var/minis/workspace/.subagent"
 
     private const val HEADER_PREFIX = SubagentCheckpointFormat.HEADER_PREFIX
+    private const val HEADER_PREFIX_V2 = SubagentCheckpointFormat.HEADER_PREFIX_V2
 
     /** [T-subagent-ckpt-recovery] Cap on recovered runs named in one prompt. */
     private const val MAX_REPORTED = SubagentCheckpointFormat.MAX_REPORTED
@@ -61,6 +62,8 @@ object SubagentRunCheckpoint {
         turns: Int,
         lastTextPreview: String,
         context: Context? = null,
+        workspaceDir: String = "",
+        artifacts: List<String> = emptyList(),
     ): String? = runCatching {
         val sandboxPath = "$DIR/${run.id}.ckpt"
         val file = if (context != null) {
@@ -70,19 +73,26 @@ object SubagentRunCheckpoint {
         }
         file.parentFile?.mkdirs()
         // [fix/tool-output-env-redaction] Mask env-var values before the
-        // checkpoint lands on disk. The .ckpt holds the run's QUERY and the
-        // last turn's text preview — both of which can quote a secret the
-        // sub-agent just read from a file. The checkpoint is a durable,
-        // file_read-able recovery anchor, so it needs the same scrubbing
-        // the journal got in PR #79.
+        // checkpoint lands on disk — same scrubbing the journal got in PR #79.
         val secrets = SubagentJournalRedaction.currentSecretValues()
-        val header = HEADER_PREFIX +
-            listOf(run.skillId, run.skillName, run.query)
-                .joinToString("|") { oneLine(SubagentJournalRedaction.redact(it, secrets)).take(200) }
-        val progress = "t$turns|" +
-            java.time.Instant.now().toString() + "|" +
-            oneLine(SubagentJournalRedaction.redact(lastTextPreview, secrets)).take(300)
-        file.writeText(header + "\n" + progress + "\n")
+        fun scrub(s: String) = SubagentJournalRedaction.redact(s, secrets)
+        // [batch2] v2: versioned JSON body. The v1 pipe format truncated the
+        // task at 200 chars and broke on any '|' inside the query; JSON
+        // carries the FULL task (bounded), the real workspace, and the
+        // artifact list so recovery can continue instead of restarting blind.
+        val body = org.json.JSONObject()
+            .put("v", 2)
+            .put("runId", run.id)
+            .put("skillId", run.skillId)
+            .put("skillName", run.skillName)
+            .put("query", scrub(run.query).take(2000))
+            .put("workspaceDir", workspaceDir)
+            .put("turns", turns)
+            .put("maxTurns", run.maxTurns)
+            .put("artifacts", org.json.JSONArray(artifacts.map { scrub(it) }))
+            .put("lastTextPreview", scrub(lastTextPreview).take(1000))
+            .put("ts", java.time.Instant.now().toString())
+        file.writeText(HEADER_PREFIX_V2 + "\n" + body.toString() + "\n")
         sandboxPath
     }.getOrNull()
 

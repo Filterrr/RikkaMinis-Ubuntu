@@ -24,8 +24,24 @@ import java.io.File
  */
 internal object SubagentCheckpointFormat {
 
-    /** Prefix of the header line. */
+    /**
+     * [batch2] Commit marker. A journal is only a valid terminal record when
+     * this line is present — [SubagentCheckpointFormat] checks it instead of
+     * trusting the mere existence of a `.md` file. A torn write (process
+     * killed mid-write, disk full) leaves a file WITHOUT the marker, which
+     * recovery then treats as absent rather than complete.
+     *
+     * Lives HERE (the pure, JVM-compilable format object) rather than in
+     * [SubagentRunJournal], which imports PRootKernel and cannot be compiled
+     * by the local test harness. The journal writer references it.
+     */
+    const val JOURNAL_COMMIT_MARKER = "<!-- journal-complete -->"
+
+    /** Prefix of the header line (legacy v1 format). */
     const val HEADER_PREFIX = "ckpt-v1|"
+
+    /** [batch2] Prefix of the v2 header line; the body is JSON on line 2. */
+    const val HEADER_PREFIX_V2 = "ckpt-v2"
 
     /** Cap on recovered runs named in one prompt. */
     const val MAX_REPORTED = 5
@@ -34,14 +50,18 @@ internal object SubagentCheckpointFormat {
     data class InterruptedRun(val name: String, val note: String)
 
     /**
-     * Render a human/agent-readable recovery summary from a checkpoint
-     * file's raw text. Returns null when the file is missing or malformed
-     * (no header line) — callers should treat that as "no checkpoint".
+     * [batch2] Render a recovery summary from a checkpoint file's raw text.
+     * Supports v2 (JSON body, full task + workspace + artifacts) and the
+     * legacy v1 pipe format. Returns null when missing/malformed.
      */
     fun resumeNote(ckptText: String?): String? {
         if (ckptText.isNullOrBlank()) return null
         val lines = ckptText.lines().filter { it.isNotBlank() }
-        val header = lines.firstOrNull()?.takeIf { it.startsWith(HEADER_PREFIX) } ?: return null
+        val first = lines.firstOrNull() ?: return null
+        if (first.startsWith(HEADER_PREFIX_V2)) {
+            return resumeNoteV2(lines.getOrNull(1))
+        }
+        val header = first.takeIf { it.startsWith(HEADER_PREFIX) } ?: return null
         val parts = header.removePrefix(HEADER_PREFIX).split('|')
         val skillId = parts.getOrNull(0).orEmpty()
         val skillName = parts.getOrNull(1).orEmpty()
@@ -54,6 +74,35 @@ internal object SubagentCheckpointFormat {
             if (progress.isNotBlank()) appendLine("- progress: $progress")
             appendLine("- the run died before producing a terminal report; resume by re-spawning " +
                 "the skill with this context, or read any partial artifacts it listed.")
+        }.trim()
+    }
+
+    /** [batch2] v2 JSON body → recovery note with the FULL evidence set. */
+    private fun resumeNoteV2(jsonLine: String?): String? {
+        if (jsonLine.isNullOrBlank()) return null
+        val obj = runCatching { org.json.JSONObject(jsonLine) }.getOrNull() ?: return null
+        val skillId = obj.optString("skillId")
+        val skillName = obj.optString("skillName")
+        val query = obj.optString("query")
+        val workspaceDir = obj.optString("workspaceDir")
+        val turns = obj.optInt("turns")
+        val maxTurns = obj.optInt("maxTurns")
+        val preview = obj.optString("lastTextPreview")
+        val artifacts = runCatching {
+            val arr = obj.optJSONArray("artifacts") ?: org.json.JSONArray()
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+        }.getOrDefault(emptyList())
+        return buildString {
+            appendLine("[sub-agent interrupted mid-run — checkpoint recovered]")
+            appendLine("- skill: $skillName (id: $skillId)")
+            if (query.isNotBlank()) appendLine("- task: $query")
+            appendLine("- progress: turn $turns/$maxTurns completed before process death")
+            if (workspaceDir.isNotBlank()) appendLine("- workspace: $workspaceDir")
+            if (artifacts.isNotEmpty()) appendLine("- artifacts already written: ${artifacts.joinToString(", ")}")
+            if (preview.isNotBlank()) appendLine("- last output: $preview")
+            appendLine("- this is an INTERRUPTED scene, not a terminal result. Re-spawn the skill ")
+            appendLine("  with the task above; verify the listed artifacts first and continue from ")
+            appendLine("  where it stopped instead of redoing completed work.")
         }.trim()
     }
 
@@ -76,14 +125,17 @@ internal object SubagentCheckpointFormat {
         if (!dir.isDirectory) return emptyList()
         val files = dir.listFiles()?.filter { it.isFile } ?: return emptyList()
         if (files.isEmpty()) return emptyList()
-        // Journal presence decides. The terminal paths write `<runId>.md` and
-        // THEN sweep the checkpoint; finding both means the process died
-        // between the two writes (or the sweep failed) — the journal already
-        // carries the complete record, so reporting it again as "interrupted"
-        // would duplicate context for no gain. Only a checkpoint with NO
-        // journal describes a run whose findings would otherwise be lost.
+        // Journal presence decides — but [batch2] only a COMMITTED journal
+        // counts. A torn write (killed mid-write, disk full) leaves a .md
+        // without the commit marker; treating that as "already reported"
+        // would hide the checkpoint and lose the run's findings.
         val journalIds = files
-            .filter { it.name.endsWith(".md") }
+            .filter { it.name.endsWith(".md") && !it.name.endsWith(".tmp") }
+            .filter { f ->
+                runCatching {
+                    f.readText().contains(SubagentCheckpointFormat.JOURNAL_COMMIT_MARKER)
+                }.getOrDefault(false)
+            }
             .map { it.name.removeSuffix(".md") }
             .toSet()
         return files

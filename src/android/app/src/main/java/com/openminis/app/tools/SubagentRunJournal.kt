@@ -41,6 +41,15 @@ object SubagentRunJournal {
     const val DIR = "/var/minis/workspace/.subagent"
 
     /**
+     * [batch2] Commit marker. A journal is only a valid terminal record when
+     * this line is present — [SubagentCheckpointFormat] checks it instead of
+     * trusting the mere existence of a `.md` file. A torn write (process
+     * killed mid-write, disk full) leaves a file WITHOUT the marker, which
+     * recovery then treats as absent rather than complete.
+     */
+    internal const val COMMIT_MARKER: String = SubagentCheckpointFormat.JOURNAL_COMMIT_MARKER
+
+    /**
      * [fix/subagent-journal-navigability] Per-section output budgets.
      *
      * The journal had NO bound at all: a 40-turn run measured 283 KB, and the
@@ -78,7 +87,17 @@ object SubagentRunJournal {
             java.io.File(sandboxPath)
         }
         file.parentFile?.mkdirs()
-        file.writeText(render(run, terminal, resultText, turns, error, artifacts))
+        // [batch2] Atomic commit: write the FULL body (commit marker LAST)
+        // to a sibling temp file, then rename over the target. A crash
+        // mid-write leaves either no file or the old one — never a torn
+        // journal that recovery would mistake for a complete record.
+        val tmp = java.io.File(file.parentFile, "${file.name}.tmp")
+        tmp.writeText(render(run, terminal, resultText, turns, error, artifacts) + "\n" + COMMIT_MARKER + "\n")
+        if (!tmp.renameTo(file)) {
+            // renameTo can fail across some mounts; fall back to copy+delete.
+            tmp.copyTo(file, overwrite = true)
+            tmp.delete()
+        }
         sandboxPath
     }.getOrNull()
 
