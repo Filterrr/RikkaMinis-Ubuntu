@@ -10,9 +10,10 @@ import com.openminis.app.data.ScheduledTask
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.provider.LLMProvider
 import com.openminis.app.provider.ProviderFactory
-import com.openminis.app.tools.AgentToolDefinition
+import com.openminis.app.data.model.AgentToolDefinition
 import com.openminis.app.tools.AgentTools
 import com.openminis.app.tools.SubagentOrchestration
+import com.openminis.app.tools.SubagentOrchestrationTools
 import com.openminis.app.tools.SubagentRunRegistry
 import com.openminis.app.tools.SubagentRunner
 import com.openminis.app.tools.SubagentScheduler
@@ -246,15 +247,24 @@ internal object ScheduledAgentRunner {
             app.skillRepository.isEnabledForSession(skillId, sessionId)
 
         /**
-         * [feat/scheduled-agent] No sub-agents inside a scheduled run: the
-         * switch that removes spawn_agent from the schema. A nightly job that
-         * spawns more agents is a cost incident waiting to happen.
+         * [feat/scheduled-agent] No sub-agents inside a scheduled run. The
+         * runner ALSO filters the schema by the profile's capabilities
+         * (spawn_agent is forbidden there), but a nightly job must not fan
+         * out even if a future profile grows the capability — so the names
+         * are removed here explicitly. `makeAgentTools(subagentEnabled=…)`
+         * lands with the master-switch branch; this filter does not depend
+         * on it.
          */
         override fun agentTools(): List<AgentToolDefinition> =
-            AgentTools.makeAgentTools(
-                memoryEnabled = true,
-                subagentEnabled = false,
-            )
+            AgentTools.makeAgentTools(memoryEnabled = true).filterNot { def ->
+                def.name == SubagentSkill.NAME ||
+                    def.name == SubagentOrchestrationTools.JOIN_NAME ||
+                    def.name == SubagentOrchestrationTools.WAIT_ANY_NAME ||
+                    def.name == SubagentOrchestrationTools.CANCEL_NAME ||
+                    def.name == SubagentOrchestrationTools.STATUS_NAME ||
+                    def.name == SubagentOrchestrationTools.STEER_NAME ||
+                    def.name == "list_agents"
+            }
 
         override fun currentProvider(): LLMProvider = provider
 

@@ -158,7 +158,7 @@ class ScheduledAgentTaskTest {
         assertTrue(runner.contains("withTimeoutOrNull(HARD_TIMEOUT_MS)"))
         assertTrue(
             "a scheduled run must not spawn sub-agents",
-            runner.contains("subagentEnabled = false"),
+            runner.contains("SubagentSkill.NAME") && runner.contains("filterNot"),
         )
         assertTrue(
             "the run is recorded in the dedicated chat",
