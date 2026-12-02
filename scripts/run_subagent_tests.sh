@@ -110,6 +110,8 @@ for f in \
   tools/SubagentWorkingMemory.kt \
   tools/SubagentTokenBudget.kt \
   data/model/SubAgentDefinition.kt \
+  data/ScheduledTaskStore.kt \
+  scheduled/ScheduledTaskFormat.kt \
   tools/SubagentSourceText.kt \
   tools/SubagentStatus.kt \
   tools/SubagentSteer.kt \

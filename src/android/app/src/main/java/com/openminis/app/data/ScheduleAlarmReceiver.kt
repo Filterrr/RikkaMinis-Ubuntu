@@ -13,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.openminis.app.MainActivity
 import com.openminis.app.R
 import com.openminis.app.logging.AppLogger
+import com.openminis.app.scheduled.ScheduledAgentService
 
 /**
  * [T-scheduled-tasks] 闹钟到点后的出口。
@@ -42,6 +43,22 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
         if (!task.enabled) return
 
         try {
+            if (task.mode == ScheduledTask.MODE_AGENT) {
+                // [feat/scheduled-agent] The run itself happens in a
+                // foreground service. Daily tasks advance NOW so a crash in
+                // the service cannot lose tomorrow's slot; one-shot tasks
+                // stay in the store until the service records the outcome
+                // (it removes them afterwards).
+                if (task.daily) {
+                    var next = task.triggerAtMillis + DAY_MS
+                    while (next <= System.currentTimeMillis()) next += DAY_MS
+                    val updated = task.copy(triggerAtMillis = next)
+                    ScheduledTaskStore.upsert(context, updated)
+                    ScheduledTaskScheduler.schedule(context, updated)
+                }
+                ScheduledAgentService.start(context, task.id)
+                return
+            }
             if (task.daily) {
                 // 设备关机 / 长时间休眠后 triggerAt 可能已过期很久：
                 // 一路推进到下一个未来时刻，而不是补跑一串过去的日子。

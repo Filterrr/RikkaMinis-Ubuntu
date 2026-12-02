@@ -1231,6 +1231,13 @@
     <string name="settings_token_budget_footer">A notice is shown once per run when the total crosses this. It never stops the run — a long task is allowed to be long; this just makes the cost visible.</string>
     <string name="scheduled_tasks_channel">Scheduled tasks</string>
     <string name="scheduled_tasks_channel_desc">Reminders from tasks you scheduled</string>
+    <string name="scheduled_agent_running">Scheduled task running</string>
+    <string name="scheduled_agent_running_desc">The agent is working on a scheduled task</string>
+    <string name="scheduled_agent_channel_running">Scheduled task in progress</string>
+    <string name="scheduled_agent_channel_running_desc">Shown while a scheduled agent task is running</string>
+    <string name="scheduled_agent_channel_results">Scheduled task results</string>
+    <string name="scheduled_agent_channel_results_desc">Outcome of a scheduled agent task</string>
+    <string name="scheduled_agent_no_output">Finished without a written report</string>
     <string name="subagent_builtin_badge">built-in</string>
     <string name="session_search_title">Search this chat</string>
     <string name="session_search_hint">Find text in every message…</string>

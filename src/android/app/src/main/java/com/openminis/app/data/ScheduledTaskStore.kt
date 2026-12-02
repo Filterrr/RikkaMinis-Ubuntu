@@ -16,26 +16,61 @@ import java.util.UUID
  * 第一版只做 `mode = "notify"`：到点发一条带 prompt 的通知，点一下进会话并
  * 预填。**没有** headless 自动执行——那需要一个不依赖 ChatViewModel 的 turn
  * 运行器，是独立的一整块；字段先留着，免得以后改数据模型。
+ *
+ * [feat/scheduled-agent] `mode = "agent"` 现在落地了：到点由
+ * [com.openminis.app.scheduled.ScheduledAgentService] 在后台跑一轮真正的
+ * agent（复用 SubagentRunner 的循环与工具），结果写进专用的"定时任务"会话并
+ * 发一条通知。见 [MODE_AGENT]。
  */
 data class ScheduledTask(
     val id: String,
     val label: String,
     /** 到点时要送进会话的提示词。 */
     val prompt: String,
-    /** 目标会话；null = 新建草稿。 */
+    /** 目标会话；null = 新建草稿（MODE_NOTIFY 时）/ 定时任务专用会话（MODE_AGENT）。 */
     val sessionId: String? = null,
     /** 下一次触发（epoch ms）。 */
     val triggerAtMillis: Long,
     /** true = 每天同一时刻重复；false = 一次性。 */
     val daily: Boolean = false,
-    /** 执行方式。目前只有 "notify"。 */
+    /** 执行方式：MODE_NOTIFY 只提醒；MODE_AGENT 到点自动跑 agent。 */
     val mode: String = MODE_NOTIFY,
     val enabled: Boolean = true,
+    /** [feat/scheduled-agent] 上次自动执行的时间（0 = 从未执行）。 */
+    val lastRunAtMillis: Long = 0L,
+    /** [feat/scheduled-agent] 上次执行结果：STATUS_OK / STATUS_FAILED。 */
+    val lastStatus: String = "",
+    /** [feat/scheduled-agent] 上次结果的一句话摘要（有界）。 */
+    val lastSummary: String = "",
+    /** [feat/scheduled-agent] MODE_AGENT 的单次墙钟预算（分钟，1..30）。 */
+    val maxMinutes: Int = 10,
 ) {
     companion object {
         const val MODE_NOTIFY = "notify"
+
+        /**
+         * [feat/scheduled-agent] 到点自动执行：后台跑一轮 agent，结果写进
+         * 定时任务会话 + 通知。用户预授权 = 建任务这个动作本身。
+         */
+        const val MODE_AGENT = "agent"
+
+        const val STATUS_OK = "ok"
+        const val STATUS_FAILED = "failed"
         const val MAX_PROMPT_CHARS = 2000
+        const val MAX_SUMMARY_CHARS = 240
         const val MAX_TASKS = 50
+
+        /** [feat/scheduled-agent] Budget bounds for one automatic run. */
+        const val MIN_AGENT_MINUTES = 1
+        const val MAX_AGENT_MINUTES = 30
+        const val DEFAULT_AGENT_MINUTES = 10
+
+        fun clampAgentMinutes(raw: Int): Int =
+            raw.coerceIn(MIN_AGENT_MINUTES, MAX_AGENT_MINUTES)
+
+        /** 未知/损坏的 mode 一律回落到 notify：宁可只提醒，也不擅自跑 agent。 */
+        fun normalizeMode(raw: String?): String =
+            if (raw?.trim()?.equals(MODE_AGENT, ignoreCase = true) == true) MODE_AGENT else MODE_NOTIFY
     }
 }
 
@@ -99,8 +134,16 @@ internal object ScheduledTaskStore {
                 sessionId = o.optString("sessionId", "").trim().takeIf { it.isNotEmpty() },
                 triggerAtMillis = o.optLong("triggerAtMillis", 0L),
                 daily = o.optBoolean("daily", false),
-                mode = o.optString("mode", ScheduledTask.MODE_NOTIFY),
+                mode = ScheduledTask.normalizeMode(o.optString("mode", ScheduledTask.MODE_NOTIFY)),
                 enabled = o.optBoolean("enabled", true),
+                lastRunAtMillis = o.optLong("lastRunAtMillis", 0L),
+                lastStatus = o.optString("lastStatus", "").trim(),
+                lastSummary = o.optString("lastSummary", "")
+                    .trim()
+                    .take(ScheduledTask.MAX_SUMMARY_CHARS),
+                maxMinutes = ScheduledTask.clampAgentMinutes(
+                    o.optInt("maxMinutes", ScheduledTask.DEFAULT_AGENT_MINUTES),
+                ),
             )
         }
     }.getOrDefault(emptyList())
@@ -117,7 +160,11 @@ internal object ScheduledTaskStore {
                     .put("triggerAtMillis", t.triggerAtMillis)
                     .put("daily", t.daily)
                     .put("mode", t.mode)
-                    .put("enabled", t.enabled),
+                    .put("enabled", t.enabled)
+                    .put("lastRunAtMillis", t.lastRunAtMillis)
+                    .put("lastStatus", t.lastStatus)
+                    .put("lastSummary", t.lastSummary)
+                    .put("maxMinutes", t.maxMinutes),
             )
         }
         return arr

@@ -14743,11 +14743,13 @@ Environment variables:
     }
 
     /**
-     * [T-scheduled-tasks] 定时提醒的增删查。
+     * [T-scheduled-tasks] 定时任务的增删查 + 立即执行。
      *
      * 只写数据 + 排闹钟；到点的行为在 [com.openminis.app.data.ScheduleAlarmReceiver]
-     * 里（发通知 + 深链预填）。**这里不启动任何 agent**——无人值守执行需要
-     * 一套独立的 turn 运行器，还没做，也绝不能假装做了。
+     * 里。[feat/scheduled-agent] `mode=agent` 的任务由
+     * [com.openminis.app.scheduled.ScheduledAgentService] 在后台跑一轮真正的
+     * agent（复用 SubagentRunner），结果写进"定时任务"会话并发通知；
+     * `mode=notify` 仍然只是到点提醒 + 深链预填。
      */
     private fun executeScheduleTaskTool(argsJson: String): ToolExecutionResult {
         val args = try { JSONObject(argsJson) } catch (_: Exception) { JSONObject() }
@@ -14780,6 +14782,15 @@ Environment variables:
                         false,
                     )
                 }
+                val mode = com.openminis.app.data.ScheduledTask.normalizeMode(
+                    args.optString("mode", com.openminis.app.data.ScheduledTask.MODE_AGENT),
+                )
+                val maxMinutes = com.openminis.app.data.ScheduledTask.clampAgentMinutes(
+                    args.optInt(
+                        "max_minutes",
+                        com.openminis.app.data.ScheduledTask.DEFAULT_AGENT_MINUTES,
+                    ),
+                )
                 val task = com.openminis.app.data.ScheduledTask(
                     id = store.newId(),
                     label = args.optString("label", "").trim().ifBlank { prompt.take(40) },
@@ -14787,16 +14798,25 @@ Environment variables:
                     sessionId = args.optString("session_id", "").trim().takeIf { it.isNotEmpty() },
                     triggerAtMillis = triggerAt,
                     daily = daily,
+                    mode = mode,
+                    maxMinutes = maxMinutes,
                 )
                 store.upsert(context, task)
                 scheduler.schedule(context, task)
                 val exact = if (scheduler.canScheduleExact(context)) "exact" else
                     "inexact (no exact-alarm permission — the system may delay it)"
+                val how = if (mode == com.openminis.app.data.ScheduledTask.MODE_AGENT) {
+                    "At that time the agent runs the task by itself (budget ${task.maxMinutes} min) " +
+                        "with shell/file/browser tools; the report goes into the " +
+                        "'⏰ Scheduled tasks' chat and a notification carries the outcome. " +
+                        "Nobody needs to be present."
+                } else {
+                    "At that time a notification appears; tapping it opens a chat with the " +
+                        "prompt pre-filled. The agent does not run by itself."
+                }
                 ToolExecutionResult(
                     "Scheduled '${task.label}' for ${formatScheduleTime(triggerAt)}" +
-                        (if (daily) " (repeats daily)" else "") + ". Alarm: $exact. " +
-                        "At that time a notification appears; tapping it opens a chat with the " +
-                        "prompt pre-filled. The agent does not run by itself.",
+                        (if (daily) " (repeats daily)" else "") + ". Alarm: $exact. " + how,
                     true,
                 )
             }
@@ -14808,12 +14828,40 @@ Environment variables:
                 } else {
                     ToolExecutionResult(
                         tasks.joinToString("\n") { t ->
+                            val kind = if (t.mode == com.openminis.app.data.ScheduledTask.MODE_AGENT) {
+                                "agent"
+                            } else {
+                                "notify"
+                            }
+                            val last = when (t.lastStatus) {
+                                com.openminis.app.data.ScheduledTask.STATUS_OK -> " · last run ok"
+                                com.openminis.app.data.ScheduledTask.STATUS_FAILED -> " · last run FAILED"
+                                else -> ""
+                            }
                             "- ${t.id} · ${formatScheduleTime(t.triggerAtMillis)}" +
-                                (if (t.daily) " (daily)" else "") + " · ${t.label}"
+                                (if (t.daily) " (daily)" else "") + " · $kind · ${t.label}" + last +
+                                t.lastSummary.takeIf { it.isNotBlank() }?.let { s -> "\n    ↳ $s" }.orEmpty()
                         },
                         true,
                     )
                 }
+            }
+
+            "run_now" -> {
+                val id = args.optString("task_id", "").trim()
+                if (id.isEmpty()) {
+                    return ToolExecutionResult("Error: 'task_id' is required for action=run_now", false)
+                }
+                val task = store.load(context).firstOrNull { it.id == id }
+                    ?: return ToolExecutionResult("No scheduled task with id '$id'.", false)
+                // run_now is an explicit user request: force agent mode for
+                // THIS execution even on a notify task.
+                com.openminis.app.scheduled.ScheduledAgentService.start(context, task.id, manual = true)
+                ToolExecutionResult(
+                    "Started '${task.label}' now as a background agent run. The result lands in " +
+                        "the '⏰ Scheduled tasks' chat and in a notification.",
+                    true,
+                )
             }
 
             "remove" -> {
@@ -14833,7 +14881,7 @@ Environment variables:
             }
 
             else -> ToolExecutionResult(
-                "Error: unknown action '$action'. Use add | list | remove.",
+                "Error: unknown action '$action'. Use add | list | remove | run_now.",
                 false,
             )
         }
