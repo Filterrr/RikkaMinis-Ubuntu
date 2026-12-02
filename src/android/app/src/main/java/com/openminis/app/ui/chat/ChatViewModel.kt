@@ -1209,6 +1209,19 @@ class ChatViewModel(
     }
 
     /**
+     * [feat/subagent-master-switch] Second line of defence: the schema hides
+     * the tools, but a stale tool_use (e.g. a message composed before the
+     * switch flipped) must be refused with a pointer to the setting instead
+     * of silently spawning.
+     */
+    private fun subagentDisabledResult() = ToolExecutionResult(
+        "Sub-agent delegation is turned off in Settings → Sub-agents. " +
+            "Do the work inline, or ask the user to enable the switch.",
+        false,
+        toolTitle = "Sub-agents disabled",
+    )
+
+    /**
      * [batch3-user-controls] Queue a USER course correction for a running
      * sub-agent — the detail page's steer box. Same mailbox the model's
      * `steer_subagent` tool writes to, so both paths obey the same cap and
@@ -1252,6 +1265,11 @@ class ChatViewModel(
      * progress lands in the same run list.
      */
     fun resumeSubagentRun(runId: String): String {
+        // [feat/subagent-master-switch] A user-initiated continuation is
+        // still a spawn; the master switch applies to it too.
+        if (!com.openminis.app.data.SubagentFeaturePrefs.isEnabled()) {
+            return "Sub-agents are turned off in Settings → Sub-agents. Enable the switch first."
+        }
         val run = subagentRunRegistry.runs.value.firstOrNull { it.id == runId }
             ?: return "That sub-agent run is no longer available."
         if (run.isActive) {
@@ -1910,6 +1928,9 @@ class ChatViewModel(
             searchHintProvider = {
                 com.openminis.app.browser.BrowserSearchPrefs.agentHint(context)
             },
+            // [feat/subagent-master-switch] Recomputed per read, so flipping
+            // the setting applies on the next request without a VM rebuild.
+            subagentEnabled = com.openminis.app.data.SubagentFeaturePrefs.isEnabled(),
         )
 
     /**
@@ -11023,7 +11044,14 @@ class ChatViewModel(
                 // pill (tap → second-level detail page). [T-subagent-orchestration]
                 // pass the batch group id so join/wait/cancel can address the
                 // whole spawn batch.
-                SubagentSkill.NAME -> subagentRunner.executeSpawnAgent(argsJson, toolId, spawnGroupId)
+                // [feat/subagent-master-switch] The schema already hides these
+                // when the switch is off; this is the second line of defence
+                // for a stale/forced call.
+                SubagentSkill.NAME -> if (!com.openminis.app.data.SubagentFeaturePrefs.isEnabled()) {
+                    subagentDisabledResult()
+                } else {
+                    subagentRunner.executeSpawnAgent(argsJson, toolId, spawnGroupId)
+                }
                 // [T-subagent-orchestration] join / wait-any / cancel for
                 // detached spawns. Parent-only — sub-agents can't reach here.
                 SubagentOrchestrationTools.JOIN_NAME,
@@ -11031,7 +11059,11 @@ class ChatViewModel(
                 SubagentOrchestrationTools.CANCEL_NAME,
                 SubagentOrchestrationTools.STATUS_NAME,
                 SubagentOrchestrationTools.STEER_NAME,
-                -> subagentRunner.executeOrchestrationTool(name, argsJson)
+                -> if (!com.openminis.app.data.SubagentFeaturePrefs.isEnabled()) {
+                    subagentDisabledResult()
+                } else {
+                    subagentRunner.executeOrchestrationTool(name, argsJson)
+                }
                 else -> ToolExecutionResult("Unknown tool: $name", false)
             }
         } finally {

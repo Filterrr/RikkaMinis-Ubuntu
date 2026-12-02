@@ -46,6 +46,13 @@ object AgentTools {
          * `max_minutes` question, built from this chat's finished runs.
          */
         durationHint: String = "",
+        /**
+         * [feat/subagent-master-switch] When false, the whole sub-agent
+         * surface is removed from the schema: spawn_agent, the orchestration
+         * tools and list_agents. The model cannot choose a capability it
+         * cannot see; the dispatcher ALSO refuses a forced call.
+         */
+        subagentEnabled: Boolean = true,
     ): List<AgentToolDefinition> = buildList {
         add(shellExecuteDefinition())
         add(FileReadTool.definition())
@@ -94,20 +101,24 @@ object AgentTools {
         // Always exposed — the sub-agent's own tool set is filtered inside
         // SubagentSkill.buildFilteredTools (spawn_agent itself is FORBIDDEN
         // there, so recursion is structurally impossible).
-        add(SubagentSkill.definition(modelCatalogHint, groupHint, rosterHint, durationHint))
-        // [T-subagent-orchestration] Parent-side orchestration: join / wait-any
-        // / cancel for detached spawns. Sub-agents never see these (capability
-        // catalog + FORBIDDEN_TOOLS fail closed twice).
-        add(SubagentOrchestrationTools.joinDefinition())
-        add(SubagentOrchestrationTools.waitAnyDefinition())
-        add(SubagentOrchestrationTools.cancelDefinition())
-        // [port/upstream-subagent-status] Read-only snapshot of the runs.
-        add(SubagentOrchestrationTools.statusDefinition())
-        // [port/upstream-subagent-steer] Course correction for a running run.
-        add(SubagentOrchestrationTools.steerDefinition())
-        // [T-agent-profiles] Live roster: built-in profiles + installed
-        // sub-agent skills. Replaces the rosterHint snapshot that drifts.
-        add(AgentProfiles.definition())
+        // [feat/subagent-master-switch] …unless the user turned the whole
+        // subsystem off. Then NONE of these definitions reach the model.
+        if (subagentEnabled) {
+            add(SubagentSkill.definition(modelCatalogHint, groupHint, rosterHint, durationHint))
+            // [T-subagent-orchestration] Parent-side orchestration: join / wait-any
+            // / cancel for detached spawns. Sub-agents never see these (capability
+            // catalog + FORBIDDEN_TOOLS fail closed twice).
+            add(SubagentOrchestrationTools.joinDefinition())
+            add(SubagentOrchestrationTools.waitAnyDefinition())
+            add(SubagentOrchestrationTools.cancelDefinition())
+            // [port/upstream-subagent-status] Read-only snapshot of the runs.
+            add(SubagentOrchestrationTools.statusDefinition())
+            // [port/upstream-subagent-steer] Course correction for a running run.
+            add(SubagentOrchestrationTools.steerDefinition())
+            // [T-agent-profiles] Live roster: built-in profiles + installed
+            // sub-agent skills. Replaces the rosterHint snapshot that drifts.
+            add(AgentProfiles.definition())
+        }
         if (memoryEnabled) {
             add(memoryWriteDefinition())
             add(memoryGetDefinition())

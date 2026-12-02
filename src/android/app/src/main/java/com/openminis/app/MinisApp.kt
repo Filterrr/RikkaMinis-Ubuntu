@@ -326,6 +326,8 @@ class MinisApp : Application(), ImageLoaderFactory {
         // chat-global cap on concurrent sub-agent runs. Read by the chat
         // layer at init, so it must be warm before the first chat starts.
         com.openminis.app.data.SubagentConcurrencyPrefs.prime(this)
+        // [feat/subagent-master-switch] The whole-subsystem on/off switch.
+        com.openminis.app.data.SubagentFeaturePrefs.prime(this)
 
         // [P2-9-conditional-etag] FilesDir-backed ETag store for the
         // update checker's conditional GETs (304 → UpToDate without
