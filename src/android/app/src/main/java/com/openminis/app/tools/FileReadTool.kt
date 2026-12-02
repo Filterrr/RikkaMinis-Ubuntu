@@ -5,14 +5,13 @@ import com.openminis.app.data.model.AgentToolDefinition
 import com.openminis.app.data.model.AgentToolParam
 import com.openminis.app.sandbox.PRootKernel
 import org.json.JSONObject
-import java.io.File
 
 object FileReadTool {
     const val NAME = "file_read"
 
     fun definition(): AgentToolDefinition = AgentToolDefinition(
         name = NAME,
-        description = "Read a file from the Linux filesystem. Faster than shell_execute for reading files — no shell overhead. Returns file content with metadata. Rejects binary files.",
+        description = "Read a file from the Linux filesystem. Returns content with metadata and sha256 of the complete original bytes (including BOM and line endings), even for paginated/truncated or binary results. Rejects binary display.",
         parameters = mapOf(
             "tool_title" to AgentToolParam("string", "A concise 5-10 word summary of what this tool call does, shown to the user (e.g. 'Read Python script contents', 'Check system configuration file'). Use the same language as the user."),
             "path" to AgentToolParam("string", "Absolute Linux path to read (e.g. /var/minis/workspace/data.csv)"),
@@ -43,74 +42,63 @@ object FileReadTool {
             // full file size so it can paginate with offset/lines if needed.
             // iOS mirrors this cap in AIChatViewModel.executeFileRead.
             val MAX_LENGTH_HARD_CAP = 80_000
-            val maxLength = args.optInt("max_length", 15000).coerceAtMost(MAX_LENGTH_HARD_CAP)
+            val maxLength = args.optInt("max_length", 15000).coerceIn(1, MAX_LENGTH_HARD_CAP)
             val direction = args.optString("direction", "head")
 
             if (path.isBlank()) {
                 return ToolExecutionResult("Error: 'path' is required", false, toolTitle = toolTitle)
             }
 
+            FileTransactions.requireAbsolute(path)
+
             // T123: per-session resolver — see FileWriteTool for rationale.
             val file = PRootKernel.resolveSessionHostPath(sessionId, path, context)
                 ?: return ToolExecutionResult("Error: Cannot resolve path: $path", false, toolTitle = toolTitle)
 
-            if (!file.exists()) {
-                return ToolExecutionResult("Error: File not found: $path", false, toolTitle = toolTitle)
-            }
-
-            if (file.isDirectory) {
-                return ToolExecutionResult("Error: Path is a directory: $path", false, toolTitle = toolTitle)
-            }
-
-            val size = file.length()
-
-            // Binary detection: check first 8192 bytes for null bytes
-            val isBinary = file.inputStream().use { input ->
-                val buf = ByteArray(minOf(8192, size.toInt()))
-                val read = input.read(buf)
-                if (read > 0) buf.take(read).any { it == 0.toByte() } else false
-            }
-
-            if (isBinary) {
-                return ToolExecutionResult(
-                    "[$path | $size bytes | binary file — cannot display contents]",
-                    true, toolTitle = toolTitle
-                )
-            }
-
-            val allLines = file.readLines()
-            val totalLines = allLines.size
-
-            val requestedLines = if (args.has("lines")) args.optInt("lines") else null
-
-            val selectedLines = if (direction == "tail") {
-                val count = requestedLines ?: totalLines
-                val start = (totalLines - count).coerceAtLeast(0)
-                allLines.subList(start, totalLines)
-            } else {
-                val start = (offset - 1).coerceIn(0, totalLines)
-                val end = if (requestedLines != null) {
-                    (start + requestedLines).coerceAtMost(totalLines)
-                } else {
-                    totalLines
+            FileTransactions.withLocks(listOf(file)) { locked ->
+                val original = FileTransactions.readExisting(locked.single())
+                    ?: return@withLocks ToolExecutionResult("Error: File not found: $path", false, toolTitle = toolTitle)
+                val size = original.size
+                val hash = FileTransactions.sha256(original)
+                if (original.take(8192).any { it == 0.toByte() }) {
+                    return@withLocks ToolExecutionResult(
+                        "[$path | $size bytes | sha256=$hash | binary file — cannot display contents]",
+                        true, toolTitle = toolTitle)
                 }
-                allLines.subList(start, end)
-            }
+                val allLines = original.toString(Charsets.UTF_8).reader().buffered().readLines()
+                val totalLines = allLines.size
 
-            val showStart = if (direction == "tail") {
-                (totalLines - selectedLines.size) + 1
-            } else {
-                offset
-            }
-            val showEnd = showStart + selectedLines.size - 1
+                val requestedLines = if (args.has("lines")) args.optInt("lines").coerceAtLeast(0) else null
 
-            var content = selectedLines.joinToString("\n")
-            if (content.length > maxLength) {
-                content = content.take(maxLength) + "\n... (truncated)"
-            }
+                val selectedLines = if (direction == "tail") {
+                    val count = requestedLines ?: totalLines
+                    val start = (totalLines - count).coerceAtLeast(0)
+                    allLines.subList(start, totalLines)
+                } else {
+                    val start = (offset - 1).coerceIn(0, totalLines)
+                    val end = if (requestedLines != null) {
+                        (start.toLong() + requestedLines).coerceAtMost(totalLines.toLong()).toInt()
+                    } else {
+                        totalLines
+                    }
+                    allLines.subList(start, end)
+                }
 
-            val header = "[$path | $size bytes | $totalLines lines | showing $showStart-$showEnd of $totalLines]"
-            ToolExecutionResult("$header\n$content", true, toolTitle = toolTitle)
+                val showStart = if (direction == "tail") {
+                    (totalLines - selectedLines.size) + 1
+                } else {
+                    offset
+                }
+                val showEnd = showStart + selectedLines.size - 1
+
+                var content = selectedLines.joinToString("\n")
+                if (content.length > maxLength) {
+                    content = content.take(maxLength) + "\n... (truncated)"
+                }
+
+                val header = "[$path | $size bytes | sha256=$hash | $totalLines lines | showing $showStart-$showEnd of $totalLines]"
+                ToolExecutionResult("$header\n$content", true, toolTitle = toolTitle)
+            }
         } catch (e: Exception) {
             ToolExecutionResult("Error reading file: ${e.message}", false)
         }

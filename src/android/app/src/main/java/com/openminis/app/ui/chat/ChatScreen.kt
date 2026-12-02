@@ -550,9 +550,10 @@ fun ChatScreen(
     val subagentRuns by viewModel.subagentRunRegistry.runs.collectAsState()
     val subagentActiveCount = subagentRuns.count { it.isActive }
     // [feat/subagent-roster-routing] P2-11 — the chat-level delegation
-    // spend. The ledger reports the provider's total when it reported
-    // usage, and otherwise the ceiling, marked with "≤" so a bound is
-    // never read as a measurement. Null = nothing delegated yet.
+    // spend. The ledger reports the provider's total when every run
+    // reported usage (flagging any silent runs), and otherwise the
+    // display estimate, marked "~…output est." so an estimate is never
+    // read as a measurement. Null = nothing delegated yet.
     val subagentCostLabel = viewModel.subagentCostLabel
     // Publish the live registry flow for the nav-level SubagentDetailScreen
     // (AppNavigation has no VM reference; the holder is the FilePreviewHolder-
@@ -576,6 +577,10 @@ fun ChatScreen(
             asks = viewModel.askUserQueue.requests,
             onAnswerAskUser = { id, index, text -> viewModel.answerAskUser(id, index, text) },
             onDismissAskUser = { id -> viewModel.dismissAskUser(id) },
+            // [batch3-user-controls] Direct user actions on the detail page.
+            onSteer = { id, message -> viewModel.steerSubagentRun(id, message) },
+            onExtend = { id -> viewModel.extendSubagentRun(id) },
+            onResume = { id -> viewModel.resumeSubagentRun(id) },
         )
     }
     val selectedGroupName by viewModel.selectedGroupName.collectAsState()

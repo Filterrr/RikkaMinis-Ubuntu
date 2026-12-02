@@ -159,9 +159,14 @@ class SubagentResumeTest {
     @Test
     fun `shell commands are capped by the remaining run budget`() {
         val runner = ProductionSources.read("tools/SubagentRunner.kt")
+        // [batch1] The budget now flows through the pausable run clock
+        // (ask_user pauses it) and falls back to the raw deadline when the
+        // clock is gone. Pin the wiring, not the old unpausable literal.
         assertTrue(
             "the shell branch must receive the remaining budget",
-            runner.contains("budgetLeftSeconds = runSecondsLeft(deadlineNanos)"),
+            runner.contains(
+                "budgetLeftSeconds = runSecondsLeft(runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos)",
+            ),
         )
         assertTrue(
             "a command must be refused when there is no time left to start it",

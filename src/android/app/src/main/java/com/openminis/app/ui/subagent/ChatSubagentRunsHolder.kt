@@ -60,6 +60,12 @@ object ChatSubagentRunsHolder {
         asks: StateFlow<List<com.openminis.app.tools.AskUserRequest>>? = null,
         onAnswerAskUser: ((String, Int, String?) -> Unit)? = null,
         onDismissAskUser: ((String) -> Unit)? = null,
+        /** [batch3-user-controls] See [steerRun]. Returns the user-facing feedback line. */
+        onSteer: ((String, String) -> String)? = null,
+        /** [batch3-user-controls] See [extendRun]. */
+        onExtend: ((String) -> String)? = null,
+        /** [batch3-user-controls] See [resumeRun]. */
+        onResume: ((String) -> String)? = null,
     ) {
         currentRuns = runs
         cancelRun = onCancel
@@ -67,6 +73,9 @@ object ChatSubagentRunsHolder {
         askUserRequests = asks
         answerAskUser = onAnswerAskUser
         dismissAskUser = onDismissAskUser
+        steerRun = onSteer
+        extendRun = onExtend
+        resumeRun = onResume
     }
 
     /** [T-subagent-ask-user] See [push]. */
@@ -77,6 +86,26 @@ object ChatSubagentRunsHolder {
     @Volatile
     var dismissAskUser: ((String) -> Unit)? = null
 
+    /**
+     * [batch3-user-controls] Direct user actions from the detail page —
+     * published exactly like [cancelRun] because that route has no VM
+     * reference.
+     *
+     *  - [steerRun]: queue a course correction (same mailbox as the model's
+     *    steer_subagent tool);
+     *  - [extendRun]: add wall-clock budget to a live run (user-only action);
+     *  - [resumeRun]: spawn a detached continuation of a finished run.
+     *
+     * Null when no chat is mounted; the page then hides the affordances
+     * instead of offering dead buttons.
+     */
+    @Volatile
+    var steerRun: ((String, String) -> String)? = null
+    @Volatile
+    var extendRun: ((String) -> String)? = null
+    @Volatile
+    var resumeRun: ((String) -> String)? = null
+
     /** Clear everything (chat torn down) so no stale action outlives its VM. */
     fun clear() {
         currentRuns = null
@@ -85,6 +114,9 @@ object ChatSubagentRunsHolder {
         askUserRequests = null
         answerAskUser = null
         dismissAskUser = null
+        steerRun = null
+        extendRun = null
+        resumeRun = null
     }
 
     /**

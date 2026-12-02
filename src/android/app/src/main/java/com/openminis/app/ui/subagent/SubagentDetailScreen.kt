@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.ui.res.stringResource
@@ -45,10 +46,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -126,6 +130,17 @@ fun SubagentDetailScreen(
     // Hoisted: a @Composable call must not sit inside buildString's plain
     // lambda below. `let` is inline so the composable context is preserved.
     val elapsedMs = run?.let { rememberRunElapsedMs(it) } ?: 0L
+    // [batch3-user-controls] Direct user actions. The holder carries the
+    // chat layer's lambdas because this nav-level route has no VM reference;
+    // each returns the user-facing feedback line rendered as a toast.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var steerOpen by remember(runId) { mutableStateOf(false) }
+    var steerText by remember(runId) { mutableStateOf("") }
+    var steerFeedback by remember(runId) { mutableStateOf<String?>(null) }
+    var resumeConfirm by remember(runId) { mutableStateOf(false) }
+    fun toast(message: String) {
+        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
     // [T-subagent-ui-chat-consistent] Scaffold + M3 TopAppBar — the SAME
     // chrome the main chat uses: container color = ChatColors.background
     // at 0.92 alpha (content scrolls under the bar), status-bar insets
@@ -256,6 +271,45 @@ fun SubagentDetailScreen(
                             color = SubagentAccent,
                         )
                     }
+                    // [batch3-user-controls] DIRECT user actions — the
+                    // runtime had steer/resume/extend internally, but only
+                    // the MODEL could reach them. Detached runs are exactly
+                    // where the user needs the override, so the detail page
+                    // gets the controls the chat turn cannot offer.
+                    if (run != null && run.isActive) {
+                        if (ChatSubagentRunsHolder.steerRun != null) {
+                            IconButton(onClick = { steerFeedback = null; steerOpen = true }) {
+                                Icon(
+                                    Icons.Default.EditNote,
+                                    contentDescription = "Send a course correction",
+                                    tint = ChatColors.primaryText,
+                                )
+                            }
+                        }
+                        if (ChatSubagentRunsHolder.extendRun != null) {
+                            IconButton(
+                                onClick = {
+                                    ChatSubagentRunsHolder.extendRun?.invoke(run.id)
+                                        ?.let(::toast)
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Default.Bolt,
+                                    contentDescription = "Extend by 5 minutes",
+                                    tint = ChatColors.primaryText,
+                                )
+                            }
+                        }
+                    }
+                    if (run != null && !run.isActive && ChatSubagentRunsHolder.resumeRun != null) {
+                        IconButton(onClick = { resumeConfirm = true }) {
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = "Continue the unfinished work",
+                                tint = ChatColors.primaryText,
+                            )
+                        }
+                    }
                     // [T-subagent-user-cancel] Stop, for DETACHED runs only.
                     //
                     // An inline run cannot be stopped from here (it executes
@@ -318,6 +372,80 @@ fun SubagentDetailScreen(
                 },
             )
         }
+    }
+
+    // [batch3-user-controls] Steer dialog: queued corrections are read at
+    // the next turn boundary, never mid-tool, so the copy says that instead
+    // of implying an instant redirect.
+    if (steerOpen && run != null) {
+        AlertDialog(
+            onDismissRequest = { steerOpen = false },
+            title = { Text("Course correction") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "The sub-agent reads this at its next turn boundary. " +
+                            "A tool call already running is not interrupted.",
+                        fontSize = 12.sp,
+                        color = ChatColors.secondaryText,
+                    )
+                    OutlinedTextField(
+                        value = steerText,
+                        onValueChange = { steerText = it.take(2000) },
+                        label = { Text("What should change?") },
+                        minLines = 2,
+                    )
+                    steerFeedback?.let {
+                        Text(it, fontSize = 12.sp, color = ChatColors.secondaryText)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val feedback = ChatSubagentRunsHolder.steerRun?.invoke(run.id, steerText)
+                        steerFeedback = feedback
+                        if (feedback != null && !feedback.startsWith("Could not")) {
+                            steerText = ""
+                            steerOpen = false
+                            toast(feedback)
+                        }
+                    },
+                ) { Text("Send") }
+            },
+            dismissButton = {
+                TextButton(onClick = { steerOpen = false }) { Text(stringResource(R.string.common_close)) }
+            },
+        )
+    }
+
+    // [batch3-user-controls] Resume confirmation: it spawns a NEW detached
+    // run, so it is a real action, not a view toggle.
+    if (resumeConfirm && run != null) {
+        AlertDialog(
+            onDismissRequest = { resumeConfirm = false },
+            title = { Text("Continue unfinished work?") },
+            text = {
+                Text(
+                    "Spawns a detached continuation of this run. It reuses the workspace and " +
+                        "artifacts, and should verify what was already written instead of redoing it.",
+                    fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        resumeConfirm = false
+                        ChatSubagentRunsHolder.resumeRun?.invoke(run.id)?.let(::toast)
+                    },
+                ) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = { resumeConfirm = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
     }
 
     // [T-subagent-ask-user] The child's question is answerable here too:

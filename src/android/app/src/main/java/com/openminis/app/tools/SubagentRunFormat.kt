@@ -63,6 +63,7 @@ object SubagentRunFormat {
      */
     fun statusLabel(run: SubagentRunRegistry.Run?): String = when {
         run == null -> "Finished"
+        run.waitingUserSinceMs > 0L -> "Waiting for answer"
         run.isQueued -> "Queued"
         run.isExecuting -> "Running"
         else -> when (run.status) {
@@ -101,7 +102,8 @@ object SubagentRunFormat {
         nowMs: Long = System.currentTimeMillis(),
     ): String? {
         if (run == null || !run.isExecuting || run.timeoutSeconds <= 0) return null
-        val endMs = run.startedAtMs + run.timeoutSeconds * 1000L
+        val activeWait = if (run.waitingUserSinceMs > 0L) (nowMs - run.waitingUserSinceMs).coerceAtLeast(0L) else 0L
+        val endMs = run.startedAtMs + run.timeoutSeconds * 1000L + run.userWaitMillis + activeWait
         val leftMs = (endMs - nowMs).coerceAtLeast(0L)
         val minutes = (leftMs + 59_999L) / 60_000L
         return if (minutes >= 1) "~$minutes min left" else "<1 min left"

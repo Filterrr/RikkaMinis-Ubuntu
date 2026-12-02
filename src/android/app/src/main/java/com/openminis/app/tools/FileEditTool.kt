@@ -17,10 +17,11 @@ object FileEditTool {
             "path" to AgentToolParam("string", "Absolute Linux path to the file to edit (e.g. /root/script.py)"),
             "old_string" to AgentToolParam("string", "The exact text to find in the file. Must match precisely including whitespace and indentation. Must be unique in the file unless replace_all is true."),
             "new_string" to AgentToolParam("string", "The replacement text. Use empty string to delete old_string."),
+            "expected_hash" to AgentToolParam("string", "Optional SHA-256 of complete original bytes from file_read; mismatch rejects editing."),
             "replace_all" to AgentToolParam("boolean", "If true, replace ALL occurrences of old_string (default: false)"),
         ),
         required = listOf("tool_title", "path", "old_string", "new_string"),
-        propertyOrdering = listOf("tool_title", "path", "old_string", "new_string", "replace_all"),
+        propertyOrdering = listOf("tool_title", "path", "old_string", "new_string", "replace_all", "expected_hash"),
     )
 
     fun execute(argsJson: String, sessionId: String, context: Context): ToolExecutionResult {
@@ -39,6 +40,8 @@ object FileEditTool {
                 return ToolExecutionResult("Error: 'old_string' is required and cannot be empty", false, toolTitle = toolTitle)
             }
 
+            FileTransactions.requireAbsolute(path)
+
             // T219: read-only mount guard — see FileWriteTool for rationale.
             if (PRootKernel.isLinuxPathUnderReadOnlyMount(path)) {
                 return ToolExecutionResult(
@@ -52,51 +55,53 @@ object FileEditTool {
             val file = PRootKernel.resolveSessionHostPath(sessionId, path, context)
                 ?: return ToolExecutionResult("Error: Cannot resolve path: $path", false, toolTitle = toolTitle)
 
-            if (!file.exists()) {
-                return ToolExecutionResult("Error: File not found: $path", false, toolTitle = toolTitle)
-            }
+            FileTransactions.withLocks(listOf(file)) { locked ->
+                val target = locked.single()
+                val original = FileTransactions.readExisting(target) ?: throw IllegalArgumentException("File not found: $path")
+                FileTransactions.checkHash(target, original, if (args.has("expected_hash")) args.getString("expected_hash") else null)
+                val content = original.toString(Charsets.UTF_8)
 
-            val content = file.readText()
+                // Count occurrences
+                var count = 0
+                var searchFrom = 0
+                while (true) {
+                    val idx = content.indexOf(oldString, searchFrom)
+                    if (idx < 0) break
+                    count++
+                    searchFrom = idx + oldString.length
+                }
 
-            // Count occurrences
-            var count = 0
-            var searchFrom = 0
-            while (true) {
-                val idx = content.indexOf(oldString, searchFrom)
-                if (idx < 0) break
-                count++
-                searchFrom = idx + oldString.length
-            }
+                if (count == 0) {
+                    return@withLocks ToolExecutionResult("Error: old_string not found in $path", false, toolTitle = toolTitle)
+                }
 
-            if (count == 0) {
-                return ToolExecutionResult("Error: old_string not found in $path", false, toolTitle = toolTitle)
-            }
+                if (count > 1 && !replaceAll) {
+                    return@withLocks ToolExecutionResult(
+                        "Error: old_string found $count times in $path. Use replace_all=true to replace all occurrences, " +
+                            "or provide a more specific old_string that matches exactly once.",
+                        false, toolTitle = toolTitle
+                    )
+                }
 
-            if (count > 1 && !replaceAll) {
-                return ToolExecutionResult(
-                    "Error: old_string found $count times in $path. Use replace_all=true to replace all occurrences, " +
-                        "or provide a more specific old_string that matches exactly once.",
-                    false, toolTitle = toolTitle
+                val newContent = if (replaceAll) {
+                    content.replace(oldString, newString)
+                } else {
+                    content.replaceFirst(oldString, newString)
+                }
+
+                // [T-skill-write-guard] 同 FileWriteTool：权限字段不许被 agent 改。
+                listOf(path, target.path).firstNotNullOfOrNull { SkillWriteGuard.check(it, content, newContent) }?.let {
+                    return@withLocks ToolExecutionResult(it, false, toolTitle = toolTitle)
+                }
+
+                val next = newContent.toByteArray(Charsets.UTF_8)
+                val result = FileTransactions.commit(listOf(FileTransactions.Change(target, original, next)))
+                val replacements = if (replaceAll) count else 1
+                ToolExecutionResult(
+                    "Edited $path ($replacements replacement(s), ${next.size} bytes)" + result.notice(),
+                    true, toolTitle = toolTitle
                 )
             }
-
-            val newContent = if (replaceAll) {
-                content.replace(oldString, newString)
-            } else {
-                content.replaceFirst(oldString, newString)
-            }
-
-            // [T-skill-write-guard] 同 FileWriteTool：权限字段不许被 agent 改。
-            SkillWriteGuard.check(path, content, newContent)?.let {
-                return ToolExecutionResult(it, false, toolTitle = toolTitle)
-            }
-
-            file.writeText(newContent)
-            val replacements = if (replaceAll) count else 1
-            ToolExecutionResult(
-                "Edited $path ($replacements replacement(s), ${newContent.length} bytes)",
-                true, toolTitle = toolTitle
-            )
         } catch (e: Exception) {
             ToolExecutionResult("Error editing file: ${e.message}", false)
         }

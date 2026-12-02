@@ -96,8 +96,11 @@ object SubagentDelegation {
         skillRoster: List<SubagentRosterHint.Entry>,
         configured: List<ConfiguredAgent>,
         skillExists: (String) -> Boolean,
+        defaultRuntimeName: String = GENERAL_SKILL_NAME,
     ): Target? {
         val key = normalize(requested)
+        val defaultAlias = key.isEmpty() || key == "general" || key == "builtin.general" ||
+            configured.any { it.isBuiltIn && normalize(it.name) == key }
 
         // 0. NO NAME → the built-in entry.
         //
@@ -106,7 +109,7 @@ object SubagentDelegation {
         // tools layer did not, so the two routes disagreed on what an
         // unnamed spawn means. An empty name is the parent saying "use
         // the default agent", and the built-in IS the default.
-        if (key.isEmpty()) {
+        if (defaultAlias) {
             // The built-in is identified by its FLAG. Its display name is
             // "General Sub Agent", which is NOT the wire name the parent
             // emits — matching on the name would never find it.
@@ -117,11 +120,11 @@ object SubagentDelegation {
                 // The built-in's display name is not a skill name; it runs
                 // on the general runtime.
                 val runtime = if (builtIn.isBuiltIn) {
-                    GENERAL_SKILL_NAME
+                    defaultRuntimeName
                 } else if (skillExists(builtIn.name)) {
                     builtIn.name
                 } else {
-                    GENERAL_SKILL_NAME
+                    defaultRuntimeName
                 }
                 return Target(
                     skillName = runtime,
@@ -135,9 +138,9 @@ object SubagentDelegation {
             // No configured roster at all: fall back to the general
             // runtime, which is always available.
             return Target(
-                skillName = GENERAL_SKILL_NAME,
+                skillName = defaultRuntimeName,
                 extraInstructions = "",
-                description = GENERAL_SKILL_NAME,
+                description = defaultRuntimeName,
                 fromRoster = false,
             )
         }
@@ -153,11 +156,11 @@ object SubagentDelegation {
             // The built-in's display name is not a skill name; it runs on
             // the general runtime.
             val runtime = if (cfg.isBuiltIn) {
-                GENERAL_SKILL_NAME
+                defaultRuntimeName
             } else if (skillExists(cfg.name)) {
                 cfg.name
             } else {
-                GENERAL_SKILL_NAME
+                defaultRuntimeName
             }
             return Target(
                 skillName = runtime,

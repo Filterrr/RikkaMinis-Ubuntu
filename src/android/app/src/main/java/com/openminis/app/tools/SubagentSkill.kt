@@ -382,19 +382,24 @@ object SubagentSkill {
      * Rounds UP: a 61-second budget must allow one turn, not zero.
      */
     /**
-     * [feat/subagent-budget-hardening] Turn cap used for the COST ceiling
-     * shown to the user. The ledger's "≤ N tok" is a theoretical maximum;
-     * multiplying it by a 240-turn ceiling made a normal delegation read as
-     * a million-token commitment. 60 turns is the realistic upper bound for
-     * a single delegated task (15 min at the calibrated pace) and keeps the
-     * number honest without pretending it is a reservation.
+     * [feat/subagent-budget-hardening] Turn cap used for the COST estimate
+     * shown to the user. The ledger's "~N tok output est." is a display
+     * estimate, not a bound; multiplying it by a 240-turn ceiling made a
+     * normal delegation read as a million-token commitment. 60 turns is the
+     * realistic upper bound for a single delegated task (15 min at the
+     * calibrated pace) and keeps the number honest without pretending it is
+     * a reservation.
      */
     const val WORST_CASE_TURN_CAP = 60
 
     /**
-     * [feat/subagent-budget-hardening] The run's cost CEILING for display.
+     * [feat/subagent-budget-hardening] The run's cost ESTIMATE for display.
      * NOT a reservation: the token guard is inert today (see
-     * [MAX_TURNS_CEILING]); this only feeds the "≤ N tok" readout.
+     * [MAX_TURNS_CEILING]); this only feeds the "~N tok output est."
+     * readout. [batch2-cost-caliber] Output-only and capped at
+     * [WORST_CASE_TURN_CAP] turns, while a run may take up to
+     * [MAX_TURNS_CEILING] turns and the settled spend includes input
+     * tokens — hence an estimate, never a "≤" bound.
      */
     fun worstCaseTokensForBudget(maxTurns: Int, perTurnOutputCeiling: Int): Long =
         maxTurns.coerceIn(0, WORST_CASE_TURN_CAP).toLong() *
@@ -794,9 +799,10 @@ object SubagentSkill {
             "are derived from your answer (~15 s per turn). Estimate the work, " +
             "and round UP when unsure: an under-estimate kills a healthy run " +
             "mid-task as TIMED_OUT. " +
-            "You can also omit `agent` entirely: the built-in `general` profile runs " +
-            "with the same tool set as you, so a one-off delegated task needs no " +
-            "SKILL.md. Installed sub-agent skills still work and override the profile. " +
+            "You can also omit `agent` entirely: the built-in `general` profile applies " +
+            "the user's default-role instructions, model group and thinking settings; " +
+            "a one-off delegated task needs no SKILL.md. Configured roles are callable by name. " +
+            "Explicitly named enabled skills override matching profiles, except reserved default general. " +
             "Recursive spawn_agent is forbidden. " +
             "While the sub-agent runs, the user sees a prompt pill in the chat " +
             "and can open a second-level page that streams the sub-agent's " +
@@ -820,7 +826,7 @@ object SubagentSkill {
             // SubagentRosterHint.unknownAgentMessage) and behind the
             // list_agents tool, where it is paid for only when needed.
             "Built-ins: general | researcher | coder | reviewer | ops. " +
-            "For installed sub-agent skills call list_agents.",
+            "For configured user roles and enabled installed sub-agent skills call list_agents.",
         parameters = mapOf(
             "tool_title" to AgentToolParam(
                 "string",
@@ -830,8 +836,8 @@ object SubagentSkill {
             "agent" to AgentToolParam(
                 "string",
                 "Which agent to run. Either a BUILT-IN profile id — general | " +
-                    "researcher | coder | reviewer | ops — or the name/id of an " +
-                    "installed sub-agent skill. Omit for `general`. " +
+                    "researcher | coder | reviewer | ops — a configured user role, or the name/id of an " +
+                    "enabled installed sub-agent skill. Omit for the configured default `general`. " +
                     "Do NOT invent a name: an unknown name is rejected and the " +
                     "delegation is lost for this turn.",
             ),
@@ -895,6 +901,34 @@ object SubagentSkill {
                     "unsure round UP." +
                     (if (durationHint.isNotBlank()) " $durationHint" else ""),
             ),
+            // [batch3-token-budget] Hard token ceiling. Distinct from the
+            // wall clock: a run can be fast and still burn the context (or
+            // a big model's output) — the user asked for a spend limit, not
+            // only a duration limit.
+            "max_tokens" to AgentToolParam(
+                "integer",
+                "Optional. HARD ceiling for this run's provider-reported " +
+                    "tokens (input + output). At 80% the sub-agent is told " +
+                    "to wrap up and deliver; at 100% it stops at the next " +
+                    "turn boundary with its partial findings. Omit or 0 = " +
+                    "no token cap (the wall clock and turn cap still " +
+                    "apply). Providers that report no usage cannot be " +
+                    "capped — the runtime never fabricates a count.",
+            ),
+            // [batch3-dependency-orchestration] Pipeline primitive: wait for
+            // other runs before this one starts. The parent orchestrates;
+            // children never spawn each other, so the fan-out stays bounded.
+            "depends_on" to AgentToolParam(
+                "string",
+                "Optional. Comma-separated run ids this run must WAIT for " +
+                    "before it starts. Use it for pipelines " +
+                    "(research -> code -> review): spawn the dependency first " +
+                    "(detach it), then spawn this run with its id. If a " +
+                    "dependency fails, is cancelled or times out, this run is " +
+                    "NOT started and the result says which one blocked it. " +
+                    "Keep genuinely independent work parallel — do not chain " +
+                    "runs that do not actually depend on each other.",
+            ),
             // [feat/subagent-budget-hardening] Continuation instead of a
             // re-run: a budget-stopped task keeps its evidence (artifacts on
             // disk + partial report), so paying for the same reads twice is
@@ -915,6 +949,16 @@ object SubagentSkill {
                     "The last ${SubagentRunRegistry.MAX_RETAINED_RUNS} runs stay in memory " +
                     "and terminal runs are ALSO archived on disk, so a resume survives an app " +
                     "restart; an unknown id is an error, not a fresh spawn.",
+            ),
+            "idempotency_key" to AgentToolParam(
+                "string",
+                "Optional. Explicit dedupe namespace for this spawn. While a run " +
+                    "with the SAME key is still active, re-spawning with that key joins " +
+                    "it instead of starting a copy; DIFFERENT keys always start separate " +
+                    "runs even when the task text is identical (use this to intentionally " +
+                    "run the same brief twice, e.g. two independent reviews). Omit it and " +
+                    "dedupe falls back to task text + execution configuration (role, tool " +
+                    "set, model, knowledge, resume source).",
             ),
             "run_until" to AgentToolParam(
                 "string",
@@ -998,7 +1042,7 @@ object SubagentSkill {
         required = listOf("tool_title", "query", "max_minutes"),
         propertyOrdering = listOf(
             "tool_title", "agent", "skill_name", "query", "max_minutes",
-            "knowledge", "capabilities", "role", "resume_run_id",
+            "knowledge", "capabilities", "role", "resume_run_id", "idempotency_key",
             "run_until", "model", "timeout_seconds", "progress_report",
         ),
     )

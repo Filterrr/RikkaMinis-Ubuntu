@@ -177,6 +177,10 @@ class SubagentRunRegistry {
          * 这是唯一能看出"当时让它扮演什么"的证据。
          */
         val roleSummary: String = "",
+        /** Optional execution identity used by duplicate matching. */
+        val identityKey: String = "",
+        /** Optional explicit idempotency key; distinct keys create copies. */
+        val idempotencyKey: String? = null,
         val status: RunStatus = RunStatus.RUNNING,
         val startedAtMs: Long = System.currentTimeMillis(),
         /**
@@ -319,6 +323,18 @@ class SubagentRunRegistry {
          * never part of the report text the parent consumes.
          */
         val notices: String = "",
+        /**
+         * [batch1] Wall-clock ms when the run started waiting for a user
+         * answer (ask_user), 0 when not waiting. While set, the execution
+         * budget clock is PAUSED — human latency must not eat max_minutes.
+         */
+        val waitingUserSinceMs: Long = 0L,
+        /**
+         * [batch1] Total ms already spent waiting for user answers across
+         * this run. The UI adds it to the deadline so "~N min left" stays
+         * honest while a question is pending.
+         */
+        val userWaitMillis: Long = 0L,
         val steps: List<Step> = emptyList(),
         /** True when the user opened the detail page at least once. */
         val opened: Boolean = false,
@@ -330,6 +346,15 @@ class SubagentRunRegistry {
          * checklist under the task header on the detail page.
          */
         val taskPlan: List<String> = emptyList(),
+        /**
+         * [batch2] The artifacts directory the run ACTUALLY writes into
+         * (sandbox absolute path). A continuation inherits the previous
+         * run's directory, so it must not be re-derived from the run id —
+         * resume reads this field first. Empty until the runner stamps it
+         * (tests / restored snapshots); callers fall back to
+         * SubagentSkill.artifactsDirFor(id).
+         */
+        val workspaceDir: String = "",
     ) {
         val isActive: Boolean get() = status == RunStatus.RUNNING || status == RunStatus.QUEUED
         val isExecuting: Boolean get() = status == RunStatus.RUNNING
@@ -432,6 +457,10 @@ class SubagentRunRegistry {
         toolsHash: String = "",
         profileVersion: Int = 0,
         roleSummary: String = "",
+        /** Optional execution identity (role/tools/model/knowledge/resume). */
+        identityKey: String = "",
+        /** Optional explicit key; different keys intentionally create copies. */
+        idempotencyKey: String? = null,
     ): Run {
         val run = Run(
             id = nextId("subagent"),
@@ -456,6 +485,8 @@ class SubagentRunRegistry {
             toolsHash = toolsHash,
             profileVersion = profileVersion,
             roleSummary = roleSummary,
+            identityKey = identityKey,
+            idempotencyKey = idempotencyKey,
         )
         // Newest first — the pill shows the freshest run; detail page lists
         // history the same way.
@@ -541,22 +572,35 @@ class SubagentRunRegistry {
      * row. A duplicate is not a new decision, so it must not consume a new
      * decision from the human.
      */
-    fun findActiveDuplicate(skillId: String, query: String): Run? = synchronized(registerLock) {
-        // [feat/subagent-roster-routing] P2-10 — compare by FINGERPRINT,
-        // not by exact string.
-        //
-        // The parent re-issues a task across turns with different wording
-        // every time ("audit the sub-agent runner" / "please audit the
-        // sub-agent runner again"), so the exact comparison missed them
-        // all and each re-ask created REAL duplicate work — several
-        // sub-agents doing the same investigation at once, for one answer.
-        val target = SubagentTaskFingerprint.of(query)
+    fun findActiveDuplicate(
+        skillId: String,
+        query: String,
+        identityKey: String = "",
+        idempotencyKey: String? = null,
+        allowReuse: Boolean = true,
+    ): Run? = synchronized(registerLock) {
+        if (!allowReuse) return@synchronized null
         _runs.value.firstOrNull {
             it.isActive &&
                 it.skillId == skillId &&
-                target.isNotEmpty() &&
-                SubagentTaskFingerprint.of(it.query) == target
+                duplicateMatches(it, query, identityKey, idempotencyKey)
         }
+    }
+
+    /** Shared comparison used by both the early probe and atomic registration. */
+    private fun duplicateMatches(
+        run: Run,
+        query: String,
+        identityKey: String,
+        idempotencyKey: String?,
+    ): Boolean {
+        // An explicit key is an independent idempotency namespace: different
+        // keys are always separate copies, while the same key is reusable.
+        if (idempotencyKey != null || run.idempotencyKey != null) {
+            return idempotencyKey != null && run.idempotencyKey == idempotencyKey &&
+                SubagentTaskFingerprint.same(run.query, query, run.identityKey, identityKey)
+        }
+        return SubagentTaskFingerprint.same(run.query, query, run.identityKey, identityKey)
     }
 
     /**
@@ -594,17 +638,21 @@ class SubagentRunRegistry {
         toolsHash: String = "",
         profileVersion: Int = 0,
         roleSummary: String = "",
+        identityKey: String = "",
+        idempotencyKey: String? = null,
+        allowReuse: Boolean = true,
     ): RegisterOutcome = synchronized(registerLock) {
-        val duplicate = _runs.value.firstOrNull {
+        val duplicate = if (!allowReuse) null else _runs.value.firstOrNull {
             it.isActive &&
                 it.skillId == skillId &&
-                SubagentTaskFingerprint.of(it.query) == SubagentTaskFingerprint.of(query)
+                duplicateMatches(it, query, identityKey, idempotencyKey)
         }
         if (duplicate != null) return RegisterOutcome(duplicate, reused = true)
         RegisterOutcome(
             register(
                 blockId, skillId, skillName, query, title, maxTurns, sessionId, groupId,
                 queued, timeoutSeconds, agentKind, toolsHash, profileVersion, roleSummary,
+                identityKey, idempotencyKey,
             ),
             reused = false,
         )
@@ -651,6 +699,12 @@ class SubagentRunRegistry {
     fun setJournalPath(runId: String, path: String?) {
         if (path.isNullOrEmpty()) return
         updateRun(runId) { if (it.journalPath == path) it else it.copy(journalPath = path) }
+    }
+
+    /** [batch2] Stamp the artifacts directory the run actually writes into. */
+    fun setWorkspaceDir(runId: String, dir: String) {
+        if (dir.isBlank()) return
+        updateRun(runId) { if (it.workspaceDir == dir) it else it.copy(workspaceDir = dir) }
     }
 
     /**
@@ -736,6 +790,29 @@ class SubagentRunRegistry {
     /** Turn started — bump the turn counter and clear stale step state. */
     fun turnStarted(runId: String, turn: Int) {
         updateRun(runId) { it.copy(turn = turn) }
+    }
+
+    /**
+     * [batch1] Mark/unmark "waiting for a user answer". Entering the wait
+     * stamps the wall clock; leaving it folds the elapsed human latency
+     * into [Run.userWaitMillis] so the UI deadline stays honest. The
+     * runner pauses/resumes its budget clock around the same call.
+     */
+    fun setWaitingForUser(runId: String, waiting: Boolean) {
+        val now = System.currentTimeMillis()
+        updateRun(runId) { run ->
+            if (waiting) {
+                if (run.waitingUserSinceMs > 0L) run
+                else run.copy(waitingUserSinceMs = now)
+            } else {
+                if (run.waitingUserSinceMs <= 0L) run
+                else run.copy(
+                    waitingUserSinceMs = 0L,
+                    userWaitMillis = run.userWaitMillis +
+                        (now - run.waitingUserSinceMs).coerceAtLeast(0L),
+                )
+            }
+        }
     }
 
     // ── Steering mailbox ─────────────────────────────────────────────────

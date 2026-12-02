@@ -19,8 +19,7 @@ class SubagentBudgetClockTest {
     }
 
     @Test
-    fun `a fresh run has its whole budget even after a long queue wait`() {
-        // The parent spent 10 minutes waiting for a slot. The run starts
+    fun `a fresh run has its whole budget even after a long queue wait`() {        // The parent spent 10 minutes waiting for a slot. The run starts
         // AFTER that, so it must still have its full 15 minutes.
         val queueWaitNanos = 600L * 1_000_000_000L
         val clock = SubagentBudgetClock.startRun(900, nowNanos = queueWaitNanos)
@@ -57,6 +56,49 @@ class SubagentBudgetClockTest {
         val clock = SubagentBudgetClock.startRun(900, nowNanos = 0L)
         clock.check(nowNanos = 5_000L * 1_000_000_000L)
         assertEquals(0L, clock.remainingMillis())
+    }
+
+    @Test
+    fun `user extend adds wall-clock budget to a live run`() {
+        val clock = SubagentBudgetClock.startRun(300, nowNanos = 0L)
+        clock.check(nowNanos = 200L * 1_000_000_000L) // 100s left
+        clock.extend(300_000L) // +5 min
+        assertEquals(400_000L, clock.remainingMillis())
+        assertEquals(
+            SubagentBudgetClock.Verdict.OK,
+            clock.check(nowNanos = 350L * 1_000_000_000L),
+        )
+    }
+
+    @Test
+    fun `extend is a no-op for non-positive input`() {
+        val clock = SubagentBudgetClock.startRun(300, nowNanos = 0L)
+        clock.extend(0L)
+        clock.extend(-5_000L)
+        assertEquals(300_000L, clock.remainingMillis())
+    }
+
+    @Test
+    fun `extend while paused survives the pause shift`() {
+        val clock = SubagentBudgetClock.startRun(300, nowNanos = 0L)
+        clock.pause(nowNanos = 100L * 1_000_000_000L)
+        clock.extend(60_000L) // +1 min while the user answers a question
+        clock.resume(nowNanos = 400L * 1_000_000_000L)
+        // 300s − 100s already spent (=200s) + 60s added = 260s.
+        assertEquals(260_000L, clock.remainingMillis())
+    }
+
+    @Test
+    fun `user extend is not reachable from the model tool catalogue`() {
+        // The UI action is the ONLY caller: a sub-agent must not enlarge its
+        // own budget. Pin that the runner's extend entry is not dispatched
+        // from executeSubagentTool / executeOrchestrationTool.
+        val src = com.openminis.app.ProductionSources.read("tools/SubagentRunner.kt")
+        assertTrue(src.contains("fun extendRunBudget("))
+        assertTrue(
+            "extendRunBudget must not be wired to a tool name",
+            !src.contains("\"extend_run\" ->") && !src.contains("EXTEND_RUN"),
+        )
     }
 
     @Test

@@ -117,17 +117,27 @@ class ToolOutputRedactionWiringTest {
 
     @Test
     fun `the checkpoint masks the query and the turn preview`() {
+        // [batch2] v2 writes a JSON body. The scrub path is now a local
+        // helper — pin that it exists AND is defined as the redactor, then
+        // that BOTH sensitive fields go through it. Checking only the helper
+        // definition would let a later edit stop calling it.
         assertTrue(
-            "the checkpoint must scrub the query",
+            "the checkpoint must build a redactor with the live secrets",
+            checkpointSource.contains("val secrets = SubagentJournalRedaction.currentSecretValues()"),
+        )
+        assertTrue(
+            "the checkpoint scrub helper must go through the redactor",
             checkpointSource.contains(
-                "oneLine(SubagentJournalRedaction.redact(it, secrets)).take(200)",
+                "fun scrub(s: String) = SubagentJournalRedaction.redact(s, secrets)",
             ),
         )
         assertTrue(
+            "the checkpoint must scrub the query",
+            checkpointSource.contains("""put("query", scrub(run.query).take(2000))"""),
+        )
+        assertTrue(
             "the checkpoint must scrub the turn preview",
-            checkpointSource.contains(
-                "oneLine(SubagentJournalRedaction.redact(lastTextPreview, secrets)).take(300)",
-            ),
+            checkpointSource.contains("""put("lastTextPreview", scrub(lastTextPreview).take(1000))"""),
         )
     }
 }

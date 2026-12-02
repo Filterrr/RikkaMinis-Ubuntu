@@ -1369,6 +1369,16 @@ fun AppNavigation(
                 // [feat/subagent-roster-routing] The model groups the user
                 // can pin an agent to.
                 modelGroups = config.modelGroups,
+                // [batch3-role-diagnostics] Installed sub-agent skill names
+                // for the pre-spawn preview. Read lazily — the settings
+                // route has no session, and the value is only needed when
+                // the user taps "Test this role".
+                availableSkillNames = {
+                    skillRepository?.skills?.value
+                        ?.map { it.name }
+                        ?.toSet()
+                        .orEmpty()
+                },
             )
         }
 

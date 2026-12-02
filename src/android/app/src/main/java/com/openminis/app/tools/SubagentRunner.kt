@@ -356,6 +356,28 @@ class SubagentRunner(
      * thousand-line function to reach it is how a new exit path ends up
      * forgetting it.
      */
+    private val runClocks = java.util.concurrent.ConcurrentHashMap<String, SubagentBudgetClock>()
+
+    /**
+     * [batch3-user-controls] Add [minutes] to a LIVE run's wall-clock budget
+     * (user action from the detail page). Returns the new remaining minutes,
+     * or null when the run has no live clock (finished, cancelled, unknown) —
+     * the caller must report that instead of pretending the time landed.
+     *
+     * The clock is the single authority every deadline check consults
+     * (`runClocks[run.id]?.runDeadlineNanos`), so extending it affects the
+     * loop and the retry gate alike. A notice records the user action.
+     */
+    fun extendRunBudget(runId: String, minutes: Int): Int? {
+        val clock = runClocks[runId] ?: return null
+        val clamped = minutes.coerceIn(1, 60)
+        clock.extend(clamped * 60_000L)
+        registry.appendNotice(
+            runId,
+            "[user extended the run budget by +$clamped min — ${clock.remainingMillis() / 60_000L} min left]",
+        )
+        return (clock.remainingMillis() / 60_000L).toInt()
+    }
     private val childSessionsByRun = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     // ── Entry point ──────────────────────────────────────────────────────
@@ -380,14 +402,8 @@ class SubagentRunner(
         val agentArg = args.optString("agent", "").trim()
         val legacySkillArg = args.optString("skill_name", "").trim()
         val requestedAgent = agentArg.ifBlank { legacySkillArg }
-        // 只有显式点名时才尝试解析 profile：空字符串必须落到 general，
-        // 而不是被 find("") 静默当成某个 profile。
-        val profile = if (requestedAgent.isBlank()) AgentProfiles.default() else AgentProfiles.find(requestedAgent)
-        val skillName = when {
-            profile != null -> profile.id
-            requestedAgent.isNotBlank() -> requestedAgent
-            else -> AgentProfiles.default().id
-        }
+        // 原始请求先保留，默认配置不能在解析前被 general 吃掉。
+        val skillName = requestedAgent.ifBlank { AgentProfiles.default().id }
         // [T-agent-profiles] 能力名拼错必须报错，不能静默丢弃。
         //
         // 静默丢弃的后果是反的：调用方想"NARROW to file_read"，打错一个字母
@@ -491,19 +507,29 @@ class SubagentRunner(
         // Before this, `SubAgentRoster.resolve` had ZERO call sites and
         // the `subagent_task` tool was never registered: the configured
         // roster was a complete data model with no runtime behind it.
+        val configured = deps.configuredSubagents()
+        val defaultRequest = requestedAgent.isBlank() || requestedAgent.equals("general", true) ||
+            requestedAgent == "builtin.general" || configured.any {
+                it.isBuiltIn && SubagentDelegation.normalize(it.name) == SubagentDelegation.normalize(requestedAgent)
+            }
         val delegation = SubagentDelegation.resolve(
-            requested = skillName,
+            requested = requestedAgent,
             skillRoster = deps.subagentRoster(),
-            configured = deps.configuredSubagents(),
+            configured = configured,
+            // 显式安装且启用的同名技能覆盖内置 profile；默认 general 始终用内置运行时。
             skillExists = { n -> AgentProfiles.find(n) != null || deps.findSkill(n) != null },
+            defaultRuntimeName = AgentProfiles.default().id,
         )
-        val resolvedSkill: SkillInfo? = if (profile != null) {
-            // 合成 SkillInfo：id = "profile:<id>"，于是并发键、registry、
-            // 审批、resume 匹配全部沿用现有逻辑，不需要给它们各开一条分支。
-            AgentProfiles.toSkillInfo(profile)
-        } else {
-            delegation?.let { deps.findSkill(it.skillName) } ?: deps.findSkill(skillName)
+        val runtimeName = delegation?.skillName ?: skillName
+        val installed = if (defaultRequest || delegation?.fromRoster == true && runtimeName == "general") {
+            null
+        } else deps.findSkill(runtimeName)?.takeIf {
+            SubagentSkill.parseSubagentConfig(it, deps.permissionsSnapshot(it.id)).isSubagent &&
+                deps.isSkillEnabledForSession(it.id)
         }
+        val profile = if (installed == null) AgentProfiles.find(runtimeName) else null
+        val resolvedSkill: SkillInfo? = installed ?: profile?.let(AgentProfiles::toSkillInfo)
+            ?: deps.findSkill(runtimeName)
         val skill = resolvedSkill
             ?: return ToolExecutionResult(
                 // Name the valid alternatives. The parent's standing
@@ -902,6 +928,30 @@ class SubagentRunner(
         // ceiling.
         val budgetConfig = config.copy(maxTurns = runBudget.maxTurns)
         val timeoutSeconds = runBudget.timeoutSeconds
+        // [batch3-token-budget] Per-run hard token ceiling (0 = uncapped).
+        // Provider-reported input + output; unknown usage cannot be capped.
+        val maxTokens = args.optLong("max_tokens", 0L).coerceAtLeast(0L)
+        // [batch3-dependency-orchestration] Pipeline dependencies. Validate
+        // BEFORE any run row exists: an unknown id must spawn nothing.
+        val dependsOn = args.optString("depends_on", "")
+            .split(',', ';', ' ')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        if (dependsOn.isNotEmpty()) {
+            val known = registry.runs.value.map { it.id }.toSet()
+            val unknown = dependsOn.filter { it !in known }
+            if (unknown.isNotEmpty()) {
+                return ToolExecutionResult(
+                    "Error: depends_on references run(s) this conversation does not have: " +
+                        unknown.joinToString(", ") +
+                        ". Spawn the dependency FIRST (run_until=detach), then pass its " +
+                        "full run id. Nothing was spawned.",
+                    false,
+                    toolTitle = args.optString("tool_title", "Sub-agent").ifBlank { "Sub-agent" },
+                )
+            }
+        }
         // Worst case a child can spend: every turn asking up to the (globally
         // capped) ceiling. Reserved against the parent's pool for the run's
         // lifetime, settled with the real usage at the end.
@@ -964,7 +1014,18 @@ class SubagentRunner(
         // authoritative check-then-register still happens below (registerOrReuse
         // is atomic); this early probe only decides whether the human is
         // bothered at all.
-        val earlyDuplicate = registry.findActiveDuplicate(skill.id, query)
+        // [batch1] 任务身份 = 任务文本 + 执行配置。同文案不同角色/工具集/
+        // 模型/知识包/resume 是不同工作，绝不能互相吞并；显式 idempotency_key
+        // 是独立命名空间，给了不同 key 就是故意要副本。
+        val identityKey = SubagentTaskFingerprint.scopedIdentityKey(
+            role = skill.id,
+            toolsHash = SubagentToolScope.fingerprint(config.allowedTools, config.disallowedTools),
+            model = deps.providerLabel(provider) + (if (spreadLabel.isNotBlank()) " [$spreadLabel]" else ""),
+            knowledge = knowledgeNames.sorted().joinToString(","),
+            resumeRunId = resumeRunId,
+        )
+        val idempotencyKey = args.optString("idempotency_key", "").trim().ifBlank { null }
+        val earlyDuplicate = registry.findActiveDuplicate(skill.id, query, identityKey, idempotencyKey)
         if (earlyDuplicate != null) {
             SubagentOrchestration.attachReusedRun(orchestration, earlyDuplicate.id, groupId)
             return deduplicatedSpawnResult(earlyDuplicate.id, skillName, batchGroupId = groupId)
@@ -1033,6 +1094,8 @@ class SubagentRunner(
             toolsHash = scopeFingerprint,
             profileVersion = profile?.version ?: 0,
             roleSummary = roleExtra.take(120),
+            identityKey = identityKey,
+            idempotencyKey = idempotencyKey,
         )
         if (outcome.reused) {
             // [T-subagent-orchestration-fix] The deduped run still belongs to
@@ -1082,6 +1145,16 @@ class SubagentRunner(
             } else null
             val detachedJob = deps.orchestrationScope().launch {
                 try {
+                    // [batch3-dependency-orchestration] Wait BEFORE taking a
+                    // scheduler slot: a waiting run must not occupy the very
+                    // capacity its dependency needs (a serial skill would
+                    // deadlock otherwise).
+                    awaitDependencies(run, dependsOn, deadlineNanos)?.let { failure ->
+                        registry.finishIfActive(
+                            run.id, SubagentRunRegistry.RunStatus.FAILED, error = failure,
+                        )
+                        return@launch
+                    }
                     scheduler.run(skill.id, config.maxParallel, deadlineNanos) {
                         registry.markExecuting(run.id)
                         executeLoopGuarded(
@@ -1105,6 +1178,7 @@ class SubagentRunner(
                                 resumeContext = resumeContext,
                                 resumeArtifacts = resumeSource?.artifacts.orEmpty(),
                                 resumeArtifactsDir = resumeArtifactsDir,
+                                maxTokens = maxTokens,
                             )
                         }
                     }
@@ -1196,6 +1270,20 @@ class SubagentRunner(
         // failed tool result (actionable: retry later, spawn detached, or
         // raise timeout_seconds), NOT as an exception crashing the parent
         // turn, and reconcile the registry so the pill does not spin forever.
+        // [batch3-dependency-orchestration] Same wait-before-slot rule as the
+        // detached path. A dependency that failed blocks this run instead of
+        // starting it on top of broken input.
+        awaitDependencies(run, dependsOn, deadlineNanos)?.let { failure ->
+            registry.finishIfActive(
+                run.id, SubagentRunRegistry.RunStatus.FAILED, error = failure,
+            )
+            return ToolExecutionResult(
+                "Error: '$skillName' was not started — $failure. Resume or re-spawn the " +
+                    "dependency, or drop depends_on, then retry.",
+                false,
+                toolTitle = "Sub-agent: $skillName",
+            )
+        }
         return try {
             scheduler.run(
                 skill.id, config.maxParallel,
@@ -1227,6 +1315,7 @@ class SubagentRunner(
                             resumeContext = resumeContext,
                             resumeArtifacts = resumeSource?.artifacts.orEmpty(),
                             resumeArtifactsDir = resumeArtifactsDir,
+                            maxTokens = maxTokens,
                         )
                     }
                     // [fix/subagent-inline-double-render] The report stored on
@@ -1691,7 +1780,7 @@ class SubagentRunner(
                 maxTurns = live.maxTurns,
                 report = live.resultText,
                 artifacts = live.artifacts,
-                workspaceDir = SubagentSkill.artifactsDirFor(live.id),
+                workspaceDir = live.workspaceDir.ifBlank { SubagentSkill.artifactsDirFor(live.id) },
             )
         } else {
             val archived = loadResumeArchive(runId)
@@ -1712,7 +1801,7 @@ class SubagentRunner(
                 maxTurns = archived.maxTurns,
                 report = archived.report,
                 artifacts = archived.artifacts,
-                workspaceDir = SubagentSkill.artifactsDirFor(archived.runId),
+                workspaceDir = archived.workspaceDir.ifBlank { SubagentSkill.artifactsDirFor(archived.runId) },
             )
         }
         // [feat/subagent-budget-hardening] A DIFFERENT skill is allowed:
@@ -1723,11 +1812,17 @@ class SubagentRunner(
         return ResumeResolution.Found(source)
     }
 
-    /** [feat/subagent-resume-durability] The archive file inside a run's dir. */
-    private fun resumeArchiveFile(runId: String): java.io.File? =
+    /**
+     * [feat/subagent-resume-durability] The archive file inside a run's dir.
+     * [batch2] [workspaceDir] overrides the run-id-derived directory: a
+     * continuation writes into the INHERITED directory, so its archive must
+     * land there too — resume.json always sits beside the artifacts it
+     * describes. Blank falls back to the run's own directory (legacy runs).
+     */
+    private fun resumeArchiveFile(runId: String, workspaceDir: String = ""): java.io.File? =
         PRootKernel.resolveSessionHostPath(
             deps.activeSessionId(),
-            SubagentSkill.artifactsDirFor(runId),
+            workspaceDir.ifBlank { SubagentSkill.artifactsDirFor(runId) },
             context,
         )?.let { java.io.File(it, SubagentResumeArchive.FILE_NAME) }
 
@@ -1737,9 +1832,42 @@ class SubagentRunner(
      * evidence — see [SubagentResumeArchive.parse].
      */
     private fun loadResumeArchive(runId: String): SubagentResumeArchive.Snapshot? = runCatching {
-        val file = resumeArchiveFile(runId) ?: return@runCatching null
+        val own = resumeArchiveFile(runId)
+        // [batch2] A continuation's archive lives beside its ACTUAL
+        // artifacts — which may be an inherited directory, not this run's
+        // own. Scan the artifacts root for an archive claiming this runId
+        // when the own-directory file is absent; own file wins when both
+        // exist (it is the newest terminal write for this id).
+        val file = when {
+            own != null && own.isFile -> own
+            else -> findArchivedResumeFile(runId) ?: own ?: return@runCatching null
+        }
         if (!file.isFile) return@runCatching null
         SubagentResumeArchive.parse(file.readText(Charsets.UTF_8))
+    }.getOrNull()
+
+    /**
+     * [batch2] Locate resume.json for [runId] outside its own directory —
+     * the case of a continuation that archived into the INHERITED workspace.
+     * Bounded scan of the artifacts root; corrupt files parse to null and
+     * are skipped, never surfaced as evidence.
+     */
+    private fun findArchivedResumeFile(runId: String): java.io.File? = runCatching {
+        val root = PRootKernel.resolveSessionHostPath(
+            deps.activeSessionId(),
+            SubagentSkill.ARTIFACTS_DIR,
+            context,
+        ) ?: return@runCatching null
+        root.listFiles()
+            ?.mapNotNull { dir ->
+                val f = java.io.File(dir, SubagentResumeArchive.FILE_NAME)
+                if (f.isFile) f else null
+            }
+            ?.sortedByDescending { it.lastModified() }
+            ?.firstOrNull { f ->
+                runCatching { SubagentResumeArchive.parse(f.readText(Charsets.UTF_8)) }
+                    .getOrNull()?.runId == runId
+            }
     }.getOrNull()
 
     /** Newest archived run ids, for the "not a run" error message. */
@@ -1780,7 +1908,11 @@ class SubagentRunner(
             kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO,
         ) {
             runCatching {
-                val file = resumeArchiveFile(runId) ?: return@runCatching
+                // [batch2] The archive goes beside the ACTUAL artifacts —
+                // for a continuation that is the inherited directory, and
+                // resume.json there records the real workspaceDir so the
+                // NEXT continuation keeps writing in the same place.
+                val file = resumeArchiveFile(runId, s.workspaceDir) ?: return@runCatching
                 file.parentFile?.mkdirs()
                 file.writeText(
                     SubagentResumeArchive.toJson(
@@ -1800,6 +1932,11 @@ class SubagentRunner(
                             toolsHash = s.toolsHash,
                             profileVersion = s.profileVersion,
                             roleSummary = s.roleSummary,
+                            // [batch2] 实际写入目录一起落盘：连续 resume
+                            // （A→B→C）时 C 必须拿到 B 真正用的目录，而不是
+                            // 按 B 的 runId 重推出来的空目录。空值（旧快照/
+                            // 测试）回退按 runId 推导，行为与旧版一致。
+                            workspaceDir = s.workspaceDir.ifBlank { SubagentSkill.artifactsDirFor(s.id) },
                         ),
                     ),
                     Charsets.UTF_8,
@@ -1905,9 +2042,10 @@ class SubagentRunner(
         run: SubagentRunRegistry.Run,
         worstCaseChildTokens: Long,
         /**
-         * [feat/subagent-budget-hardening] The CAPPED ceiling shown in the
-         * ledger ("≤ N tok"). Separate from [worstCaseChildTokens], which is
-         * the guard's reservation and must stay the real theoretical maximum.
+         * [feat/subagent-budget-hardening] The CAPPED estimate shown in the
+         * ledger ("~N tok output est."). Separate from [worstCaseChildTokens],
+         * which is the guard's reservation and must stay the real theoretical
+         * maximum.
          */
         displayCeilingTokens: Long = worstCaseChildTokens,
         /**
@@ -1978,6 +2116,7 @@ class SubagentRunner(
             // continuation stays possible after the process (and with it the
             // memory-only registry) is gone.
             persistResumeArchive(run.id, snapshot)
+            runClocks.remove(run.id)
         }
     }
 
@@ -2039,7 +2178,16 @@ class SubagentRunner(
          * not end up split across two numbered folders.
          */
         resumeArtifactsDir: String = "",
+        /**
+         * [batch3-token-budget] Per-run hard token ceiling (0 = uncapped).
+         * Counts provider-reported input + output; the run stops at the next
+         * turn boundary once the total crosses it.
+         */
+        maxTokens: Long = 0L,
     ): ToolExecutionResult {
+        runClocks[run.id] = SubagentBudgetClock.startRun(timeoutSeconds)
+        // [batch3-token-budget] 80% warning latch + hard stop at the cap.
+        val tokenBudget = SubagentTokenBudget(maxTokens)
         // [T-subagent-runtime-preamble] Inject a short runtime preamble
         // (current date/time + durable artifacts root) ahead of the skill
         // body. Sub-agents run without any shell-derived context and used
@@ -2060,6 +2208,13 @@ class SubagentRunner(
         } else {
             SubagentSkill.artifactsDirFor(run.id)
         }
+        // [batch2] Stamp the ACTUAL directory onto the run BEFORE anything
+        // can write. A continuation inherits the previous run's directory;
+        // re-deriving it from run id (as resume used to) points the next
+        // continuation at an empty dir and splits the deliverable. The
+        // registry snapshot feeds persistResumeArchive, so this one stamp
+        // reaches both the live-resume and the after-restart-resume paths.
+        registry.setWorkspaceDir(run.id, artifactsDir)
         runCatching {
             val dirFile = PRootKernel.resolveSessionHostPath(sessionId, artifactsDir, context)
             if (dirFile != null) dirFile.mkdirs()
@@ -2226,7 +2381,46 @@ class SubagentRunner(
                 // `history` and journaled. Stopping here — never mid-stream —
                 // means the partial report is always coherent: whatever the
                 // run learned so far survives into the TIMED_OUT result below.
-                if (System.nanoTime() >= deadlineNanos) {
+                // [batch3-token-budget] Per-run hard token ceiling. The
+                // provider-reported total (input + output) is checked at the
+                // TURN BOUNDARY so a stop never cuts a stream mid-flight.
+                val tokenTotal = registry.runs.value.firstOrNull { it.id == run.id }?.let {
+                    (it.tokensIn.coerceAtLeast(0) + it.tokensOut.coerceAtLeast(0)).toLong()
+                } ?: 0L
+                val tokenAction = tokenBudget.check(tokenTotal)
+                if (tokenAction == SubagentTokenBudget.Action.WARN) {
+                    registry.appendNotice(
+                        run.id,
+                        "[token budget: $tokenTotal / ${tokenBudget.maxTokens} used — wrap up " +
+                            "and deliver the report; do not start new work]",
+                    )
+                }
+                val timeExhausted =
+                    System.nanoTime() >= (runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos)
+                val tokensExhausted = tokenAction == SubagentTokenBudget.Action.EXHAUSTED
+                if (timeExhausted || tokensExhausted) {
+                    val stopReasonText = if (tokensExhausted) {
+                        "TOKEN BUDGET EXHAUSTED after $tokenTotal of ${tokenBudget.maxTokens} tokens"
+                    } else {
+                        "TIMED OUT after ${timeoutSeconds}s"
+                    }
+                    val stopStatus = if (tokensExhausted) {
+                        SubagentRunRegistry.RunStatus.FAILED
+                    } else {
+                        SubagentRunRegistry.RunStatus.TIMED_OUT
+                    }
+                    val stopOutcome = if (tokensExhausted) {
+                        SubagentRunAssessment.Outcome.FAILED
+                    } else {
+                        SubagentRunAssessment.Outcome.TIMED_OUT
+                    }
+                    val stopError = if (tokensExhausted) {
+                        "token budget exhausted after $tokenTotal of ${tokenBudget.maxTokens} " +
+                            "tokens ($turns turn(s))"
+                    } else {
+                        "exceeded the $timeoutSeconds-second run budget after $turns turn(s)"
+                    }
+                    val stopJournalLabel = if (tokensExhausted) "FAILED" else "TIMED_OUT"
                     // [feat/subagent-roster-routing] P1-4 — a TIMED OUT run
                     // must deliver its evidence too. Same defect class as
                     // the crash path: the accumulated text is often empty for
@@ -2243,10 +2437,10 @@ class SubagentRunner(
                                 output = step.output,
                             )
                         },
-                        stopReason = "TIMED OUT after ${timeoutSeconds}s",
+                        stopReason = stopReasonText,
                     )
                     val partial = recovered.report
-                    AppLogger.warning(TAG, "[Subagent] '$skillName' exceeded ${timeoutSeconds}s run budget at turn $turns")
+                    AppLogger.warning(TAG, "[Subagent] '$skillName' stopped at turn $turns: $stopError")
                     // [fix/subagent-timedout-parsed] Reconcile BEFORE the
                     // terminal write, so the registry and the inline result
                     // describe the SAME text. The registry used to receive
@@ -2254,16 +2448,16 @@ class SubagentRunner(
                     // the reconciled one, and the parsed contract was derived
                     // from the latter — two snapshots of one run differing on
                     // the artifact paths the model was told to trust.
-                    val reconciledPartial = reconcileArtifactPaths(partial, artifacts, run.id)
+                    val reconciledPartial = reconcileArtifactPaths(partial, artifacts, run.id, artifactsDir)
                     val timedOutParsed = SubagentReportContract.parse(reconciledPartial)
                     registry.finishIfActive(
-                        run.id, SubagentRunRegistry.RunStatus.TIMED_OUT,
+                        run.id, stopStatus,
                         resultText = reconciledPartial,
-                        error = "exceeded the $timeoutSeconds-second run budget after $turns turn(s)",
+                        error = stopError,
                         // [fix/subagent-verdict-and-report-gate] Persist the
                         // verdict so the detached paths report TIMED_OUT
                         // rather than a bare success.
-                        outcome = SubagentRunAssessment.Outcome.TIMED_OUT,
+                        outcome = stopOutcome,
                         reportSource = recovered.source,
                         executedToolCalls = executedToolCalls,
                     )
@@ -2275,7 +2469,7 @@ class SubagentRunner(
                     val timedOutResult = SubagentResult(
                         status = SubagentResult.Status.FAILED,
                         report = reconciledPartial,
-                        outcome = SubagentRunAssessment.Outcome.TIMED_OUT,
+                        outcome = stopOutcome,
                         reportSource = recovered.source,
                         // [feat/subagent-report-summary] A timed-out run
                         // often produced a real partial report, and that
@@ -2292,14 +2486,11 @@ class SubagentRunner(
                         // the run id the envelope prints — it used to print
                         // the SKILL id there.
                         runId = run.id,
-                        journalPath = journal(
-                            run, "TIMED_OUT", reconciledPartial, turns,
-                            "timed out after ${timeoutSeconds}s", artifacts, sessionId,
-                        ),
+                        journalPath = journal(run, stopJournalLabel, reconciledPartial, turns, stopError, artifacts, sessionId),
                         artifacts = artifacts.toList(),
-                        error = "TIMED_OUT after $turns turn(s): the run exceeded its $timeoutSeconds-second " +
-                            "budget. Its partial findings are above — re-spawn with a larger " +
-                            "timeout_seconds only if the work is genuinely unfinished.",
+                        error = "$stopJournalLabel after $turns turn(s): $stopError. Its partial findings are " +
+                            "above — continue with resume_run_id, or re-spawn with a larger " +
+                            "budget only if the work is genuinely unfinished.",
                     )
                     return ToolExecutionResult(
                         timedOutResult.toPromptText(), false, toolTitle = "Sub-agent: ${skill.name}",
@@ -2315,7 +2506,7 @@ class SubagentRunner(
                 // report instead of dying mid-task.
                 val effectiveSystemPrompt = systemPromptWithPlan +
                     SubagentSkill.budgetNote(
-                        remainingSeconds = runSecondsLeft(deadlineNanos),
+                        remainingSeconds = runSecondsLeft(runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos),
                         totalSeconds = timeoutSeconds,
                         turnsLeft = (config.maxTurns - turns).coerceAtLeast(0),
                         maxTurns = config.maxTurns,
@@ -2540,9 +2731,19 @@ class SubagentRunner(
                         // MAX_RUN_LEVEL_RETRIES and the remaining budget)
                         // before giving up; the outer handler still journals
                         // and reports if this one fails too.
-                        if (runLevelRetries < MAX_RUN_LEVEL_RETRIES &&
+                        // [batch2-permanent-no-retry] isTransient gate: a
+                        // PERMANENT error (auth failure, invalid params,
+                        // 4xx) must go straight to the failure path. The
+                        // stream-retry branch above already judged
+                        // transience; the run-level branch must reuse the
+                        // SAME verdict, or a permanent error gets retried
+                        // once — burning budget on the identical failure —
+                        // and the notice below lies about the cause by
+                        // calling it a "transient failure".
+                        if (isTransient &&
+                            runLevelRetries < MAX_RUN_LEVEL_RETRIES &&
                             turns < config.maxTurns &&
-                            System.nanoTime() < deadlineNanos
+                            System.nanoTime() < (runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos)
                         ) {
                             runLevelRetries += 1
                             registry.appendNotice(
@@ -2782,6 +2983,11 @@ class SubagentRunner(
                                 callId = call.id,
                                 runId = run.id,
                                 artifacts = artifacts,
+                                // [batch2] The ACTUAL directory (inherited on
+                                // resume) — relative writes resolve against it
+                                // and the write log canonicalises with the
+                                // same base.
+                                artifactsDir = artifactsDir,
                                 // [T-subagent-ask-user] The label goes into the
                                 // user-facing question, so a batch of children
                                 // cannot make the user guess who is asking.
@@ -2789,7 +2995,7 @@ class SubagentRunner(
                                 // [feat/subagent-budget-hardening] The shell
                                 // branch caps its own timeout with this, so a
                                 // single command cannot eat the whole run.
-                                budgetLeftSeconds = runSecondsLeft(deadlineNanos),
+                                budgetLeftSeconds = runSecondsLeft(runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos),
                                 // [feat/subagent-budget-hardening] The last
                                 // turn is report-only.
                                 finalTurn = config.reportLastTurn && turns >= config.maxTurns,
@@ -2940,7 +3146,11 @@ class SubagentRunner(
                 // exception handlers), so this per-turn write is the only
                 // recovery signal a killed run leaves behind. Best-effort —
                 // failures are swallowed inside the checkpoint writer.
-                SubagentRunCheckpoint.write(run, turns, text, context)
+                SubagentRunCheckpoint.write(
+                    run, turns, text, context,
+                    workspaceDir = artifactsDir,
+                    artifacts = artifacts.toList(),
+                )
 
                 // [fix/subagent-11148-id-mismatch] Repair tool_use/tool_result
                 // pairing on the sub-agent's OWN history — same repair pass
@@ -3075,14 +3285,30 @@ class SubagentRunner(
                         history = history,
                         contextWindowTokens = window,
                         apiContextTokens = lastContextTokens,
+                        // [batch3-working-memory] Registered artifacts are
+                        // anchors; the full extractive notes are persisted
+                        // next to them BEFORE the in-context copy replaces
+                        // the dropped rounds.
+                        artifacts = artifacts.toList(),
+                        memoryPath = (artifactsDir.ifBlank {
+                            SubagentSkill.artifactsDirFor(run.id)
+                        }) + "/working-memory.md",
                     )
                     if (trimmed.didTrim) {
                         history.clear()
                         history.addAll(trimmed.messages)
+                        if (trimmed.workingMemory.isNotBlank()) {
+                            persistWorkingMemory(
+                                artifactsDir.ifBlank { SubagentSkill.artifactsDirFor(run.id) },
+                                turns,
+                                trimmed.workingMemory,
+                            )
+                        }
                         AppLogger.info(
                             TAG,
                             "[Subagent] '$skillName' context trim: dropped ${trimmed.droppedMessages} " +
-                                "messages (~${trimmed.estimatedTokens}t est) to fit ${window}t window",
+                                "messages (~${trimmed.estimatedTokens}t est) to fit ${window}t window" +
+                                if (trimmed.workingMemory.isNotBlank()) " (+working memory)" else "",
                         )
                     }
                 }
@@ -3106,7 +3332,7 @@ class SubagentRunner(
                         } else SubagentRunAssessment.ReportSource.PARTIAL,
                         executedToolCalls = executedToolCalls,
                     )
-                    val reconciledPartial = reconcileArtifactPaths(partial, artifacts, run.id)
+                    val reconciledPartial = reconcileArtifactPaths(partial, artifacts, run.id, artifactsDir)
                     val result = SubagentResult(
                         status = SubagentResult.Status.SUCCESS,
                         report = reconciledPartial,
@@ -3166,7 +3392,7 @@ class SubagentRunner(
                 executedToolCalls = executedToolCalls,
             )
             journal(
-                run, "CANCELLED", reconcileArtifactPaths(partial, artifacts, run.id),
+                run, "CANCELLED", reconcileArtifactPaths(partial, artifacts, run.id, artifactsDir),
                 turns, e.message ?: "cancelled by user", artifacts, sessionId,
             )
             AppLogger.warning(TAG, "[Subagent] '$skillName' cancelled after $turns turn(s); partial report journaled")
@@ -3214,7 +3440,7 @@ class SubagentRunner(
                 executedToolCalls = executedToolCalls,
                 resultText = partial, error = msg,
             )
-            val reconciledPartial = reconcileArtifactPaths(partial, artifacts, run.id)
+            val reconciledPartial = reconcileArtifactPaths(partial, artifacts, run.id, artifactsDir)
             val result = SubagentResult(
                 status = SubagentResult.Status.FAILED,
                 report = reconciledPartial,
@@ -3387,7 +3613,7 @@ class SubagentRunner(
         // writes — so reconcile BEFORE the text is delivered, journaled and
         // written into the registry snapshot. All three consumers then see
         // the same paths, and a parent that follows them finds the files.
-        val deliveredText = reconcileArtifactPaths(reportText, artifacts, run.id)
+        val deliveredText = reconcileArtifactPaths(reportText, artifacts, run.id, artifactsDir)
         // [fix/subagent-run-assessment] One verdict for the whole run, derived
         // from facts already in hand: how many tools actually ran and where the
         // delivered text came from. The parent triages from this instead of
@@ -3550,6 +3776,15 @@ class SubagentRunner(
          * so a user watching several children knows which one is waiting.
          */
         agentLabel: String = "",
+        /**
+         * [batch2] The artifacts directory this run ACTUALLY writes into —
+         * for a continuation that is the INHERITED directory, not the one
+         * re-derived from [runId]. Relative file_write / file_edit paths
+         * are resolved against it BEFORE execution and the write log uses
+         * the same base, so the file lands where it is registered. Blank
+         * (direct callers, tests) falls back to artifactsDirFor(runId).
+         */
+        artifactsDir: String = "",
     ): ToolExecutionResult {
         if (name in SubagentSkill.FORBIDDEN_TOOLS) {
             return forbiddenToolResult(name)
@@ -3626,9 +3861,49 @@ class SubagentRunner(
             // run on the SAME per-chat queue the chat dialog renders, so the
             // answer resumes the child in place — no new turn boundary, no
             // context reload.
-            "ask_user" -> deps.executeAskUser(argsJson, agentLabel)
+            "ask_user" -> {
+                val clock = runClocks[runId]
+                clock?.pause()
+                registry.setWaitingForUser(runId, true)
+                try {
+                    deps.executeAskUser(argsJson, agentLabel)
+                } finally {
+                    clock?.resume()
+                    registry.setWaitingForUser(runId, false)
+                }
+            }
+            ApplyPatchTool.NAME -> {
+                val result = ApplyPatchTool.execute(argsJson, deps.activeSessionId(), context)
+                if (result.success && !runCatching { JSONObject(argsJson).optBoolean("dry_run", false) }.getOrDefault(false)) {
+                    val patch = runCatching { JSONObject(argsJson).optString("patch") }.getOrDefault("")
+                    runCatching { PatchEngine.parse(patch) }.getOrDefault(emptyList()).forEach { changed ->
+                        val path = changed.path
+                        if (artifactPathExists(path)) {
+                            artifacts?.add(path)
+                            registry.addArtifact(runId, path, SubagentArtifactSize.of(path))
+                            deps.maybeReloadSkillsForPath(JSONObject().put("path", path).toString())
+                        }
+                    }
+                }
+                result
+            }
+            "agent_status" -> {
+                val snapshot = registry.runs.value.firstOrNull { it.id == runId }
+                if (snapshot == null) ToolExecutionResult("Error: this sub-agent run is no longer available.", false)
+                else ToolExecutionResult(SubagentStatus.line(snapshot, System.currentTimeMillis()), true, toolTitle = "Sub-agent status")
+            }
             FileWriteTool.NAME, FileEditTool.NAME -> {
-                val result = executeFileTool(name, argsJson)
+                // [batch2] Normalise a RELATIVE path to an absolute path
+                // under the run's ACTUAL artifacts directory BEFORE the
+                // tool runs, and execute the rewritten args. Previously the
+                // raw args went to the tool (PRoot dropped a relative path
+                // into the rootfs) while the write log canonicalised it
+                // against the artifacts dir — the file landed in one place
+                // and was registered in another. On a resume the base must
+                // be the INHERITED directory, not artifactsDirFor(runId).
+                val baseDir = artifactsDir.ifBlank { SubagentSkill.artifactsDirFor(runId) }
+                val effectiveArgs = normalizeFileToolArgs(argsJson, baseDir)
+                val result = executeFileTool(name, effectiveArgs)
                 if (result.success) {
                     // [fix/subagent-artifact-path-truth] Store the CANONICAL
                     // path, not the raw `path` argument. A relative path (or
@@ -3636,10 +3911,10 @@ class SubagentRunner(
                     // anchor — the parent would have to guess the base. The
                     // run's artifacts directory is the only sensible base for
                     // a relative path, and it is fixed for the whole run.
-                    extractPath(argsJson)?.let { raw ->
+                    extractPath(effectiveArgs)?.let { raw ->
                         val canonical = SubagentArtifactTruth.canonicalize(
                             raw,
-                            SubagentSkill.artifactsDirFor(runId),
+                            baseDir,
                         )
                         if (canonical.isNotEmpty()) {
                             artifacts?.add(canonical)
@@ -3661,7 +3936,7 @@ class SubagentRunner(
                             registry.addArtifact(runId, canonical, SubagentArtifactSize.of(canonical))
                         }
                     }
-                    deps.maybeReloadSkillsForPath(argsJson)
+                    deps.maybeReloadSkillsForPath(effectiveArgs)
                 }
                 result
             }
@@ -3684,6 +3959,26 @@ class SubagentRunner(
     } catch (_: Exception) {
         null
     }
+
+    /**
+     * [batch2] Rewrite a relative `path` / `file_path` in [argsJson] to the
+     * canonical ABSOLUTE path under [baseDir], so the tool writes exactly
+     * where the write log will register the file. Absolute paths are kept
+     * (only segment-folded by canonicalize). Unparseable args or a missing
+     * path pass through untouched — the tool's own validation reports the
+     * error, same as before.
+     */
+    private fun normalizeFileToolArgs(argsJson: String, baseDir: String): String = runCatching {
+        val args = JSONObject(argsJson)
+        val key = when {
+            args.optString("path", "").isNotBlank() -> "path"
+            args.optString("file_path", "").isNotBlank() -> "file_path"
+            else -> return@runCatching argsJson
+        }
+        val canonical = SubagentArtifactTruth.canonicalize(args.optString(key, ""), baseDir)
+        if (canonical.isEmpty() || canonical == args.optString(key, "")) argsJson
+        else args.put(key, canonical).toString()
+    }.getOrDefault(argsJson)
 
     /**
      * [fix/subagent-artifact-path-truth] Reconcile a report's self-declared
@@ -3722,12 +4017,14 @@ class SubagentRunner(
         report: String,
         artifacts: List<String>,
         runId: String,
+        /** [batch2] The run's ACTUAL dir (inherited on resume); blank falls back to run-id derivation. */
+        artifactsDir: String = "",
     ): String {
         if (report.isBlank()) return report
         val reconciliation = SubagentArtifactTruth.reconcile(
             report = report,
             recordedPaths = artifacts,
-            artifactsDir = SubagentSkill.artifactsDirFor(runId),
+            artifactsDir = artifactsDir.ifBlank { SubagentSkill.artifactsDirFor(runId) },
             pathExists = ::artifactPathExists,
         )
         return reconciliation.report
@@ -3767,6 +4064,76 @@ class SubagentRunner(
      * with this: the loop's deadline is only checked at TURN boundaries, so
      * without the cap a command could outlive the entire run.
      */
+    /**
+     * [batch3-working-memory] Append the extractive notes to
+     * `<artifacts>/working-memory.md` before the in-context copy replaces
+     * the dropped rounds. Best-effort: a failed write must not kill the run —
+     * the in-context block still carries the facts.
+     */
+    private fun persistWorkingMemory(dirPath: String, turn: Int, memory: String) {
+        runCatching {
+            val host = PRootKernel.resolveSessionHostPath(
+                deps.activeSessionId(),
+                "$dirPath/working-memory.md",
+                context,
+            ) ?: return
+            host.parentFile?.mkdirs()
+            host.appendText("\n## trim at turn $turn\n\n$memory\n")
+        }.onFailure {
+            AppLogger.warning(TAG, "[Subagent] working-memory persist failed: ${it.message}")
+        }
+    }
+
+    /**
+     * [batch3-dependency-orchestration] Block until every run in [dependsOn]
+     * reaches a terminal state. Returns null when all succeeded (or the list
+     * is empty), else a human-readable reason the dependent run must NOT
+     * start.
+     *
+     * MUST be called BEFORE acquiring a scheduler slot: a waiting run that
+     * holds a permit can deadlock a serial skill whose queued dependency
+     * needs that same permit. [deadlineNanos] is the spawn's QUEUE deadline —
+     * waiting is queue cost, not task cost, so it is bounded by that budget.
+     */
+    private suspend fun awaitDependencies(
+        run: SubagentRunRegistry.Run,
+        dependsOn: List<String>,
+        deadlineNanos: Long,
+    ): String? {
+        if (dependsOn.isEmpty()) return null
+        registry.appendNotice(
+            run.id,
+            "[waiting for ${dependsOn.size} dependency run(s) before starting]",
+        )
+        while (true) {
+            val runs = registry.runs.value
+            val missing = dependsOn.filter { id -> runs.none { it.id == id } }
+            if (missing.isNotEmpty()) {
+                return "dependency run(s) no longer exist: ${missing.joinToString(", ")}"
+            }
+            val targets = dependsOn.mapNotNull { id -> runs.firstOrNull { it.id == id } }
+            val blocked = targets.firstOrNull {
+                !it.isActive && it.status in setOf(
+                    SubagentRunRegistry.RunStatus.FAILED,
+                    SubagentRunRegistry.RunStatus.CANCELLED,
+                    SubagentRunRegistry.RunStatus.TIMED_OUT,
+                )
+            }
+            if (blocked != null) {
+                return "dependency '${blocked.id.take(8)}' ended " +
+                    "${blocked.status.name.lowercase()} — its work did not complete, so this " +
+                    "run was not started. Resume the dependency first, or spawn without depends_on."
+            }
+            if (targets.all { !it.isActive }) return null
+            if (deadlineNanos > 0L && System.nanoTime() >= deadlineNanos) {
+                val waiting = targets.filter { it.isActive }.joinToString(", ") { it.id.take(8) }
+                return "timed out waiting for dependency run(s): $waiting. Spawn them with a " +
+                    "larger budget or wait for them before spawning this one."
+            }
+            kotlinx.coroutines.delay(1_000L)
+        }
+    }
+
     private fun runSecondsLeft(deadlineNanos: Long): Int =
         ((deadlineNanos - System.nanoTime()) / 1_000_000_000L)
             .coerceIn(0L, Int.MAX_VALUE.toLong())
@@ -3831,33 +4198,36 @@ class SubagentRunner(
         }
         // [feat/subagent-roster-routing] The MCP scope gate. Refused BEFORE
         // the command runs, so an out-of-scope server is never contacted.
-        when (val attempt = SubagentMcpScope.attemptInCommand(command)) {
-            null -> Unit
-            is SubagentMcpScope.Attempt.Forbidden -> {
-                AppLogger.warning(
-                    TAG,
-                    "[Subagent] MCP command '${attempt.command}' REFUSED — not permitted " +
-                        "from a sub-agent",
-                )
-                return ToolExecutionResult(
-                    SubagentMcpScope.forbiddenText(attempt.command),
-                    false,
-                    toolTitle = toolTitle,
-                )
-            }
-            is SubagentMcpScope.Attempt.Server -> {
-                if (attempt.server !in mcpServers) {
+        // [batch1] EVERY invocation is judged — checking only the first let
+        // `call allowed && call evil` smuggle the second server through.
+        for (attempt in SubagentMcpScope.attemptsInCommand(command)) {
+            when (attempt) {
+                is SubagentMcpScope.Attempt.Forbidden -> {
                     AppLogger.warning(
                         TAG,
-                        "[Subagent] MCP server '${attempt.server}' REFUSED — outside the " +
-                            "skill's mcp_servers scope (allowed: " +
-                            "${mcpServers.joinToString(", ").ifEmpty { "none" }})",
+                        "[Subagent] MCP command '${attempt.command}' REFUSED — not permitted " +
+                            "from a sub-agent",
                     )
                     return ToolExecutionResult(
-                        SubagentMcpScope.refusalText(attempt.server, mcpServers),
+                        SubagentMcpScope.forbiddenText(attempt.command),
                         false,
                         toolTitle = toolTitle,
                     )
+                }
+                is SubagentMcpScope.Attempt.Server -> {
+                    if (attempt.server !in mcpServers) {
+                        AppLogger.warning(
+                            TAG,
+                            "[Subagent] MCP server '${attempt.server}' REFUSED — outside the " +
+                                "skill's mcp_servers scope (allowed: " +
+                                "${mcpServers.joinToString(", ").ifEmpty { "none" }})",
+                        )
+                        return ToolExecutionResult(
+                            SubagentMcpScope.refusalText(attempt.server, mcpServers),
+                            false,
+                            toolTitle = toolTitle,
+                        )
+                    }
                 }
             }
         }
@@ -3955,7 +4325,17 @@ class SubagentRunner(
         // now the durable record, so the mid-run checkpoint has served its
         // purpose. Sweep it so a live run never leaves a stale .ckpt that
         // recovery tooling would misread as an interrupted run.
-        SubagentRunCheckpoint.sweep(run.id, context, sessionId.ifEmpty { run.sessionId })
+        // [batch2] ONLY sweep when the journal actually committed (path !=
+        // null). A failed write (disk full, permission) used to delete the
+        // checkpoint anyway, destroying the last recovery anchor.
+        if (path != null) {
+            SubagentRunCheckpoint.sweep(run.id, context, sessionId.ifEmpty { run.sessionId })
+        } else {
+            AppLogger.warning(
+                TAG,
+                "[Subagent] journal write failed for ${run.id} — checkpoint KEPT as recovery anchor",
+            )
+        }
         // [T-subagent-orchestration] Surface the anchor in the registry so
         // the detail page + join results can point at it.
         if (!path.isNullOrEmpty()) registry.setJournalPath(run.id, path)
@@ -4341,4 +4721,3 @@ class SubagentRunner(
         private const val RUN_LEVEL_RETRY_DELAY_MS = 2_000L
     }
 }
-

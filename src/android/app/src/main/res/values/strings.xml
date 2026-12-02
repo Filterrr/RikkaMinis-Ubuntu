@@ -728,6 +728,8 @@
     <string name="sub_agent_roster_name">Name</string>
     <string name="sub_agent_roster_name_required">A name is required</string>
     <string name="sub_agent_roster_name_invalid">Use letters, digits, dashes and underscores, starting with a letter</string>
+    <string name="sub_agent_roster_name_duplicate">An agent with this name already exists</string>
+    <string name="sub_agent_roster_group_missing">Group no longer exists — pick another or clear to Any model</string>
     <string name="sub_agent_roster_description">When to delegate here</string>
     <string name="sub_agent_roster_description_count">%1$d characters — this is the only part the main agent sees</string>
     <string name="sub_agent_roster_builtin_locked">Name and description are fixed for the built-in agent</string>
@@ -739,6 +741,9 @@
     <string name="sub_agent_roster_any_model">Any model</string>
     <string name="sub_agent_roster_thinking">Reasoning level</string>
     <string name="sub_agent_roster_inherit_thinking">Inherit</string>
+    <string name="sub_agent_roster_test_role">Test this role</string>
+    <string name="sub_agent_roster_diagnostics">Role diagnostics</string>
+    <string name="sub_agent_roster_diagnostics_ok">No blocking problems — this role will spawn as described.</string>
     <string name="settings_subagent_max_concurrent">Max concurrent sub-agents</string>
     <string name="settings_subagent_max_concurrent_subtitle">Up to %1$d sub-agents may run at the same time</string>
     <string name="settings_subagent_max_concurrent_dialog_title">Concurrent sub-agents</string>

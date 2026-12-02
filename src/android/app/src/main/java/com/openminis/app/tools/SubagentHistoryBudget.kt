@@ -59,6 +59,12 @@ object SubagentHistoryBudget {
         val messages: List<LLMMessage>,
         val droppedMessages: Int,
         val estimatedTokens: Int,
+        /**
+         * [batch3-working-memory] The extractive summary grafted onto the
+         * task message (empty when the dropped rounds held nothing
+         * durable). The runner persists this before replacing the rounds.
+         */
+        val workingMemory: String = "",
     ) {
         val didTrim: Boolean get() = droppedMessages > 0
     }
@@ -73,7 +79,11 @@ object SubagentHistoryBudget {
         history: List<LLMMessage>,
         contextWindowTokens: Int,
         apiContextTokens: Int = 0,
-        keepRecentTurns: Int = 4
+        keepRecentTurns: Int = 4,
+        /** [batch3-working-memory] This run's registered artifacts — they outrank incidental paths. */
+        artifacts: List<String> = emptyList(),
+        /** [batch3-working-memory] Where the runner persists the full notes; blank = don't mention. */
+        memoryPath: String = "",
     ): TrimResult {
         val estimate = estimateTokens(history)
         if (contextWindowTokens <= 0 || history.size < 3) {
@@ -97,8 +107,12 @@ object SubagentHistoryBudget {
         val dropped = firstRound - 1
         if (dropped <= 0) return TrimResult(history, 0, estimate)
 
-        val rebuilt = listOf(withElisionNote(history[0], dropped)) + history.subList(firstRound, history.size)
-        return TrimResult(rebuilt, dropped, estimateTokens(rebuilt))
+        val droppedSlice = history.subList(1, firstRound)
+        val notes = SubagentWorkingMemory.extract(droppedSlice, artifacts)
+        val memoryBlock = SubagentWorkingMemory.render(notes)
+        val rebuilt = listOf(withElisionNote(history[0], dropped, notes, memoryPath)) +
+            history.subList(firstRound, history.size)
+        return TrimResult(rebuilt, dropped, estimateTokens(rebuilt), workingMemory = memoryBlock)
     }
 
     /** Index of the first message of the [keepTurns]-th round counting back. */
@@ -110,13 +124,30 @@ object SubagentHistoryBudget {
     }
 
     /** Attach an elision note to the task message so the model knows work was dropped. */
-    private fun withElisionNote(task: LLMMessage, droppedMessages: Int): LLMMessage {
+    private fun withElisionNote(
+        task: LLMMessage,
+        droppedMessages: Int,
+        notes: SubagentWorkingMemory.Notes,
+        memoryPath: String,
+    ): LLMMessage {
         if (droppedMessages <= 0) return task
-        if (task.content.contains(ELISION_PREFIX)) return task
-        val note = "\n\n$ELISION_PREFIX $droppedMessages earlier messages were trimmed to fit the " +
-            "context window. Anything you already learned from them is no longer visible — " +
-            "re-derive only what the current task still needs."
-        return task.copy(content = task.content + note)
+        // [batch3-working-memory] REPLACE a previous block instead of
+        // stacking: the block lives at the END of the task message, so
+        // cutting at the marker restores the original task text first.
+        val base = task.content.substringBefore(ELISION_PREFIX).trimEnd()
+        val note = buildString {
+            append("\n\n$ELISION_PREFIX $droppedMessages earlier messages were trimmed to fit the " +
+                "context window. Anything already learned is summarized below; re-derive only " +
+                "what the current task still needs.")
+            val memory = SubagentWorkingMemory.render(notes)
+            if (memory.isNotBlank()) {
+                append("\n").append(memory)
+            }
+            if (memoryPath.isNotBlank()) {
+                append("\nfull pre-trim notes: ").append(memoryPath)
+            }
+        }
+        return task.copy(content = base + note)
     }
 
     fun estimateTokens(messages: List<LLMMessage>): Int {

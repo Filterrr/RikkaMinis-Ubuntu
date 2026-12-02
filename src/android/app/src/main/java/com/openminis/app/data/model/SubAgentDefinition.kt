@@ -282,6 +282,29 @@ object SubAgentRoster {
      */
     fun nameKey(s: String): String = com.openminis.app.tools.SubagentNameKey.normalize(s)
 
+    /**
+     * [batch2] Would [name] collide with an existing roster entry?
+     *
+     * The editor used to validate only blank/format, then save — and
+     * [normalize] silently DROPPED the later duplicate, so the user saw a
+     * successful save whose entry vanished on reload. `SubAgentsCollection`
+     * (the minis-config path) already refused duplicates; this is the same
+     * rule for the UI, sharing [nameKey] so both fold identically.
+     *
+     * [excludingId] skips the row being edited (renaming "Foo" to "foo" is
+     * not a conflict with itself). Blank names never conflict — the blank
+     * check owns that error.
+     */
+    fun nameConflict(
+        name: String,
+        definitions: List<SubAgentDefinition>,
+        excludingId: String?,
+    ): Boolean {
+        val key = nameKey(name)
+        if (key.isEmpty()) return false
+        return definitions.any { it.id != excludingId && nameKey(it.name) == key }
+    }
+
     /** Outcome of [mergeBackup]: the roster to save plus the report counts. */
     data class BackupMerge(val roster: List<SubAgentDefinition>, val written: Int, val skipped: Int)
 

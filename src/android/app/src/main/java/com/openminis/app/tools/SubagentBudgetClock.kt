@@ -23,10 +23,39 @@ package com.openminis.app.tools
  */
 class SubagentBudgetClock private constructor(
     /** The wall-clock deadline for the run, in [System.nanoTime] units. */
-    val runDeadlineNanos: Long,
+    runDeadlineNanos: Long,
     /** The moment the run started. */
     val startedAtNanos: Long,
 ) {
+    @Volatile private var deadline = runDeadlineNanos
+    @Volatile private var pausedAt: Long? = null
+    val runDeadlineNanos: Long get() = deadline
+
+    /** Human waits do not spend execution budget. Nesting is deliberately idempotent. */
+    @Synchronized fun pause(nowNanos: Long = System.nanoTime()) {
+        if (pausedAt == null) pausedAt = nowNanos
+        this.nowNanos = nowNanos
+    }
+    @Synchronized fun resume(nowNanos: Long = System.nanoTime()) {
+        pausedAt?.let { deadline += (nowNanos - it).coerceAtLeast(0L) }
+        pausedAt = null
+        this.nowNanos = nowNanos
+    }
+
+    /**
+     * [batch3-user-controls] Add wall-clock budget to a LIVE run — the
+     * explicit user "extend" action on the detail page.
+     *
+     * Deliberately NOT reachable from the model's tools: a sub-agent must
+     * not silently enlarge its own budget. The caller records an audit
+     * notice so the transcript shows who added the time and when.
+     */
+    @Synchronized fun extend(millis: Long) {
+        // [batch3-user-controls] `deadline` is in System.nanoTime units;
+        // the public API takes MILLISECONDS so callers cannot forget the
+        // ×1_000_000 and silently add 0.3 ms instead of 5 minutes.
+        if (millis > 0L) deadline += millis * 1_000_000L
+    }
 
     /** The outcome of asking the clock whether a run may still proceed. */
     enum class Verdict {
@@ -42,7 +71,7 @@ class SubagentBudgetClock private constructor(
 
     /** Milliseconds left in the run budget (never negative). */
     fun remainingMillis(): Long {
-        val left = runDeadlineNanos - nowNanos
+        val left = deadline - (pausedAt ?: nowNanos)
         return if (left <= 0L) 0L else left / 1_000_000L
     }
 

@@ -37,7 +37,7 @@ class SubagentSchedulerQueueTest {
         scheduler: SubagentScheduler,
         gate: CompletableDeferred<Unit>,
         inside: AtomicInteger,
-    ) = launch(Dispatchers.Default) {
+    ) = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
         scheduler.run("skill-b", 1, block = held(gate, inside))
     }
 

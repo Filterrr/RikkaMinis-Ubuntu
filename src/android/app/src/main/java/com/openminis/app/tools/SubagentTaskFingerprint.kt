@@ -1,71 +1,101 @@
 package com.openminis.app.tools
 
+import java.util.Locale
+
 /**
- * [feat/subagent-roster-routing] P2-10 — the FINGERPRINT used to recognise
- * "the same delegated task, re-asked".
+ * Stable, deliberately conservative identity for a delegated task.
  *
- * The bug this closes: the duplicate check compared the query strings
- * EXACTLY. The parent agent re-issues a task across turns with different
- * wording every time ("audit the sub-agent runner" / "please audit the
- * sub-agent runner" / "audit the sub-agent runner again"), so the exact
- * comparison missed them all and each re-ask created REAL duplicate work
- * — several sub-agents doing the same investigation at once, burning the
- * user's budget for one answer.
- *
- * The fingerprint normalises the parts that carry no meaning for identity:
- *  - case;
- *  - whitespace (including newlines and tabs);
- *  - the common polite wrappers the parent adds ("please", "can you",
- *    "could you", "now", "again", "for me", "thanks");
- *  - trailing punctuation.
- *
- * What it deliberately does NOT normalise: the WORDS. Two tasks that
- * mention different files, different goals or different scopes are
- * different tasks, however similarly they are phrased. Over-normalising
- * would merge genuinely different delegations — which is a worse failure
- * than a missed duplicate, because it silently drops work the user asked
- * for.
+ * This is not a summary and it is not a bag-of-words similarity score.  Words
+ * which can change the requested operation (including negation, file names,
+ * and action verbs) remain in the key.  In particular, tokenisation is
+ * Unicode-aware: CJK text is content, not punctuation to be discarded.
  */
 internal object SubagentTaskFingerprint {
 
     /**
-     * Politeness / filler words the parent adds around the same task.
-     * Kept short on purpose: only the words that carry no task identity.
+     * Build an optional identity component for the execution configuration.
+     * Callers can pass the result as [identityKey] to [of] / [same] and to the
+     * registry.  Keeping the component labelled avoids collisions between,
+     * for example, a role named "tools" and a tool-set named "role".
      */
-    private val FILLER = setOf(
-        "please", "kindly", "can", "could", "would", "you", "now", "again",
-        "for", "me", "thanks", "thank", "the", "a", "an", "to", "of", "it",
-        "do", "and", "then", "also", "just", "want", "need", "i", "we",
-    )
+    fun scopedIdentityKey(
+        role: String = "",
+        toolsHash: String = "",
+        model: String = "",
+        knowledge: String = "",
+        resumeRunId: String = "",
+    ): String = buildList {
+        add("role" to role)
+        add("tools" to toolsHash)
+        add("model" to model)
+        add("knowledge" to knowledge)
+        add("resume" to resumeRunId)
+    }.filter { (_, value) -> value.isNotBlank() }
+        .joinToString("|") { (name, value) -> "$name=${canonicalIdentity(value)}" }
 
     /**
-     * The normalised identity of a delegated task.
+     * Return the task fingerprint, optionally scoped to an execution identity.
+     * The default is source-compatible with the original one-argument API.
      */
-    fun of(query: String): String {
-        val words = query
-            .lowercase()
-            .split(Regex("""[^a-z0-9_./:-]+"""))
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-        val meaningful = words.filterNot { it in FILLER }
-        // If stripping the filler emptied the task, the task WAS the
-        // filler — keep the original words so it is not collapsed into
-        // the empty fingerprint (which would make every such task a
-        // duplicate of every other).
-        val kept = if (meaningful.isEmpty()) words else meaningful
-        return kept.joinToString(" ")
+    fun of(query: String, identityKey: String = ""): String {
+        val task = taskFingerprint(query)
+        // A query made only of whitespace has no safe identity.  Do not turn
+        // it into a shared empty key; [same] handles this as non-duplicate.
+        val base = if (task.isNotEmpty()) task else canonicalOriginal(query)
+        val identity = canonicalIdentity(identityKey)
+        return if (identity.isEmpty()) base else "$base|identity:$identity"
     }
 
     /**
-     * True when two queries name the same delegated task.
+     * True only when both the task and the optional execution identity match.
+     * The two identity arguments are useful for registry comparisons where
+     * the stored run and the new request carry different configuration keys.
      */
-    fun same(a: String, b: String): Boolean {
-        val fa = of(a)
-        val fb = of(b)
-        // An empty fingerprint means the query had no content at all —
-        // treat it as NOT a duplicate (two empty tasks are not the same
-        // task; and refusing to merge them is the safe direction).
-        if (fa.isEmpty() || fb.isEmpty()) return a == b
-        return fa == fb
+    fun same(
+        a: String,
+        b: String,
+        identityKeyA: String = "",
+        identityKeyB: String = identityKeyA,
+    ): Boolean {
+        val taskA = taskFingerprint(a)
+        val taskB = taskFingerprint(b)
+        // Empty task fingerprints fall back to the canonical source text, but
+        // two genuinely blank requests are never treated as a duplicate.
+        val fallbackA = if (taskA.isEmpty()) canonicalOriginal(a) else taskA
+        val fallbackB = if (taskB.isEmpty()) canonicalOriginal(b) else taskB
+        if (fallbackA.isEmpty() || fallbackB.isEmpty()) return false
+        return fallbackA == fallbackB &&
+            canonicalIdentity(identityKeyA) == canonicalIdentity(identityKeyB)
     }
+
+    /** Canonical source text used when tokenisation has no content. */
+    fun canonicalOriginal(query: String): String =
+        query.trim().replace(WHITESPACE, " ")
+
+    /** Keep all Unicode letters/numbers and path-ish punctuation as tokens. */
+    private val TOKEN = Regex("""[\p{L}\p{N}_./:-]+""")
+    private val WHITESPACE = Regex("\\s+")
+
+    /**
+     * Only remove unambiguous English request wrappers at the boundary.  We
+     * intentionally do not remove generic words such as `do`, `need`, `to`,
+     * `not`, or any Chinese token: those can change action or negation.
+     */
+    private fun taskFingerprint(query: String): String {
+        var text = canonicalOriginal(query).lowercase(Locale.ROOT)
+        repeat(2) {
+            text = text.replace(
+                Regex("""^(?:please|kindly|can you|could you|would you)(?:\s+|$)"""),
+                "",
+            ).trim()
+            text = text.replace(
+                Regex("""(?:\s+(?:again|for me|thanks|thank you|please))[.!?]*$"""),
+                "",
+            ).trim()
+        }
+        return TOKEN.findAll(text).joinToString(" ") { it.value }
+    }
+
+    private fun canonicalIdentity(value: String): String =
+        value.trim().replace(WHITESPACE, " ").lowercase(Locale.ROOT)
 }

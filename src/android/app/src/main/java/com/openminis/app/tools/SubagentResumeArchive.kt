@@ -63,6 +63,11 @@ internal object SubagentResumeArchive {
         val toolsHash: String = "",
         val profileVersion: Int = 0,
         val roleSummary: String = "",
+        // [batch2] 续跑实际使用的工件目录（sandbox 绝对路径）。A→B→C 连续
+        // resume 时 B 继承 A 的目录，若档案只按 runId 重推目录，C 会拿到
+        // B 的空目录——成果分裂。旧档案没有这个键，解析回退到空串，由
+        // 调用方按 artifactsDirFor(runId) 兜底——增量字段，不升版本。
+        val workspaceDir: String = "",
     )
 
     fun toJson(snapshot: Snapshot): String {
@@ -86,6 +91,7 @@ internal object SubagentResumeArchive {
             .put("toolsHash", snapshot.toolsHash)
             .put("profileVersion", snapshot.profileVersion)
             .put("roleSummary", snapshot.roleSummary)
+            .put("workspaceDir", snapshot.workspaceDir)
             .toString()
     }
 
@@ -122,6 +128,7 @@ internal object SubagentResumeArchive {
             toolsHash = obj.optString("toolsHash", ""),
             profileVersion = obj.optInt("profileVersion", 0),
             roleSummary = obj.optString("roleSummary", ""),
+            workspaceDir = obj.optString("workspaceDir", "").trim(),
         )
     }
 }
