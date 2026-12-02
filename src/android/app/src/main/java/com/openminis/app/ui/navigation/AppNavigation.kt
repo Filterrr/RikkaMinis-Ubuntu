@@ -59,6 +59,7 @@ import com.openminis.app.ui.settings.EnvironmentVariablesScreen
 import com.openminis.app.ui.settings.AppearanceScreen
 import com.openminis.app.ui.settings.ChatMenuSettingsScreen
 import com.openminis.app.ui.settings.SettingsScreen
+import com.openminis.app.ui.settings.ScheduledTasksScreen
 import com.openminis.app.ui.settings.NetworkSettingsScreen
 import com.openminis.app.ui.settings.NetworkDiagnosticsScreen
 import com.openminis.app.ui.settings.SystemPermissionsScreen
@@ -164,6 +165,8 @@ object Routes {
     // [feat/subagent-roster-routing] P0-A — the configured sub-agent
     // roster editor.
     const val SUB_AGENTS = "sub_agents"
+    // [feat/scheduled-agent-ux] Task list / editor.
+    const val SCHEDULED_TASKS = "scheduled_tasks"
     const val SKILL_DETAIL = "skill/{skillId}"
     const val SKILL_FILE = "skill_file/{skillId}/{relativePath}"
     const val MINIS_SKILLS_BROWSER = "minis_skills_browser"
@@ -727,6 +730,7 @@ fun AppNavigation(
                 // [feat/subagent-roster-routing] P0-A — reach the roster
                 // editor.
                 onSubAgentsClick = { navController.safeNavigate(Routes.SUB_AGENTS) },
+                onScheduledTasksClick = { navController.safeNavigate(Routes.SCHEDULED_TASKS) },
                 onTerminalClick = { navController.safeNavigate(Routes.terminal()) },
                 onMemoryClick = { navController.safeNavigate(Routes.MEMORY) },
                 onMcpClick = { navController.safeNavigate(Routes.MCP) },
@@ -1379,6 +1383,13 @@ fun AppNavigation(
                         ?.toSet()
                         .orEmpty()
                 },
+            )
+        }
+
+        composable(Routes.SCHEDULED_TASKS) {
+            ScheduledTasksScreen(
+                onBack = { navController.safePopBackStack() },
+                onOpenSession = { sid -> navController.safeNavigate(Routes.chat(sid)) },
             )
         }
 

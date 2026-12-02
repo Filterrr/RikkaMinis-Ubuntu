@@ -112,6 +112,7 @@ for f in \
   data/model/SubAgentDefinition.kt \
   data/ScheduledTaskStore.kt \
   scheduled/ScheduledTaskFormat.kt \
+  scheduled/ScheduledRunPolicy.kt \
   tools/SubagentSourceText.kt \
   tools/SubagentStatus.kt \
   tools/SubagentSteer.kt \

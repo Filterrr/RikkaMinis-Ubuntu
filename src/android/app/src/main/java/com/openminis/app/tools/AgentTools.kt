@@ -198,7 +198,18 @@ object AgentTools {
                 "integer",
                 "mode=agent only: wall-clock budget for one run, ${com.openminis.app.data.ScheduledTask.MIN_AGENT_MINUTES}-" +
                     "${com.openminis.app.data.ScheduledTask.MAX_AGENT_MINUTES} (default " +
-                    "${com.openminis.app.data.ScheduledTask.DEFAULT_AGENT_MINUTES}).",
+                    "${com.openminis.app.data.ScheduledTask.DEFAULT_AGENT_MINUTES}). Transient failures " +
+                    "retry inside this budget.",
+            ),
+            "output" to AgentToolParam(
+                "string",
+                "mode=agent only: where the transcript goes. 'dedicated' (default) = the shared " +
+                    "'⏰ Scheduled tasks' chat; 'session' = an existing chat (needs output_session_id); " +
+                    "'new' = a fresh chat for every run.",
+            ),
+            "output_session_id" to AgentToolParam(
+                "string",
+                "Required when output='session': the id of an existing chat to write the run into.",
             ),
             "session_id" to AgentToolParam(
                 "string",
@@ -209,7 +220,7 @@ object AgentTools {
         required = listOf("tool_title", "action"),
         propertyOrdering = listOf(
             "tool_title", "action", "prompt", "label", "at", "delay_minutes", "daily",
-            "mode", "max_minutes", "session_id", "task_id",
+            "mode", "max_minutes", "output", "output_session_id", "session_id", "task_id",
         ),
     )
 

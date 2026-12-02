@@ -294,6 +294,7 @@ import com.openminis.app.data.repository.ProviderRepository
 import com.openminis.app.ui.browser.BrowserSheet
 import com.openminis.app.ui.subagent.ChatSubagentRunsHolder
 import com.openminis.app.ui.subagent.SubagentApprovalDialog
+import com.openminis.app.ui.settings.ScheduledTaskEditorDialog
 import com.openminis.app.ui.theme.ChatColors
 import com.openminis.app.ui.components.MinisTextButton
 
@@ -753,6 +754,9 @@ fun ChatScreen(
     // sheet be a plain screen-level composable — same hoisting pattern as
     // the export sheet above.
     var pendingForkAnchorId by remember { mutableStateOf<String?>(null) }
+    // [feat/scheduled-agent-ux] Long-press → "Run later" opens the task
+    // editor with this message as the prompt.
+    var schedulePrefill by remember { mutableStateOf<String?>(null) }
     var showClearChatDialog by remember { mutableStateOf(false) }
     // [T-android-enhanced-cache] First-enable confirmation dialog visibility.
     var showEnhancedCacheDialog by remember { mutableStateOf(false) }
@@ -3937,6 +3941,12 @@ fun ChatScreen(
                                 onFork = if (isStreaming || item.message.isQueued) null else ({
                                     pendingForkAnchorId = item.message.id
                                 }),
+                                // [feat/scheduled-agent-ux] "Run later" — the
+                                // editor is prefilled with this message; the
+                                // task is only created when the user saves.
+                                onSchedule = if (isStreaming || item.message.isQueued) null else ({
+                                    schedulePrefill = item.message.content
+                                }),
                                 onWithdraw = if (item.message.isQueued) {
                                     { safeMutate { viewModel.withdrawQueuedMessage(item.message.id) } }
                                 } else null,
@@ -4933,6 +4943,24 @@ fun ChatScreen(
                         is ForkResult.DbError -> forkToast(context, R.string.fork_failed)
                     }
                 }
+            },
+        )
+    }
+
+    // [feat/scheduled-agent-ux] Long-press → Run later: prefilled editor.
+    schedulePrefill?.let { prefill ->
+        ScheduledTaskEditorDialog(
+            initial = null,
+            prefillPrompt = prefill,
+            showTemplates = false,
+            onDismiss = { schedulePrefill = null },
+            onSaved = {
+                schedulePrefill = null
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.scheduled_task_saved_toast),
+                    Toast.LENGTH_SHORT,
+                ).show()
             },
         )
     }

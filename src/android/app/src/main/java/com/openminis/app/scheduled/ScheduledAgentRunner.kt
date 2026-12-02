@@ -7,6 +7,9 @@ import com.openminis.app.browser.BrowserActionInput
 import com.openminis.app.browser.BrowserSearchPrefs
 import com.openminis.app.browser.BrowserTabPool
 import com.openminis.app.data.ScheduledTask
+import com.openminis.app.data.db.ChatSessionEntity
+import com.openminis.app.data.model.AgentToolDefinition
+import com.openminis.app.data.model.ModelEntry
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.provider.LLMProvider
 import com.openminis.app.provider.ProviderFactory
@@ -23,6 +26,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
@@ -80,30 +86,37 @@ internal object ScheduledAgentRunner {
         val detail: String = "",
     )
 
-    suspend fun run(context: Context, task: ScheduledTask): Outcome {
+    /**
+     * [feat/scheduled-agent-ux] Live progress for the foreground notification.
+     * `retryAttempt > 0` means the runner is waiting to retry, not running.
+     */
+    data class RunProgress(
+        val turn: Int = 0,
+        val toolName: String? = null,
+        val retryAttempt: Int = 0,
+        val maxAttempts: Int = ScheduledRunPolicy.MAX_ATTEMPTS,
+    )
+
+    suspend fun run(
+        context: Context,
+        task: ScheduledTask,
+        onProgress: ((RunProgress) -> Unit)? = null,
+    ): Outcome {
         val app = context.applicationContext as? MinisApp
             ?: return Outcome(false, "app not initialised", "", null, "application is not MinisApp")
 
-        val entry = resolveEntry(app)
-            ?: return Outcome(
+        val candidates = resolveCandidates(app)
+        if (candidates.isEmpty()) {
+            return Outcome(
                 false,
                 "No model is configured — open the app and pick one.",
                 "",
                 null,
                 "no model entry",
             )
-        val instance = app.providerRepository.instance(entry.providerInstanceId)
-            ?: return Outcome(false, "Provider missing", "", null, "instance ${entry.providerInstanceId} not found")
-        val apiKey = app.providerRepository.loadAnyUsableApiKey(instance.id)
-            ?: return Outcome(false, "No usable API key", "", null, "no key for ${instance.id}")
-        val provider = runCatching {
-            ProviderFactory.create(instance, apiKey, entry.model, context)
-        }.onFailure {
-            AppLogger.warning(TAG, "provider build failed: ${it.message}")
-        }.getOrNull()
-            ?: return Outcome(false, "Provider could not be built", "", null, "provider build failed")
+        }
 
-        val session = ensureSession(app, provider)
+        val session = ensureSession(app, task, candidates.first().model.id)
             ?: return Outcome(false, "Could not open the task chat", "", null, "session create failed")
 
         // The prompt is recorded BEFORE the run so the chat shows what was
@@ -116,6 +129,80 @@ internal object ScheduledAgentRunner {
             )
         }.onFailure { AppLogger.warning(TAG, "prompt persist failed: ${it.message}") }
 
+        val budgetMs = ScheduledTask.clampAgentMinutes(task.maxMinutes) * 60_000L
+        val startedAt = System.currentTimeMillis()
+        var attempt = 0
+        var candidateIndex = 0
+        var last: Outcome? = null
+
+        while (attempt < ScheduledRunPolicy.MAX_ATTEMPTS) {
+            attempt++
+            val entry = candidates[candidateIndex % candidates.size]
+            val elapsed = System.currentTimeMillis() - startedAt
+            val remainingMs = (budgetMs - elapsed).coerceAtLeast(60_000L)
+            last = runOnce(app, context, task, entry, session.id, remainingMs, onProgress)
+            if (last.success) return last
+
+            val failureText = last.detail + "\n" + last.summary + "\n" + last.fullText.take(4_000)
+            if (attempt >= ScheduledRunPolicy.MAX_ATTEMPTS) break
+            if (!ScheduledRunPolicy.hasBudgetForRetry(System.currentTimeMillis() - startedAt, budgetMs)) break
+
+            val providerFailure = ScheduledRunPolicy.isProviderFailure(failureText)
+            val transient = ScheduledRunPolicy.isTransient(failureText)
+            if (!providerFailure && !transient) break
+
+            // A provider-shaped failure gets a different model when one is
+            // configured; a plain network blip keeps the same model.
+            if (providerFailure && candidates.size > 1) {
+                candidateIndex = (candidateIndex + 1) % candidates.size
+            }
+            val nextLabel = candidates[candidateIndex % candidates.size].model.displayName
+            onProgress?.invoke(
+                RunProgress(retryAttempt = attempt + 1, maxAttempts = ScheduledRunPolicy.MAX_ATTEMPTS),
+            )
+            persistAssistant(
+                app,
+                session.id,
+                "**Attempt $attempt failed** — ${clip(last.summary, 160)}\n\n" +
+                    "Retrying in ${ScheduledRunPolicy.retryDelayMs(attempt) / 1000}s with $nextLabel…",
+            )
+            delay(ScheduledRunPolicy.retryDelayMs(attempt))
+        }
+
+        return last ?: Outcome(false, "The scheduled run did not start", "", session.id, "no attempt")
+    }
+
+    /**
+     * One attempt with a fixed provider entry. Returns a normal [Outcome] for
+     * every failure mode (missing instance/key, provider crash, timeout) so
+     * the retry loop can classify it instead of unwinding the service.
+     */
+    private suspend fun runOnce(
+        app: MinisApp,
+        context: Context,
+        task: ScheduledTask,
+        entry: ModelEntry,
+        sessionId: String,
+        remainingMs: Long,
+        onProgress: ((RunProgress) -> Unit)?,
+    ): Outcome {
+        val instance = app.providerRepository.instance(entry.providerInstanceId)
+            ?: return Outcome(
+                false,
+                "Provider missing",
+                "",
+                sessionId,
+                "provider instance ${entry.providerInstanceId} not found",
+            )
+        val apiKey = app.providerRepository.loadAnyUsableApiKey(instance.id)
+            ?: return Outcome(false, "No usable API key", "", sessionId, "no usable api key for ${instance.id}")
+        val provider = runCatching {
+            ProviderFactory.create(instance, apiKey, entry.model, context)
+        }.onFailure {
+            AppLogger.warning(TAG, "provider build failed: ${it.message}")
+        }.getOrNull()
+            ?: return Outcome(false, "Provider could not be built", "", sessionId, "provider build failed for ${instance.id}")
+
         val registry = SubagentRunRegistry()
         val scheduler = SubagentScheduler(globalLimit = 1)
         val orchestration = SubagentOrchestration.Registries()
@@ -124,7 +211,7 @@ internal object ScheduledAgentRunner {
         val deps = HeadlessDeps(
             app = app,
             provider = provider,
-            sessionId = session.id,
+            sessionId = sessionId,
             scope = scope,
             pool = pool,
         )
@@ -136,14 +223,32 @@ internal object ScheduledAgentRunner {
             deps = deps,
         )
 
+        val timeoutMs = remainingMs.coerceAtMost(HARD_TIMEOUT_MS).coerceAtLeast(60_000L)
+        val minutes = ((timeoutMs + 59_999L) / 60_000L).toInt()
+            .coerceIn(1, ScheduledTask.MAX_AGENT_MINUTES)
         val args = JSONObject()
             .put("tool_title", task.label.take(60))
             .put("agent", "general")
             .put("query", task.prompt)
-            .put("max_minutes", ScheduledTask.clampAgentMinutes(task.maxMinutes))
+            .put("max_minutes", minutes)
             .put("run_until", "inline")
 
-        val result: ToolExecutionResult? = withTimeoutOrNull(HARD_TIMEOUT_MS) {
+        // [feat/scheduled-agent-ux] Poll the live run snapshot for the
+        // foreground notification. Cheap (2 s) and stops with the scope.
+        val progressJob = scope.launch {
+            while (isActive) {
+                val snap = registry.runs.value.firstOrNull()
+                onProgress?.invoke(
+                    RunProgress(
+                        turn = snap?.turn ?: 0,
+                        toolName = snap?.steps?.lastOrNull()?.toolName,
+                    ),
+                )
+                delay(2_000L)
+            }
+        }
+
+        val result: ToolExecutionResult? = withTimeoutOrNull(timeoutMs) {
             runCatching {
                 runner.executeSpawnAgent(
                     argsJson = args.toString(),
@@ -154,27 +259,28 @@ internal object ScheduledAgentRunner {
                 AppLogger.warning(TAG, "task ${task.id} crashed: ${it.message}")
             }.getOrNull()
         }
+        progressJob.cancel()
         pool.dispose()
         scope.cancel()
 
         if (result == null) {
-            val text = "The scheduled run did not finish within ${HARD_TIMEOUT_MS / 60_000} minutes " +
+            val text = "The scheduled run did not finish within ${timeoutMs / 60_000} minute(s) " +
                 "and was stopped. Partial work (if any) is in the run journal."
-            persistAssistant(app, session.id, text)
-            return Outcome(false, clip(text), text, session.id, "hard timeout")
+            persistAssistant(app, sessionId, text)
+            return Outcome(false, clip(text), text, sessionId, "timeout")
         }
 
         val body = result.output.ifBlank {
             if (result.success) "(the run finished without a written report)" else "(no output)"
         }.take(MAX_RESULT_CHARS)
         val text = if (result.success) body else "**Scheduled run failed.**\n\n$body"
-        persistAssistant(app, session.id, text)
+        persistAssistant(app, sessionId, text)
 
         return Outcome(
             success = result.success,
             summary = clip(body.lineSequence().firstOrNull { it.isNotBlank() } ?: body),
             fullText = text,
-            sessionId = session.id,
+            sessionId = sessionId,
             detail = if (result.success) "" else "tool result reported failure",
         )
     }
@@ -182,33 +288,67 @@ internal object ScheduledAgentRunner {
     // ── Helpers ───────────────────────────────────────────────────────────
 
     /**
-     * Model resolution order: the sub-task default group (the same one title
-     * generation and background work use), then the last model the user
-     * picked, then the newest text model. This is exactly the chain a new
-     * chat uses, minus the group UI.
+     * Model resolution for an unattended run, as an ordered candidate list:
+     * the sub-task default group, the last model the user picked, the newest
+     * text model, then every other visible text model. The first entry is the
+     * normal choice; the rest exist so a provider-shaped failure can switch
+     * models instead of failing the whole run.
      */
-    private fun resolveEntry(app: MinisApp) =
-        app.providerRepository.resolveTitleSubEntry()
-            ?: app.providerRepository.lastUsedVisibleEntry()
-            ?: app.providerRepository.newestProviderNewestTextEntry()
+    private fun resolveCandidates(app: MinisApp): List<ModelEntry> {
+        val repo = app.providerRepository
+        val ordered = LinkedHashMap<String, ModelEntry>()
+        fun add(entry: ModelEntry?) {
+            if (entry != null && entry.model.isTextOutput) ordered.putIfAbsent(entry.id, entry)
+        }
+        add(repo.resolveTitleSubEntry())
+        add(repo.lastUsedVisibleEntry())
+        add(repo.newestProviderNewestTextEntry())
+        repo.allVisibleEntries().forEach { add(it) }
+        return ordered.values.take(4)
+    }
 
     /**
-     * One persistent chat for every scheduled run. Reused across runs so the
-     * history reads as a log; created on first use.
+     * [feat/scheduled-agent-ux] Output routing:
+     *  - DEDICATED (default): one persistent "⏰ Scheduled tasks" chat, reused
+     *    across runs so the history reads as a log;
+     *  - SESSION: an existing root chat the user picked;
+     *  - NEW: a fresh chat per run, titled with the task label + timestamp.
+     * A deleted/child target falls back to the dedicated chat rather than
+     * failing the run (the report still has to land somewhere).
      */
-    private suspend fun ensureSession(app: MinisApp, provider: LLMProvider) =
-        runCatching {
-            val existing = app.chatRepository.listRootSessions()
-                .firstOrNull { it.title == SESSION_TITLE && it.parentSessionId == null }
-            existing ?: app.chatRepository.createSession(
-                modelId = provider.model.id,
+    private suspend fun ensureSession(
+        app: MinisApp,
+        task: ScheduledTask,
+        modelId: String,
+    ): ChatSessionEntity? = runCatching {
+        when (task.outputMode) {
+            ScheduledTask.OUTPUT_SESSION -> {
+                val target = task.outputSessionId
+                    ?.let { app.chatRepository.getSession(it) }
+                    ?.takeIf { it.parentSessionId == null }
+                target ?: dedicatedSession(app, modelId)
+            }
+            ScheduledTask.OUTPUT_NEW -> app.chatRepository.createSession(
+                modelId = modelId,
+                title = "⏰ ${task.label.take(40)} · " +
+                    ScheduledTaskFormat.formatTrigger(System.currentTimeMillis()),
+                memoryEnabled = true,
+            )
+            else -> dedicatedSession(app, modelId)
+        }
+    }.onFailure {
+        AppLogger.warning(TAG, "scheduled session resolve failed: ${it.message}")
+    }.getOrNull()
+
+    private suspend fun dedicatedSession(app: MinisApp, modelId: String): ChatSessionEntity =
+        app.chatRepository.listRootSessions()
+            .firstOrNull { it.title == SESSION_TITLE && it.parentSessionId == null }
+            ?: app.chatRepository.createSession(
+                modelId = modelId,
                 title = SESSION_TITLE,
                 // Background runs must not inherit a per-chat memory switch.
                 memoryEnabled = true,
             )
-        }.onFailure {
-            AppLogger.warning(TAG, "scheduled session resolve failed: ${it.message}")
-        }.getOrNull()
 
     private suspend fun persistAssistant(app: MinisApp, sessionId: String, text: String) {
         runCatching {

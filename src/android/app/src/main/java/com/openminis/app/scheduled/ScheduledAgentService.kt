@@ -39,8 +39,8 @@ import kotlinx.coroutines.launch
  *
  * Lifecycle is deliberately boring: start foreground IMMEDIATELY (5 s rule),
  * run once, write the outcome into the task record, post the result
- * notification, stop. No retries: a failed scheduled run is reported, not
- * silently re-run (the model's own run may have had side effects).
+ * notification, stop. Retries happen INSIDE the runner and are bounded by the
+ * task budget; the service only reports the final outcome.
  */
 class ScheduledAgentService : Service() {
 
@@ -59,8 +59,8 @@ class ScheduledAgentService : Service() {
         private const val CHANNEL_RESULTS = "scheduled_agent_results"
         private const val RUNNING_NOTIFICATION_ID = 9301
 
-        /** Slightly above the runner's hard timeout; the service must outlive it. */
-        private const val WAKELOCK_TIMEOUT_MS = 21L * 60L * 1000L
+        /** Slightly above the maximum agent budget (30 min); the service must outlive it. */
+        private const val WAKELOCK_TIMEOUT_MS = 32L * 60L * 1000L
 
         fun start(context: Context, taskId: String, manual: Boolean = false) {
             val intent = Intent(context, ScheduledAgentService::class.java)
@@ -109,9 +109,11 @@ class ScheduledAgentService : Service() {
 
         // Visible trace while it runs: a process kill mid-run leaves "running"
         // in the record instead of pretending nothing happened.
-        markRecord(task, ScheduledTask.STATUS_FAILED, "", removeOneShot = false)
+        markRecord(task, ScheduledTask.STATUS_RUNNING, "", removeOneShot = false)
 
-        val outcome = runCatching { ScheduledAgentRunner.run(this, task) }
+        val outcome = runCatching {
+            ScheduledAgentRunner.run(this, task) { progress -> updateProgress(progress) }
+        }
             .getOrElse { e ->
                 AppLogger.warning(TAG, "task ${task.id} crashed: ${e.message}")
                 ScheduledAgentRunner.Outcome(
@@ -129,6 +131,7 @@ class ScheduledAgentService : Service() {
             outcome.summary,
             // A manual run must not consume the one-shot reminder.
             removeOneShot = !task.daily && !manual,
+            sessionId = outcome.sessionId,
         )
         notifyResult(task, outcome)
         finish()
@@ -147,6 +150,7 @@ class ScheduledAgentService : Service() {
         status: String,
         summary: String,
         removeOneShot: Boolean,
+        sessionId: String? = null,
     ) {
         runCatching {
             if (removeOneShot) {
@@ -160,6 +164,7 @@ class ScheduledAgentService : Service() {
                     lastRunAtMillis = System.currentTimeMillis(),
                     lastStatus = status,
                     lastSummary = ScheduledAgentRunner.clip(summary),
+                    lastSessionId = sessionId ?: current.lastSessionId,
                 ),
             )
         }.onFailure { AppLogger.warning(TAG, "record update failed for ${task.id}: ${it.message}") }
@@ -174,6 +179,7 @@ class ScheduledAgentService : Service() {
             .setContentTitle(getString(R.string.scheduled_agent_running))
             .setContentText(getString(R.string.scheduled_agent_running_desc))
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openAppIntent())
             .build()
@@ -186,6 +192,39 @@ class ScheduledAgentService : Service() {
         } else {
             startForeground(RUNNING_NOTIFICATION_ID, notif)
         }
+    }
+
+    /**
+     * [feat/scheduled-agent-ux] Replace the static "running" text with real
+     * progress: turn counter, current tool, or the retry attempt. Runs on the
+     * service scope; a notify() failure must never kill the run.
+     */
+    private fun updateProgress(progress: ScheduledAgentRunner.RunProgress) {
+        val text = when {
+            progress.retryAttempt > 0 -> getString(
+                R.string.scheduled_agent_retrying,
+                progress.retryAttempt,
+                progress.maxAttempts,
+            )
+            progress.turn <= 0 && progress.toolName == null ->
+                getString(R.string.scheduled_agent_progress_queued)
+            progress.turn <= 0 -> getString(R.string.scheduled_agent_progress_thinking, 1)
+            progress.toolName.isNullOrBlank() ->
+                getString(R.string.scheduled_agent_progress_thinking, progress.turn)
+            else -> getString(R.string.scheduled_agent_progress, progress.turn, progress.toolName)
+        }
+        val notif = NotificationCompat.Builder(this, CHANNEL_RUNNING)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(getString(R.string.scheduled_agent_running))
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(openAppIntent())
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(this).notify(RUNNING_NOTIFICATION_ID, notif)
+        }.onFailure { AppLogger.warning(TAG, "progress notify failed: ${it.message}") }
     }
 
     private fun notifyResult(task: ScheduledTask, outcome: ScheduledAgentRunner.Outcome) {

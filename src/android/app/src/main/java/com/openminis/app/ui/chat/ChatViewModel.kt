@@ -14791,6 +14791,17 @@ Environment variables:
                         com.openminis.app.data.ScheduledTask.DEFAULT_AGENT_MINUTES,
                     ),
                 )
+                val outputMode = com.openminis.app.data.ScheduledTask.normalizeOutputMode(
+                    args.optString("output", ""),
+                )
+                val outputSessionId = args.optString("output_session_id", "").trim()
+                    .takeIf { it.isNotEmpty() }
+                if (outputMode == com.openminis.app.data.ScheduledTask.OUTPUT_SESSION && outputSessionId == null) {
+                    return ToolExecutionResult(
+                        "Error: output='session' requires 'output_session_id' (an existing chat id).",
+                        false,
+                    )
+                }
                 val task = com.openminis.app.data.ScheduledTask(
                     id = store.newId(),
                     label = args.optString("label", "").trim().ifBlank { prompt.take(40) },
@@ -14800,16 +14811,25 @@ Environment variables:
                     daily = daily,
                     mode = mode,
                     maxMinutes = maxMinutes,
+                    outputMode = outputMode,
+                    outputSessionId = outputSessionId,
                 )
                 store.upsert(context, task)
                 scheduler.schedule(context, task)
                 val exact = if (scheduler.canScheduleExact(context)) "exact" else
                     "inexact (no exact-alarm permission — the system may delay it)"
+                val destination = when (outputMode) {
+                    com.openminis.app.data.ScheduledTask.OUTPUT_SESSION ->
+                        "the chosen chat ($outputSessionId)"
+                    com.openminis.app.data.ScheduledTask.OUTPUT_NEW ->
+                        "a new chat for each run (titled with the task label)"
+                    else -> "the '⏰ Scheduled tasks' chat"
+                }
                 val how = if (mode == com.openminis.app.data.ScheduledTask.MODE_AGENT) {
                     "At that time the agent runs the task by itself (budget ${task.maxMinutes} min) " +
-                        "with shell/file/browser tools; the report goes into the " +
-                        "'⏰ Scheduled tasks' chat and a notification carries the outcome. " +
-                        "Nobody needs to be present."
+                        "with shell/file/browser tools; the report goes into $destination and a " +
+                        "notification carries the outcome. Nobody needs to be present. Transient " +
+                        "failures are retried within the same budget."
                 } else {
                     "At that time a notification appears; tapping it opens a chat with the " +
                         "prompt pre-filled. The agent does not run by itself."
@@ -14836,6 +14856,7 @@ Environment variables:
                             val last = when (t.lastStatus) {
                                 com.openminis.app.data.ScheduledTask.STATUS_OK -> " · last run ok"
                                 com.openminis.app.data.ScheduledTask.STATUS_FAILED -> " · last run FAILED"
+                                com.openminis.app.data.ScheduledTask.STATUS_RUNNING -> " · running now"
                                 else -> ""
                             }
                             "- ${t.id} · ${formatScheduleTime(t.triggerAtMillis)}" +
@@ -14859,7 +14880,7 @@ Environment variables:
                 com.openminis.app.scheduled.ScheduledAgentService.start(context, task.id, manual = true)
                 ToolExecutionResult(
                     "Started '${task.label}' now as a background agent run. The result lands in " +
-                        "the '⏰ Scheduled tasks' chat and in a notification.",
+                        "the task's output chat (shared by default) and in a notification.",
                     true,
                 )
             }

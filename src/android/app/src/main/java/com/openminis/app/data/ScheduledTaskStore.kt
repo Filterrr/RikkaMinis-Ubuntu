@@ -44,6 +44,16 @@ data class ScheduledTask(
     val lastSummary: String = "",
     /** [feat/scheduled-agent] MODE_AGENT 的单次墙钟预算（分钟，1..30）。 */
     val maxMinutes: Int = 10,
+    /**
+     * [feat/scheduled-agent-ux] Where an agent run writes its transcript.
+     * DEDICATED = the shared "⏰ Scheduled tasks" chat; SESSION = an existing
+     * chat chosen by the user; NEW = a fresh chat per run (title = label).
+     */
+    val outputMode: String = OUTPUT_DEDICATED,
+    /** [feat/scheduled-agent-ux] OUTPUT_SESSION target; ignored otherwise. */
+    val outputSessionId: String? = null,
+    /** [feat/scheduled-agent-ux] Chat the last run actually wrote into. */
+    val lastSessionId: String? = null,
 ) {
     companion object {
         const val MODE_NOTIFY = "notify"
@@ -56,6 +66,13 @@ data class ScheduledTask(
 
         const val STATUS_OK = "ok"
         const val STATUS_FAILED = "failed"
+        /** [feat/scheduled-agent-ux] A run is in flight (or the process died mid-run). */
+        const val STATUS_RUNNING = "running"
+
+        /** [feat/scheduled-agent-ux] Output routing for MODE_AGENT runs. */
+        const val OUTPUT_DEDICATED = "dedicated"
+        const val OUTPUT_SESSION = "session"
+        const val OUTPUT_NEW = "new"
         const val MAX_PROMPT_CHARS = 2000
         const val MAX_SUMMARY_CHARS = 240
         const val MAX_TASKS = 50
@@ -71,6 +88,13 @@ data class ScheduledTask(
         /** 未知/损坏的 mode 一律回落到 notify：宁可只提醒，也不擅自跑 agent。 */
         fun normalizeMode(raw: String?): String =
             if (raw?.trim()?.equals(MODE_AGENT, ignoreCase = true) == true) MODE_AGENT else MODE_NOTIFY
+
+        /** [feat/scheduled-agent-ux] Unknown output routing falls back to the shared chat. */
+        fun normalizeOutputMode(raw: String?): String = when (raw?.trim()?.lowercase()) {
+            OUTPUT_SESSION -> OUTPUT_SESSION
+            OUTPUT_NEW -> OUTPUT_NEW
+            else -> OUTPUT_DEDICATED
+        }
     }
 }
 
@@ -144,6 +168,9 @@ internal object ScheduledTaskStore {
                 maxMinutes = ScheduledTask.clampAgentMinutes(
                     o.optInt("maxMinutes", ScheduledTask.DEFAULT_AGENT_MINUTES),
                 ),
+                outputMode = ScheduledTask.normalizeOutputMode(o.optString("outputMode", "")),
+                outputSessionId = o.optString("outputSessionId", "").trim().takeIf { it.isNotEmpty() },
+                lastSessionId = o.optString("lastSessionId", "").trim().takeIf { it.isNotEmpty() },
             )
         }
     }.getOrDefault(emptyList())
@@ -164,7 +191,10 @@ internal object ScheduledTaskStore {
                     .put("lastRunAtMillis", t.lastRunAtMillis)
                     .put("lastStatus", t.lastStatus)
                     .put("lastSummary", t.lastSummary)
-                    .put("maxMinutes", t.maxMinutes),
+                    .put("maxMinutes", t.maxMinutes)
+                    .put("outputMode", t.outputMode)
+                    .put("outputSessionId", t.outputSessionId ?: JSONObject.NULL)
+                    .put("lastSessionId", t.lastSessionId ?: JSONObject.NULL),
             )
         }
         return arr
