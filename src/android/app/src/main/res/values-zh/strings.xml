@@ -1027,6 +1027,9 @@
     <string name="settings_sub_agents">子智能体</string>
     <string name="settings_sub_agents_subtitle">主智能体可以把任务交给的专用智能体</string>
     <string name="settings_subagent_max_concurrent">并发子智能体上限</string>
+    <string name="settings_subagent_enabled">子智能体委派</string>
+    <string name="settings_subagent_enabled_subtitle">允许主智能体派生后台子智能体。关闭后 spawn_agent 与编排工具会从模型中完全移除。</string>
+    <string name="settings_subagent_disabled_subtitle">已关闭——spawn_agent 与编排工具不会提供给模型。</string>
     <string name="settings_subagent_max_concurrent_dialog_title">并发子智能体</string>
     <string name="settings_subagent_max_concurrent_subtitle">最多同时运行 %1$d 个子智能体</string>
     <string name="skill_subagent_badge">子智能体</string>

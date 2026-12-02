@@ -234,6 +234,10 @@ fun SettingsScreen(
                 // read live occupancy (running/waiting) and evaluate widening to 3.
                 ConcurrencySlotSetting()
 
+                // [feat/subagent-master-switch] Whole-subsystem on/off. The
+                // one setting that removes the capability instead of just
+                // limiting it.
+                SubagentEnabledSetting()
                 // [feat/subagent-roster-routing] P2-4 — the chat-global cap
                 // on concurrent sub-agent runs. It used to be a constant, so
                 // a user on a slow device (or paying per token) had no way
@@ -546,6 +550,40 @@ private fun TokenBudgetSetting() {
             },
         )
     }
+}
+
+/**
+ * [feat/subagent-master-switch] The master on/off for the whole sub-agent
+ * subsystem.
+ *
+ * A switch rather than a cap: lowering concurrency to 1 still allows serial
+ * delegation, and hiding the roster editor still leaves the tool in the
+ * schema. Off removes spawn_agent / join / wait_any / cancel / status /
+ * steer / list_agents from the model's tool list and refuses a stale call at
+ * dispatch. Runs already in flight finish normally — flipping a setting must
+ * not destroy work the user already paid for.
+ */
+@Composable
+private fun SubagentEnabledSetting() {
+    val context = LocalContext.current
+    var enabled by remember {
+        mutableStateOf(com.openminis.app.data.SubagentFeaturePrefs.isEnabled())
+    }
+    SettingsSwitchRow(
+        title = stringResource(R.string.settings_subagent_enabled),
+        subtitle = stringResource(
+            if (enabled) R.string.settings_subagent_enabled_subtitle
+            else R.string.settings_subagent_disabled_subtitle,
+        ),
+        checked = enabled,
+        onCheckedChange = { next ->
+            enabled = next
+            com.openminis.app.data.SubagentFeaturePrefs.setEnabled(context, next)
+        },
+        icon = Icons.Outlined.Psychology,
+        iconColor = Color(0xFFAF52DE),
+        showDivider = false,
+    )
 }
 
 /**
