@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -318,7 +319,7 @@ fun SubagentDetailScreen(
                     if (run != null && !run.isActive && ChatSubagentRunsHolder.retryRun != null) {
                         IconButton(onClick = { retryConfirm = true }) {
                             Icon(
-                                Icons.Default.Replay,
+                                Icons.Default.Autorenew,
                                 contentDescription = "Run the same task again from scratch",
                                 tint = ChatColors.primaryText,
                             )
