@@ -1482,6 +1482,7 @@ class ChatViewModel(
             override suspend fun executeAskUser(argsJson: String, agentLabel: String) =
                 this@ChatViewModel.executeAskUserTool(
                     this@ChatViewModel.annotateAskUserQuestion(argsJson, agentLabel),
+                    askingAgentLabel = agentLabel,
                 )
 
             // [T-subagent-soul-inheritance] Own SOUL.md when the skill ships
@@ -2021,6 +2022,14 @@ class ChatViewModel(
                 // configuration — they used to be stored and never read.
                 modelGroupId = def.modelGroupId,
                 thinkingLevelOverride = def.thinkingLevelOverride?.name,
+                // [feat/subagent-role-limits] The user's tool scope and
+                // standing budgets for this agent. Carried here (not read
+                // from the repository by the runner) so the runtime stays
+                // free of the data layer.
+                allowedTools = def.allowedTools,
+                disallowedTools = def.disallowedTools,
+                maxMinutes = def.maxMinutes,
+                maxTokens = def.maxTokens,
                 // [feat/subagent-roster-routing] The built-in entry's
                 // display name is NOT the wire name, so the runtime needs
                 // the flag to recognise it.
@@ -14651,6 +14660,12 @@ Environment variables:
     private suspend fun executeAskUserTool(
         argsJson: String,
         toolUseId: String? = null,
+        /**
+         * [feat/subagent-ask-notify] Non-null when a SUB-AGENT asked: the
+         * chat dialog is only visible if the user is looking at THIS chat, so
+         * the question also goes to the tray with a deep link back here.
+         */
+        askingAgentLabel: String? = null,
     ): ToolExecutionResult {
         val args = try { JSONObject(argsJson) } catch (_: Exception) { JSONObject() }
         val question = args.optString("question", "").trim()
@@ -14670,6 +14685,16 @@ Environment variables:
         val timeoutSeconds = args.optInt("timeout_seconds", 300).coerceIn(30, 1800)
 
         val (request, deferred) = askUserQueue.submit(question, options, allowFreeText, toolUseId)
+        // [feat/subagent-ask-notify] A child's question must not sit invisible.
+        if (!askingAgentLabel.isNullOrBlank()) {
+            com.openminis.app.notification.SubagentAskNotifier.notify(
+                context = context,
+                sessionId = sessionId,
+                agentLabel = askingAgentLabel,
+                question = question,
+                questionId = request.id,
+            )
+        }
         val answer = try {
             kotlinx.coroutines.withTimeoutOrNull(timeoutSeconds * 1000L) { deferred.await() }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -14679,6 +14704,10 @@ Environment variables:
             throw e
         }
         askUserQueue.remove(request.id)
+        // The in-app dialog may have answered it while the tray row stayed up.
+        if (!askingAgentLabel.isNullOrBlank()) {
+            com.openminis.app.notification.SubagentAskNotifier.clear(context, request.id)
+        }
 
         if (answer == null) {
             return ToolExecutionResult(
@@ -14869,8 +14898,34 @@ Environment variables:
                         false,
                     )
                 }
+                // [feat/scheduled-role-binding] A task can run AS a configured
+                // agent: the roster is the same one spawn_agent resolves, so
+                // "run the security auditor nightly" reuses the user's
+                // instructions, tool denials and standing budget instead of
+                // re-describing them in the prompt.
+                val agentRole = args.optString("agent_role", "").trim().takeIf { it.isNotEmpty() }
+                if (agentRole != null && runCatching {
+                        configuredSubagentDefinitions().none {
+                            com.openminis.app.tools.SubagentDelegation.normalize(it.name) ==
+                                com.openminis.app.tools.SubagentDelegation.normalize(agentRole)
+                        }
+                    }.getOrDefault(false)
+                ) {
+                    return ToolExecutionResult(
+                        "Error: no configured sub-agent is named '$agentRole'. " +
+                            "Use list_agents for the roster, or omit agent_role to run the " +
+                            "general runtime.",
+                        false,
+                    )
+                }
+                // [feat/scheduled-silent-patrol] Only meaningful for agent mode:
+                // a notify-only task has no report to classify.
+                val silentWhenOk = mode == com.openminis.app.data.ScheduledTask.MODE_AGENT &&
+                    args.optBoolean("silent_when_ok", false)
                 val task = com.openminis.app.data.ScheduledTask(
                     id = store.newId(),
+                    agentRole = agentRole,
+                    silentWhenOk = silentWhenOk,
                     label = args.optString("label", "").trim().ifBlank { prompt.take(40) },
                     prompt = prompt.take(com.openminis.app.data.ScheduledTask.MAX_PROMPT_CHARS),
                     sessionId = args.optString("session_id", "").trim().takeIf { it.isNotEmpty() },
@@ -14894,9 +14949,16 @@ Environment variables:
                 }
                 val how = if (mode == com.openminis.app.data.ScheduledTask.MODE_AGENT) {
                     "At that time the agent runs the task by itself (budget ${task.maxMinutes} min) " +
-                        "with shell/file/browser tools; the report goes into $destination and a " +
-                        "notification carries the outcome. Nobody needs to be present. Transient " +
-                        "failures are retried within the same budget."
+                        (if (agentRole != null) "as '$agentRole' " else "with shell/file/browser tools ") +
+                        "; the report goes into $destination and " +
+                        (if (silentWhenOk) {
+                            "a notification appears ONLY if the run raises an alert or fails " +
+                                "(silent patrol — say that to the user)."
+                        } else {
+                            "a notification carries the outcome."
+                        }) +
+                        " Nobody needs to be present. Transient failures are retried within the " +
+                        "same budget."
                 } else {
                     "At that time a notification appears; tapping it opens a chat with the " +
                         "prompt pre-filled. The agent does not run by itself."

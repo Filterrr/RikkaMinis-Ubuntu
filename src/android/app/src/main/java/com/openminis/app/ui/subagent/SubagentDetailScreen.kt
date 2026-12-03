@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -355,6 +356,27 @@ fun SubagentDetailScreen(
                 ),
                 expandedHeight = 68.dp,
             )
+        },
+        // [feat/subagent-live-steer] A composer on the DETAIL page.
+        //
+        // [batch3-user-controls] put steer in a toolbar dialog: correct, but
+        // it hides the control behind one tap while the user is WATCHING the
+        // stream go the wrong way — the one moment they know exactly what to
+        // say. A run that has drifted spends its remaining budget in the wrong
+        // direction, so the correction has to be as reachable as the Stop
+        // button next to it.
+        //
+        // Same channel as the dialog (ChatSubagentRunsHolder.steerRun queues
+        // into the runner's steer mailbox, read at the next turn boundary), so
+        // there is exactly one steering mechanism.
+        bottomBar = {
+            val steerHandler = ChatSubagentRunsHolder.steerRun
+            if (run != null && run.isActive && steerHandler != null) {
+                SteerComposerBar(
+                    runId = run.id,
+                    onSend = { text -> steerHandler(run.id, text) },
+                )
+            }
         },
     ) { innerPadding ->
         if (run == null) {
@@ -752,6 +774,62 @@ private fun SubagentColoredOutput(
                 // Fixed gray tuned for the black card (both themes) — the
                 // chat terminal card's own secondary text is theme-fixed too.
                 color = Color(0xFF98989D),
+            )
+        }
+    }
+}
+
+/**
+ * [feat/subagent-live-steer] Persistent bottom composer for the detail page.
+ *
+ * Feedback contract: [onSend] is the holder's own lambda and returns the
+ * user-facing line (queued / too late / no such run). Success is silent-ish —
+ * the text clears and a short toast confirms — because the stream itself is
+ * the evidence that the note was taken. A failure keeps the text in place so
+ * the user does not have to retype it.
+ */
+@Composable
+private fun SteerComposerBar(
+    runId: String,
+    onSend: (String) -> String,
+) {
+    var text by remember(runId) { mutableStateOf("") }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    fun send() {
+        val body = text.trim()
+        if (body.isEmpty()) return
+        val feedback = onSend(body)
+        android.widget.Toast.makeText(context, feedback, android.widget.Toast.LENGTH_SHORT).show()
+        // Clear ONLY on the one success wording the holder produces
+        // (`steerSubagentRun` → "Queued — …"). A refusal keeps the text so the
+        // user can retype/edit instead of losing a paragraph they just wrote —
+        // which is why this checks a prefix, not "does it look negative".
+        if (feedback.startsWith("Queued")) text = ""
+    }
+    Row(
+        modifier = androidx.compose.ui.Modifier
+            .fillMaxWidth()
+            .background(ChatColors.background.copy(alpha = 0.96f))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it.take(2000) },
+            modifier = androidx.compose.ui.Modifier.weight(1f),
+            placeholder = { Text("Steer this run — read at the next turn", fontSize = 13.sp) },
+            maxLines = 3,
+            textStyle = androidx.compose.ui.text.TextStyle(
+                fontSize = 14.sp,
+                color = ChatColors.primaryText,
+            ),
+        )
+        IconButton(onClick = { send() }, enabled = text.isNotBlank()) {
+            Icon(
+                Icons.Filled.Send,
+                contentDescription = "Send course correction",
+                tint = if (text.isNotBlank()) ChatColors.primaryText else ChatColors.secondaryText,
             )
         }
     }

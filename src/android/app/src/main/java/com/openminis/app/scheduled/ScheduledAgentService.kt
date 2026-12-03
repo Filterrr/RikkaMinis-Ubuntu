@@ -228,6 +228,21 @@ class ScheduledAgentService : Service() {
     }
 
     private fun notifyResult(task: ScheduledTask, outcome: ScheduledAgentRunner.Outcome) {
+        // [feat/scheduled-silent-patrol] A silent patrol notifies ONLY when
+        // something is wrong. The transcript is still written to the chat
+        // (the runner does that unconditionally), so "silent" means "no tray
+        // row", never "no record" — the user asked not to be interrupted, not
+        // to be kept in the dark.
+        //
+        // [ScheduledRunPolicy.isAlert] treats a report that ignores the OK:/
+        // ALERT: contract as an alert, so a model that "forgot" the contract
+        // cannot silence a real problem.
+        if (task.silentWhenOk &&
+            !ScheduledRunPolicy.isAlert(outcome.fullText.ifBlank { outcome.summary }, outcome.success)
+        ) {
+            AppLogger.info(TAG, "silent patrol ${task.id}: nothing to report — no notification")
+            return
+        }
         val nm = NotificationManagerCompat.from(this)
         if (!nm.areNotificationsEnabled()) {
             AppLogger.warning(TAG, "notifications disabled; result of ${task.id} only in the chat")

@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.openminis.app.MinisApp
 import com.openminis.app.R
 import com.openminis.app.data.ScheduledTask
 import com.openminis.app.data.ScheduledTaskScheduler
@@ -57,6 +58,19 @@ fun ScheduledTasksScreen(
     var editingId by remember { mutableStateOf<String?>(null) }
     var deleteTarget by remember { mutableStateOf<ScheduledTask?>(null) }
     var exactAllowed by remember { mutableStateOf(true) }
+    // [feat/scheduled-role-binding] The configured roster, offered as "run as".
+    // Read once per screen open: the roster is edited on another screen, and a
+    // task keeps the NAME it was saved with (repo normalises unknown names at
+    // fire time), so a stale list here cannot break an existing task.
+    var agentRoles by remember {
+        mutableStateOf<List<String>>(emptyList())
+    }
+    LaunchedEffect(Unit) {
+        agentRoles = (context.applicationContext as? MinisApp)
+            ?.providerRepository?.subAgents.orEmpty()
+            .filterNot { it.isBuiltIn }
+            .map { it.name }
+    }
 
     LaunchedEffect(refreshTick) {
         tasks = ScheduledTaskStore.load(context).sortedBy { it.triggerAtMillis }
@@ -149,6 +163,7 @@ fun ScheduledTasksScreen(
         ScheduledTaskEditorDialog(
             initial = null,
             showTemplates = true,
+            agentRoles = agentRoles,
             onDismiss = { creating = false },
             onSaved = { creating = false; reload() },
         )
@@ -158,6 +173,7 @@ fun ScheduledTasksScreen(
         tasks.firstOrNull { it.id == id }?.let { task ->
             ScheduledTaskEditorDialog(
                 initial = task,
+                agentRoles = agentRoles,
                 onDismiss = { editingId = null },
                 onSaved = { editingId = null; reload() },
             )

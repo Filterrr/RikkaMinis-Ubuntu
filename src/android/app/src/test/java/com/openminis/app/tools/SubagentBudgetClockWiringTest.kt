@@ -43,18 +43,18 @@ class SubagentBudgetClockWiringTest {
         // So the assertion is scoped to the executeLoop call sites — and it
         // checks ALL of them, because a single missed call site is exactly
         // how the bug survived the first fix.
-        val callSites = runnerSource.split("executeLoop(").drop(1)
-            .map { site ->
-                // Bound each site to its own call: the first `)` on its own
-                // line closes the argument list. Without this bound the site
-                // would run on to the end of the file and swallow the
-                // scheduler call, which legitimately uses the spawn-time
-                // deadline as the QUEUE bound.
-                val end = site.indexOf("\n                )")
-                    .let { if (it < 0) site.indexOf("\n            )") else it }
-                if (end > 0) site.substring(0, end) else site.take(1200)
-            }
-            .filter { it.contains("deadlineNanos =") }
+        // Each site is matched by its OWN argument list: from `executeLoop(`
+        // to the first line that is only whitespace plus a closing paren. A
+        // plain `split` + take(N) drifted the moment unrelated code was added
+        // inside a branch: the window then swallowed the NEXT call's queue
+        // deadline and reported a bug that was not there.
+        // `(?s)` instead of RegexOption.DOTALL: the harness compiles this
+        // file against a stub stdlib where the enum has no reliable name,
+        // and an inline flag is the same regex with no import.
+        val callSites: List<String> = Regex("(?s)executeLoop\\((.*?)\\n\\s*\\)\\s*\\n")
+            .findAll(runnerSource)
+            .map { it.groupValues[1] }
+            .toList()
         assertTrue(
             "expected at least two executeLoop call sites, found ${callSites.size}",
             callSites.size >= 2,

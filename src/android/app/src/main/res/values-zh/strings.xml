@@ -980,6 +980,20 @@
     <string name="notif_in_session">会话中</string>
     <string name="notif_task_completed_channel_name">任务完成</string>
     <string name="notif_task_completed_channel_description">在应用处于后台且 agent 会话完成时弹出通知。</string>
+    <string name="scheduled_task_agent_role">以哪个 Agent 运行</string>
+    <string name="scheduled_task_role_general">通用</string>
+    <string name="scheduled_task_silent_title">静默巡检</string>
+    <string name="scheduled_task_silent_desc">报告照常写进会话，只在出问题时发通知。</string>
+    <string name="sub_agent_role_limits_title">权限与预算</string>
+    <string name="sub_agent_role_allow_shell">允许执行 shell 命令</string>
+    <string name="sub_agent_role_allow_browser">允许浏览器与联网搜索</string>
+    <string name="sub_agent_role_allow_writes">允许写文件与应用补丁</string>
+    <string name="sub_agent_role_limits_hint">关闭即对该 agent 的每次运行生效（技能允许也没用）。预算留空 = 不设角色上限。</string>
+    <string name="sub_agent_role_max_minutes">最长分钟</string>
+    <string name="sub_agent_role_max_tokens">最大 Token</string>
+    <string name="notif_subagent_question_channel_name">子 Agent 提问</string>
+    <string name="notif_subagent_question_channel_description">子 agent 在等你回答时弹出通知。</string>
+    <string name="notif_subagent_question_title">%1$s 正在等你回答</string>
     <string name="notif_task_completed_default_title">任务已完成</string>
     <string name="notif_task_completed_body">点击打开聊天查看回复。</string>
     <string name="notif_config_confirm_channel_name">配置审批</string>

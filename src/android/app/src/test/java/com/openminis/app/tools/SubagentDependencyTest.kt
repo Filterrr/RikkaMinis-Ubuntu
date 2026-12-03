@@ -31,17 +31,19 @@ class SubagentDependencyTest {
         val parseAt = runner.indexOf("val dependsOn = args.optString(\"depends_on\"")
         val registerAt = runner.indexOf("val outcome = registry.registerOrReuse(")
         assertTrue(parseAt in 1 until registerAt)
-        assertTrue(runner.contains("val unknown = dependsOn.filter { it !in known }"))
+        assertTrue(runner.contains("val dependencyIds = (dependsOn + pipeFrom).distinct()"))
+        // [feat/subagent-pipeline-handoff] pipeline sources are implied dependencies
+        assertTrue(runner.contains("val unknown = dependencyIds.filter { it !in known }"))
         assertTrue(runner.contains("Nothing was spawned."))
     }
 
     @Test
     fun `both spawn paths wait before acquiring a scheduler slot`() {
-        val waitSites = Regex("""awaitDependencies\(run, dependsOn, deadlineNanos\)""")
+        val waitSites = Regex("""awaitDependencies\(run, dependencyIds, deadlineNanos\)""")
             .findAll(runner).count()
         assertTrue("detached + inline must both wait, found $waitSites", waitSites >= 2)
         // In each path the wait precedes its scheduler.run call.
-        val detachedWait = runner.indexOf("awaitDependencies(run, dependsOn, deadlineNanos)")
+        val detachedWait = runner.indexOf("awaitDependencies(run, dependencyIds, deadlineNanos)")
         val detachedScheduler = runner.indexOf("scheduler.run(skill.id, config.maxParallel, deadlineNanos)")
         assertTrue(detachedWait in 1 until detachedScheduler)
     }

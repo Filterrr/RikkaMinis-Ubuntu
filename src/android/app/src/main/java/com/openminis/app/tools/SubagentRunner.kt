@@ -15,8 +15,11 @@ import com.openminis.app.sandbox.offload.ModelStreamErrorException
 import com.openminis.app.sandbox.offload.ModelWorkerDiedException
 import com.openminis.app.sandbox.offload.ProviderExecutionGateway
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
 
 /**
  * [T-agent-profiles] `role` 参数的长度上限。它进系统提示词、不进权限判定，
@@ -576,7 +579,7 @@ class SubagentRunner(
         // general 收窄到父这一轮**实际持有的**工具集。不然一个被关掉 shell
         // 的会话随手 spawn 出来的子 agent 反而能跑命令——那是权限放大，不是
         // 便利。显式点名 agent / capabilities 时不收窄：那是调用方的选择。
-        val config = if (requestedAgent.isBlank() && requestedCapabilities == null) {
+        val configBeforeRole = if (requestedAgent.isBlank() && requestedCapabilities == null) {
             val parentTools = runCatching {
                 deps.agentTools().map { it.name }.toSet()
             }.getOrDefault(emptySet())
@@ -591,6 +594,22 @@ class SubagentRunner(
         } else {
             configAfterCapabilities
         }
+        // [feat/subagent-role-limits] The user's configured agent gets the
+        // scope the USER gave it. Narrow-only, and applied AFTER every other
+        // narrowing step so it can never widen anything: a role that lists a
+        // tool its skill denies still ends up without it, and `disallowed_tools`
+        // only ever grows. A role with no opinion (empty allowlist, no denials)
+        // leaves the spawn exactly as it was.
+        val config = configBeforeRole.copy(
+            allowedTools = SubagentRoleLimits.narrowAllowed(
+                delegation?.allowedTools,
+                configBeforeRole.allowedTools,
+            ),
+            disallowedTools = SubagentRoleLimits.unionDenied(
+                delegation?.disallowedTools,
+                configBeforeRole.disallowedTools,
+            ),
+        )
         if (!config.isSubagent && profile == null) {
             return ToolExecutionResult(
                 "Error: Skill '$skillName' is not a sub-agent skill. " +
@@ -916,8 +935,16 @@ class SubagentRunner(
             skillId = skill.id,
             modelLabel = deps.providerLabel(provider),
         )
+        // [feat/subagent-role-limits] A role's standing budget is a CEILING:
+        // it applies when the parent gave no estimate, and wins whenever the
+        // parent's estimate is larger. A role cap that could be raised by a
+        // model's own claim would not be a cap at all.
+        val requestedMinutes = SubagentRoleLimits.clampMinutes(
+            delegation?.maxMinutes ?: 0,
+            args.optInt("max_minutes", 0),
+        )
         val runBudget = SubagentSkill.resolveRunBudget(
-            parentMinutes = args.optInt("max_minutes", 0),
+            parentMinutes = requestedMinutes,
             explicitTimeoutSeconds = args.optInt("timeout_seconds", 0),
             skillMaxTurns = config.maxTurns,
             secondsPerTurn = calibration?.secondsPerTurn
@@ -930,7 +957,10 @@ class SubagentRunner(
         val timeoutSeconds = runBudget.timeoutSeconds
         // [batch3-token-budget] Per-run hard token ceiling (0 = uncapped).
         // Provider-reported input + output; unknown usage cannot be capped.
-        val maxTokens = args.optLong("max_tokens", 0L).coerceAtLeast(0L)
+        val maxTokens = SubagentRoleLimits.clampTokens(
+            delegation?.maxTokens ?: 0L,
+            args.optLong("max_tokens", 0L).coerceAtLeast(0L),
+        )
         // [batch3-dependency-orchestration] Pipeline dependencies. Validate
         // BEFORE any run row exists: an unknown id must spawn nothing.
         val dependsOn = args.optString("depends_on", "")
@@ -938,12 +968,19 @@ class SubagentRunner(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
-        if (dependsOn.isNotEmpty()) {
+        // [feat/subagent-pipeline-handoff] `pipe_from` = the runs whose final
+        // reports are handed to this child verbatim. They are ALSO implied
+        // dependencies: reading a file that is still being written is not a
+        // hand-off, it is a race. Validation happens before registration so a
+        // typo spawns nothing.
+        val pipeFrom = SubagentHandoff.parseIds(args.optString("pipe_from", ""))
+        val dependencyIds = (dependsOn + pipeFrom).distinct()
+        if (dependencyIds.isNotEmpty()) {
             val known = registry.runs.value.map { it.id }.toSet()
-            val unknown = dependsOn.filter { it !in known }
+            val unknown = dependencyIds.filter { it !in known }
             if (unknown.isNotEmpty()) {
                 return ToolExecutionResult(
-                    "Error: depends_on references run(s) this conversation does not have: " +
+                    "Error: depends_on/pipe_from references run(s) this conversation does not have: " +
                         unknown.joinToString(", ") +
                         ". Spawn the dependency FIRST (run_until=detach), then pass its " +
                         "full run id. Nothing was spawned.",
@@ -952,6 +989,12 @@ class SubagentRunner(
                 )
             }
         }
+        // [feat/subagent-write-isolation] Unknown values degrade to 'none':
+        // the default is the shared workspace, which is what every existing
+        // caller already assumes. A silently-ignored typo cannot isolate a run
+        // that expected to share, and cannot share one that expected isolation
+        // — the notice below the loop says which mode actually ran.
+        val isolationMode = SubagentIsolation.normalize(args.optString("isolation", ""))
         // Worst case a child can spend: every turn asking up to the (globally
         // capped) ceiling. Reserved against the parent's pool for the run's
         // lifetime, settled with the real usage at the end.
@@ -1149,7 +1192,7 @@ class SubagentRunner(
                     // scheduler slot: a waiting run must not occupy the very
                     // capacity its dependency needs (a serial skill would
                     // deadlock otherwise).
-                    awaitDependencies(run, dependsOn, deadlineNanos)?.let { failure ->
+                    awaitDependencies(run, dependencyIds, deadlineNanos)?.let { failure ->
                         registry.finishIfActive(
                             run.id, SubagentRunRegistry.RunStatus.FAILED, error = failure,
                         )
@@ -1157,6 +1200,17 @@ class SubagentRunner(
                     }
                     scheduler.run(skill.id, config.maxParallel, deadlineNanos) {
                         registry.markExecuting(run.id)
+                        // [feat/subagent-pipeline-handoff] Materialised HERE:
+                        // after the dependencies are terminal (their reports
+                        // are final) and after a slot is held, so a long queue
+                        // wait cannot make the hand-off stale.
+                        val runPreamble = prepareRunPreamble(
+                            run = run,
+                            sessionId = sessionId,
+                            groupId = groupId,
+                            pipeFrom = pipeFrom,
+                            isolationMode = isolationMode,
+                        )
                         executeLoopGuarded(
                             run, worstCaseChildTokens, displayCeilingTokens, skill.name,
                             readOnly = config.readOnly,
@@ -1175,7 +1229,7 @@ class SubagentRunner(
                                 modelMaxOutputTokens = modelMaxOutputTokens,
                                 spreadLabel = spreadLabel,
                                 extraInstructions = extraInstructions,
-                                resumeContext = resumeContext,
+                                resumeContext = mergePreamble(resumeContext, runPreamble),
                                 resumeArtifacts = resumeSource?.artifacts.orEmpty(),
                                 resumeArtifactsDir = resumeArtifactsDir,
                                 maxTokens = maxTokens,
@@ -1273,7 +1327,7 @@ class SubagentRunner(
         // [batch3-dependency-orchestration] Same wait-before-slot rule as the
         // detached path. A dependency that failed blocks this run instead of
         // starting it on top of broken input.
-        awaitDependencies(run, dependsOn, deadlineNanos)?.let { failure ->
+        awaitDependencies(run, dependencyIds, deadlineNanos)?.let { failure ->
             registry.finishIfActive(
                 run.id, SubagentRunRegistry.RunStatus.FAILED, error = failure,
             )
@@ -1293,6 +1347,15 @@ class SubagentRunner(
                 maxQueueWaitMs = SubagentSkill.inlineQueueWaitMs(timeoutSeconds),
             ) {
                 registry.markExecuting(run.id)
+                // [feat/subagent-pipeline-handoff] Same point as the detached
+                // path: materialise after the dependencies and the slot.
+                val runPreamble = prepareRunPreamble(
+                    run = run,
+                    sessionId = sessionId,
+                    groupId = groupId,
+                    pipeFrom = pipeFrom,
+                    isolationMode = isolationMode,
+                )
                 try {
                     val result = executeLoopGuarded(
                         run, worstCaseChildTokens, displayCeilingTokens, skill.name,
@@ -1312,7 +1375,7 @@ class SubagentRunner(
                             modelMaxOutputTokens = modelMaxOutputTokens,
                             spreadLabel = spreadLabel,
                             extraInstructions = extraInstructions,
-                            resumeContext = resumeContext,
+                            resumeContext = mergePreamble(resumeContext, runPreamble),
                             resumeArtifacts = resumeSource?.artifacts.orEmpty(),
                             resumeArtifactsDir = resumeArtifactsDir,
                             maxTokens = maxTokens,
@@ -4095,6 +4158,121 @@ class SubagentRunner(
      * needs that same permit. [deadlineNanos] is the spawn's QUEUE deadline —
      * waiting is queue cost, not task cost, so it is bounded by that budget.
      */
+    /**
+     * [feat/subagent-pipeline-handoff] Compose the hand-off block and the
+     * continuation block into the ONE user message the child starts from.
+     *
+     * Order matters: the resumed work first (the child is continuing that),
+     * then upstream deliverables, then the batch scratchpad. All three are
+     * evidence, and the task text still comes last in [executeLoop].
+     */
+    private fun mergePreamble(resumeContext: String, runPreamble: String): String =
+        listOf(resumeContext, runPreamble)
+            .filter { it.isNotBlank() }
+            .joinToString("\n\n---\n\n")
+
+    /**
+     * [feat/subagent-pipeline-handoff] Everything a run needs to know that is
+     * NOT its own task: what its sibling runs produced, where the batch's
+     * shared scratchpad is, and whether it is writing into an isolated copy of
+     * the workspace.
+     *
+     * Runs after the dependencies are terminal and after a scheduler slot is
+     * held:
+     *  - before that, a dependency's report is still streaming, so the
+     *    hand-off could contain half a conclusion;
+     *  - the isolation COPY is this run's work, not queue cost, so it must not
+     *    be paid by every spawn that later times out in the queue.
+     *
+     * NEVER throws: each block is best-effort, and a run that starts without a
+     * scratchpad is a run with one fewer optimisation, not a failed spawn.
+     */
+    private suspend fun prepareRunPreamble(
+        run: SubagentRunRegistry.Run,
+        sessionId: String,
+        groupId: String,
+        pipeFrom: List<String>,
+        isolationMode: String,
+    ): String {
+        val blocks = mutableListOf<String>()
+
+        // 1. Upstream reports, verbatim and bounded. Read from the REGISTRY
+        // snapshot (the same text the pills and joins use), not from disk: the
+        // journal may not have been swept yet, and a live run's snapshot is
+        // already authoritative for its final text.
+        if (pipeFrom.isNotEmpty()) {
+            val runs = registry.runs.value
+            val sources = pipeFrom.mapNotNull { id -> runs.firstOrNull { it.id == id } }
+                .filter { !it.isActive }
+                .map { upstream ->
+                    SubagentHandoff.Source(
+                        runId = upstream.id,
+                        skillName = upstream.skillName,
+                        report = upstream.resultText,
+                        artifacts = upstream.artifacts,
+                        statusLabel = upstream.status.name.lowercase(),
+                    )
+                }
+            SubagentHandoff.build(sources).takeIf { it.isNotBlank() }?.let(blocks::add)
+        }
+
+        // 2. The batch scratchpad. Created eagerly so the brief can point at a
+        // file that EXISTS — a path the child is told to read and cannot is
+        // worse than no instruction: it burns a turn on a failed read.
+        if (groupId.isNotBlank()) {
+            val sandboxPath = SubagentGroupMemo.pathFor(groupId)
+            val hostFile = PRootKernel.resolveSessionHostPath(sessionId, sandboxPath, context)
+            val file = SubagentGroupMemo.ensure(hostFile)
+            val members = orchestration.groupsSnapshot()
+                .firstOrNull { it.id == groupId }?.runIds?.size ?: 1
+            val line = SubagentGroupMemo.briefLine(sandboxPath, members)
+            if (line.isNotBlank()) {
+                val current = SubagentGroupMemo.readTail(file)
+                blocks += if (current.isBlank()) {
+                    line
+                } else {
+                    "$line\n\n### What the board holds so far\n\n$current"
+                }
+            }
+        }
+
+        // 3. Write isolation. The copy is the run's own work; a failure is
+        // reported as a NOTICE and the run continues on the shared workspace —
+        // refusing the spawn would be worse, because the task is still valid.
+        if (isolationMode == SubagentIsolation.MODE_COPY) {
+            val sharedRoot = SubagentSkill.SHARED_WORKSPACE_ROOT.trimEnd('/')
+            val copyRoot = SubagentIsolation.dirFor(run.id)
+            val prepared = withContext(Dispatchers.IO) {
+                val sharedHost = PRootKernel.resolveSessionHostPath(sessionId, sharedRoot, context)
+                val copyHost = PRootKernel.resolveSessionHostPath(sessionId, copyRoot, context)
+                when {
+                    sharedHost == null || copyHost == null -> SubagentIsolation.Result(
+                        false, failure = "workspace path could not be resolved",
+                    )
+                    else -> SubagentIsolation.copyTree(sharedHost, copyHost)
+                }
+            }
+            if (prepared.active) {
+                registry.appendNotice(
+                    run.id,
+                    "[isolated] working copy at $copyRoot (${prepared.files} files)",
+                )
+                blocks += SubagentIsolation.briefBlock(copyRoot, sharedRoot)
+            } else {
+                registry.appendNotice(
+                    run.id,
+                    "[isolation failed: ${prepared.failure} — sharing the workspace]",
+                )
+                blocks += "## Isolation unavailable\n\n" +
+                    "A copy of the workspace could not be made (${prepared.failure}). " +
+                    "You are writing into the SHARED workspace, which other sub-agents may " +
+                    "write at the same time: keep edits narrow, check the batch scratchpad " +
+                    "before rewriting a file, and list every changed path in your report."
+            }
+        }
+        return blocks.joinToString("\n\n")
+    }
+
     private suspend fun awaitDependencies(
         run: SubagentRunRegistry.Run,
         dependsOn: List<String>,

@@ -1174,6 +1174,23 @@
     <string name="notif_task_completed_channel_description">Notifies when an agent session finishes while the app is backgrounded.</string>
     <string name="notif_task_completed_default_title">Task completed</string>
     <string name="notif_task_completed_body">Tap to open the chat and read the response.</string>
+    <!-- [feat/subagent-ask-notify] A sub-agent's question must not sit invisible. -->
+    <!-- [feat/subagent-role-limits] Role scope editor. -->
+    <!-- [feat/scheduled-role-binding] / [feat/scheduled-silent-patrol] -->
+    <string name="scheduled_task_agent_role">Run as agent</string>
+    <string name="scheduled_task_role_general">General</string>
+    <string name="scheduled_task_silent_title">Silent patrol</string>
+    <string name="scheduled_task_silent_desc">Write the report to the chat, but notify only when something is wrong.</string>
+    <string name="sub_agent_role_limits_title">Scope &amp; budget</string>
+    <string name="sub_agent_role_allow_shell">Allow shell commands</string>
+    <string name="sub_agent_role_allow_browser">Allow browser and web search</string>
+    <string name="sub_agent_role_allow_writes">Allow file writes and patches</string>
+    <string name="sub_agent_role_limits_hint">Off means denied for every run of this agent, whatever the skill allows. Blank budget = no role cap.</string>
+    <string name="sub_agent_role_max_minutes">Max minutes</string>
+    <string name="sub_agent_role_max_tokens">Max tokens</string>
+    <string name="notif_subagent_question_channel_name">Sub-agent Questions</string>
+    <string name="notif_subagent_question_channel_description">Notifies when a sub-agent is waiting for your answer.</string>
+    <string name="notif_subagent_question_title">%1$s is waiting for your answer</string>
     <string name="notif_config_confirm_channel_name">Config Approvals</string>
     <string name="notif_config_confirm_channel_description">Notifies when a configuration change is waiting for your approval while the app is backgrounded.</string>
     <string name="notif_config_confirm_title">⚙️ Config change awaiting approval</string>

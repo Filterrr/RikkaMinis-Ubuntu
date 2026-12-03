@@ -54,6 +54,34 @@ data class ScheduledTask(
     val outputSessionId: String? = null,
     /** [feat/scheduled-agent-ux] Chat the last run actually wrote into. */
     val lastSessionId: String? = null,
+    /**
+     * [feat/scheduled-role-binding] The configured sub-agent ROSTER name this
+     * task runs as.
+     *
+     * A nightly job used to run as anonymous "general": no persona, no tool
+     * scope, no standing budget — even when the user had already configured an
+     * agent for exactly this recurring work. Naming the role makes the task
+     * inherit the roster entry's instructions, model group, tool denials and
+     * role budget, so "the security auditor runs every night" is one
+     * configuration, not two that drift.
+     *
+     * Stored by NAME (the wire identifier), not id: a backup/restore to another
+     * device brings the roster with the same names, and an id would dangle.
+     * An unknown name at fire time falls back to the general runtime rather
+     * than failing the run.
+     */
+    val agentRole: String? = null,
+    /**
+     * [feat/scheduled-silent-patrol] Stay quiet when nothing is wrong.
+     *
+     * The opposite default is noisy by design: a patrol that reports "all
+     * clear" every morning trains the user to swipe it away, and then the one
+     * morning it says something real gets swiped with it. With this on, the
+     * task's prompt is given an output contract (`OK:` / `ALERT:`), the run is
+     * ALWAYS written to the chat, and a notification is posted only when the
+     * verdict is ALERT or the run failed.
+     */
+    val silentWhenOk: Boolean = false,
 ) {
     companion object {
         const val MODE_NOTIFY = "notify"
@@ -171,6 +199,8 @@ internal object ScheduledTaskStore {
                 outputMode = ScheduledTask.normalizeOutputMode(o.optString("outputMode", "")),
                 outputSessionId = o.optString("outputSessionId", "").trim().takeIf { it.isNotEmpty() },
                 lastSessionId = o.optString("lastSessionId", "").trim().takeIf { it.isNotEmpty() },
+                agentRole = o.optString("agentRole", "").trim().takeIf { it.isNotEmpty() },
+                silentWhenOk = o.optBoolean("silentWhenOk", false),
             )
         }
     }.getOrDefault(emptyList())
@@ -194,7 +224,13 @@ internal object ScheduledTaskStore {
                     .put("maxMinutes", t.maxMinutes)
                     .put("outputMode", t.outputMode)
                     .put("outputSessionId", t.outputSessionId ?: JSONObject.NULL)
-                    .put("lastSessionId", t.lastSessionId ?: JSONObject.NULL),
+                    .put("lastSessionId", t.lastSessionId ?: JSONObject.NULL)
+                    .put("agentRole", t.agentRole ?: JSONObject.NULL)
+                    // [feat/scheduled-silent-patrol] false for every task
+                    // written before this field existed — the noisy default
+                    // is preserved, so an upgrade does not silently start
+                    // suppressing notifications the user relied on.
+                    .put("silentWhenOk", t.silentWhenOk),
             )
         }
         return arr

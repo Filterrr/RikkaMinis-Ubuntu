@@ -222,6 +222,23 @@ object AgentTools {
                 "string",
                 "Required when output='session': the id of an existing chat to write the run into.",
             ),
+            // [feat/scheduled-role-binding] Run as a configured sub-agent.
+            "agent_role" to AgentToolParam(
+                "string",
+                "mode=agent only: the NAME of a configured sub-agent (see list_agents) to run " +
+                    "this task as. Its instructions, model group, tool denials and standing " +
+                    "budget apply — use it when the recurring work is exactly what a configured " +
+                    "agent specialises in. Omit to run the general runtime.",
+            ),
+            // [feat/scheduled-silent-patrol] Only speak when something is wrong.
+            "silent_when_ok" to AgentToolParam(
+                "boolean",
+                "mode=agent only (default false): when true, the run writes its report to the " +
+                    "chat as usual but posts a NOTIFICATION ONLY if it raises an alert or fails " +
+                    "(it is given an OK:/ALERT: first-line contract). Use it for patrols — " +
+                    "'check the server every morning and only tell me if something broke'. " +
+                    "Never describe a silent task as 'notifies you every day'.",
+            ),
             "session_id" to AgentToolParam(
                 "string",
                 "mode=notify only: chat to open when the reminder is tapped; omit for a fresh draft.",
@@ -231,7 +248,8 @@ object AgentTools {
         required = listOf("tool_title", "action"),
         propertyOrdering = listOf(
             "tool_title", "action", "prompt", "label", "at", "delay_minutes", "daily",
-            "mode", "max_minutes", "output", "output_session_id", "session_id", "task_id",
+            "mode", "max_minutes", "output", "output_session_id",
+            "agent_role", "silent_when_ok", "session_id", "task_id",
         ),
     )
 
