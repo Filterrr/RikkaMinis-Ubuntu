@@ -119,10 +119,50 @@ object ContextOffload {
      * is identical to iOS so a session opened on either platform shows
      * the same `[CONTEXT OFFLOADED] …` text where the real bytes used
      * to be.
+     *
+     * When [preview] is provided (e.g. head + tail lines of a large tool
+     * output), it is appended as a compact structural preview so the model
+     * can often judge the outcome without spending an extra `file_read`
+     * round-trip.
      */
-    fun stub(approxTokens: Int, byteCount: Int, linuxPath: String): String =
-        "$OFFLOADED_PREFIX Content (~$approxTokens tokens, $byteCount bytes) saved to: $linuxPath\n" +
-            "Use file_read tool to retrieve if needed."
+    fun stub(
+        approxTokens: Int,
+        byteCount: Int,
+        linuxPath: String,
+        preview: String? = null,
+    ): String = buildString {
+        append("$OFFLOADED_PREFIX Content (~$approxTokens tokens, $byteCount bytes) saved to: $linuxPath\n")
+        append("Use file_read tool to retrieve if needed.")
+        if (!preview.isNullOrBlank()) {
+            append("\n\nPreview:\n")
+            append(preview)
+        }
+    }
+
+    /**
+     * Extract a compact head+tail preview from large text content so an
+     * offloaded stub still conveys structure, line count, and exit/tail
+     * status without blowing up context.
+     */
+    fun buildPreview(
+        content: String,
+        headLines: Int = 8,
+        tailLines: Int = 8,
+        maxChars: Int = 800,
+    ): String {
+        if (content.isBlank()) return ""
+        val lines = content.lines()
+        val totalLines = lines.size
+        val raw = if (totalLines <= headLines + tailLines) {
+            content
+        } else {
+            val head = lines.take(headLines).joinToString("\n")
+            val tail = lines.takeLast(tailLines).joinToString("\n")
+            val omitted = totalLines - headLines - tailLines
+            "$head\n... ($omitted lines omitted, total $totalLines lines) ...\n$tail"
+        }
+        return if (raw.length <= maxChars) raw else raw.take(maxChars) + "\n... (preview truncated)"
+    }
 
     private const val TAG = "ContextOffload"
 }

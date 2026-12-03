@@ -126,6 +126,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -204,6 +205,8 @@ class ChatViewModel(
         private const val T7_OBSERVE_MAX_SHELL_COMMANDS = Int.MAX_VALUE
         private const val T7_OBSERVE_MAX_COMPACTION_CALLS = 8
         private const val T7_OBSERVE_MAX_CONCURRENT_TOOLS = 4
+        /** Soft advisory checkpoint: remind the model to summarize progress or confirm with the user every N tool calls. */
+        private const val SOFT_TOOL_CALL_CHECKPOINT_INTERVAL = 40
         /**
          * 失控保护：8 小时单调时间。
          *
@@ -2837,6 +2840,27 @@ class ChatViewModel(
             title = "Memory",
             subtitle = "",
         ),
+        SlashCommand(
+            id = "tpl_repo_test",
+            icon = Icons.Outlined.Build,
+            title = "Repo & Test",
+            subtitle = "Clone a repo, inspect structure, and run tests",
+            templateText = "Clone this repository into /var/minis/workspace/, inspect its structure, and run the test suite: ",
+        ),
+        SlashCommand(
+            id = "tpl_web_research",
+            icon = Icons.Outlined.Extension,
+            title = "Web Research",
+            subtitle = "Search the web and summarize findings into a report",
+            templateText = "Research the following topic using web_search and browser_use, then write a concise Markdown report with sources: ",
+        ),
+        SlashCommand(
+            id = "tpl_schedule_watch",
+            icon = Icons.Outlined.Build,
+            title = "Schedule Watch",
+            subtitle = "Set up a recurring check or reminder",
+            templateText = "Set up a scheduled task to check and notify me about: ",
+        ),
     )
 
     // [T-android-split-chat] filteredSlashCommands / updateSlashMenuState /
@@ -2869,6 +2893,15 @@ class ChatViewModel(
         // they're a typing aid. Fill the composer with the literal slash
         // command; the user then taps Send and the model handles the skill via
         // the existing SKILL.md fragment injection in runAgentLoop.
+        if (cmd.templateText != null) {
+            AppLogger.info(TAG, "[Slash] tap template id=${cmd.id} → composer fill")
+            savedInputBeforeSlash = null
+            _showSlashMenu.value = false
+            _slashMenuSelectedIndex.value = -1
+            val body = if (saved != null) cmd.templateText + saved else cmd.templateText
+            _pendingCaret.value = body.length
+            return body
+        }
         if (cmd.isSkill) {
             AppLogger.info(TAG, "[Slash] tap skill id=${cmd.id} title=${cmd.title} → composer fill only")
             savedInputBeforeSlash = null
@@ -7350,6 +7383,10 @@ class ChatViewModel(
                         // Skipped on cancel: cancelled job won't reach here.
                         drainQueuedPrompts(provider, systemPrompt, activeFallbackStrategy)
                         AppLogger.info(TAG_STREAM, "send drainQueuedPrompts RETURN")
+                        // Pre-warm auto-compaction in the background right after
+                        // the turn finishes so the next user message doesn't pay
+                        // the compaction latency on its TTFT.
+                        maybeTriggerAutoCompact()
                     } catch (e: CancellationException) {
                         AppLogger.info(TAG_STREAM, "send runAgentLoop CANCELLED")
                         Log.d(TAG, "Agent loop cancelled")
@@ -8069,7 +8106,10 @@ class ChatViewModel(
                         } else ""
                     } ?: ""
                     if (linuxPath.isEmpty()) linuxPath = imgPath
-                    val stub = ContextOffload.stub(candidate.tokens, candidate.bytes, linuxPath)
+                    val preview = if (part.content.length > 500) {
+                        ContextOffload.buildPreview(part.content)
+                    } else null
+                    val stub = ContextOffload.stub(candidate.tokens, candidate.bytes, linuxPath, preview)
                     part.copy(content = stub, imageData = null, imageMimeType = null)
                 }
                 is AgentContentPart.ToolUse -> {
@@ -11164,6 +11204,16 @@ class ChatViewModel(
             // Deliberately swallowed: a logging failure must never break the
             // tool-result path back to the model.
         }
+
+        // Soft budget checkpoint: every SOFT_TOOL_CALL_CHECKPOINT_INTERVAL tool calls,
+        // append a lightweight advisory note so long-running tasks pause to verify
+        // direction or summarize progress instead of drifting silently.
+        val usedTools = activeRunBudget?.snapshot()?.toolCallsUsed ?: 0
+        if (usedTools > 0 && usedTools % SOFT_TOOL_CALL_CHECKPOINT_INTERVAL == 0) {
+            val checkpointNote = "\n\n[BUDGET CHECKPOINT] You have executed $usedTools tool calls in this run. " +
+                "Briefly verify you are still on track; if the task is open-ended or risky, consider summarizing progress or confirming with the user via ask_user."
+            return result.copy(output = result.output + checkpointNote)
+        }
         return result
     }
 
@@ -11180,6 +11230,49 @@ class ChatViewModel(
      * its app data dir: the RikkaMinis equivalent of "app data" is the
      * per-session workspace, which the agent's shell can read back.
      */
+    /**
+     * Read the tail of this session's `.learnings/ERRORS.md` (if any) and
+     * extract the most recent failure summaries so the model avoids repeating
+     * the same mistakes across turns. Bounded to [maxEntries] / [maxChars]
+     * to keep the prompt prefix compact and cache-friendly.
+     */
+    private fun loadRecentErrorsFragment(maxEntries: Int = 5, maxChars: Int = 1200): String? {
+        val file = runCatching {
+            PRootKernel.resolveSessionHostPath(
+                activeSessionId,
+                "/var/minis/workspace/.learnings/ERRORS.md",
+                context,
+            )
+        }.getOrNull() ?: return null
+        if (!file.exists() || file.length() == 0L) return null
+        val raw = runCatching {
+            val len = file.length()
+            val readBytes = minOf(len, 16_384L).toInt()
+            java.io.RandomAccessFile(file, "r").use { raf ->
+                raf.seek(len - readBytes)
+                val buf = ByteArray(readBytes)
+                raf.readFully(buf)
+                String(buf, Charsets.UTF_8)
+            }
+        }.getOrNull() ?: return null
+
+        val blocks = raw.split("\n## [ERR-").drop(1)
+        if (blocks.isEmpty()) return null
+        val recent = blocks.takeLast(maxEntries).mapNotNull { block ->
+            val header = block.lineSequence().firstOrNull()?.trim().orEmpty()
+            val summaryIdx = block.indexOf("### 摘要\n")
+            val summary = if (summaryIdx >= 0) {
+                block.substring(summaryIdx + "### 摘要\n".length)
+                    .lineSequence().firstOrNull()?.trim().orEmpty()
+            } else ""
+            if (header.isBlank() && summary.isBlank()) null
+            else "- [$header] $summary"
+        }
+        if (recent.isEmpty()) return null
+        val body = recent.joinToString("\n").take(maxChars)
+        return "Recent session tool failures (.learnings/ERRORS.md — avoid repeating these):\n$body"
+    }
+
     private fun appendToolFailureBlock(block: String) {
         runCatching {
             val file = PRootKernel.resolveSessionHostPath(
@@ -11961,13 +12054,13 @@ class ChatViewModel(
         val content = try {
             JSONObject(argsJson).optString("content", "")
         } catch (_: Exception) { "" }
-        _memoryToolRecords.value = _memoryToolRecords.value + MemoryToolRecord(
+        _memoryToolRecords.update { it + MemoryToolRecord(
             title = result.toolTitle,
             isWrite = true,
             preview = content.lines().firstOrNull { it.isNotBlank() }?.take(100) ?: "",
             output = result.output,
             writtenContent = content,
-        )
+        ) }
         return ToolExecutionResult(result.output, result.success, toolTitle = result.toolTitle)
     }
 
@@ -11977,13 +12070,13 @@ class ChatViewModel(
         val keywords = try {
             JSONObject(argsJson).optString("keywords", "")
         } catch (_: Exception) { "" }
-        _memoryToolRecords.value = _memoryToolRecords.value + MemoryToolRecord(
+        _memoryToolRecords.update { it + MemoryToolRecord(
             title = result.toolTitle,
             isWrite = false,
             preview = if (keywords.isNotBlank()) "Search: $keywords" else result.output.take(100),
             output = result.output,
             keywords = keywords,
-        )
+        ) }
         return ToolExecutionResult(result.output, result.success, toolTitle = result.toolTitle)
     }
 
@@ -11993,12 +12086,12 @@ class ChatViewModel(
         val repo = memoryRepository ?: return ToolExecutionResult("Error: Memory not available", false)
         val memoryDir = repo.memoryDirectory()
         val result = MemoryRollupTool.execute(memoryDir)
-        _memoryToolRecords.value = _memoryToolRecords.value + MemoryToolRecord(
+        _memoryToolRecords.update { it + MemoryToolRecord(
             title = result.toolTitle,
             isWrite = false,
             preview = result.output.take(100),
             output = result.output,
-        )
+        ) }
         return ToolExecutionResult(result.output, result.success, toolTitle = result.toolTitle)
     }
 
@@ -12700,6 +12793,7 @@ Environment variables:
         val rollupSizeHint = if (memoryOn) memoryRepository?.dailyLogSizeSummary() else null
         val rollupBytes = if (memoryOn) memoryRepository?.largestDailyLogBytes() ?: 0L else 0L
         val rollupFragment = if (memoryOn) memoryRepository?.loadRollupFragment() else null
+        val recentErrorsFragment = loadRecentErrorsFragment()
 
         return buildString {
             append(base)
@@ -12743,6 +12837,10 @@ Environment variables:
             append("- Current date: ").append(dateStr).append(" (").append(tzId).append(")\n")
             append("- Device language: ").append(lang).append("\n")
             append("- minis-model-use models available: ").append(modelUseCount)
+            if (recentErrorsFragment != null) {
+                append("\n\n")
+                append(recentErrorsFragment)
+            }
         }
     }
 

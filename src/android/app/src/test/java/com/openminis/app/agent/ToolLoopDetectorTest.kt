@@ -35,14 +35,28 @@ class ToolLoopDetectorTest {
     fun `generic_repeat warns at threshold and uses bucketed throttle`() {
         val detector = ToolLoopDetector()
         var warnings = 0
-        repeat(20) {
+        repeat(20) { i ->
             detector.check("file_read", mapOf("path" to "/foo"))
             val post = detector.record("file_read", mapOf("path" to "/foo"),
-                result = "ok", errorMessage = null)
+                result = "ok-$i", errorMessage = null)
             if (post.level == Level.WARNING) warnings++
         }
         // Expect warnings exactly at bucket boundaries: count 10, count 20 → 2.
         assertEquals("should emit exactly two warnings (buckets 10 and 20)", 2, warnings)
+    }
+
+    @Test
+    fun `early_nudge warns once at earlyNudgeThreshold on identical no-progress calls`() {
+        val detector = ToolLoopDetector()
+        var nudges = 0
+        repeat(6) {
+            val post = detector.record("shell_execute", mapOf("command" to "ls /missing"),
+                result = null, errorMessage = "No such file or directory")
+            if (post.level == Level.WARNING && post.message?.contains("[STRATEGY HINT]") == true) {
+                nudges++
+            }
+        }
+        assertEquals("should emit one early strategy nudge between 4 and 9", 1, nudges)
     }
 
     @Test

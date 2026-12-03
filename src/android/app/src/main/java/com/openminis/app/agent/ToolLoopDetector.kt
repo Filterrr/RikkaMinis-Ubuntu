@@ -40,12 +40,17 @@ data class LoopCheckResult(
  */
 data class ToolLoopConfig(
     val historySize: Int = 30,
+    val earlyNudgeThreshold: Int = 4,
     val warningThreshold: Int = 10,
     val unknownToolThreshold: Int = 10,
     val criticalThreshold: Int = 20,
     val globalCircuitBreakerThreshold: Int = 30,
 ) {
     init {
+        require(earlyNudgeThreshold > 0) { "earlyNudgeThreshold must be positive" }
+        require(earlyNudgeThreshold < warningThreshold) {
+            "earlyNudgeThreshold ($earlyNudgeThreshold) must be < warningThreshold ($warningThreshold)"
+        }
         require(warningThreshold > 0) { "warningThreshold must be positive" }
         require(warningThreshold < criticalThreshold) {
             "warningThreshold ($warningThreshold) must be < criticalThreshold ($criticalThreshold)"
@@ -201,6 +206,17 @@ class ToolLoopDetector(private val config: ToolLoopConfig = ToolLoopConfig()) {
                 }
             }
         } else {
+            val noProgressStreak = getNoProgressStreak(toolName, argsHash)
+            if (noProgressStreak in config.earlyNudgeThreshold until config.warningThreshold) {
+                val key = "nudge:$toolName:$argsHash"
+                if (shouldEmitWarning(key, noProgressStreak)) {
+                    val msg = "[STRATEGY HINT] $toolName has returned the same outcome " +
+                        "$noProgressStreak times in a row. Consider changing your approach " +
+                        "(e.g. inspect directory/logs, use grep/apply_patch, or verify prerequisites) " +
+                        "instead of repeating the exact same call."
+                    return LoopCheckResult(Level.WARNING, msg, key)
+                }
+            }
             val totalCount = history.count { it.toolName == toolName && it.argsHash == argsHash }
             if (totalCount >= config.warningThreshold) {
                 val key = "repeat:$toolName:$argsHash"
