@@ -57,13 +57,14 @@ private enum class SwipeAnchor { Resting, Revealed }
  * [T-android-swipe-row-actions] Swipe-LEFT-to-reveal action buttons behind a
  * list row, for lists that ALSO support long-press drag-to-reorder.
  *
- * Why not SwipeToDismissBox: the two existing usages in this app
- * (ModelGroupsScreen, MountedFoldersScreen) wire `currentValue == EndToStart`
- * straight to a delete call, so the row is destroyed the moment the swipe
- * passes its threshold — no confirmation, no undo, and no way to offer a
- * second (non-destructive) action like Edit. A reveal model keeps the row
- * alive, shows real buttons the user must then tap, and lets the caller run
- * its existing confirmation dialog.
+ * Why not SwipeToDismissBox: a dismiss box wired straight to `currentValue ==
+ * EndToStart` destroys the row the moment the swipe passes its threshold — no
+ * confirmation, no undo, and no way to offer a second (non-destructive) action
+ * like Edit. `MountedFoldersScreen` is the last remaining screen doing that;
+ * the Model Groups list used to as well and now uses this component so it can
+ * reveal Edit + Delete instead. A reveal model keeps the row alive, shows real
+ * buttons the user must then tap, and lets the caller run its existing
+ * confirmation dialog.
  *
  * Gesture coexistence with drag-to-reorder is the delicate part. Both
  * gestures start as a press on the same row, so they are separated by AXIS,
