@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  [T-launcher-icon-c4] C4 双色 · 双轨 —— 夜间版。
+  与白天版是同一份资源名，靠 mipmap-night-*/ 目录限定符区分：
+  系统处于深色主题时，启动器解析 -night 目录里的同名位图。
+  图形结构完全一致，只换明度，所以昼夜切换时不会「换了个图标」。
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@mipmap/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+</adaptive-icon>
