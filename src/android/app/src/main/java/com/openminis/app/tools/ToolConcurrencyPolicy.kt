@@ -34,13 +34,16 @@ object ToolConcurrencyPolicy {
      * touches ChatViewModel state, the filesystem for writing, or the
      * terminal is excluded.
      *
-     * Note memory_get is deliberately NOT whitelisted even though it is
-     * read-semantics: it appends to `_memoryToolRecords` (a StateFlow)
-     * via check-then-act, which would race if run concurrently.
+     * `memory_get`, `agent_status`, and `list_agents` are pure reads;
+     * `_memoryToolRecords` in ChatViewModel uses atomic `StateFlow.update`
+     * so concurrent `memory_get` calls no longer race.
      */
     private val PARALLEL_SAFE_TOOLS: Set<String> = setOf(
         "file_read",
         "read_image",
+        "memory_get",
+        "agent_status",
+        "list_agents",
     )
 
     /**

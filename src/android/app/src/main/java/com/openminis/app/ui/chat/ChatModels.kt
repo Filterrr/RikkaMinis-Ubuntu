@@ -259,6 +259,12 @@ data class SlashCommand(
      * actual discovery/call happens model-side via minis-mcp-cli.
      */
     val isMcp: Boolean = false,
+    /**
+     * Optional prompt template text. When non-null, tapping this slash row
+     * fills the composer with [templateText] (instead of running an action or
+     * inserting `/<title> `) so users can quickly launch common workflows.
+     */
+    val templateText: String? = null,
 )
 
 @Immutable

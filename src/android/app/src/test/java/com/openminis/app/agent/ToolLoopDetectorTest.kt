@@ -35,14 +35,28 @@ class ToolLoopDetectorTest {
     fun `generic_repeat warns at threshold and uses bucketed throttle`() {
         val detector = ToolLoopDetector()
         var warnings = 0
-        repeat(20) {
+        repeat(20) { i ->
             detector.check("file_read", mapOf("path" to "/foo"))
             val post = detector.record("file_read", mapOf("path" to "/foo"),
-                result = "ok", errorMessage = null)
+                result = "ok-$i", errorMessage = null)
             if (post.level == Level.WARNING) warnings++
         }
         // Expect warnings exactly at bucket boundaries: count 10, count 20 → 2.
         assertEquals("should emit exactly two warnings (buckets 10 and 20)", 2, warnings)
+    }
+
+    @Test
+    fun `early_nudge warns once at earlyNudgeThreshold on identical no-progress calls`() {
+        val detector = ToolLoopDetector()
+        var nudges = 0
+        repeat(6) {
+            val post = detector.record("shell_execute", mapOf("command" to "ls /missing"),
+                result = null, errorMessage = "No such file or directory")
+            if (post.level == Level.WARNING && post.message?.contains("[STRATEGY HINT]") == true) {
+                nudges++
+            }
+        }
+        assertEquals("should emit one early strategy nudge between 4 and 9", 1, nudges)
     }
 
     @Test
@@ -64,16 +78,19 @@ class ToolLoopDetectorTest {
     fun `generic_repeat is order-stable across param key reordering`() {
         // Two different Map iteration orders, same logical params → same hash,
         // so 5 of one + 5 of the other should land in the same bucket and warn.
+        // Results vary per call so the early [STRATEGY HINT] nudge (which needs
+        // an IDENTICAL result streak) stays out of the way — this test is about
+        // the args hash, not the nudge.
         val a: Map<String, Any?> = linkedMapOf("a" to 1, "b" to 2)
         val b: Map<String, Any?> = linkedMapOf("b" to 2, "a" to 1)
         var warnings = 0
         val detector = ToolLoopDetector()
-        repeat(5) {
-            val r = detector.record("custom_tool", a, "ok", null)
+        repeat(5) { i ->
+            val r = detector.record("custom_tool", a, "ok-$i", null)
             if (r.level == Level.WARNING) warnings++
         }
-        repeat(5) {
-            val r = detector.record("custom_tool", b, "ok", null)
+        repeat(5) { i ->
+            val r = detector.record("custom_tool", b, "ok-$i", null)
             if (r.level == Level.WARNING) warnings++
         }
         assertEquals("identical-hash params should yield exactly one warning at count 10",
@@ -273,20 +290,41 @@ class ToolLoopDetectorTest {
     @Test
     fun `reset clears history and warning buckets`() {
         val detector = ToolLoopDetector()
-        repeat(10) {
+        repeat(10) { i ->
             detector.record("file_read", mapOf("path" to "/foo"),
-                result = "ok", errorMessage = null)
+                result = "ok-$i", errorMessage = null)
         }
         detector.reset()
         assertEquals(0, detector.historySnapshot().size)
-        // After reset, 10 more identical calls should warn anew (buckets cleared).
+        // After reset, 10 more identical-args calls should warn anew (buckets
+        // cleared). Results vary so only the count-10 generic_repeat warning
+        // fires, not the early [STRATEGY HINT] nudge.
         var warnings = 0
-        repeat(10) {
+        repeat(10) { i ->
             val r = detector.record("file_read", mapOf("path" to "/foo"),
-                result = "ok", errorMessage = null)
+                result = "ok-$i", errorMessage = null)
             if (r.level == Level.WARNING) warnings++
         }
         assertEquals("first bucket should warn once after reset", 1, warnings)
+    }
+
+    @Test
+    fun `early nudge escalates to the count-10 warning without double firing`() {
+        // 4–9 identical no-progress calls → exactly one [STRATEGY HINT]; at the
+        // count-10 bucket the normal generic_repeat warning takes over.
+        val detector = ToolLoopDetector()
+        val kinds = mutableListOf<String>()
+        repeat(10) {
+            val r = detector.record("shell_execute", mapOf("command" to "tail /var/log/x"),
+                result = null, errorMessage = "No such file or directory")
+            if (r.level == Level.WARNING) {
+                kinds += when {
+                    r.message?.contains("[STRATEGY HINT]") == true -> "nudge"
+                    else -> "warn"
+                }
+            }
+        }
+        assertEquals("exactly one nudge then one warning", listOf("nudge", "warn"), kinds)
     }
 
     @Test(expected = IllegalArgumentException::class)

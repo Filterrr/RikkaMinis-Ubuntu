@@ -21,6 +21,9 @@ class ToolConcurrencyPolicyTest {
     @Test fun pureReadTools_areParallelSafe() {
         assertTrue(ToolConcurrencyPolicy.isParallelSafe("file_read", """{"path":"/x/y.txt"}"""))
         assertTrue(ToolConcurrencyPolicy.isParallelSafe("read_image", """{"path":"/x/y.png"}"""))
+        assertTrue(ToolConcurrencyPolicy.isParallelSafe("memory_get", """{"keywords":"x"}"""))
+        assertTrue(ToolConcurrencyPolicy.isParallelSafe("agent_status", """{}"""))
+        assertTrue(ToolConcurrencyPolicy.isParallelSafe("list_agents", """{}"""))
     }
 
     @Test fun sideEffectTools_areNotParallelSafe() {
@@ -28,11 +31,6 @@ class ToolConcurrencyPolicyTest {
         assertFalse(ToolConcurrencyPolicy.isParallelSafe("file_write", """{"path":"/x/y.txt"}"""))
         assertFalse(ToolConcurrencyPolicy.isParallelSafe("file_edit", """{"path":"/x/y.txt"}"""))
         assertFalse(ToolConcurrencyPolicy.isParallelSafe("memory_write", """{"content":"hi"}"""))
-    }
-
-    @Test fun memoryGet_isNotParallelSafe_dueToSharedRecordState() {
-        // Read-semantics but appends to _memoryToolRecords (check-then-act) → serial.
-        assertFalse(ToolConcurrencyPolicy.isParallelSafe("memory_get", """{"keywords":"x"}"""))
     }
 
     @Test fun unknownTool_isNotParallelSafe() {
