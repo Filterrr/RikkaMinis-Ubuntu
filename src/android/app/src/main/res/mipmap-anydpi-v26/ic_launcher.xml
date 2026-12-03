@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  [T-launcher-icon-c4] C4 双色 · 双轨。
+  外弧冷灰蓝、内弧暖米，两弧各缺一个口、错开 180°。
+  昼夜靠 -night 资源限定符自动切换：mipmap-night-*/ 里是夜间版，
+  系统处于深色主题时启动器自动解析到那一份，不需要代码判断。
+-->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
-    <foreground>
-        <inset android:drawable="@mipmap/ic_launcher_foreground" android:inset="12%" />
-    </foreground>
+    <background android:drawable="@mipmap/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <!-- 单色层保持与新造型一致的双轨剪影 -->
     <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
 </adaptive-icon>

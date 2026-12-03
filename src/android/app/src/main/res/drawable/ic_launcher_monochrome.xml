@@ -1,53 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  T-android-themed-icons: monochrome counterpart to the rounded-blob "M"
-  app icon (ic_launcher_foreground.png). Required for Android 13+ Themed
-  Icons (Settings → Wallpaper & style → Themed icons). The system tints
-  this drawable with the active monochromatic palette at runtime; we
-  just provide the silhouette in solid white.
+  [T-launcher-icon-c4] C4 双色 · 双轨 的单色层（Android 13+ 主题图标）。
+  系统会用调色板里的单色重新着色，所以这里只画剪影，不填彩色。
 
-  Canvas is the standard adaptive-icon 108dp x 108dp. Drawn as a single
-  stroked path with round caps + round joins — same chunky-pill
-  silhouette as the multi-color foreground PNG, flattened to one color so
-  the system can re-tint.
+  画布 108dp，安全区为中间 72dp（四周各留 18dp）。
+  外弧半径 22dp、内弧半径 15.7dp、线宽 5.2dp，与位图版本的
+  外/内半径比（312:222 ≈ 1.41）和线宽比一致，缩放后形状不走样。
 
-  [T-android-monochrome-m-too-big / -m-proportion / -m-proportion-2]
-  Two coupled constraints, tuned visually against the colored foreground M:
-
-  (1) CIRCULAR mask: the binding clip on themed icons (Pixel et al.) is
-  the inscribed circle of the safe zone — center (54,54), radius 33 — NOT
-  the square safe zone (whose corners stick out of the circle). Every path
-  point's round-capped VISUAL edge sits halfStroke beyond the point, so to
-  avoid clipping each point must be within radius (33 − halfStroke) of
-  (54,54). (#658's square-filling [30..78] put corners at ~43 → clipped.)
-
-  (2) PROPORTION: the reference foreground M (ic_launcher_foreground.png)
-  is CHUNKY and roughly square / slightly wider-than-tall (measured bbox
-  h/w ≈ 0.9) with a WIDE leg stance and a fairly shallow central valley.
-  #724 (fat stroke 18 in a tiny 30-wide span) looked squat; #730 over-
-  corrected to a thin (stroke 13), tall-narrow M that read too skinny.
-  This revision matches the reference: thick stroke + wide stance +
-  shallow valley, sized to fill the circle.
-
-  Current: strokeWidth 17 (half = 8.5), x ∈ [36..72] (span 36, wide),
-  y ∈ [38..70] (span 32), valley y=56 (shallow). Fit: the farthest points
-  are the four outer corners at distance √(18² + 16²) ≈ 24.1 from center;
-  +8.5 = ~32.6 ≤ 33 → inside the circle (~0.4dp margin). Outer silhouette
-  ≈ 53w × 49h (h/w ≈ 0.93, slightly wider than tall, like the reference)
-  with a ~19dp gap between the leg inner edges. Result: chunky, wide-
-  stanced, un-clipped under circle / squircle / rounded-square — reads
-  like the real app icon, not squat (#724) or skinny (#730).
+  两弧各缺一口、错开 180°：
+    外弧缺口在左上（约 150° 起，跨 300°）
+    内弧缺口在右下（约 -30° 起，跨 275°）
+  主题图标在圆形遮罩下使用，所有点都在半径 33 的圆内。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- 外弧：缺口在左上。半径 22，线宽 5.2 -->
     <path
+        android:pathData="M 34.95,43.0 A 22,22 0 1 1 43.0,73.05"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="17"
+        android:strokeWidth="5.2"
         android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000"
-        android:pathData="M 36,70 L 36,38 L 54,56 L 72,38 L 72,70" />
+        android:fillColor="#00000000" />
+
+    <!-- 内弧：缺口在右下，与外弧错开 180°。半径 15.7，线宽 5.2 -->
+    <path
+        android:pathData="M 67.55,67.4 A 15.7,15.7 0 1 1 60.6,45.6"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5.2"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
 </vector>
