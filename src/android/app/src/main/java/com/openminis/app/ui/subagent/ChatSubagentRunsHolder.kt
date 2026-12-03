@@ -66,6 +66,10 @@ object ChatSubagentRunsHolder {
         onExtend: ((String) -> String)? = null,
         /** [batch3-user-controls] See [resumeRun]. */
         onResume: ((String) -> String)? = null,
+        /** [feat/subagent-retry] Spawn a FRESH run of the same task — not a
+         * continuation of the old workspace. Distinct from resumeRun which
+         * reuses the previous run's directory. */
+        onRetry: ((String) -> String)? = null,
     ) {
         currentRuns = runs
         cancelRun = onCancel
@@ -76,6 +80,7 @@ object ChatSubagentRunsHolder {
         steerRun = onSteer
         extendRun = onExtend
         resumeRun = onResume
+        retryRun = onRetry
     }
 
     /** [T-subagent-ask-user] See [push]. */
@@ -106,6 +111,16 @@ object ChatSubagentRunsHolder {
     @Volatile
     var resumeRun: ((String) -> String)? = null
 
+    /**
+     * [feat/subagent-retry] Spawn a FRESH run (new runId, new workspace)
+     * with the same skill + query as the source run. Opposite of
+     * [resumeRun] which CONTINUES the old workspace. Null when no chat is
+     * mounted; the page hides the affordance rather than offering a dead
+     * button.
+     */
+    @Volatile
+    var retryRun: ((String) -> String)? = null
+
     /** Clear everything (chat torn down) so no stale action outlives its VM. */
     fun clear() {
         currentRuns = null
@@ -117,6 +132,7 @@ object ChatSubagentRunsHolder {
         steerRun = null
         extendRun = null
         resumeRun = null
+        retryRun = null
     }
 
     /**

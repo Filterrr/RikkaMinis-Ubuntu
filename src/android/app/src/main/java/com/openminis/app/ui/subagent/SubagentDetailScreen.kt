@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -138,6 +139,7 @@ fun SubagentDetailScreen(
     var steerText by remember(runId) { mutableStateOf("") }
     var steerFeedback by remember(runId) { mutableStateOf<String?>(null) }
     var resumeConfirm by remember(runId) { mutableStateOf(false) }
+    var retryConfirm by remember(runId) { mutableStateOf(false) }
     fun toast(message: String) {
         android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
     }
@@ -310,6 +312,19 @@ fun SubagentDetailScreen(
                             )
                         }
                     }
+                    // [feat/subagent-retry] Retry from scratch — new runId,
+                    // new workspace, same skill + query. Only for terminal
+                    // runs (not running). Shown next to Continue so the user
+                    // can choose: reuse old workspace vs. start over.
+                    if (run != null && !run.isActive && ChatSubagentRunsHolder.retryRun != null) {
+                        IconButton(onClick = { retryConfirm = true }) {
+                            Icon(
+                                Icons.Default.Autorenew,
+                                contentDescription = "Run the same task again from scratch",
+                                tint = ChatColors.primaryText,
+                            )
+                        }
+                    }
                     // [T-subagent-user-cancel] Stop, for DETACHED runs only.
                     //
                     // An inline run cannot be stopped from here (it executes
@@ -442,6 +457,37 @@ fun SubagentDetailScreen(
             },
             dismissButton = {
                 TextButton(onClick = { resumeConfirm = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+
+    // [feat/subagent-retry] Retry-from-scratch confirmation: spawns a FRESH
+    // run (new runId + new workspace) with the same skill + query — NOT a
+    // continuation of this run's directory.
+    if (retryConfirm && run != null) {
+        AlertDialog(
+            onDismissRequest = { retryConfirm = false },
+            title = { Text("Run again from scratch?") },
+            text = {
+                Text(
+                    "Spawns a NEW detached run of the same task. It starts a fresh workspace " +
+                        "and does NOT reuse anything this run wrote — use it when the previous " +
+                        "attempt went down a wrong path.",
+                    fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        retryConfirm = false
+                        ChatSubagentRunsHolder.retryRun?.invoke(run.id)?.let(::toast)
+                    },
+                ) { Text("Retry") }
+            },
+            dismissButton = {
+                TextButton(onClick = { retryConfirm = false }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             },

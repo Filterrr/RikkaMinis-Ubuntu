@@ -582,6 +582,7 @@ fun ChatScreen(
             onSteer = { id, message -> viewModel.steerSubagentRun(id, message) },
             onExtend = { id -> viewModel.extendSubagentRun(id) },
             onResume = { id -> viewModel.resumeSubagentRun(id) },
+            onRetry = { id -> viewModel.retrySubagentRun(id) },
         )
     }
     val selectedGroupName by viewModel.selectedGroupName.collectAsState()
