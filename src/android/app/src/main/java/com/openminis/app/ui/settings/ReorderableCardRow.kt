@@ -128,8 +128,9 @@ internal fun BadgeLabel(text: String, color: Color) {
  *
  * Using an explicit handle (rather than making the whole row draggable) is
  * also what keeps drag-to-reorder from fighting a row's other gestures —
- * on the Model Groups list the row itself is clickable *and* wrapped in a
- * horizontal `SwipeToDismissBox` for delete.
+ * on the Model Groups list the row itself is clickable *and* wrapped in
+ * `SwipeRowActions` (swipe-left reveals Edit + Delete), so a whole-row drag
+ * would fight both gestures.
  */
 @Composable
 internal fun DragHandleButton(

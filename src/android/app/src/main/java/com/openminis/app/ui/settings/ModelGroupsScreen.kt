@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -38,11 +40,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -65,6 +64,8 @@ import com.openminis.app.ui.components.SectionCard
 import com.openminis.app.ui.components.SectionDesign
 import com.openminis.app.ui.components.SectionFooter
 import com.openminis.app.ui.components.SectionHeader
+import com.openminis.app.ui.components.SwipeRowAction
+import com.openminis.app.ui.components.SwipeRowActions
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -84,6 +85,16 @@ fun ModelGroupsScreen(
     val groups = config.modelGroups
     var showNewGroupDialog by remember { mutableStateOf(false) }
     var newGroupName by remember { mutableStateOf("") }
+    // [T-modelgroups-swipe-reveal-actions] Group whose Delete action is
+    // awaiting confirmation. Held here (not per-row) so the dialog lives on
+    // the screen even if the row scrolls out of composition behind it.
+    var pendingDeleteId by remember { mutableStateOf<String?>(null) }
+    // Group being renamed from the revealed Edit action. Renaming in place
+    // (rather than navigating to the detail page) is what makes Edit a real
+    // action: tapping the row already opens the detail page, so a second
+    // affordance that only navigates there would be redundant.
+    var renamingGroupId by remember { mutableStateOf<String?>(null) }
+    var renameText by remember { mutableStateOf("") }
 
     val lazyListState = rememberLazyListState()
 
@@ -200,16 +211,21 @@ fun ModelGroupsScreen(
                     key = { _, g -> "group:${g.id}" },
                 ) { index, group ->
                     ReorderableItem(state = reorderState, key = "group:${group.id}") { _ ->
-                        // Swipe-to-delete state is scoped per row here (keyed by
-                        // the item key) rather than per composition slot, so a
-                        // reorder can't carry a half-swiped state onto whichever
-                        // group lands in that position.
-                        val dismissState = rememberSwipeToDismissBoxState()
-                        LaunchedEffect(dismissState.currentValue) {
-                            if (dismissState.currentValue == SwipeToDismissBoxValue.EndToStart) {
-                                providerRepository.removeGroup(group.id)
-                            }
-                        }
+                        // [T-modelgroups-swipe-reveal-actions] Swipe-LEFT now
+                        // REVEALS an Edit + Delete pair instead of deleting on
+                        // the swipe itself. The old SwipeToDismissBox wiring
+                        // fired removeGroup the moment the drag crossed its
+                        // threshold: no confirmation, no undo, and no way to
+                        // offer a non-destructive action on the same gesture.
+                        // SwipeRowActions keeps the row alive (state is keyed
+                        // by the ReorderableItem key, so it follows its group
+                        // across a reorder) and only runs an action on tap.
+                        //
+                        // Delete opens the same named confirmation dialog as
+                        // the group detail screen; Edit opens a rename dialog
+                        // in place (tapping the row already goes to the detail
+                        // page, so an Edit that only navigated there would be a
+                        // duplicate affordance).
                         Column {
                             if (index != 0) SectionDividerInsetCard()
                             Box(
@@ -218,10 +234,32 @@ fun ModelGroupsScreen(
                                     isLast = index == reorderableGroups.lastIndex,
                                 ),
                             ) {
-                                SwipeToDismissBox(
-                                    state = dismissState,
-                                    backgroundContent = {},
-                                    enableDismissFromStartToEnd = false,
+                                SwipeRowActions(
+                                    // Order matters: SwipeRowActions renders
+                                    // right-to-left, first action closest to the
+                                    // trailing edge. Delete sits on the outer
+                                    // edge (where the thumb lands after the
+                                    // swipe), Edit one slot in — the same
+                                    // arrangement iOS uses.
+                                    actions = listOf(
+                                        SwipeRowAction(
+                                            label = stringResource(R.string.common_delete),
+                                            icon = Icons.Outlined.Delete,
+                                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                            onClick = { pendingDeleteId = group.id },
+                                        ),
+                                        SwipeRowAction(
+                                            label = stringResource(R.string.common_edit),
+                                            icon = Icons.Outlined.Edit,
+                                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            onClick = {
+                                                renamingGroupId = group.id
+                                                renameText = group.name
+                                            },
+                                        ),
+                                    ),
                                 ) {
                                     GroupRow(
                                         group = group,
@@ -230,7 +268,7 @@ fun ModelGroupsScreen(
                                         onSetPrimary = { providerRepository.defaultPrimaryGroupId = group.id },
                                         onClearPrimary = { providerRepository.defaultPrimaryGroupId = null },
                                         // Drag only from the explicit handle. The row is
-                                        // clickable AND horizontally swipe-to-delete, so a
+                                        // clickable AND horizontally swipe-to-reveal, so a
                                         // whole-row drag would fight both gestures.
                                         dragHandleModifier = Modifier.then(
                                             with(this@ReorderableItem) { Modifier.draggableHandle() },
@@ -335,6 +373,86 @@ fun ModelGroupsScreen(
                     showNewGroupDialog = false
                     newGroupName = ""
                 }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+
+    // [T-modelgroups-swipe-reveal-actions] Rename dialog for the revealed
+    // Edit action. Writes through updateGroup, the same path the detail
+    // screen's name field uses (it saves on focus loss there).
+    val editingGroup = renamingGroupId?.let { id -> reorderableGroups.find { it.id == id } }
+    if (renamingGroupId != null && editingGroup == null) {
+        // The group vanished (deleted elsewhere / config reload). Clear on the
+        // next frame instead of writing state during composition, which would
+        // trip Compose's snapshot check.
+        LaunchedEffect(renamingGroupId) { renamingGroupId = null }
+    }
+    if (editingGroup != null) {
+        AlertDialog(
+            onDismissRequest = { renamingGroupId = null },
+            title = { Text(stringResource(R.string.common_edit)) },
+            text = {
+                OutlinedTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it },
+                    label = { Text(stringResource(R.string.model_groups_group_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                MinisTextButton(
+                    onClick = {
+                        val trimmed = renameText.trim()
+                        if (trimmed.isNotBlank() && trimmed != editingGroup.name) {
+                            providerRepository.updateGroup(editingGroup.copy(name = trimmed))
+                        }
+                        renamingGroupId = null
+                    },
+                    enabled = renameText.isNotBlank(),
+                ) {
+                    Text(stringResource(R.string.common_save))
+                }
+            },
+            dismissButton = {
+                MinisTextButton(onClick = { renamingGroupId = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+
+    // [T-modelgroups-swipe-reveal-actions] Delete confirmation for the
+    // revealed swipe action. Same named prompt the group detail screen uses,
+    // so deleting from the list is no more dangerous than from inside.
+    val deletingGroup = pendingDeleteId?.let { id -> reorderableGroups.find { it.id == id } }
+    if (pendingDeleteId != null && deletingGroup == null) {
+        LaunchedEffect(pendingDeleteId) { pendingDeleteId = null }
+    }
+    if (deletingGroup != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteId = null },
+            title = { Text(stringResource(R.string.model_group_detail_delete_group)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.model_group_detail_delete_named_group_confirm,
+                        deletingGroup.name,
+                    ),
+                )
+            },
+            confirmButton = {
+                MinisTextButton(onClick = {
+                    providerRepository.removeGroup(deletingGroup.id)
+                    pendingDeleteId = null
+                }) {
+                    Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                MinisTextButton(onClick = { pendingDeleteId = null }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             },
