@@ -24,6 +24,10 @@ object ScheduledTaskActions {
         val maxMinutes: Int = ScheduledTask.DEFAULT_AGENT_MINUTES,
         val outputMode: String = ScheduledTask.OUTPUT_DEDICATED,
         val outputSessionId: String? = null,
+        /** [feat/scheduled-role-binding] Roster name, empty = general. */
+        val agentRole: String? = null,
+        /** [feat/scheduled-silent-patrol] Notify only on ALERT/failure. */
+        val silentWhenOk: Boolean = false,
     )
 
     /** Create or replace a task; returns the persisted row, or null when invalid. */
@@ -67,6 +71,12 @@ object ScheduledTaskActions {
                 draft.outputSessionId?.trim()?.takeIf { it.isNotEmpty() }
             } else null,
             lastSessionId = existing?.lastSessionId,
+            // [feat/scheduled-role-binding] Kept on edit when the caller does
+            // not name one, so editing the schedule does not silently detach
+            // the role the task was configured with.
+            agentRole = draft.agentRole?.trim()?.takeIf { it.isNotEmpty() }
+                ?: existing?.agentRole,
+            silentWhenOk = draft.silentWhenOk,
         )
         return runCatching {
             ScheduledTaskStore.upsert(context, task)

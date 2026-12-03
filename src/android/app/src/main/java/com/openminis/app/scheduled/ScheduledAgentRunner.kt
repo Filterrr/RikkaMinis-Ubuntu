@@ -14,6 +14,7 @@ import com.openminis.app.logging.AppLogger
 import com.openminis.app.provider.LLMProvider
 import com.openminis.app.provider.ProviderFactory
 import com.openminis.app.tools.AgentTools
+import com.openminis.app.tools.SubagentDelegation
 import com.openminis.app.tools.SubagentOrchestration
 import com.openminis.app.tools.SubagentOrchestrationTools
 import com.openminis.app.tools.SubagentRunRegistry
@@ -225,10 +226,25 @@ internal object ScheduledAgentRunner {
         val timeoutMs = remainingMs.coerceAtMost(HARD_TIMEOUT_MS).coerceAtLeast(60_000L)
         val minutes = ((timeoutMs + 59_999L) / 60_000L).toInt()
             .coerceIn(1, ScheduledTask.MAX_AGENT_MINUTES)
+        // [feat/scheduled-role-binding] A configured roster name runs the task
+        // AS THAT AGENT: the runner resolves it through SubagentDelegation, so
+        // the roster entry's instructions, model group, tool denials and
+        // standing budget all apply. An unknown name degrades to the general
+        // runtime (the spawn result says so) instead of failing the wake-up —
+        // a deleted roster entry must not silently stop a nightly job.
+        val roleName = task.agentRole?.trim().orEmpty()
+        // [feat/scheduled-silent-patrol] The output contract is part of the
+        // PROMPT, not of the notification code, so the model knows it is being
+        // read by a filter. It wraps the task text rather than replacing it.
+        val promptText = if (task.silentWhenOk) {
+            ScheduledRunPolicy.withSilentContract(task.prompt)
+        } else {
+            task.prompt
+        }
         val args = JSONObject()
             .put("tool_title", task.label.take(60))
-            .put("agent", "general")
-            .put("query", task.prompt)
+            .put("agent", roleName.ifBlank { "general" })
+            .put("query", promptText)
             .put("max_minutes", minutes)
             .put("run_until", "inline")
 
@@ -384,6 +400,33 @@ internal object ScheduledAgentRunner {
 
         override fun isSkillEnabledForSession(skillId: String): Boolean =
             app.skillRepository.isEnabledForSession(skillId, sessionId)
+
+        /**
+         * [feat/scheduled-role-binding] The configured roster, so `agent = <role>`
+         * resolves in an UNATTENDED run exactly as it does in a chat.
+         *
+         * Without this the runner saw an empty roster, so a task bound to a
+         * role fell through to "unknown agent" and failed at 07:00 with nobody
+         * watching. Role limits (tool denials, standing budget) travel with the
+         * mapping for the same reason: the headless host has no user to approve
+         * an escalation, so the user's own cap is the only boundary there is.
+         */
+        override fun configuredSubagents(): List<SubagentDelegation.ConfiguredAgent> =
+            app.providerRepository.subAgents.map { def ->
+                SubagentDelegation.ConfiguredAgent(
+                    name = def.name,
+                    description = def.description,
+                    instructions = def.instructions,
+                    modelGroupId = def.modelGroupId,
+                    thinkingLevelOverride = def.thinkingLevelOverride?.name,
+                    allowedTools = def.allowedTools,
+                    disallowedTools = def.disallowedTools,
+                    maxMinutes = def.maxMinutes,
+                    maxTokens = def.maxTokens,
+                    id = def.id,
+                    isBuiltIn = def.isBuiltIn,
+                )
+            }
 
         /**
          * [feat/scheduled-agent] No sub-agents inside a scheduled run. The

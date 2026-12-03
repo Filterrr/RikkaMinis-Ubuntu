@@ -109,6 +109,10 @@ for f in \
   tools/SubagentRoleDiagnostics.kt \
   tools/SubagentWorkingMemory.kt \
   tools/SubagentTokenBudget.kt \
+  tools/SubagentHandoff.kt \
+  tools/SubagentGroupMemo.kt \
+  tools/SubagentIsolation.kt \
+  tools/SubagentRoleLimits.kt \
   data/model/SubAgentDefinition.kt \
   data/ScheduledTaskStore.kt \
   scheduled/ScheduledTaskFormat.kt \

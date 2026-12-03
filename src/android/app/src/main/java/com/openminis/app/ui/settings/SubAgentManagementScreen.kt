@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenuItem
@@ -232,6 +233,37 @@ private fun SubAgentEditorDialog(
     // actually resolves to (runtime, instructions source, group, thinking).
     var showDiagnostics by remember { mutableStateOf(false) }
 
+    // [feat/subagent-role-limits] Capability + budget switches.
+    //
+    // The toggles are expressed as DENIALS, not an allowlist: a denial unions
+    // with the skill's own and always wins, so what the user sees here is a
+    // boundary that cannot be widened by a SKILL.md edit, a sync, or a model
+    // that "needs" shell. Denials this dialog does not manage are preserved.
+    val managedTools = remember {
+        setOf("shell_execute", "browser_use", "web_search", "file_write", "file_edit", "apply_patch")
+    }
+    val unmanagedDenials = remember(initial?.id) {
+        initial?.disallowedTools.orEmpty().filterNot { it in managedTools }
+    }
+    var allowShell by remember(initial?.id) {
+        mutableStateOf(initial?.disallowedTools?.contains("shell_execute") != true)
+    }
+    var allowBrowser by remember(initial?.id) {
+        mutableStateOf(
+            initial?.disallowedTools?.contains("browser_use") != true &&
+                initial?.disallowedTools?.contains("web_search") != true,
+        )
+    }
+    var allowWrites by remember(initial?.id) {
+        mutableStateOf(initial?.disallowedTools?.contains("file_write") != true)
+    }
+    var maxMinutesText by remember(initial?.id) {
+        mutableStateOf((initial?.maxMinutes ?: 0).takeIf { it > 0 }?.toString().orEmpty())
+    }
+    var maxTokensText by remember(initial?.id) {
+        mutableStateOf((initial?.maxTokens ?: 0L).takeIf { it > 0 }?.toString().orEmpty())
+    }
+
     // [T-subagent-description-editable] The built-in agent's name and
     // description are canonical English constants: the name IS the
     // `subagent_task.agent` enum value the model has to emit, and the
@@ -433,6 +465,69 @@ private fun SubAgentEditorDialog(
                         }
                     }
                 }
+                // [feat/subagent-role-limits] What this agent may TOUCH, and
+                // how much it may spend.
+                //
+                // Before this, a "reviewer" ran with the general runtime's
+                // whole tool set: "read only" was a sentence in the
+                // instructions, not a boundary. The four-row block below is
+                // the boundary. It is deliberately small — the skill's own
+                // allowlist covers fine-grained cases, and a 40-checkbox
+                // matrix nobody reads is worse than three switches everybody
+                // understands.
+                Text(
+                    text = stringResource(R.string.sub_agent_role_limits_title),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.sub_agent_role_allow_shell),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Switch(checked = allowShell, onCheckedChange = { allowShell = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.sub_agent_role_allow_browser),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Switch(checked = allowBrowser, onCheckedChange = { allowBrowser = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.sub_agent_role_allow_writes),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Switch(checked = allowWrites, onCheckedChange = { allowWrites = it })
+                }
+                Text(
+                    text = stringResource(R.string.sub_agent_role_limits_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = maxMinutesText,
+                        onValueChange = { v ->
+                            if (v.length <= 3 && v.all { it.isDigit() }) maxMinutesText = v
+                        },
+                        label = { Text(stringResource(R.string.sub_agent_role_max_minutes)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = maxTokensText,
+                        onValueChange = { v ->
+                            if (v.length <= 7 && v.all { it.isDigit() }) maxTokensText = v
+                        },
+                        label = { Text(stringResource(R.string.sub_agent_role_max_tokens)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 // [batch3-role-diagnostics] The roster is a multi-layer
                 // composition; this preview states what will ACTUALLY run
                 // before the model commits to a delegation.
@@ -448,6 +543,19 @@ private fun SubAgentEditorDialog(
                         name = name.trim(),
                         description = description.trim(),
                     )
+                    val denied = buildList {
+                        addAll(unmanagedDenials)
+                        if (!allowShell) add("shell_execute")
+                        if (!allowBrowser) {
+                            add("browser_use")
+                            add("web_search")
+                        }
+                        if (!allowWrites) {
+                            add("file_write")
+                            add("file_edit")
+                            add("apply_patch")
+                        }
+                    }.distinct()
                     onSave(
                         base.copy(
                             name = name.trim(),
@@ -455,6 +563,12 @@ private fun SubAgentEditorDialog(
                             instructions = instructions,
                             modelGroupId = modelGroupId,
                             thinkingLevelOverride = thinkingLevel,
+                            // [feat/subagent-role-limits] Narrow-only limits.
+                            disallowedTools = denied,
+                            maxMinutes = maxMinutesText.toIntOrNull()
+                                ?.coerceIn(0, SubAgentLimits.ROLE_MAX_MINUTES) ?: 0,
+                            maxTokens = maxTokensText.toLongOrNull()
+                                ?.coerceIn(0L, SubAgentLimits.ROLE_MAX_TOKENS) ?: 0L,
                         ),
                     )
                 },

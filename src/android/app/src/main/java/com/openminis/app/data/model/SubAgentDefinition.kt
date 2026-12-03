@@ -28,6 +28,17 @@ object SubAgentLimits {
 
     /** Child-session only; bounded so one definition cannot eat the child's context. */
     const val INSTRUCTIONS_MAX_LENGTH = 4000
+
+    /**
+     * [feat/subagent-role-limits] Bounds for the roster's standing budgets.
+     *
+     * Minutes follow the spawn knob's own ceiling (a role that said "9999
+     * minutes" would silently outlive every run the user can reason about);
+     * tokens are bounded so the ×4 suffix clamp in the editor cannot overflow.
+     */
+    const val ROLE_MAX_MINUTES = 120
+    const val ROLE_MAX_TOKENS = 2_000_000L
+    const val ROLE_MAX_TOOLS = 64
 }
 
 /**
@@ -77,6 +88,30 @@ data class SubAgentDefinition(
      * for this sub agent, the same way a session-level pick overrides a group.
      */
     var thinkingLevelOverride: ThinkingLevel? = null,
+    /**
+     * [feat/subagent-role-limits] Tool allowlist for runs of this agent.
+     *
+     * The roster used to describe WHO an agent is and never WHAT it may touch:
+     * a "read-only reviewer" ran with the general runtime's whole tool set, so
+     * "only read" was a sentence in a prompt. The skill's SKILL.md allowlist
+     * is the AUTHOR's default; this is the user's decision for this agent.
+     *
+     * NARROW-ONLY: the effective set is the intersection with the skill's own
+     * allowlist, and a tool the runtime forbids stays forbidden no matter what
+     * is written here. Empty/null = "no opinion" (not "no tools") — see
+     * [com.openminis.app.tools.SubagentRoleLimits.narrowAllowed].
+     */
+    var allowedTools: List<String>? = null,
+    /** Extra denials; unions with the skill's. A role can never un-deny. */
+    var disallowedTools: List<String> = emptyList(),
+    /**
+     * [feat/subagent-role-limits] Standing wall-clock budget for this agent,
+     * in minutes. 0 = no opinion. When the parent supplies `max_minutes` the
+     * SMALLER value wins: a budget is a ceiling, not a request.
+     */
+    var maxMinutes: Int = 0,
+    /** Standing per-run token ceiling. 0 = no opinion; smaller wins. */
+    var maxTokens: Long = 0L,
     val isBuiltIn: Boolean = false,
     var sortOrder: Int = 0,
     /**
@@ -118,6 +153,22 @@ data class SubAgentDefinition(
         name = name.take(SubAgentLimits.NAME_MAX_LENGTH),
         description = description.take(SubAgentLimits.DESCRIPTION_MAX_LENGTH),
         instructions = instructions.take(SubAgentLimits.INSTRUCTIONS_MAX_LENGTH),
+        // [feat/subagent-role-limits] Bounded on EVERY load — the editor is
+        // not the only writer (sync, backup restore and hand-edited files
+        // all land here), and a negative limit would otherwise be read as
+        // "no limit" downstream.
+        allowedTools = allowedTools
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.distinct()
+            ?.take(SubAgentLimits.ROLE_MAX_TOOLS),
+        disallowedTools = disallowedTools
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(SubAgentLimits.ROLE_MAX_TOOLS),
+        maxMinutes = maxMinutes.coerceIn(0, SubAgentLimits.ROLE_MAX_MINUTES),
+        maxTokens = maxTokens.coerceIn(0L, SubAgentLimits.ROLE_MAX_TOKENS),
     )
 
     /** Whether any field was over its limit — used only to decide whether to log. */

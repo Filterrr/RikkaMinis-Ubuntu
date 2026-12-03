@@ -67,6 +67,15 @@ object SubagentDelegation {
          * of the data layer's Android-bound types.
          */
         val thinkingLevelOverride: String? = null,
+        /**
+         * [feat/subagent-role-limits] The configured entry's tool allowlist /
+         * denials and standing budgets. Null/empty/0 = no opinion; the runner
+         * applies them NARROW-ONLY (see `SubagentRoleLimits`).
+         */
+        val allowedTools: List<String>? = null,
+        val disallowedTools: List<String> = emptyList(),
+        val maxMinutes: Int = 0,
+        val maxTokens: Long = 0L,
     )
 
     /**
@@ -133,6 +142,13 @@ object SubagentDelegation {
                     fromRoster = true,
                     modelGroupId = builtIn.modelGroupId?.takeIf { it.isNotBlank() },
                     thinkingLevelOverride = builtIn.thinkingLevelOverride?.takeIf { it.isNotBlank() },
+                    // [feat/subagent-role-limits] The user's own cap for this
+                    // agent travels with the target: the runner narrows the
+                    // skill's scope by it and clamps the budgets.
+                    allowedTools = builtIn.allowedTools,
+                    disallowedTools = builtIn.disallowedTools,
+                    maxMinutes = builtIn.maxMinutes,
+                    maxTokens = builtIn.maxTokens,
                 )
             }
             // No configured roster at all: fall back to the general
@@ -169,6 +185,10 @@ object SubagentDelegation {
                 fromRoster = true,
                 modelGroupId = cfg.modelGroupId?.takeIf { it.isNotBlank() },
                 thinkingLevelOverride = cfg.thinkingLevelOverride?.takeIf { it.isNotBlank() },
+                allowedTools = cfg.allowedTools,
+                disallowedTools = cfg.disallowedTools,
+                maxMinutes = cfg.maxMinutes,
+                maxTokens = cfg.maxTokens,
             )
         }
 
@@ -198,6 +218,14 @@ object SubagentDelegation {
         val modelGroupId: String? = null,
         /** The reasoning-level override, by name. */
         val thinkingLevelOverride: String? = null,
+        /**
+         * [feat/subagent-role-limits] The entry's tool scope and standing
+         * budgets, in the data model's shape.
+         */
+        val allowedTools: List<String>? = null,
+        val disallowedTools: List<String> = emptyList(),
+        val maxMinutes: Int = 0,
+        val maxTokens: Long = 0L,
         /**
          * [feat/subagent-roster-routing] The roster entry's stable id.
          *

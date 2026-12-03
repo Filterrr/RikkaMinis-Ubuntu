@@ -929,6 +929,37 @@ object SubagentSkill {
                     "Keep genuinely independent work parallel — do not chain " +
                     "runs that do not actually depend on each other.",
             ),
+            // [feat/subagent-pipeline-handoff] Direct hand-off: the named
+            // runs' FINAL reports land in this child's first message, verbatim
+            // and bounded. Without it the only route from stage A to stage B
+            // was the parent, which read A's report and re-typed a summary
+            // into B's query — paying for the pipeline twice and handing B a
+            // paraphrase of a paraphrase.
+            "pipe_from" to AgentToolParam(
+                "string",
+                "Optional. Comma-separated run ids whose FINAL REPORTS are " +
+                    "handed to this run verbatim (bounded). They are also " +
+                    "implied dependencies: this run waits for them first. Use " +
+                    "it for pipelines (research -> write -> review) so the next " +
+                    "stage reads the real findings instead of a summary you " +
+                    "re-typed. Only terminal runs can be piped; a failed " +
+                    "dependency blocks the run exactly like depends_on.",
+            ),
+            // [feat/subagent-write-isolation] Parallel WRITERS need their own
+            // copy: relative writes are already per-run, but absolute paths
+            // under /var/minis/workspace race, and the last writer wins.
+            "isolation" to AgentToolParam(
+                "string",
+                "Optional. 'none' (default): write into the shared workspace. " +
+                    "'copy': the run gets its own copy of the workspace and is " +
+                    "told to write only there — use it whenever TWO OR MORE " +
+                    "parallel runs may modify files that already exist (fix " +
+                    "the build, refactor, patch configs). The run must list " +
+                    "its changed files in the report; nothing is merged " +
+                    "automatically. Copying is bounded (falls back to the " +
+                    "shared workspace, with a notice, on a very large tree).",
+                enumValues = listOf("none", "copy"),
+            ),
             // [feat/subagent-budget-hardening] Continuation instead of a
             // re-run: a budget-stopped task keeps its evidence (artifacts on
             // disk + partial report), so paying for the same reads twice is
@@ -1043,6 +1074,7 @@ object SubagentSkill {
         propertyOrdering = listOf(
             "tool_title", "agent", "skill_name", "query", "max_minutes",
             "knowledge", "capabilities", "role", "resume_run_id", "idempotency_key",
+            "depends_on", "pipe_from", "isolation",
             "run_until", "model", "timeout_seconds", "progress_report",
         ),
     )

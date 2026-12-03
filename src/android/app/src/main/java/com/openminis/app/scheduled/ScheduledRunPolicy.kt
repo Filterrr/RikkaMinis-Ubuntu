@@ -109,4 +109,45 @@ internal object ScheduledRunPolicy {
         "missing key",
         "no usable api key",
     )
+
+    // ── [feat/scheduled-silent-patrol] Output contract ────────────────────
+    //
+    // A silent patrol needs a machine-decidable answer to "was anything
+    // wrong?", and the model's free prose is not one. The contract is the
+    // same one monitoring tools have used for decades: the FIRST line of the
+    // report starts with OK or ALERT. It is stated in the prompt (see
+    // [withSilentContract]) and read back here — one definition, so the two
+    // cannot drift and a model that ignores the contract is treated as ALERT
+    // (never as "all clear").
+
+    const val OK_PREFIX = "OK:"
+    const val ALERT_PREFIX = "ALERT:"
+
+    /** Prepended to a silent task's prompt; the task text is left untouched below it. */
+    fun withSilentContract(prompt: String): String =
+        "OUTPUT CONTRACT (this is a silent patrol — a wrong 'OK' is worse than a false alarm):\n" +
+            "- If nothing needs the user's attention, answer with a first line starting `$OK_PREFIX` " +
+            "followed by one sentence of what you checked, then the detail below it.\n" +
+            "- If anything needs attention (failure, threshold crossed, unexpected change, " +
+            "something you could not verify), start with `$ALERT_PREFIX` and put the actionable " +
+            "fact in the first sentence.\n" +
+            "- Never start with OK when a check failed, was skipped, or you are unsure.\n\n" +
+            "TASK:\n$prompt"
+
+    /**
+     * Did the run raise an alarm? True when it failed, when the report starts
+     * with ALERT, or when it does not start with OK at all — a model that
+     * ignored the contract did not say "all clear", and treating that silence
+     * as approval is exactly the failure mode this feature exists to avoid.
+     */
+    fun isAlert(report: String?, runSucceeded: Boolean = true): Boolean {
+        if (!runSucceeded) return true
+        val firstLine = report.orEmpty()
+            .lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.isNotEmpty() }
+            ?: return true
+        val upper = firstLine.uppercase()
+        return !upper.startsWith(OK_PREFIX)
+    }
 }

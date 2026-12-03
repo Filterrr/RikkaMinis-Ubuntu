@@ -182,7 +182,11 @@ class SubagentTurnBudgetWiringTest {
         )
         assertTrue(
             "the parent's max_minutes answer must be what feeds that resolution",
-            runner.contains("parentMinutes = args.optInt(\"max_minutes\", 0)"),
+            runner.contains("parentMinutes = requestedMinutes,"),
+        )
+        assertTrue(
+            "the role cap must be applied to the parent's estimate, not replace it",
+            runner.contains("SubagentRoleLimits.clampMinutes("),
         )
         assertTrue(
             "the resolved turn budget must replace the skill's fallback max_turns",

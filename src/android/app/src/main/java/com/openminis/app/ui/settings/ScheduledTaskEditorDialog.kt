@@ -66,6 +66,12 @@ fun ScheduledTaskEditorDialog(
     initial: ScheduledTask? = null,
     prefillPrompt: String = "",
     showTemplates: Boolean = false,
+    /**
+     * [feat/scheduled-role-binding] Configured sub-agent names this task can
+     * run as. Empty = the picker is not shown at all, so the dialog stays
+     * exactly as it was on a roster-less install.
+     */
+    agentRoles: List<String> = emptyList(),
     onDismiss: () -> Unit,
     onSaved: (ScheduledTask) -> Unit,
 ) {
@@ -90,6 +96,10 @@ fun ScheduledTaskEditorDialog(
         mutableStateOf(initial?.outputMode ?: ScheduledTask.OUTPUT_DEDICATED)
     }
     var outputSessionId by remember { mutableStateOf(initial?.outputSessionId) }
+    // [feat/scheduled-role-binding] Blank = general runtime.
+    var agentRole by remember { mutableStateOf(initial?.agentRole) }
+    // [feat/scheduled-silent-patrol] Only notify on ALERT/failure.
+    var silentWhenOk by remember { mutableStateOf(initial?.silentWhenOk ?: false) }
     var errorRes by remember { mutableStateOf<Int?>(null) }
     var showChatPicker by remember { mutableStateOf(false) }
 
@@ -257,6 +267,48 @@ fun ScheduledTaskEditorDialog(
                             )
                         }
                     }
+
+                    // [feat/scheduled-role-binding] Run AS a configured agent.
+                    if (agentRoles.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.scheduled_task_agent_role),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = agentRole == null,
+                                onClick = { agentRole = null },
+                                label = { Text(stringResource(R.string.scheduled_task_role_general)) },
+                            )
+                            agentRoles.forEach { role ->
+                                FilterChip(
+                                    selected = agentRole == role,
+                                    onClick = { agentRole = role },
+                                    label = { Text(role) },
+                                )
+                            }
+                        }
+                    }
+
+                    // [feat/scheduled-silent-patrol] Patrol mode.
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.foundation.layout.Column(
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.scheduled_task_silent_title),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = stringResource(R.string.scheduled_task_silent_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = silentWhenOk, onCheckedChange = { silentWhenOk = it })
+                    }
                 }
 
                 errorRes?.let { res ->
@@ -305,6 +357,9 @@ fun ScheduledTaskEditorDialog(
                                         maxMinutes = maxMinutes.toInt(),
                                         outputMode = outputMode,
                                         outputSessionId = outputSessionId,
+                                        agentRole = if (mode == ScheduledTask.MODE_AGENT) agentRole else null,
+                                        // [feat/scheduled-silent-patrol] Ignored in notify mode.
+                                        silentWhenOk = mode == ScheduledTask.MODE_AGENT && silentWhenOk,
                                     ),
                                 )
                                 if (saved != null) onSaved(saved)
