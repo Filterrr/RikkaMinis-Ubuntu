@@ -1,0 +1,131 @@
+{
+  "selected": "M3",
+  "name": "冷暖·陶瓷地图",
+  "format": "PNG lossless RGBA / RGB, 8 bit per channel",
+  "master_pixels": 2048,
+  "design_coordinates": 1024,
+  "light": {
+    "source": "left",
+    "shadow": "right"
+  },
+  "spec": {
+    "id": "M3",
+    "name": "冷暖·陶瓷地图",
+    "en": "DUAL / CERAMIC MAP",
+    "count": 8,
+    "outer": [
+      "#D2E0E7",
+      "#7F97AA"
+    ],
+    "inner": [
+      "#EEE1C4",
+      "#B6A17D"
+    ],
+    "amplitude": 24.0,
+    "micro": 0.105,
+    "relief": 1.0,
+    "bevel": 10.0,
+    "depth": 13.0,
+    "shadow": 0.29,
+    "tip": "冷蓝外弧 / 暖米内弧 · 地图咬合 · 陶瓷"
+  },
+  "geometry": {
+    "outer_radius": 300,
+    "inner_radius": 213,
+    "width": 74,
+    "outer_start": 140,
+    "outer_sweep": 300,
+    "inner_start": 330,
+    "inner_sweep": 275
+  },
+  "outer_palette": [
+    "#C7D5DD",
+    "#D1E0E7",
+    "#B9CBD6",
+    "#AFC0CC",
+    "#97ABBA",
+    "#8096A9",
+    "#89A1B3",
+    "#A1B6C4"
+  ],
+  "inner_palette": [
+    "#EDE1C4",
+    "#E7D7B9",
+    "#DDCEB0",
+    "#D7C5A4",
+    "#CDBC9C",
+    "#BDAA87",
+    "#B7A07C",
+    "#C7B390"
+  ],
+  "checks": [
+    {
+      "arc": "outer",
+      "colors": 8,
+      "horizontal_luminance": "PASS",
+      "interlock_boundaries": 7
+    },
+    {
+      "arc": "inner",
+      "colors": 8,
+      "horizontal_luminance": "PASS",
+      "interlock_boundaries": 7
+    }
+  ],
+  "files": {
+    "m3_day_2048.png": {
+      "sha256": "306e274f65cc737b6c056f8fb343ad09886c607809e7f22631ae5859d64cf765",
+      "width": 2048,
+      "height": 2048,
+      "mode": "RGBA"
+    },
+    "m3_day_foreground_2048.png": {
+      "sha256": "c546879a3adfa4208d3719ff70fc2827dfeca779ecc6903a7da2e91a8ae7e7a0",
+      "width": 2048,
+      "height": 2048,
+      "mode": "RGBA"
+    },
+    "m3_day_background_2048.png": {
+      "sha256": "20a0d36e24a4bc78b472acbb66f1c9507407e277219d7e6a0a2dda7bf5ed26e9",
+      "width": 2048,
+      "height": 2048,
+      "mode": "RGB"
+    },
+    "m3_day_1024.png": {
+      "sha256": "cfeb930df02534375a5fd783058da29bf234694722e360d37c3240cb1a380f8c",
+      "width": 1024,
+      "height": 1024,
+      "mode": "RGBA"
+    },
+    "m3_day.svg": {
+      "sha256": "0ecb92bc99337459826cc6cbd5ee5c092497ade7140eca99486817343764a5bf"
+    },
+    "m3_night_2048.png": {
+      "sha256": "77df2d20804c142d9aab2bc799fcadf95f290c38c5104f098d1308b84f279ae2",
+      "width": 2048,
+      "height": 2048,
+      "mode": "RGBA"
+    },
+    "m3_night_foreground_2048.png": {
+      "sha256": "d51b6ed1263512eda8ade49417e42ae12262daf620c49637e63930556e0ebb8e",
+      "width": 2048,
+      "height": 2048,
+      "mode": "RGBA"
+    },
+    "m3_night_background_2048.png": {
+      "sha256": "c6afdff8bca5cde6cb02be55786160989d0e0aec67d6ba54d5c1f18d55e746c2",
+      "width": 2048,
+      "height": 2048,
+      "mode": "RGB"
+    },
+    "m3_night_1024.png": {
+      "sha256": "4b46080073b63ba9be3e726c25a6b7712396562baf2d6f5cbe2096159618a79f",
+      "width": 1024,
+      "height": 1024,
+      "mode": "RGBA"
+    },
+    "m3_night.svg": {
+      "sha256": "527285a715d3aa684efe0aa7a8ad6e471ccea230a8e3b25f0305c3d0da28c73c"
+    }
+  }
+}
