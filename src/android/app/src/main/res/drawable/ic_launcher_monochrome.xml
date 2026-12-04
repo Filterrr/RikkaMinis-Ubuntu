@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- [launcher-m3] M3 对应单色双弧，108dp画布，实体半径29.5dp。
-     开口与彩色母版完全一致：外140°/300°、内330°/275°（屏幕顺时针）。
-     地图边界仅是同一实体内的分色，不挖穿剪影，主题图标保留双弧识别。 -->
+<!-- [launcher-p2] 同一海鸥轮廓；系统主题图标自行着色，不保留彩色渐变。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:pathData="M 33.882809,70.880327 A 26.261128,26.261128 0 1 1 58.560197,79.862162"
-        android:strokeColor="#FFFFFFFF" android:strokeWidth="6.477745"
-        android:strokeLineCap="round" android:fillColor="#00000000" />
-    <path android:pathData="M 70.147391,44.677300 A 18.645401,18.645401 0 1 1 46.120113,37.101528"
-        android:strokeColor="#FFFFFFFF" android:strokeWidth="6.477745"
-        android:strokeLineCap="round" android:fillColor="#00000000" />
+    <group android:scaleX="0.082265625000" android:scaleY="0.082265625000"
+        android:translateX="9.576562500000" android:translateY="14.923828125000">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M539 526 C621 443 696 360 763 278 C725 421 648 512 557 567 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M487 572 C470 489 423 386 310 267 C437 296 537 386 566 481 L579 544 L538 594 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M309 648 L437 570 C494 554 546 560 590 534 C629 509 644 470 680 464 C703 459 722 467 736 484 L786 499 L735 508 C709 541 678 573 634 594 C574 619 497 620 430 618 L330 677 L343 648 L304 662 Z" />
+    </group>
 </vector>

@@ -1,0 +1,64 @@
+{
+  "selected": "P2",
+  "name": "逸白",
+  "description": "Bone-white background, ink-blue flying seagull. One fixed icon in light and dark mode.",
+  "native_pixels": 1536,
+  "preview_pixels": 1024,
+  "png_encoding": "lossless, native 1536px; density variants are resampled, not infinitely scalable",
+  "geometry": {
+    "paths": [
+      "M539 526 C621 443 696 360 763 278 C725 421 648 512 557 567 Z",
+      "M487 572 C470 489 423 386 310 267 C437 296 537 386 566 481 L579 544 L538 594 Z",
+      "M309 648 L437 570 C494 554 546 560 590 534 C629 509 644 470 680 464 C703 459 722 467 736 484 L786 499 L735 508 C709 541 678 573 634 594 C574 619 497 620 430 618 L330 677 L343 648 L304 662 Z"
+    ],
+    "source_svg_transform": "translate(512 512) scale(1.17) translate(-540 -475)",
+    "source_transform": {
+      "scale": 1.17,
+      "translate_x": -119.8,
+      "translate_y": -43.75
+    },
+    "visible_canvas_dp": 72,
+    "adaptive_canvas_dp": 108,
+    "safe_radius_dp": 33
+  },
+  "material": {
+    "background": [
+      "#F3F1EA",
+      "#E1E0DA"
+    ],
+    "surfaces": [
+      [
+        "#6F8187",
+        "#374E58",
+        "#536971",
+        "#344C57"
+      ],
+      [
+        "#536B74",
+        "#243D4A",
+        "#3C5864",
+        "#203844"
+      ],
+      [
+        "#425C69",
+        "#203B49",
+        "#324F5D",
+        "#19323E"
+      ]
+    ],
+    "shadow": 0.12,
+    "lighting": "upper-left; shallow 1.25px bevel, soft lower-right shadow",
+    "noise_seed": 24,
+    "noise_sigma": 0.19
+  },
+  "appearance_policy": "Same P2 icon in day and night; not an unapproved dark redesign. System-themed monochrome may be recolored by Android.",
+  "native_files_sha256": {
+    "p2.svg": "1acc719539cdd491418b7f971cc42d673747123719e65f79e33fa3da00b52e6e",
+    "p2_background_1536.png": "0e1cb5fba4cd70aa5223c7bae412c1059f30f255ec8dc09859b6367747df7122",
+    "p2_foreground_1536.png": "d4accf86c3c018d07c2028ec59f14bfd1097c0e4cc34d6fde7355f6d68cee34f",
+    "p2_full_1536.png": "994274cd9c6dbaa00b3cecf241767614c17b3649aa081c8a447e8ed9b7bcd4b7",
+    "p2_mono_1536.png": "481d58d32b9e5d8a592e0e7bda1a410fe4a6ca8cf61446d6ee7439c5c6d01024",
+    "p2_preview_1024.png": "99059cfff56c7895bef946e7003154c3e09a9279253f28dd27b79fc68ada4a9c"
+  },
+  "source_preview_sha256": "99059cfff56c7895bef946e7003154c3e09a9279253f28dd27b79fc68ada4a9c"
+}

@@ -1,0 +1,222 @@
+{
+  "selected": "P2",
+  "appearance": "fixed bone-white/ink-blue in day and night",
+  "adaptive_canvas_dp": 108,
+  "visible_canvas_dp": 72,
+  "safe_radius_dp": 33,
+  "native_master_pixels": 1536,
+  "foreground": "real RGBA alpha, no background thresholding",
+  "geometry": {
+    "paths": [
+      "M539 526 C621 443 696 360 763 278 C725 421 648 512 557 567 Z",
+      "M487 572 C470 489 423 386 310 267 C437 296 537 386 566 481 L579 544 L538 594 Z",
+      "M309 648 L437 570 C494 554 546 560 590 534 C629 509 644 470 680 464 C703 459 722 467 736 484 L786 499 L735 508 C709 541 678 573 634 594 C574 619 497 620 430 618 L330 677 L343 648 L304 662 Z"
+    ],
+    "source_svg_transform": "translate(512 512) scale(1.17) translate(-540 -475)",
+    "source_transform": {
+      "scale": 1.17,
+      "translate_x": -119.8,
+      "translate_y": -43.75
+    },
+    "visible_canvas_dp": 72,
+    "adaptive_canvas_dp": 108,
+    "safe_radius_dp": 33
+  },
+  "files": {
+    "drawable-nodpi/ic_launcher_monochrome.png": {
+      "sha256": "faed6925e4624b91f68aeca99a9a3ed6e635064bc238550b0fb6196d0cda0a86",
+      "width": 432,
+      "height": 432,
+      "mode": "RGBA"
+    },
+    "drawable/ic_launcher_monochrome.xml": {
+      "sha256": "c3fba60efa63e651387fc897d238fd0a582afe5b3c805d50adb1f050e9498f97"
+    },
+    "mipmap-anydpi-v26/ic_launcher.xml": {
+      "sha256": "cef48c9f7b8fa51264ad39f1a2291a41d02dd61f838ad849c9b0dab0054ea173"
+    },
+    "mipmap-hdpi/ic_launcher.png": {
+      "sha256": "2f769924ce105e661b3fe9ddbc361484f623511de81c91b8c1b669fdad1e83f9",
+      "width": 72,
+      "height": 72,
+      "mode": "RGBA"
+    },
+    "mipmap-hdpi/ic_launcher_background.png": {
+      "sha256": "ff56d2a77e65bd527035352263b7f2539daab2d99b15d97b74cdb6b0a7824a95",
+      "width": 162,
+      "height": 162,
+      "mode": "RGB"
+    },
+    "mipmap-hdpi/ic_launcher_foreground.png": {
+      "sha256": "bcb9543cc84e5c482bea1ac57727995e4f2cd12d081049cdbfe63beffd166e74",
+      "width": 162,
+      "height": 162,
+      "mode": "RGBA"
+    },
+    "mipmap-mdpi/ic_launcher.png": {
+      "sha256": "2bb5b1c32156959e8db2ac9c36a0e1c0ae17d433f15dd0d2d959df24b78edfce",
+      "width": 48,
+      "height": 48,
+      "mode": "RGBA"
+    },
+    "mipmap-mdpi/ic_launcher_background.png": {
+      "sha256": "3f60837c6e57dfe6c4bd1a6f59808bc88375c8a849c4da16bd5c2677643a5ccc",
+      "width": 108,
+      "height": 108,
+      "mode": "RGB"
+    },
+    "mipmap-mdpi/ic_launcher_foreground.png": {
+      "sha256": "927d52e0e5434c4a7ecff737d08c83dc3f8af8ee8068550a6c631df68f091634",
+      "width": 108,
+      "height": 108,
+      "mode": "RGBA"
+    },
+    "mipmap-night-anydpi-v26/ic_launcher.xml": {
+      "sha256": "cef48c9f7b8fa51264ad39f1a2291a41d02dd61f838ad849c9b0dab0054ea173"
+    },
+    "mipmap-night-hdpi/ic_launcher.png": {
+      "sha256": "2f769924ce105e661b3fe9ddbc361484f623511de81c91b8c1b669fdad1e83f9",
+      "width": 72,
+      "height": 72,
+      "mode": "RGBA"
+    },
+    "mipmap-night-hdpi/ic_launcher_background.png": {
+      "sha256": "ff56d2a77e65bd527035352263b7f2539daab2d99b15d97b74cdb6b0a7824a95",
+      "width": 162,
+      "height": 162,
+      "mode": "RGB"
+    },
+    "mipmap-night-hdpi/ic_launcher_foreground.png": {
+      "sha256": "bcb9543cc84e5c482bea1ac57727995e4f2cd12d081049cdbfe63beffd166e74",
+      "width": 162,
+      "height": 162,
+      "mode": "RGBA"
+    },
+    "mipmap-night-mdpi/ic_launcher.png": {
+      "sha256": "2bb5b1c32156959e8db2ac9c36a0e1c0ae17d433f15dd0d2d959df24b78edfce",
+      "width": 48,
+      "height": 48,
+      "mode": "RGBA"
+    },
+    "mipmap-night-mdpi/ic_launcher_background.png": {
+      "sha256": "3f60837c6e57dfe6c4bd1a6f59808bc88375c8a849c4da16bd5c2677643a5ccc",
+      "width": 108,
+      "height": 108,
+      "mode": "RGB"
+    },
+    "mipmap-night-mdpi/ic_launcher_foreground.png": {
+      "sha256": "927d52e0e5434c4a7ecff737d08c83dc3f8af8ee8068550a6c631df68f091634",
+      "width": 108,
+      "height": 108,
+      "mode": "RGBA"
+    },
+    "mipmap-night-xhdpi/ic_launcher.png": {
+      "sha256": "6ff3d54c5cc74160638630b0f4280f258c21edc11797ce51f1a539560c562c8b",
+      "width": 96,
+      "height": 96,
+      "mode": "RGBA"
+    },
+    "mipmap-night-xhdpi/ic_launcher_background.png": {
+      "sha256": "68dfe53d50c6556199f08d10af41f28e0d8fd9db43056438d506e9b1a3f685d8",
+      "width": 216,
+      "height": 216,
+      "mode": "RGB"
+    },
+    "mipmap-night-xhdpi/ic_launcher_foreground.png": {
+      "sha256": "24c67be396d8917b1336e8e9853f54290f384043cb47fde6805d808cdc77dbfc",
+      "width": 216,
+      "height": 216,
+      "mode": "RGBA"
+    },
+    "mipmap-night-xxhdpi/ic_launcher.png": {
+      "sha256": "25862eb722ac7ee46a6ae95d52f6825b0fecf8b8341618a032af062f1e334e4b",
+      "width": 144,
+      "height": 144,
+      "mode": "RGBA"
+    },
+    "mipmap-night-xxhdpi/ic_launcher_background.png": {
+      "sha256": "8d58468551bd81f9c1f96279017f16d1f9efb75388ad48a604068981af043a34",
+      "width": 324,
+      "height": 324,
+      "mode": "RGB"
+    },
+    "mipmap-night-xxhdpi/ic_launcher_foreground.png": {
+      "sha256": "ae6779b54353f79c9e73701b64415eb938f5aa0536202d59db0036edc3b3162c",
+      "width": 324,
+      "height": 324,
+      "mode": "RGBA"
+    },
+    "mipmap-night-xxxhdpi/ic_launcher.png": {
+      "sha256": "01a256afaf463434cd49c6f8407f5902e779521e894eed0620a30dca3d1db614",
+      "width": 192,
+      "height": 192,
+      "mode": "RGBA"
+    },
+    "mipmap-night-xxxhdpi/ic_launcher_background.png": {
+      "sha256": "a04a027ff87fe06cd8ef0c93ce18d1d46ef75301abed5ec9d9e0253c5e0c9eea",
+      "width": 432,
+      "height": 432,
+      "mode": "RGB"
+    },
+    "mipmap-night-xxxhdpi/ic_launcher_foreground.png": {
+      "sha256": "de0101715be2052553b3fe3360114428d26d4ffb56fbefa7651edd135c7136cc",
+      "width": 432,
+      "height": 432,
+      "mode": "RGBA"
+    },
+    "mipmap-xhdpi/ic_launcher.png": {
+      "sha256": "6ff3d54c5cc74160638630b0f4280f258c21edc11797ce51f1a539560c562c8b",
+      "width": 96,
+      "height": 96,
+      "mode": "RGBA"
+    },
+    "mipmap-xhdpi/ic_launcher_background.png": {
+      "sha256": "68dfe53d50c6556199f08d10af41f28e0d8fd9db43056438d506e9b1a3f685d8",
+      "width": 216,
+      "height": 216,
+      "mode": "RGB"
+    },
+    "mipmap-xhdpi/ic_launcher_foreground.png": {
+      "sha256": "24c67be396d8917b1336e8e9853f54290f384043cb47fde6805d808cdc77dbfc",
+      "width": 216,
+      "height": 216,
+      "mode": "RGBA"
+    },
+    "mipmap-xxhdpi/ic_launcher.png": {
+      "sha256": "25862eb722ac7ee46a6ae95d52f6825b0fecf8b8341618a032af062f1e334e4b",
+      "width": 144,
+      "height": 144,
+      "mode": "RGBA"
+    },
+    "mipmap-xxhdpi/ic_launcher_background.png": {
+      "sha256": "8d58468551bd81f9c1f96279017f16d1f9efb75388ad48a604068981af043a34",
+      "width": 324,
+      "height": 324,
+      "mode": "RGB"
+    },
+    "mipmap-xxhdpi/ic_launcher_foreground.png": {
+      "sha256": "ae6779b54353f79c9e73701b64415eb938f5aa0536202d59db0036edc3b3162c",
+      "width": 324,
+      "height": 324,
+      "mode": "RGBA"
+    },
+    "mipmap-xxxhdpi/ic_launcher.png": {
+      "sha256": "01a256afaf463434cd49c6f8407f5902e779521e894eed0620a30dca3d1db614",
+      "width": 192,
+      "height": 192,
+      "mode": "RGBA"
+    },
+    "mipmap-xxxhdpi/ic_launcher_background.png": {
+      "sha256": "a04a027ff87fe06cd8ef0c93ce18d1d46ef75301abed5ec9d9e0253c5e0c9eea",
+      "width": 432,
+      "height": 432,
+      "mode": "RGB"
+    },
+    "mipmap-xxxhdpi/ic_launcher_foreground.png": {
+      "sha256": "de0101715be2052553b3fe3360114428d26d4ffb56fbefa7651edd135c7136cc",
+      "width": 432,
+      "height": 432,
+      "mode": "RGBA"
+    }
+  }
+}
