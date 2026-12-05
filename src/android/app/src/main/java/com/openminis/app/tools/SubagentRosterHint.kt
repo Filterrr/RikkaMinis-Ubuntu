@@ -101,6 +101,58 @@ object SubagentRosterHint {
         }
     }
 
+    /** [fix/subagent-roster-discovery] Names-only list ceiling in the schema. */
+    const val MAX_SCHEMA_NAMES = 10
+
+    /** [fix/subagent-roster-discovery] Character ceiling for that list. */
+    const val MAX_SCHEMA_NAME_CHARS = 160
+
+    /**
+     * [fix/subagent-roster-discovery] Compact, NAMES-ONLY form of the roster
+     * for the `spawn_agent` schema.
+     *
+     * Two separate histories collide here:
+     *  - [T-list-agents-on-demand] moved the FULL roster (names + routing
+     *    descriptions, up to 1600 chars ≈ 400 tokens) out of the always-on
+     *    schema, because it rode in every request for a list the model
+     *    rarely needs;
+     *  - but the configured roster is the USER'S OWN set of agents, and
+     *    after `fix/subagent-roster-persistence` made a saved role survive
+     *    the provider.db round-trip, the parent still had no way to learn
+     *    the role exists: the roster string [build] produced was passed to
+     *    `SubagentSkill.definition` and never used. The only discovery path
+     *    left was the parent deciding to call `list_agents` on its own.
+     *
+     * So: names only, hard-capped. A name is 3–15 chars, so a full ten-entry
+     * roster costs a few dozen tokens instead of a few hundred — that is
+     * the difference between "the model knows what it can spawn" and "the
+     * user saves an agent and nothing ever calls it". Descriptions stay
+     * behind `list_agents`, where they are paid for only when needed.
+     *
+     * Truncation is marked, so a capped list is never mistaken for the whole
+     * roster (the same rule [build] follows).
+     */
+    fun names(
+        names: List<String>,
+        limit: Int = MAX_SCHEMA_NAMES,
+        maxChars: Int = MAX_SCHEMA_NAME_CHARS,
+    ): String {
+        val cleaned = names.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (cleaned.isEmpty()) return ""
+        val shown = cleaned.take(limit)
+        val joined = shown.joinToString(", ")
+        if (cleaned.size <= limit && joined.length <= maxChars) return joined
+        // Cut on a boundary and say so: a silently cut name list would make
+        // the model believe the missing agents do not exist.
+        val cut = StringBuilder()
+        for (name in shown) {
+            if (cut.length + name.length + 2 > maxChars) break
+            if (cut.isNotEmpty()) cut.append(", ")
+            cut.append(name)
+        }
+        return if (cut.isEmpty()) "" else "$cut…"
+    }
+
     /**
      * Merge the two roster routes into one list.
      *

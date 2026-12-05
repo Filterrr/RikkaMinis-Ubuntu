@@ -781,7 +781,20 @@ object SubagentSkill {
     fun definition(
         modelCatalogHint: String = "",
         groupHint: String = "",
-        rosterHint: String = "",
+        /**
+         * [fix/subagent-roster-discovery] Comma-separated NAMES of the
+         * user-configured roles (`SubagentRosterHint.names`), spliced into
+         * the `agent` parameter below.
+         *
+         * This parameter used to be called `rosterHint` and carried the full
+         * roster text — which this function NEVER USED. The roster had been
+         * moved out of the always-on schema by [T-list-agents-on-demand], and
+         * the plumbing that fed it was left behind: ChatViewModel built the
+         * string on every turn (up to 1600 chars) and dropped it on the floor
+         * here. Names-only makes the splice affordable and makes a saved
+         * configured role actually reachable.
+         */
+        configuredRoles: String = "",
         /**
          * [feat/subagent-budget-hardening] One line of EVIDENCE for the
          * budget question ("recent general-agent runs: median 6 min, n=7"),
@@ -839,7 +852,13 @@ object SubagentSkill {
                     "researcher | coder | reviewer | ops — a configured user role, or the name/id of an " +
                     "enabled installed sub-agent skill. Omit for the configured default `general`. " +
                     "Do NOT invent a name: an unknown name is rejected and the " +
-                    "delegation is lost for this turn.",
+                    "delegation is lost for this turn." +
+                    if (configuredRoles.isBlank()) {
+                        ""
+                    } else {
+                        " Roles the user configured in Settings: $configuredRoles" +
+                            " (their routing descriptions are in list_agents)."
+                    },
             ),
             "skill_name" to AgentToolParam(
                 "string",

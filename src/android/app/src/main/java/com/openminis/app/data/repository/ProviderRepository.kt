@@ -394,7 +394,7 @@ class ProviderRepository(private val context: Context) {
             val hashMs = (System.nanoTime() - tHash) / 1_000_000
             android.util.Log.i("ProviderPerf", "hashJsonMirror: ${hashMs}ms (jsonLen=${rawJson?.length})")
             if (liveHash == dbHashStored) {
-                return dbConfig
+                return withRosterFromMirrorIfMissing(dbConfig, rawJson)
             }
             // Hash mismatch: JSON has been written by an older build during
             // a downgrade window. Re-import JSON → reseed DB so DB catches
@@ -487,6 +487,37 @@ class ProviderRepository(private val context: Context) {
                 append(Character.forDigit(v and 0xF, 16))
             }
         }
+    }
+
+    /**
+     * [fix/subagent-roster-persistence] One-time backfill for installs that
+     * saved a roster BEFORE `provider.db` learned about it.
+     *
+     * Those rows have no `sub_agents_json` meta entry, so the DB-assembled
+     * config comes back with an EMPTY roster even though the legacy JSON
+     * mirror still carries it — and the hash matched, so the load never
+     * looks at the mirror. The roster is the only field in that state (the
+     * hash covers everything else), so adopting it from the mirror cannot
+     * resurrect stale provider data. The next save writes it into the DB.
+     *
+     * Decode is best-effort: an unreadable mirror just leaves the roster as
+     * the DB reported it.
+     */
+    private fun withRosterFromMirrorIfMissing(
+        dbConfig: ProviderConfig,
+        rawJson: String?,
+    ): ProviderConfig {
+        if (dbConfig.subAgents.isNotEmpty() || rawJson == null) return dbConfig
+        val roster = runCatching {
+            json.decodeFromString<ProviderConfig>(rawJson).subAgents
+        }.getOrNull()
+        if (roster.isNullOrEmpty()) return dbConfig
+        android.util.Log.i(
+            "ProviderRepo",
+            "[ProviderStore] backfilling ${roster.size} sub-agent(s) from the JSON mirror " +
+                "(provider.db predates the roster column)",
+        )
+        return dbConfig.copy(subAgents = roster.toMutableList())
     }
 
     /**
@@ -618,6 +649,11 @@ class ProviderRepository(private val context: Context) {
                 modelGroups = canonical.modelGroups.toMutableList(),
                 agentLoopModelEntryIds = canonical.agentLoopModelEntryIds.toMutableList(),
                 agentLoopGroupIds = canonical.agentLoopGroupIds.toMutableList(),
+                // [fix/subagent-roster-persistence] canonical comes back from
+                // the DB round-trip; re-wrap the roster for the same reason as
+                // the other collections (and so a later in-place write can
+                // never touch the list this emission published).
+                subAgents = canonical.subAgents.map { it.copy() }.toMutableList(),
                 revision = config.revision + 1,
             )
         }
@@ -642,6 +678,12 @@ class ProviderRepository(private val context: Context) {
         }.toMutableList(),
         agentLoopModelEntryIds = source.agentLoopModelEntryIds.toMutableList(),
         agentLoopGroupIds = source.agentLoopGroupIds.toMutableList(),
+        // [fix/subagent-roster-persistence] SubAgentDefinition carries `var`
+        // fields and the roster is written by upsert/delete/reorder, so it
+        // needs the same detachment as the other mutable collections — the
+        // mutators used to edit the PUBLISHED list in place, which is exactly
+        // the aliasing hazard this function exists to remove.
+        subAgents = source.subAgents.map { it.copy() }.toMutableList(),
     )
 
     val instances: List<ProviderInstance> get() = _config.value.instances
@@ -2919,7 +2961,11 @@ class ProviderRepository(private val context: Context) {
     fun upsertSubAgent(def: SubAgentDefinition): Unit = synchronized(configLock) {
         ensureConfigLoaded()
         val stamped = def.copy(updatedAt = System.currentTimeMillis())
-        val config = _config.value
+        // [fix/subagent-roster-persistence] Work on a detached snapshot. This
+        // used to edit `_config.value.subAgents` in place — an ArrayList the
+        // StateFlow comparator walks on the main thread — and then relied on
+        // saveConfig to publish. Same contract every other mutator follows.
+        val config = mutationSnapshot(_config.value)
         val idx = config.subAgents.indexOfFirst { it.id == stamped.id }
         if (idx >= 0) config.subAgents[idx] = stamped else config.subAgents.add(stamped)
         val normalized = SubAgentRoster.normalize(config.subAgents) { android.util.Log.i(SUB_AGENT_LOG, it) }
@@ -2932,7 +2978,7 @@ class ProviderRepository(private val context: Context) {
     fun deleteSubAgent(id: String): Unit = synchronized(configLock) {
         if (id == SubAgentDefinition.BUILT_IN_ID) return
         ensureConfigLoaded()
-        val config = _config.value
+        val config = mutationSnapshot(_config.value)
         config.subAgents.removeAll { it.id == id }
         val normalized = SubAgentRoster.normalize(config.subAgents) { android.util.Log.i(SUB_AGENT_LOG, it) }
         config.subAgents.clear()
@@ -2951,7 +2997,7 @@ class ProviderRepository(private val context: Context) {
      */
     fun reorderSubAgents(orderedIds: List<String>): Unit = synchronized(configLock) {
         ensureConfigLoaded()
-        val config = _config.value
+        val config = mutationSnapshot(_config.value)
         val byId = config.subAgents.associateBy { it.id }
         val seen = mutableSetOf<String>()
         val ordered = mutableListOf<SubAgentDefinition>()
@@ -2978,7 +3024,7 @@ class ProviderRepository(private val context: Context) {
         synchronized(configLock) {
             if (incoming.isEmpty()) return@synchronized 0 to 0
             ensureConfigLoaded()
-            val config = _config.value
+            val config = mutationSnapshot(_config.value)
             val merged = SubAgentRoster.mergeBackup(config.subAgents, incoming) {
                 android.util.Log.i(SUB_AGENT_LOG, it)
             }

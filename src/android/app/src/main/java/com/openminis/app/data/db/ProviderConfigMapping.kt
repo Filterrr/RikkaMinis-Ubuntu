@@ -12,6 +12,7 @@ import com.openminis.app.data.model.ProviderCredentialMeta
 import com.openminis.app.data.model.ProviderInstance
 import com.openminis.app.data.model.ProviderType
 import com.openminis.app.data.model.RoutingStrategy
+import com.openminis.app.data.model.SubAgentDefinition
 import com.openminis.app.data.model.ThinkingLevel
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -46,6 +47,24 @@ object ProviderConfigMetaKeys {
     const val VOICE_INPUT_GROUP_ID = "voice_input_group_id"
     const val VOICE_OUTPUT_GROUP_ID = "voice_output_group_id"
     const val JSON_SYNC_HASH = "json_sync_hash"
+    /**
+     * [fix/subagent-roster-persistence] The sub-agent roster, as the same
+     * JSON blob the legacy mirror carries.
+     *
+     * The roster lives on [ProviderConfig] but had no representation in any
+     * of the five tables, so EVERY round-trip through the DB rebuilt the
+     * config without it: `saveConfig` → `persistToDbAndMirror` →
+     * `toProviderConfig` handed the UI a config with an empty roster the
+     * moment the user hit Save (row disappears), and the very next
+     * config write serialized that empty roster into the JSON mirror. A
+     * cold start was just as lossy: with DB rows present and the sync hash
+     * matching, the load returns the DB-assembled config and never reads
+     * the mirror.
+     *
+     * Meta is a key/value table, so adding this row needs no Room schema
+     * migration — same trick the voice group bindings used.
+     */
+    const val SUB_AGENTS_JSON = "sub_agents_json"
 }
 
 /**
@@ -195,6 +214,20 @@ fun ProviderConfig.toSnapshot(
     jsonSyncHash?.let {
         metaRows.add(ProviderConfigMetaEntity(ProviderConfigMetaKeys.JSON_SYNC_HASH, it))
     }
+    // [fix/subagent-roster-persistence] Persist the roster. Empty → no row
+    // (a user with no custom agents keeps the table clean, and a missing key
+    // decodes back to an empty list, so the two states are equivalent).
+    if (subAgents.isNotEmpty()) {
+        metaRows.add(
+            ProviderConfigMetaEntity(
+                ProviderConfigMetaKeys.SUB_AGENTS_JSON,
+                jsonForBlobs.encodeToString(
+                    ListSerializer(SubAgentDefinition.serializer()),
+                    subAgents.toList(),
+                ),
+            )
+        )
+    }
 
     return ProviderConfigSnapshot(instanceRows, entryRows, groupRows, loopRows, metaRows)
 }
@@ -310,6 +343,26 @@ fun ProviderConfigSnapshot.toProviderConfig(jsonForBlobs: Json): ProviderConfig 
         .toMutableList()
 
     val metaMap = this.meta.associate { it.key to it.value }
+    // [fix/subagent-roster-persistence] Restore the roster. Decode failures
+    // (corrupt blob, or a shape a newer build wrote) degrade to an empty
+    // roster — SubAgentRoster.normalize re-inserts the built-in, so the user
+    // keeps a working settings screen instead of losing every provider to a
+    // SerializationException thrown out of the whole DB load.
+    val subAgents: MutableList<SubAgentDefinition> =
+        metaMap[ProviderConfigMetaKeys.SUB_AGENTS_JSON]?.let { blob ->
+            runCatching<List<SubAgentDefinition>> {
+                jsonForBlobs.decodeFromString(
+                    ListSerializer(SubAgentDefinition.serializer()),
+                    blob,
+                )
+            }.getOrElse {
+                android.util.Log.w(
+                    "ProviderRepo",
+                    "[ProviderStore] sub-agent roster blob unreadable — dropping roster: ${it.message}",
+                )
+                emptyList()
+            }.toMutableList()
+        } ?: mutableListOf()
     return ProviderConfig(
         instances = instances,
         modelEntries = entries,
@@ -320,6 +373,7 @@ fun ProviderConfigSnapshot.toProviderConfig(jsonForBlobs: Json): ProviderConfig 
         voiceOutputGroupId = metaMap[ProviderConfigMetaKeys.VOICE_OUTPUT_GROUP_ID],
         agentLoopModelEntryIds = entryLoopIds,
         agentLoopGroupIds = groupLoopIds,
+        subAgents = subAgents,
     )
 }
 

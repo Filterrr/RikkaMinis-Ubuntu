@@ -35,12 +35,14 @@ object AgentTools {
         // the configured groups so a spawn can target one. Empty default
         // keeps the schema unchanged for callers that don't supply it.
         groupHint: String = "",
-        // [feat/subagent-roster-routing] Same pattern for the SUB-AGENT
-        // ROSTER: the names + descriptions of the sub-agents that can be
-        // spawned right now, so the parent can pick one instead of
-        // guessing a `skill_name`. Empty default keeps the schema unchanged
-        // for callers that don't supply it.
-        rosterHint: String = "",
+        // [fix/subagent-roster-discovery] Names-only list of the
+        // user-configured roles (see SubagentRosterHint.names), so a role the
+        // user just saved is callable by name instead of relying on the model
+        // choosing to call list_agents. Empty default keeps the schema
+        // unchanged for callers that don't supply it. (It was called
+        // `rosterHint` and carried the full roster text, which the definition
+        // never read — dead weight on every request.)
+        configuredRoles: String = "",
         /**
          * [feat/subagent-budget-hardening] Observed duration evidence for the
          * `max_minutes` question, built from this chat's finished runs.
@@ -104,7 +106,7 @@ object AgentTools {
         // [feat/subagent-master-switch] …unless the user turned the whole
         // subsystem off. Then NONE of these definitions reach the model.
         if (subagentEnabled) {
-            add(SubagentSkill.definition(modelCatalogHint, groupHint, rosterHint, durationHint))
+            add(SubagentSkill.definition(modelCatalogHint, groupHint, configuredRoles, durationHint))
             // [T-subagent-orchestration] Parent-side orchestration: join / wait-any
             // / cancel for detached spawns. Sub-agents never see these (capability
             // catalog + FORBIDDEN_TOOLS fail closed twice).
