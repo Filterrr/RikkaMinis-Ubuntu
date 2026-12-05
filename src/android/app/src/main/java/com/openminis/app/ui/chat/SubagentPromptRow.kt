@@ -239,6 +239,7 @@ private fun SubagentCapsule(
                         fontFamily = FontFamily.Monospace,
                         color = if (isActive) status else ChatColors.secondaryText,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Box(
@@ -253,6 +254,7 @@ private fun SubagentCapsule(
                         fontWeight = FontWeight.Medium,
                         color = status,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

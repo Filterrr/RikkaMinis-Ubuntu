@@ -2747,6 +2747,8 @@ class ChatViewModel(
         val cacheWrite: Long,
         val context: Int,
         val loopCount: Int,
+        /** Average output tokens per second across all turns that reported usage. 0 if unknown. */
+        val outputSpeed: Double = 0.0,
     )
 
     data class ThinkingInfo(
@@ -2789,30 +2791,48 @@ class ChatViewModel(
      */
     suspend fun loadSessionTokenStats(): SessionTokenStats {
         val sid = realSessionId.ifEmpty { sessionId }
-        if (sid.isEmpty()) return SessionTokenStats(0, 0, 0, 0, 0, 0)
+        if (sid.isEmpty()) return SessionTokenStats(0, 0, 0, 0, 0, 0, 0.0)
         val usages = chatRepository.sessionTokenUsages(sid)
         var input = 0L
         var output = 0L
         var cacheRead = 0L
         var cacheWrite = 0L
         var context = 0
+        // [T-output-speed] Sum output tokens and streaming duration across turns
+        // that reported both, then divide for an average tokens/sec. Turns with
+        // no durationMs (legacy rows) or zero duration contribute tokens to the
+        // totals but not to the speed ratio — otherwise a single 0-duration row
+        // would divide-by-zero the whole session.
+        var speedOutTokens = 0L
+        var speedDurMs = 0L
         for (json in usages) {
             try {
                 val obj = org.json.JSONObject(json)
+                val turnOut = obj.optLong("outputTokens", 0L)
                 input += obj.optLong("inputTokens", 0L)
-                output += obj.optLong("outputTokens", 0L)
+                output += turnOut
                 cacheRead += obj.optLong("cacheReadTokens", 0L)
                 cacheWrite += obj.optLong("cacheCreationTokens", 0L)
                 val ctx = obj.optInt("latestContextTokens", 0)
                 if (ctx > 0) context = ctx
+                val dur = obj.optLong("durationMs", 0L)
+                if (dur > 0 && turnOut > 0) {
+                    speedOutTokens += turnOut
+                    speedDurMs += dur
+                }
             } catch (_: Exception) { /* skip malformed row */ }
+        }
+        val outputSpeed = if (speedDurMs > 0L) {
+            speedOutTokens.toDouble() / (speedDurMs / 1000.0)
+        } else {
+            0.0
         }
         val snapshot = _messages.value
         val assistantCount = snapshot.count { it.role == "assistant" }
         val toolCalls = snapshot.filter { it.role == "assistant" }
             .sumOf { msg -> msg.toolBlocks.count { it.kind != "text" && it.kind != "info" } }
         val loops = maxOf(toolCalls, assistantCount)
-        return SessionTokenStats(input, output, cacheRead, cacheWrite, context, loops)
+        return SessionTokenStats(input, output, cacheRead, cacheWrite, context, loops, outputSpeed)
     }
 
     // [T-android-split-chat] toggleMemorySheet / dismissMemorySheet moved to ChatViewModelUiStateExt.kt.
@@ -10153,6 +10173,7 @@ class ChatViewModel(
                     turnParts, lastUsage, turnReasoningContent, blockMeta,
                     modelId = currentProvider?.model?.id,
                     entryId = _activeEntryId.value,
+                    durationMs = System.currentTimeMillis() - turnStartMs,
                 )
                 // [T-error-persist-android] Empty-response hint: the model ended a
                 // turn (finish=stop/end_turn) with no visible text anywhere in the
@@ -10722,6 +10743,7 @@ class ChatViewModel(
                 turnParts, lastUsage, turnReasoningContent, blockMeta,
                 modelId = currentProvider?.model?.id,
                 entryId = _activeEntryId.value,
+                durationMs = System.currentTimeMillis() - turnStartMs,
             )
             if (assistantDbId != null) {
                 val lastIdx = agentHistory.indexOfLast { it.role == LLMMessage.Role.ASSISTANT && it.dbMessageId == null }
@@ -12424,11 +12446,13 @@ class ChatViewModel(
         // untouched; recorded into the message row for correct usage grouping.
         modelId: String? = null,
         entryId: String? = null,
+        durationMs: Long? = null,
     ): String? {
         if (parts.isEmpty()) return null
         val partsJson = buildAssistantPartsJson(parts, toolBlockMeta)
         val tokenJson = usage?.let {
-            """{"inputTokens":${it.inputTokens},"outputTokens":${it.outputTokens},"cacheCreationTokens":${it.cacheCreationInputTokens ?: 0},"cacheReadTokens":${it.cacheReadInputTokens ?: 0},"latestContextTokens":${it.latestContextTokens}}"""
+                    val durField = "\"durationMs\":${durationMs ?: 0}"
+            """{"inputTokens":${it.inputTokens},"outputTokens":${it.outputTokens},"cacheCreationTokens":${it.cacheCreationInputTokens ?: 0},"cacheReadTokens":${it.cacheReadInputTokens ?: 0},"latestContextTokens":${it.latestContextTokens},$durField}"""
         }
         val entity = chatRepository.appendMessage(
             realSessionId.ifEmpty { sessionId }, "assistant", partsJson, tokenJson,

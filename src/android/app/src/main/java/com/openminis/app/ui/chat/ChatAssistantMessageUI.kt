@@ -1108,6 +1108,7 @@ internal fun ToolCallPill(
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                     softWrap = false,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             // T168: restore per-tool stop button (reverts T117). Renders only
@@ -1337,6 +1338,7 @@ internal fun ToolCallRunGroup(
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         softWrap = false,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                 }

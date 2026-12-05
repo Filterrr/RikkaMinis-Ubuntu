@@ -2222,6 +2222,7 @@ fun ChatScreen(
                                             fontWeight = FontWeight.Medium,
                                             color = ChatColors.secondaryText,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             style = noFontPad,
                                         )
                                         Icon(
@@ -6743,6 +6744,7 @@ private fun ChatInputArea(
                                 )
                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
 

@@ -250,6 +250,7 @@ private fun MemoryFileRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (file.preview.isNotBlank()) {

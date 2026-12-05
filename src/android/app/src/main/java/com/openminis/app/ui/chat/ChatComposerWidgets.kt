@@ -1044,6 +1044,7 @@ internal fun ComposerStatusStrip(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             } else if (modelName.isBlank()) {
                 Spacer(modifier = Modifier.weight(1f))

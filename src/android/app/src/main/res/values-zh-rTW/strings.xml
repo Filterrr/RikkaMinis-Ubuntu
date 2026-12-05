@@ -46,6 +46,7 @@
     <string name="token_usage_section_tokens">Token（會話總計）</string>
     <string name="token_usage_input_with_cache">輸入（含緩存）</string>
     <string name="token_usage_output">輸出</string>
+    <string name="token_usage_output_speed">輸出速度</string>
     <string name="token_usage_section_cache">緩存（會話總計）</string>
     <string name="token_usage_cache_read">緩存讀取</string>
     <string name="token_usage_cache_write">緩存寫入</string>

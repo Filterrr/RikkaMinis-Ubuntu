@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openminis.app.R
@@ -156,6 +157,7 @@ private fun TraceRow(summary: TraceViewModel.TraceSummary, onClick: () -> Unit) 
                     style = MaterialTheme.typography.bodyLarge,
                     color = palette.onSurface,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = buildList {
@@ -166,12 +168,14 @@ private fun TraceRow(summary: TraceViewModel.TraceSummary, onClick: () -> Unit) 
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = formatTimestamp(summary.lastModifiedMs),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.onSurfaceVariant.copy(alpha = 0.7f),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

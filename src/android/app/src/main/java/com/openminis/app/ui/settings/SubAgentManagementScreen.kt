@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
@@ -285,7 +287,7 @@ private fun SubAgentEditorDialog(
     } else {
         when {
             name.isBlank() -> stringResource(R.string.sub_agent_roster_name_required)
-            !name.matches(Regex("^[A-Za-z][A-Za-z0-9_-]*$")) ->
+            !name.matches(Regex("^[\\p{L}][\\p{L}\\p{N}_-]*$")) ->
                 stringResource(R.string.sub_agent_roster_name_invalid)
             // [batch2] Duplicate names used to save "successfully" and then
             // vanish: SubAgentRoster.normalize silently drops the later
@@ -338,7 +340,10 @@ private fun SubAgentEditorDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { if (it.length <= SubAgentLimits.NAME_MAX_LENGTH) name = it },

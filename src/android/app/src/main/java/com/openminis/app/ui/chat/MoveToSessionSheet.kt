@@ -181,6 +181,7 @@ private fun MoveToPickerRow(
                 // white / dark surfaces.
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

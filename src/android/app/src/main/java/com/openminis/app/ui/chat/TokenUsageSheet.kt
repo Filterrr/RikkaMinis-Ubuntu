@@ -147,6 +147,10 @@ fun TokenUsageSheet(
                 val inputTotal = (s?.input ?: 0L) + (s?.cacheRead ?: 0L) + (s?.cacheWrite ?: 0L)
                 StatRow(stringResource(R.string.token_usage_input_with_cache), formatTokens(inputTotal))
                 StatRow(stringResource(R.string.token_usage_output), formatTokens(s?.output ?: 0L))
+                val speed = s?.outputSpeed ?: 0.0
+                if (speed > 0.0) {
+                    StatRow(stringResource(R.string.token_usage_output_speed), String.format("%.1f tok/s", speed))
+                }
             }
 
             StatSection(title = stringResource(R.string.token_usage_section_cache)) {

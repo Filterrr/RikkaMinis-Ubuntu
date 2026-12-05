@@ -686,6 +686,7 @@ private fun CsvPreview(item: FileItem) {
                                     ),
                                     modifier = Modifier.padding(end = 16.dp).width(140.dp),
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -844,6 +845,7 @@ private fun ArchivePreview(item: FileItem) {
                                         fontSize = 12.sp,
                                     ),
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             supportingContent = if (e.isDir) null else {
