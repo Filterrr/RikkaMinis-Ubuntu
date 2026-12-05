@@ -2471,6 +2471,7 @@ private fun RenderMdVideo(block: MdBlock.Video) {
                 fontSize = 12.sp,
                 color = colors.blockquote,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -2550,6 +2551,7 @@ private fun RenderMdAudio(block: MdBlock.Audio) {
                 fontSize = 13.sp,
                 color = colors.text,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             val progress = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f
             LinearProgressIndicator(
