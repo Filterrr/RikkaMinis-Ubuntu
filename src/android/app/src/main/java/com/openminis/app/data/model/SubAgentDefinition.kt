@@ -356,6 +356,24 @@ object SubAgentRoster {
         return definitions.any { it.id != excludingId && nameKey(it.name) == key }
     }
 
+    /**
+     * [fix/role-diagnostics] The ONE name rule, shared by the editor and the
+     * pre-spawn diagnostics.
+     *
+     * Unicode letters are allowed on purpose: the name is resolved through
+     * [nameKey] (trim + case/diacritic folding) and `spawn_agent.agent` is a
+     * plain string parameter, not an enum — a name like 调研员 runs fine. What
+     * a name must not do is differ from its own identifier: a leading digit or
+     * a separator makes it unaddressable in practice, so those stay refused.
+     *
+     * Two layers used to carry two different regexes (the editor a Unicode one,
+     * the diagnostics an ASCII one), so the same screen accepted a name and then
+     * reported it invalid. One definition, one behaviour.
+     */
+    fun isValidName(name: String): Boolean = NAME_PATTERN.matches(name)
+
+    private val NAME_PATTERN = Regex("^[\\p{L}][\\p{L}\\p{N}_-]*$")
+
     /** Outcome of [mergeBackup]: the roster to save plus the report counts. */
     data class BackupMerge(val roster: List<SubAgentDefinition>, val written: Int, val skipped: Int)
 
