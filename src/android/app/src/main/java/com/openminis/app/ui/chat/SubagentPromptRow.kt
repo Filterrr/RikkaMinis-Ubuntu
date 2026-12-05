@@ -157,9 +157,11 @@ fun SubagentPromptRow(
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Medium,
                 color = ChatColors.tertiaryText,
-            ).onClick {
-                onExpandClick?.invoke()
-            }
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .clickable { onExpandClick?.invoke() }
+                    .padding(vertical = 4.dp),
+            )
             Spacer(modifier = Modifier.width(8.dp))
             // 2dp progress line, only visible when there is at least one active run
             Box(
