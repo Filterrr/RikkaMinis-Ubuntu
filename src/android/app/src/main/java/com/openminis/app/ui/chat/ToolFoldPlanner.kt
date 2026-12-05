@@ -42,8 +42,8 @@ internal object ToolFoldSettings {
 
 internal object ToolFoldPlanner {
 
-    /** 折叠所需的最少工具数。上游 2（用户要求从 3 降下来的：一对调用就够挤了）。 */
-    const val MINIMUM_TOOL_COUNT = 2
+    /** 折叠所需的最少工具数。改为3：只显示最新前三条工具调用，其他都折叠。 */
+    const val MINIMUM_TOOL_COUNT = 3
 
     /** 请求结束时要折前面那串工具，回复至少要有几行。 */
     const val SEPARATOR_MINIMUM_LINES = 2
@@ -70,7 +70,10 @@ internal object ToolFoldPlanner {
         val cancelledCount: Int,
     )
 
-    fun plan(blocks: List<Input>, enabled: Boolean): List<Group> {
+    /** 最新显示的工具数量上限：只显示最新前N条，其他都折叠。 */
+    const val MAX_VISIBLE_TOOLS = 3
+
+    fun plan(blocks: List<Input>, enabled: Boolean, keepLastN: Int = MAX_VISIBLE_TOOLS): List<Group> {
         if (!enabled) return emptyList()
         val groups = mutableListOf<Group>()
         var start: Int? = null
@@ -91,9 +94,46 @@ internal object ToolFoldPlanner {
             softEnd = null
         }
 
-        // run 被切断且后面没有正文：把 note 之前那部分折掉（如果够数）。
+        // 把一段 run（[runStart, runEnd]，含 toolCount 个工具）按"只保留最新
+        // keepLastN 个"的规则加入 groups：前面的折叠，最后 N 个保持可见。
+        // 工具下标从 blocks 实时扫描，避免 note 快照与外部状态错位。
+        fun emitRun(runStart: Int, runEnd: Int, toolCount: Int, failedCount: Int, cancelledCount: Int) {
+            if (toolCount < MINIMUM_TOOL_COUNT) return
+            // 收集这段 run 内所有已结束工具的下标（升序）。
+            val idxList = ArrayList<Int>(toolCount)
+            for (j in runStart..runEnd) {
+                if (blocks[j] is Input.Tool) idxList.add(j)
+            }
+            // 不超量（或扫描结果与计数不符）：整段折起来，沿用原行为。
+            if (idxList.size <= keepLastN) {
+                groups.add(Group(runStart..runEnd, toolCount, failedCount, cancelledCount))
+                return
+            }
+            // 超量：折叠 run 开头到"倒数第 keepLastN 个工具"之前的部分，
+            // 最后 keepLastN 个工具保持可见。
+            val firstVisibleToolIdx = idxList[idxList.size - keepLastN]
+            val foldEnd = firstVisibleToolIdx - 1
+            if (foldEnd < runStart) return
+            // 统计折叠段里的工具数与失败/取消数。
+            var foldedTools = 0
+            var f = 0
+            var c = 0
+            for (j in runStart..foldEnd) {
+                val b = blocks[j]
+                if (b is Input.Tool) {
+                    foldedTools += 1
+                    if (b.outcome == Outcome.FAILED) f += 1
+                    if (b.outcome == Outcome.CANCELLED) c += 1
+                }
+            }
+            groups.add(Group(runStart..foldEnd, foldedTools, f, c))
+        }
+
+        // run 被切断且后面没有正文：把 note 之前那部分按同样规则折掉。
         fun closeAtSoftEnd() {
-            softEnd?.let { if (it.toolCount >= MINIMUM_TOOL_COUNT) groups.add(it) }
+            softEnd?.let { se ->
+                emitRun(se.range.first, se.range.last, se.toolCount, se.failedCount, se.cancelledCount)
+            }
         }
 
         for ((i, block) in blocks.withIndex()) {
@@ -136,8 +176,8 @@ internal object ToolFoldPlanner {
                 is Input.Text -> {
                     if (!block.isEmpty) {
                         val s = start
-                        if (s != null && tools >= MINIMUM_TOOL_COUNT) {
-                            groups.add(Group(s..lastMember, tools, failed, cancelled))
+                        if (s != null) {
+                            emitRun(s, lastMember, tools, failed, cancelled)
                         }
                         reset()
                         leadThinking = null

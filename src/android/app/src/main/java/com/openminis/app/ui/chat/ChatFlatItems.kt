@@ -907,7 +907,7 @@ internal fun buildFlatChatItems(
             val withNotes = ToolFoldPlanner.markingNotes(inputs) { idx ->
                 ToolFoldPlanner.isSingleLine(blocks[idx].content)
             }
-            val groups = ToolFoldPlanner.plan(withNotes, enabled = true)
+            val groups = ToolFoldPlanner.plan(withNotes, enabled = true, keepLastN = 3)
             if (groups.isEmpty()) return@run false
             val toolIndexes = blocks.indices.filter { blocks[it].kind == "tool_use" }
             toolIndexes.isNotEmpty() && groups.any { g -> toolIndexes.all { it in g.range } }
