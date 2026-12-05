@@ -527,7 +527,7 @@ internal fun AssistantMessageView(
                 val withNotes = ToolFoldPlanner.markingNotes(inputs) { idx ->
                     ToolFoldPlanner.isSingleLine(message.toolBlocks[idx].content)
                 }
-                ToolFoldPlanner.plan(withNotes, enabled = true, keepFirstN = 3)
+                ToolFoldPlanner.plan(withNotes, enabled = true, keepLastN = 3)
             }
         }
         var foldExpanded by remember(message.id) { mutableStateOf(false) }
