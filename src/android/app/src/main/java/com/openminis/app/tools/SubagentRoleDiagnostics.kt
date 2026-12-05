@@ -1,5 +1,7 @@
 package com.openminis.app.tools
 
+import com.openminis.app.data.model.SubAgentRoster
+
 /**
  * [batch3-role-diagnostics] "Test this role" — a pure, side-effect-free
  * resolver that explains how the runtime would execute a roster entry.
@@ -27,6 +29,13 @@ package com.openminis.app.tools
  * lookups in.
  */
 object SubagentRoleDiagnostics {
+
+    /** [fix/role-diagnostics] Built-in runtimes (mirrors AgentProfiles.ALL). */
+    val DEFAULT_BUILT_IN_PROFILE_IDS: Set<String> =
+        setOf("general", "researcher", "coder", "reviewer", "ops")
+
+    /** [fix/role-diagnostics] `AgentProfiles.default().id`. */
+    const val DEFAULT_RUNTIME = "general"
 
     /** One displayed fact: a label and its resolved value. */
     data class Line(val label: String, val value: String)
@@ -64,7 +73,24 @@ object SubagentRoleDiagnostics {
         val conflictName: String?,
         val installedSkillNames: Set<String>,
         val modelGroupNames: Map<String, String>,
-        val defaultRuntime: String = SubagentDelegation.GENERAL_SKILL_NAME,
+        /**
+         * [fix/role-diagnostics] Built-in runtime ids that need no SKILL.md.
+         *
+         * Mirrors `AgentProfiles.ALL`, which the RUNNER's `skillExists` check
+         * consults (`AgentProfiles.find(n) != null`). Kept as a plain set so
+         * this object stays primitive-only; a unit test pins it against the
+         * real catalogue so the two cannot drift.
+         */
+        val builtInProfileIds: Set<String> = DEFAULT_BUILT_IN_PROFILE_IDS,
+        /**
+         * [fix/role-diagnostics] The runtime a configured role falls back to.
+         *
+         * `AgentProfiles.default().id` — the value `SubagentRunner` passes to
+         * `SubagentDelegation.resolve`. It used to be `general-agent` here
+         * while the runner used `general`, so the preview named a runtime the
+         * runner would never use.
+         */
+        val defaultRuntime: String = DEFAULT_RUNTIME,
         val artifactsDirTemplate: String,
         val nameMaxLength: Int = 40,
         val descriptionMaxLength: Int = 200,
@@ -78,15 +104,37 @@ object SubagentRoleDiagnostics {
         // 1. Runtime: a matching installed skill runs AS that skill; every
         //    other name runs on the default runtime with the role's
         //    instructions appended. Both are supported — say which one.
+        //
+        // [fix/role-diagnostics] This now mirrors `SubagentDelegation.resolve`
+        // + the runner's `skillExists` EXACTLY:
+        //  - names are compared through [SubagentNameKey.normalize] (trim +
+        //    case/diacritic folding), which is what resolve() matches on — the
+        //    old exact `==` meant a role named "Researcher" was reported as
+        //    running the general runtime while the runner actually ran the
+        //    `researcher` profile;
+        //  - a built-in profile id counts as a runtime, not just installed
+        //    skills. Reporting "no installed skill named 'researcher' — runs on
+        //    general" was simply false: nothing was missing, the profile IS the
+        //    runtime.
+        val key = SubagentNameKey.normalize(input.name)
+        val installed = input.installedSkillNames.firstOrNull {
+            SubagentNameKey.normalize(it) == key
+        }
+        val profileId = input.builtInProfileIds.firstOrNull {
+            SubagentNameKey.normalize(it) == key
+        }
         val runtime = when {
             input.isBuiltIn -> input.defaultRuntime
-            input.installedSkillNames.any { it == input.name } -> input.name
+            installed != null -> installed
+            profileId != null -> profileId
             else -> input.defaultRuntime
         }
         val runtimeNote = when {
             input.isBuiltIn -> "built-in default"
-            runtime == input.name -> "installed skill"
-            else -> "no installed skill named '${input.name}' — runs on $runtime"
+            installed != null -> "installed sub-agent skill"
+            profileId != null -> "built-in profile"
+            else -> "no installed skill or built-in profile named '${input.name}' — " +
+                "runs on $runtime with this role's instructions appended"
         }
         lines += Line("runtime", "$runtime ($runtimeNote)")
 
@@ -131,20 +179,26 @@ object SubagentRoleDiagnostics {
                 ?: "inherit from the resolved model group",
         )
 
-        // 5. Wire/name validity. The built-in's "General Sub Agent" has a
-        //    space on purpose; every custom name must be a token the model
-        //    can emit as an enum value.
-        if (!input.isBuiltIn) {
-            val valid = Regex("^[A-Za-z][A-Za-z0-9_-]*$").matches(input.name)
-            if (!valid) {
-                warnings += Warning(
-                    "the name must start with a letter and use only letters, digits, " +
-                        "'-' or '_' — the model cannot emit it as an agent enum otherwise",
-                )
-            }
-            if (input.name.length > input.nameMaxLength) {
-                warnings += Warning("the name is over ${input.nameMaxLength} chars and will be truncated")
-            }
+        // 5. Name validity — the SAME rule the editor applies, from one
+        //    shared function.
+        //
+        //    [fix/role-diagnostics] This block used to hard-code an ASCII
+        //    regex ("must start with a letter, letters/digits/-/_ only")
+        //    while the editor had already moved to a Unicode one
+        //    (`[\p{L}][\p{L}\p{N}_-]*`). So the editor accepted a name like
+        //    调研员 and the very same screen's "Test this role" called it
+        //    invalid — with a bogus reason ("the model cannot emit it as an
+        //    agent enum"; `spawn_agent.agent` is a plain string parameter, and
+        //    resolution folds names through SubagentNameKey.normalize).
+        //    Two regexes in two layers is the bug; now there is one.
+        if (!input.isBuiltIn && !SubAgentRoster.isValidName(input.name)) {
+            warnings += Warning(
+                "the name must start with a letter and use only letters, digits, " +
+                    "'-' or '_' — the editor refuses to save anything else",
+            )
+        }
+        if (!input.isBuiltIn && input.name.length > input.nameMaxLength) {
+            warnings += Warning("the name is over ${input.nameMaxLength} chars and will be truncated")
         }
 
         // 6. Description: the ONLY text the parent model sees when choosing.

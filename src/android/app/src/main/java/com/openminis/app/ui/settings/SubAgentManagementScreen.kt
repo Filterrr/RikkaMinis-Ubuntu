@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -287,7 +288,10 @@ private fun SubAgentEditorDialog(
     } else {
         when {
             name.isBlank() -> stringResource(R.string.sub_agent_roster_name_required)
-            !name.matches(Regex("^[\\p{L}][\\p{L}\\p{N}_-]*$")) ->
+            // [fix/role-diagnostics] The rule lives in ONE place now
+            // (SubAgentRoster.isValidName): the diagnostics used to carry a
+            // second, ASCII-only copy and called editor-accepted names invalid.
+            !SubAgentRoster.isValidName(name) ->
                 stringResource(R.string.sub_agent_roster_name_invalid)
             // [batch2] Duplicate names used to save "successfully" and then
             // vanish: SubAgentRoster.normalize silently drops the later
@@ -614,13 +618,26 @@ private fun SubAgentEditorDialog(
             onDismissRequest = { showDiagnostics = false },
             title = { Text(stringResource(R.string.sub_agent_roster_diagnostics)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    report.lines.forEach { line ->
-                        Text(
-                            text = "${line.label}: ${line.value}",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
+                Column(
+                    modifier = Modifier
+                        // [fix/role-diagnostics] A long report was clipped by
+                        // the dialog — let it scroll instead.
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    // [fix/role-diagnostics] ONE Text per block, joined with
+                    // explicit newlines. A row of separate Text nodes renders
+                    // fine on screen but is concatenated WITHOUT separators
+                    // when the dialog content is selected/copied, so a wrapped
+                    // line read as one run-on sentence:
+                    //   "…thinking: High (override) workspace: /var/… <run-id>"
+                    Text(
+                        text = report.lines.joinToString("\n") { line ->
+                            "${line.label}: ${line.value}"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     if (report.warnings.isEmpty()) {
                         Text(
                             text = stringResource(R.string.sub_agent_roster_diagnostics_ok),
@@ -628,13 +645,13 @@ private fun SubAgentEditorDialog(
                             color = MaterialTheme.colorScheme.primary,
                         )
                     } else {
-                        report.warnings.forEach { warning ->
-                            Text(
-                                text = "⚠ ${warning.text}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
+                        Text(
+                            text = report.warnings.joinToString("\n") { warning ->
+                                "⚠ ${warning.text}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                 }
             },

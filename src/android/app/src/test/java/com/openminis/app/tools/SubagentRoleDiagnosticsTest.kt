@@ -14,7 +14,7 @@ import org.junit.Test
 class SubagentRoleDiagnosticsTest {
 
     private fun input(
-        name: String = "coder",
+        name: String = "my-writer",
         description: String = "writes code",
         instructions: String = "be careful",
         modelGroupId: String? = null,
@@ -43,7 +43,8 @@ class SubagentRoleDiagnosticsTest {
     fun `a custom role without a skill runs on the default runtime and says so`() {
         val report = SubagentRoleDiagnostics.diagnose(input())
         assertEquals(
-            "general-agent (no installed skill named 'coder' — runs on general-agent)",
+            "general (no installed skill or built-in profile named 'my-writer' — " +
+                "runs on general with this role's instructions appended)",
             report.line("runtime"),
         )
         assertTrue(report.ok)
@@ -51,9 +52,50 @@ class SubagentRoleDiagnosticsTest {
 
     @Test
     fun `a name matching an installed skill runs as that skill`() {
-        val report = SubagentRoleDiagnostics.diagnose(input(skills = setOf("coder")))
-        assertEquals("coder (installed skill)", report.line("runtime"))
+        val report = SubagentRoleDiagnostics.diagnose(input(name = "coder", skills = setOf("coder")))
+        assertEquals("coder (installed sub-agent skill)", report.line("runtime"))
         assertTrue(report.ok)
+    }
+
+    /**
+     * [fix/role-diagnostics] Built-in profiles ARE runtimes
+     * (`AgentProfiles.find(n) != null` in the runner's `skillExists`). The
+     * preview used to call a role named `researcher` "no installed skill — runs
+     * on general-agent", which was both false and a different runtime than the
+     * runner picked.
+     */
+    @Test
+    fun `a name matching a built-in profile runs that profile`() {
+        val report = SubagentRoleDiagnostics.diagnose(input(name = "researcher"))
+        assertEquals("researcher (built-in profile)", report.line("runtime"))
+        assertTrue(report.ok)
+    }
+
+    /** The runtime matches names through nameKey folding, not `==`. */
+    @Test
+    fun `profile matching folds case like the resolver does`() {
+        val report = SubagentRoleDiagnostics.diagnose(input(name = "  RESEARCHER  "))
+        assertEquals("researcher (built-in profile)", report.line("runtime"))
+    }
+
+    /**
+     * [fix/role-diagnostics] A Chinese name is a perfectly good role name: the
+     * editor's rule is Unicode-letter based, resolution folds through
+     * SubagentNameKey, and `spawn_agent.agent` is a string, not an enum. The
+     * diagnostics used to flag it — the exact bug reported from the app.
+     */
+    @Test
+    fun `a Chinese role name is valid and reported honestly`() {
+        val report = SubagentRoleDiagnostics.diagnose(input(name = "调研员"))
+        assertTrue(
+            "no name warning for a Unicode name: ${report.warnings.map { it.text }}",
+            report.warnings.isEmpty(),
+        )
+        assertEquals(
+            "general (no installed skill or built-in profile named '调研员' — " +
+                "runs on general with this role's instructions appended)",
+            report.line("runtime"),
+        )
     }
 
     @Test
@@ -103,14 +145,53 @@ class SubagentRoleDiagnosticsTest {
     }
 
     @Test
-    fun `invalid wire name warns for custom roles but not the built-in`() {
-        val bad = SubagentRoleDiagnostics.diagnose(input(name = "我的角色"))
-        assertTrue(bad.warnings.any { it.text.contains("enum") })
+    fun `a name the editor would refuse is warned about, the built-in is not`() {
+        // Same rule as the editor now — a leading digit is refused by both.
+        val bad = SubagentRoleDiagnostics.diagnose(input(name = "1-writer"))
+        assertTrue(
+            "warning: ${bad.warnings.map { it.text }}",
+            bad.warnings.any { it.text.contains("must start with a letter") },
+        )
 
         val builtIn = SubagentRoleDiagnostics.diagnose(
             input(name = "General Sub Agent", isBuiltIn = true),
         )
         assertTrue("the built-in's space is deliberate", builtIn.ok)
+    }
+
+    /**
+     * [fix/role-diagnostics] ONE rule, one place. The editor and the preview
+     * each carried a regex; the editor's accepted Unicode, the preview's was
+     * ASCII-only, so the same screen contradicted itself.
+     */
+    @Test
+    fun `editor and diagnostics share one name rule`() {
+        val editor = com.openminis.app.ProductionSources.read(
+            "ui/settings/SubAgentManagementScreen.kt",
+        )
+        val diag = com.openminis.app.ProductionSources.read(
+            "tools/SubagentRoleDiagnostics.kt",
+        )
+        assertTrue("editor must use the shared rule", editor.contains("SubAgentRoster.isValidName(name)"))
+        assertFalse(
+            "no second regex in the editor",
+            editor.contains("Regex(\"^[") || editor.contains("Regex(\"^[\\"),
+        )
+        assertTrue("diagnostics must use the shared rule", diag.contains("SubAgentRoster.isValidName(input.name)"))
+        assertFalse("no ASCII-only rule left", diag.contains("[A-Za-z][A-Za-z0-9_-]"))
+    }
+
+    /**
+     * The constants the preview uses to describe the runtime must track the
+     * real catalogue, or the preview drifts again.
+     */
+    @Test
+    fun `runtime constants mirror the profile catalogue`() {
+        assertEquals(
+            AgentProfiles.ALL.map { it.id }.toSet(),
+            SubagentRoleDiagnostics.DEFAULT_BUILT_IN_PROFILE_IDS,
+        )
+        assertEquals(AgentProfiles.default().id, SubagentRoleDiagnostics.DEFAULT_RUNTIME)
     }
 
     @Test
@@ -159,6 +240,17 @@ class SubagentRoleDiagnosticsTest {
         assertTrue(
             "diagnostics must receive the installed skill names",
             src.contains("installedSkillNames = availableSkillNames()"),
+        )
+        // [fix/role-diagnostics] The report must be ONE text block with
+        // explicit newlines: separate Text nodes get concatenated when the
+        // dialog content is copied, and the user read it as one run-on line.
+        assertTrue(
+            "facts render as one newline-joined block",
+            src.contains("report.lines.joinToString(\"\\n\")"),
+        )
+        assertTrue(
+            "warnings render as one newline-joined block",
+            src.contains("report.warnings.joinToString(\"\\n\")"),
         )
     }
 }
