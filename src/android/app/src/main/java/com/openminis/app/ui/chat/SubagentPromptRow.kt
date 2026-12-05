@@ -57,6 +57,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -132,7 +134,7 @@ fun SubagentPromptRow(
                 .padding(horizontal = 12.dp, vertical = 2.dp)
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Vertical.CenterVertically,
         ) {
             Text(
                 text = countText,
@@ -186,7 +188,7 @@ fun SubagentPromptRow(
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Vertical.CenterVertically,
     ) {
         if (activeCount > 1) {
             Text(
@@ -309,7 +311,7 @@ private fun SubagentCapsule(
                 .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp),
         ) {
             // Line 1: status glyph + run title.
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
                 SubagentStatusGlyph(run = run, tint = status)
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -339,7 +341,7 @@ private fun SubagentCapsule(
             }
             Spacer(modifier = Modifier.height(3.dp))
             // Line 2: live elapsed timer + status word.
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
                 if (run.isQueued) {
                     Icon(
                         Icons.Default.HourglassEmpty,
