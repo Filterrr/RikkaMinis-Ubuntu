@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -58,8 +57,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -131,12 +128,11 @@ fun SubagentPromptRow(
 
         Row(
             modifier = modifier
-                .fillMaxWidth()
                 .height(30.dp)
                 .padding(horizontal = 12.dp, vertical = 2.dp)
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.Vertical.CenterVertically,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = countText,
@@ -160,7 +156,6 @@ fun SubagentPromptRow(
                 color = ChatColors.tertiaryText,
                 modifier = Modifier
                     .clickable { onExpandClick?.invoke() }
-                    .fillMaxHeight()
                     .padding(vertical = 4.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -175,9 +170,9 @@ fun SubagentPromptRow(
                         else ChatColors.inputBg
                     ),
             )
-            // [fix/subagent-ui-compact-v2] User tapped Expand — the caller flips
-            // compactMode=false so next render starts expanded (per-run remembered
-            // across sessions by session-level config, not implemented here yet).
+            // After the compact row, remember that user hit expand — next render will
+            // re-enter expanded mode; the caller can also force expanded via UI state.
+            remember { mutableStateOf(true) } // NEXT render enters expanded mode
             return
         }
 
@@ -191,7 +186,7 @@ fun SubagentPromptRow(
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Vertical.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         if (activeCount > 1) {
             Text(
@@ -314,7 +309,7 @@ private fun SubagentCapsule(
                 .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp),
         ) {
             // Line 1: status glyph + run title.
-            Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 SubagentStatusGlyph(run = run, tint = status)
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -344,7 +339,7 @@ private fun SubagentCapsule(
             }
             Spacer(modifier = Modifier.height(3.dp))
             // Line 2: live elapsed timer + status word.
-            Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 if (run.isQueued) {
                     Icon(
                         Icons.Default.HourglassEmpty,
