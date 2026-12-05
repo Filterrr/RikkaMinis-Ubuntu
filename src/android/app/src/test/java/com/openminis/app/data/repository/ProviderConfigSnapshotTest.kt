@@ -7,6 +7,7 @@ import com.openminis.app.data.model.ProviderConfig
 import com.openminis.app.data.model.ProviderCredential
 import com.openminis.app.data.model.ProviderInstance
 import com.openminis.app.data.model.ProviderType
+import com.openminis.app.data.model.SubAgentDefinition
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,6 +47,9 @@ class ProviderConfigSnapshotTest {
         }.toMutableList(),
         agentLoopModelEntryIds = source.agentLoopModelEntryIds.toMutableList(),
         agentLoopGroupIds = source.agentLoopGroupIds.toMutableList(),
+        // [fix/subagent-roster-persistence] The roster is a MutableList of
+        // `var`-carrying elements too — same detachment contract.
+        subAgents = source.subAgents.map { it.copy() }.toMutableList(),
     )
 
     private fun model(id: String) = LLMModel(id = id, displayName = id, provider = "openAI")
@@ -67,6 +71,9 @@ class ProviderConfigSnapshotTest {
             ),
             agentLoopModelEntryIds = mutableListOf(entry.id),
             agentLoopGroupIds = mutableListOf("g1"),
+            subAgents = mutableListOf(
+                SubAgentDefinition(name = "Reviewer", description = "read only"),
+            ),
         )
     }
 
@@ -86,6 +93,10 @@ class ProviderConfigSnapshotTest {
             "agentLoopGroupIds must not be shared",
             original.agentLoopGroupIds === snap.agentLoopGroupIds,
         )
+        assertFalse(
+            "subAgents must not be shared",
+            original.subAgents === snap.subAgents,
+        )
         // Nested: ModelGroup.memberEntryIds is mutated by replaceEntries /
         // removeInstance, so it has to be copied too.
         assertFalse(
@@ -96,6 +107,10 @@ class ProviderConfigSnapshotTest {
         assertFalse(
             "ProviderInstance elements must not be shared",
             original.instances[0] === snap.instances[0],
+        )
+        assertFalse(
+            "SubAgentDefinition elements must not be shared",
+            original.subAgents[0] === snap.subAgents[0],
         )
     }
 
