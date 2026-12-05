@@ -287,7 +287,7 @@ private fun SubAgentEditorDialog(
     } else {
         when {
             name.isBlank() -> stringResource(R.string.sub_agent_roster_name_required)
-            !name.matches(Regex("^[A-Za-z][A-Za-z0-9_-]*$")) ->
+            !name.matches(Regex("^[\\p{L}][\\p{L}\\p{N}_-]*$")) ->
                 stringResource(R.string.sub_agent_roster_name_invalid)
             // [batch2] Duplicate names used to save "successfully" and then
             // vanish: SubAgentRoster.normalize silently drops the later
