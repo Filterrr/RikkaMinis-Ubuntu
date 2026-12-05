@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -135,7 +136,7 @@ fun SubagentPromptRow(
                 .padding(horizontal = 12.dp, vertical = 2.dp)
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.Vertically.CenterVertically,
+            verticalAlignment = Alignment.Vertical.CenterVertically,
         ) {
             Text(
                 text = countText,
@@ -190,7 +191,7 @@ fun SubagentPromptRow(
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Vertically.CenterVertically,
+        verticalAlignment = Alignment.Vertical.CenterVertically,
     ) {
         if (activeCount > 1) {
             Text(
@@ -313,7 +314,7 @@ private fun SubagentCapsule(
                 .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp),
         ) {
             // Line 1: status glyph + run title.
-            Row(verticalAlignment = Alignment.Vertically.CenterVertically) {
+            Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
                 SubagentStatusGlyph(run = run, tint = status)
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -343,7 +344,7 @@ private fun SubagentCapsule(
             }
             Spacer(modifier = Modifier.height(3.dp))
             // Line 2: live elapsed timer + status word.
-            Row(verticalAlignment = Alignment.Vertically.CenterVertically) {
+            Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
                 if (run.isQueued) {
                     Icon(
                         Icons.Default.HourglassEmpty,
