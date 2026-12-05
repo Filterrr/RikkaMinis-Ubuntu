@@ -98,6 +98,7 @@ for f in \
   tools/SubagentArtifactSize.kt \
   tools/SubagentRunRegistry.kt \
   tools/SubagentRunFormat.kt \
+  tools/SubagentStackSummary.kt \
   tools/SubagentContextTokens.kt \
   tools/SubagentCheckpointFormat.kt \
   tools/SubagentRosterHint.kt \
