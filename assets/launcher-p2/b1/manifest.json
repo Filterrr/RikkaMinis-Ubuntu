@@ -1,0 +1,107 @@
+{
+  "selected": "B1",
+  "name": "帆影",
+  "base": "P2",
+  "native_pixels": 1536,
+  "preview_pixels": 1024,
+  "selection": "User approved B1 sailboat with the shown sea background. B2 and cloud are not selected.",
+  "layer_policy": "Only replace the environment/background and legacy preview; original P2 foreground and themed monochrome stay unchanged.",
+  "vessel": {
+    "id": "B1",
+    "name": "帆影",
+    "en": "SAIL / STILL SEA",
+    "tag": "一叶远帆 · 留白更轻",
+    "description": "右下角放一艘双帆小船，用灰蓝船身与骨白帆面呼应海鸥。桅杆、船身都收得很简，不加绳索和旗帜。",
+    "parts": [
+      {
+        "d": "M652 825 C703 818 793 818 872 817 C823 828 734 834 662 831 Q651 830 652 825 Z",
+        "hi": "#E8EFEB",
+        "lo": "#CEE0DF",
+        "kind": "water"
+      },
+      {
+        "d": "M747 654 C728 697 699 741 674 771 L747 771 Z",
+        "hi": "#F8F7ED",
+        "lo": "#CAD7D7",
+        "kind": "surface"
+      },
+      {
+        "d": "M768 674 C801 713 826 745 838 772 L768 772 Z",
+        "hi": "#B3C8CD",
+        "lo": "#89A7B2",
+        "kind": "surface"
+      },
+      {
+        "d": "M751 646 L757 646 L757 784 L751 784 Z",
+        "hi": "#8FA8B0",
+        "lo": "#5C7985",
+        "kind": "surface"
+      },
+      {
+        "d": "M663 786 C716 790 793 787 851 779 L831 804 C797 820 732 823 689 808 Z",
+        "hi": "#718E99",
+        "lo": "#4F6F7E",
+        "kind": "surface"
+      },
+      {
+        "d": "M670 785 C728 789 793 785 845 780 L838 788 C780 798 719 799 676 793 Z",
+        "hi": "#DFE7DF",
+        "lo": "#B9CED0",
+        "kind": "surface"
+      }
+    ]
+  },
+  "sea": {
+    "path": "M0 796 C193 762 326 776 476 799 C660 828 843 792 1024 780 L1024 1024 L0 1024 Z",
+    "ribbon": "M157 817 C310 798 442 833 577 833 C688 833 784 811 882 807 C759 832 677 850 562 848 C411 846 304 820 157 826 Z",
+    "far": "M490 782 C599 788 695 785 789 773 C735 791 629 800 535 793 Z",
+    "surface_colors": [
+      "#D0DFDF",
+      "#A9C0C5"
+    ],
+    "surface_y": [
+      773,
+      1024
+    ],
+    "crest_color": "#F5F7F0",
+    "crest_opacity": 0.7,
+    "crest_shift_y": 3.5,
+    "ribbon_colors": [
+      "#E7EEEA",
+      "#CDDDDB"
+    ],
+    "ribbon_y": [
+      800,
+      852
+    ],
+    "far_color": "#98B6BD",
+    "far_opacity": 0.3
+  },
+  "boat_shadow": {
+    "shift_x": 2,
+    "shift_y": 3,
+    "blur": 2.4,
+    "color": "#2C515F",
+    "opacity": 0.1
+  },
+  "checks": {
+    "id": "B1",
+    "original_bird_unchanged": true,
+    "bird_boat_overlap_pixels": 0,
+    "boat_circle_crop_pixels": 0,
+    "boat_radius_dp": 30.362,
+    "safe_limit_dp": 33,
+    "svg_bird_geometry_unchanged": true,
+    "transparent_corners": true
+  },
+  "original_bird_sha256": "d4accf86c3c018d07c2028ec59f14bfd1097c0e4cc34d6fde7355f6d68cee34f",
+  "source_preview_sha256": "10f12943d385c04c5d6b7ff2b55ffe9192c1939efc202bc0c9d3bb8382874790",
+  "native_files_sha256": {
+    "b1.svg": "9734b642fcc531971e6c1a8dcdc5ca36d062106596a98935895d36dc07646e68",
+    "b1_background_1536.png": "f2c85e19bf4b7e400f7199a2a28f0339fc6480d4d682cf57890c60ea4a5b413c",
+    "b1_boat_1536.png": "74a1d11f6863d753a82a40f459bbef9e7726b1ad4ad1b952ff0b6327baf5f674",
+    "b1_boat_mask_1536.png": "db8c89b631a323bbf54b31914a2f767ab60b1965a8637d05f9e4ceac50997380",
+    "b1_full_1536.png": "2486369493c5a45a0782bd7fd135f814dd47c49992c924d8c45269772ec4b7f2",
+    "b1_preview_1024.png": "10f12943d385c04c5d6b7ff2b55ffe9192c1939efc202bc0c9d3bb8382874790"
+  }
+}

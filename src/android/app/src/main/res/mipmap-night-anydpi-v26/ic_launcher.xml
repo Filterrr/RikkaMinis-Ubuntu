@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- [launcher-m3] M3 冷暖陶瓷地图。无损PNG，左侧受光、右侧投影。
-     昼夜用同名资源 + -night 目录，禁止文件名带连字符。
-     前景是纯透明双弧，不带预览底板；单色层只保留对应双弧轮廓。 -->
+<!-- [launcher-p2] P2 逸白：骨瓷白底、墨蓝灰海鸥。日夜固定同一图标。
+     前景保留真实 alpha，不带底板；主题图标沿用同一三路径剪影。 -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@mipmap/ic_launcher_background" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />

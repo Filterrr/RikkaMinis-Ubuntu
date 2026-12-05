@@ -134,6 +134,8 @@ def generate():
 
 
 def apply(check=False,preview=None):
+    if (ROOT/'assets/launcher-p2/manifest.json').is_file():
+        raise SystemExit('M3 is archived; active launcher is P2. Run scripts/generate_p2_launcher.py instead.')
     payload,meta,visuals=generate();bad=[]
     for name,data in payload.items():
         target=RES/name
