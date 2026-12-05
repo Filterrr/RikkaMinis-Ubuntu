@@ -822,7 +822,6 @@ internal fun FloatingToolStatusBar(
                 fontWeight = FontWeight.Medium,
                 color = ChatColors.primaryText,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
                     .clickable(
