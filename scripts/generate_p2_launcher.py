@@ -26,13 +26,30 @@ ADAPTIVE='''<?xml version="1.0" encoding="utf-8"?>
 def png_bytes(image):
     b=io.BytesIO();image.save(b,format='PNG',compress_level=9);return b.getvalue()
 def sha(data):return hashlib.sha256(data).hexdigest()
+def _verify(path,digests):
+    for name,digest in digests.items():
+        assert sha(path.joinpath(name).read_bytes())==digest,'Native master changed: '+str(path/name)
+
 def manifest():
     m=json.loads((MASTERS/'manifest.json').read_text(encoding='utf-8'))
     assert m['selected']=='P2' and m['native_pixels']==1536
-    for name,digest in m['native_files_sha256'].items():
-        assert sha((MASTERS/name).read_bytes())==digest,'Native master changed: '+name
-    assert sha((MASTERS/'p2_preview_1024.png').read_bytes())==m['source_preview_sha256']
-    return m
+    _verify(MASTERS,m['native_files_sha256'])
+    variant=m.get('active_variant','P2')
+    active=m.get('active_assets',{})
+    if variant!='P2':
+        subpath=MASTERS/active['manifest'];sub=json.loads(subpath.read_text(encoding='utf-8'))
+        assert sub['selected']==variant and sub['base']=='P2' and sub['native_pixels']==1536
+        _verify(subpath.parent,sub['native_files_sha256'])
+        assert sha((MASTERS/'p2_foreground_1536.png').read_bytes())==sub['original_bird_sha256']
+        preview_rel=active['preview'];background_rel=active['background'];full_rel=active['full']
+        environment='sea and sailboat in background only'
+        active_preview=sha((MASTERS/preview_rel).read_bytes())
+        assert active_preview==sub['source_preview_sha256']
+    else:
+        preview_rel='p2_preview_1024.png';background_rel='p2_background_1536.png';full_rel='p2_full_1536.png'
+        environment=None;active_preview=sha((MASTERS/preview_rel).read_bytes())
+    return dict(manifest=m,variant=variant,preview=preview_rel,background=background_rel,
+                full=full_rel,environment=environment,active_preview_sha256=active_preview)
 
 def foreground(master,size):
     width=round(size*72/108);tile=master.resize((width,width),Image.Resampling.LANCZOS)
@@ -82,9 +99,11 @@ def mono_xml(m):
 '''
 
 def generate():
-    m=manifest();fgmaster=Image.open(MASTERS/'p2_foreground_1536.png').convert('RGBA')
-    bgmaster=Image.open(MASTERS/'p2_background_1536.png').convert('RGB')
-    preview=Image.open(MASTERS/'p2_preview_1024.png').convert('RGBA')
+    info=manifest();m=info['manifest']
+    fgmaster=Image.open(MASTERS/'p2_foreground_1536.png').convert('RGBA')
+    bgmaster=Image.open(MASTERS/info['background']).convert('RGB')
+    preview=Image.open(MASTERS/info['preview']).convert('RGBA')
+    fullmaster=Image.open(MASTERS/info['full']).convert('RGBA')
     payload={};visuals={}
     # 不偷改用户选定的白底：两个模式全部像素一致，防止-night限定符翻出旧M3。
     for mode in ('day','night'):
@@ -95,15 +114,18 @@ def generate():
             payload[f'{q}/ic_launcher.png']=png_bytes(preview.resize((round(48*factor),)*2,Image.Resampling.LANCZOS))
         q=f'mipmap-{"night-" if mode=="night" else ""}anydpi-v26';payload[f'{q}/ic_launcher.xml']=ADAPTIVE.encode()
         # 用实际最高密度Android图层合成遮罩预览，不拿母版代替适配结果。
-        sample=Image.alpha_composite(background(bgmaster,432).convert('RGBA'),foreground(fgmaster,432)).crop((72,72,360,360))
+        sample=fullmaster.crop((0,0,1536,1536))
         for kind in ['circle','squircle','roundrect']:
             im=sample.copy();im.putalpha(mask_for(im.width,kind));visuals[f'launcher_{mode}_{kind}.png']=im.resize((512,512),Image.Resampling.LANCZOS)
     payload['drawable/ic_launcher_monochrome.xml']=mono_xml(m).encode()
     mono=Image.open(MASTERS/'p2_mono_1536.png').convert('RGBA')
     payload['drawable-nodpi/ic_launcher_monochrome.png']=png_bytes(foreground(mono,432))
-    meta={'selected':'P2','appearance':'fixed bone-white/ink-blue in day and night',
+    meta={'selected':'P2','variant':info['variant'],'environment':info['environment'],
+          'active_preview_sha256':info['active_preview_sha256'],
+          'appearance':'fixed bone-white/ink-blue in day and night',
           'adaptive_canvas_dp':108,'visible_canvas_dp':72,'safe_radius_dp':33,
           'native_master_pixels':1536,'foreground':'real RGBA alpha, no background thresholding',
+          'active_background':info['background'],
           'geometry':m['geometry'],'files':{}}
     for name,data in sorted(payload.items()):
         record={'sha256':sha(data)}

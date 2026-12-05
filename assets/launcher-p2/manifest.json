@@ -1,5 +1,12 @@
 {
   "selected": "P2",
+  "active_variant": "B1",
+  "active_assets": {
+    "manifest": "b1/manifest.json",
+    "background": "b1/b1_background_1536.png",
+    "preview": "b1/b1_preview_1024.png",
+    "full": "b1/b1_full_1536.png"
+  },
   "name": "逸白",
   "description": "Bone-white background, ink-blue flying seagull. One fixed icon in light and dark mode.",
   "native_pixels": 1536,
