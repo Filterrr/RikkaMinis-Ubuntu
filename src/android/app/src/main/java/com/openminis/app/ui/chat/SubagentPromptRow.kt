@@ -135,7 +135,7 @@ fun SubagentPromptRow(
                 .padding(horizontal = 12.dp, vertical = 2.dp)
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Vertically.CenterVertically,
         ) {
             Text(
                 text = countText,
@@ -158,8 +158,8 @@ fun SubagentPromptRow(
                 fontWeight = FontWeight.Medium,
                 color = ChatColors.tertiaryText,
                 modifier = Modifier
-                    .fillMaxHeight()
                     .clickable { onExpandClick?.invoke() }
+                    .fillMaxHeight()
                     .padding(vertical = 4.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -190,7 +190,7 @@ fun SubagentPromptRow(
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Vertically.CenterVertically,
     ) {
         if (activeCount > 1) {
             Text(
@@ -313,7 +313,7 @@ private fun SubagentCapsule(
                 .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp),
         ) {
             // Line 1: status glyph + run title.
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.Vertically.CenterVertically) {
                 SubagentStatusGlyph(run = run, tint = status)
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -343,7 +343,7 @@ private fun SubagentCapsule(
             }
             Spacer(modifier = Modifier.height(3.dp))
             // Line 2: live elapsed timer + status word.
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.Vertically.CenterVertically) {
                 if (run.isQueued) {
                     Icon(
                         Icons.Default.HourglassEmpty,
