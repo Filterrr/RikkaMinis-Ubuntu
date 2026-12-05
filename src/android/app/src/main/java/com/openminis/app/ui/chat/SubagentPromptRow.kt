@@ -3,18 +3,15 @@ package com.openminis.app.ui.chat
 // [T-subagent-ui] In-chat prompt row for sub-agent runs: V2 two-mode.
 // Compact mode (default false): one 30dp-high row summarises all runs —
 // shows running / queued / completed / failed counts plus an "Expand ▾"
-// tap target. Tapping it switches to the expanded mode where each run
-// renders its own capsule (the original behaviour). When a run has been
-// manually expanded before, it stays expanded for the rest of this chat
-// session (remembered by run id).
+// tap target. Tapping it switches to expanded mode where each run renders
+// its own capsule (the original behaviour).
 //
-// Expanded mode (default false): each run renders its own capsule
-// (original behaviour). The row scrolls horizontally; each capsule is
+// Expanded mode (default false): each run renders its own capsule — the
+// original horizontal row. The row scrolls horizontally; each capsule is
 // 128–208dp wide with a 2dp progress line while executing.
 //
-// [fix/subagent-ui-compact-v2] Compact row: 30dp high, 2dp progress
-// line at the bottom; expanded capsules keep the original height and
-// scroll behaviour.
+// [fix/subagent-ui-compact-v2] Compact row: 30dp high, 2dp progress line
+// at the bottom (only while a run is active).
 //
 // NOTE: package stays com.openminis.app.ui.chat (as upstream) — ChatScreen
 // references this composable unqualified from the same package, so moving
@@ -57,8 +54,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -117,7 +112,6 @@ fun SubagentPromptRow(
         val completed = runs.count { it.status == SubagentRunRegistry.RunStatus.SUCCESS }
         val failed = runs.count { it.status == SubagentRunRegistry.RunStatus.FAILED }
         val estimated = running + queued + completed + failed
-        val shown = if (estimated > 0) estimated else "?"
         val label = if (running > 0) "$running running" else ""
         val queueLabel = if (queued > 0) "$queued queued" else ""
         val compLabel = if (completed > 0) "$completed completed" else ""
@@ -134,7 +128,7 @@ fun SubagentPromptRow(
                 .padding(horizontal = 12.dp, vertical = 2.dp)
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.Vertical.CenterVertically,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = countText,
@@ -150,7 +144,6 @@ fun SubagentPromptRow(
                     .padding(horizontal = 7.dp, vertical = 2.dp),
             )
             Spacer(modifier = Modifier.width(24.dp))
-            // Tap to switch to expanded mode (stay expanded for this session)
             Text(
                 text = "Expand ▾",
                 fontSize = 10.sp,
@@ -161,10 +154,9 @@ fun SubagentPromptRow(
                     .padding(vertical = 4.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
-            // 2dp progress line, only visible when there is at least one active run
+            // 2dp progress line — only present while a run is alive
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
                     .height(2.dp)
                     .fillMaxWidth()
                     .background(
@@ -172,9 +164,6 @@ fun SubagentPromptRow(
                         else ChatColors.inputBg
                     ),
             )
-            // After the compact row, remember that user hit expand — next render will
-            // re-enter expanded mode; the caller can also force expanded via UI state.
-            remember { mutableStateOf(true) } // NEXT render enters expanded mode
             return
         }
 
@@ -188,7 +177,7 @@ fun SubagentPromptRow(
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Vertical.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         if (activeCount > 1) {
             Text(
@@ -311,7 +300,7 @@ private fun SubagentCapsule(
                 .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp),
         ) {
             // Line 1: status glyph + run title.
-            Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 SubagentStatusGlyph(run = run, tint = status)
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -341,7 +330,7 @@ private fun SubagentCapsule(
             }
             Spacer(modifier = Modifier.height(3.dp))
             // Line 2: live elapsed timer + status word.
-            Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 if (run.isQueued) {
                     Icon(
                         Icons.Default.HourglassEmpty,
