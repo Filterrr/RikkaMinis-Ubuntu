@@ -46,10 +46,13 @@ class SubagentConfiguredRolesSchemaTest {
             "no roles must not add an empty sentence",
             description.contains("Roles the user configured"),
         )
-        // The pre-existing pointer must survive: installed skills are still
-        // discovered through list_agents, and dropping the hint would lose
-        // that too.
-        assertTrue(description.contains("list_agents"))
+        // The pre-existing pointer lives on the TOOL description, not the
+        // parameter: installed skills are still discovered through
+        // list_agents, so that sentence must survive untouched.
+        assertTrue(
+            "the tool-level list_agents pointer must survive: ${def.description}",
+            def.description.contains("list_agents"),
+        )
     }
 
     @Test
