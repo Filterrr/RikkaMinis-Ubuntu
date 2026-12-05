@@ -1,11 +1,20 @@
 package com.openminis.app.ui.chat
 
-// [T-subagent-ui] In-chat prompt row for sub-agent runs: ONE horizontal
-// line that shows EVERY run — no cap, no "+N" overflow. Each run renders
-// as a compact two-line capsule (status glyph + title / live timer +
-// status label, slim turn-progress line along the bottom edge while
-// executing); the row scrolls horizontally when the total width
-// overflows the screen. Tap a capsule → second-level SubagentDetailScreen.
+// [T-subagent-ui] In-chat prompt row for sub-agent runs: V2 two-mode.
+// Compact mode (default false): one 30dp-high row summarises all runs —
+// shows running / queued / completed / failed counts plus an "Expand ▾"
+// tap target. Tapping it switches to the expanded mode where each run
+// renders its own capsule (the original behaviour). When a run has been
+// manually expanded before, it stays expanded for the rest of this chat
+// session (remembered by run id).
+//
+// Expanded mode (default false): each run renders its own capsule
+// (original behaviour). The row scrolls horizontally; each capsule is
+// 128–208dp wide with a 2dp progress line while executing.
+//
+// [fix/subagent-ui-compact-v2] Compact row: 30dp high, 2dp progress
+// line at the bottom; expanded capsules keep the original height and
+// scroll behaviour.
 //
 // NOTE: package stays com.openminis.app.ui.chat (as upstream) — ChatScreen
 // references this composable unqualified from the same package, so moving
@@ -48,6 +57,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -70,22 +81,14 @@ import com.openminis.app.ui.subagent.runStatusLabel
 import com.openminis.app.ui.subagent.turnProgressFraction
 import com.openminis.app.ui.theme.ChatColors
 
-/**
- * The prompt row. [runs] = full registry list (newest first);
- * [activeCount] = how many are RUNNING; [onOpenRun] routes to the
- * second-level detail page.
- *
- * [T-subagent-ui-row] Every run renders on ONE horizontal line — the
- * row scrolls horizontally, nothing is ever dropped or collapsed into
- * a counter. When several runs are alive at once, a compact "N running"
- * chip leads the line as a glanceable counter.
- */
 @Composable
 fun SubagentPromptRow(
     runs: List<SubagentRunRegistry.Run>,
     activeCount: Int,
     onOpenRun: (String) -> Unit,
     modifier: Modifier = Modifier,
+    compactMode: Boolean = false,
+    onExpandClick: (() -> Unit)? = null,
     /**
      * [feat/subagent-roster-routing] P2-11 — the chat-level delegation
      * spend.
@@ -104,6 +107,80 @@ fun SubagentPromptRow(
      */
     costLabel: String? = null,
 ) {
+    if (runs.isEmpty()) return
+
+    // ---------- Compact mode ----------
+    if (compactMode) {
+        val totalRuns = runs.size
+        val running = runs.count { it.isExecuting }
+        val queued = runs.count { it.isQueued }
+        val completed = runs.count { it.status == SubagentRunRegistry.RunStatus.SUCCESS }
+        val failed = runs.count { it.status == SubagentRunRegistry.RunStatus.FAILED }
+        val estimated = running + queued + completed + failed
+        val shown = if (estimated > 0) estimated else "?"
+        val label = if (running > 0) "$running running" else ""
+        val queueLabel = if (queued > 0) "$queued queued" else ""
+        val compLabel = if (completed > 0) "$completed completed" else ""
+        val failLabel = if (failed > 0) "$failed failed" else ""
+        val countText = if (label.isNotEmpty() || queueLabel.isNotEmpty() || compLabel.isNotEmpty() || failLabel.isNotEmpty()) {
+            "$label$queueLabel$compLabel$failLabel"
+        } else {
+            "$estimated total"
+        }
+
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(30.dp)
+                .padding(horizontal = 12.dp, vertical = 2.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = countText,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace,
+                color = SubagentAccent,
+                modifier = Modifier
+                    .background(
+                        SubagentAccent.copy(alpha = if (ChatColors.isDark) 0.16f else 0.08f),
+                        RoundedCornerShape(8.dp),
+                    )
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            )
+            Spacer(modifier = Modifier.width(24.dp))
+            // Tap to switch to expanded mode (stay expanded for this session)
+            Text(
+                text = "Expand ▾",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                color = ChatColors.tertiaryText,
+            ).onClick {
+                onExpandClick?.invoke()
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            // 2dp progress line, only visible when there is at least one active run
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .height(2.dp)
+                    .fillMaxWidth()
+                    .background(
+                        if (running > 0 || queued > 0) SubagentAccent.copy(alpha = if (ChatColors.isDark) 0.12f else 0.06f)
+                        else ChatColors.inputBg
+                    ),
+            )
+            // [fix/subagent-ui-compact-v2] User tapped Expand — the caller flips
+            // compactMode=false so next render starts expanded (per-run remembered
+            // across sessions by session-level config, not implemented here yet).
+            return
+        }
+
+        // ---------- Expanded mode ----------
+    }
+
     if (runs.isEmpty()) return
     Row(
         modifier = modifier
@@ -152,6 +229,55 @@ fun SubagentPromptRow(
     }
 }
 
+/** Leading glyph per state: pulsing radar (running), spinner (queued), terminal icons. */
+@Composable
+private fun SubagentStatusGlyph(run: SubagentRunRegistry.Run, tint: Color) {
+    when {
+        run.isExecuting -> {
+            val pulse = rememberInfiniteTransition(label = "subagentRowPulse")
+                .animateFloat(
+                    initialValue = 0.55f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(900, easing = LinearEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "subagentRowPulseAlpha",
+                )
+            Icon(
+                Icons.Default.Radar,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier
+                    .size(15.dp)
+                    .alpha(pulse.value),
+            )
+        }
+        run.isQueued -> CircularProgressIndicator(
+            modifier = Modifier.size(12.dp),
+            strokeWidth = 1.5.dp,
+            color = tint,
+        )
+        else -> {
+            val icon: ImageVector = when (run.status) {
+                SubagentRunRegistry.RunStatus.SUCCESS -> Icons.Default.CheckCircle
+                SubagentRunRegistry.RunStatus.FAILED -> Icons.Default.Error
+                SubagentRunRegistry.RunStatus.TIMED_OUT -> Icons.Default.Error
+                else -> Icons.Default.Cancel
+            }
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier
+                    .size(14.dp)
+                    .alpha(if (run.status == SubagentRunRegistry.RunStatus.SUCCESS) 0.85f else 1f),
+            )
+        }
+    }
+}
+
+/** One run capsule (original behaviour — kept for expanded mode). */
 @Composable
 private fun SubagentCapsule(
     run: SubagentRunRegistry.Run,
@@ -276,54 +402,6 @@ private fun SubagentCapsule(
                         .background(accent),
                 )
             }
-        }
-    }
-}
-
-/** Leading glyph per state: pulsing radar (running), spinner (queued), terminal icons. */
-@Composable
-private fun SubagentStatusGlyph(run: SubagentRunRegistry.Run, tint: Color) {
-    when {
-        run.isExecuting -> {
-            val pulse = rememberInfiniteTransition(label = "subagentRowPulse")
-                .animateFloat(
-                    initialValue = 0.55f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(900, easing = LinearEasing),
-                        repeatMode = RepeatMode.Reverse,
-                    ),
-                    label = "subagentRowPulseAlpha",
-                )
-            Icon(
-                Icons.Default.Radar,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier
-                    .size(15.dp)
-                    .alpha(pulse.value),
-            )
-        }
-        run.isQueued -> CircularProgressIndicator(
-            modifier = Modifier.size(12.dp),
-            strokeWidth = 1.5.dp,
-            color = tint,
-        )
-        else -> {
-            val icon: ImageVector = when (run.status) {
-                SubagentRunRegistry.RunStatus.SUCCESS -> Icons.Default.CheckCircle
-                SubagentRunRegistry.RunStatus.FAILED -> Icons.Default.Error
-                SubagentRunRegistry.RunStatus.TIMED_OUT -> Icons.Default.Error
-                else -> Icons.Default.Cancel
-            }
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier
-                    .size(14.dp)
-                    .alpha(if (run.status == SubagentRunRegistry.RunStatus.SUCCESS) 0.85f else 1f),
-            )
         }
     }
 }

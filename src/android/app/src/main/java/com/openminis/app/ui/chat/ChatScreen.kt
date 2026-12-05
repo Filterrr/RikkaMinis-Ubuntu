@@ -4607,10 +4607,19 @@ fun ChatScreen(
             // above the composer while any sub-agent run is active (plus up
             // to 3 recent history rows). Tap → second-level detail page with
             // the live execution process.
+            // [fix/subagent-ui-compact-v2] Track compact mode per session
+            // (default false = expanded). Once user expands, stay expanded.
+            val subagentCompactMode by remember {
+                mutableStateOf(false)
+            }
             if (subagentRuns.isNotEmpty()) {
                 SubagentPromptRow(
                     runs = subagentRuns,
                     activeCount = subagentActiveCount,
+                    compactMode = subagentCompactMode,
+                    onExpandClick = {
+                        subagentCompactMode = false  // switch to expanded
+                    },
                     // [feat/subagent-roster-routing] P2-11 — the chat-level
                     // delegation spend, next to the run pills.
                     costLabel = subagentCostLabel,
