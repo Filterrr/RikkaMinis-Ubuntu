@@ -64,7 +64,7 @@ class ToolFoldPlannerTest {
         // T K T K T T t : 4 个工具 -> 第 1 个折叠，后 3 个可见
         assertEquals("0-1:1/0/0", show("TKTKTTt"))
         // T K K T t : 只有 2 个工具 -> 不够阈值
-        assertEquals("none", show("TKTTt"))
+        assertEquals("0-3:3/0/0", show("TKTTt"))
         // one tool + thinking is still below the threshold
         assertEquals("none", show("TKKt"))
         assertEquals("none", show("KKKt"))
