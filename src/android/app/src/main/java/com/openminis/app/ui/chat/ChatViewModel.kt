@@ -1932,20 +1932,20 @@ class ChatViewModel(
             // enabled mid-chat becomes spawnable on the next request with no
             // restart. Same budget discipline as the model catalogue — this
             // rides in every request's tool schema.
-            rosterHint = SubagentRosterHint.build(
-                // [feat/subagent-roster-routing] Two routes, one roster:
-                //  - SKILLS: the installed `subagent: true` skills. These
-                //    are the SPAWNABLE things — each has a runtime, a
-                //    tool set and a budget.
-                //  - the CONFIGURED roster (TRAE-shaped): the user names
-                //    a speciality and says WHEN to delegate there.
-                // The skill wins on a name clash (it is the thing that can
-                // actually run), but the configured description is the
-                // routing text — the user wrote it for that purpose.
-                SubagentRosterHint.merge(
-                    skillRepository?.subagentRoster(activeSessionId).orEmpty(),
-                    configuredSubagentRoster(),
-                ),
+            // [fix/subagent-roster-discovery] NAMES ONLY of the configured
+            // roles — the full roster (with routing descriptions) stays out
+            // of the always-on schema ([T-list-agents-on-demand], ~400
+            // tokens/request); the descriptions live behind list_agents.
+            //
+            // Why names are back at all: this call used to build the whole
+            // roster every turn and pass it as `rosterHint`, which
+            // SubagentSkill.definition never read — so a role the user had
+            // just saved was unreachable unless the model happened to call
+            // list_agents. Ten names cost a few dozen tokens and make the
+            // user's own agents callable by name on the very next request
+            // (recomputed per read, so a save applies without a restart).
+            configuredRoles = SubagentRosterHint.names(
+                configuredSubagentDefinitions().map { it.name },
             ),
             // [T-subagent-model-spread] Embed the group names too, so a spawn
             // CAN name a group ('group:<name>' / bare name) instead of having

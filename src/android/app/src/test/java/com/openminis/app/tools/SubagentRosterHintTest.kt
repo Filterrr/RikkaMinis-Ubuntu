@@ -190,3 +190,49 @@ class SubagentRosterHintTest {
         )
     }
 }
+
+/**
+ * [fix/subagent-roster-discovery] Names-only splice for the `spawn_agent`
+ * schema.
+ *
+ * The full roster lives behind `list_agents` (it cost ~400 tokens on every
+ * request); the user's CONFIGURED roles are different — they are the agents
+ * the user just saved in Settings, and a role the parent cannot name is a
+ * role that never runs. Ten names cost a few dozen tokens.
+ */
+class SubagentRosterHintNamesTest {
+
+    @Test
+    fun `an empty roster renders nothing`() {
+        assertEquals("", SubagentRosterHint.names(emptyList()))
+        assertEquals("", SubagentRosterHint.names(listOf("  ", "")))
+    }
+
+    @Test
+    fun `names are trimmed, deduped and comma separated`() {
+        assertEquals(
+            "Reviewer, Writer",
+            SubagentRosterHint.names(listOf(" Reviewer ", "Writer", "Reviewer")),
+        )
+    }
+
+    @Test
+    fun `the count is capped and the cut is marked`() {
+        val many = (1..25).map { "agent-$it" }
+        val rendered = SubagentRosterHint.names(many)
+        val parts = rendered.removeSuffix("…").split(", ")
+        assertTrue("never more than the cap", parts.size <= SubagentRosterHint.MAX_SCHEMA_NAMES)
+        assertTrue("a truncated list must say so", rendered.endsWith("…"))
+        assertTrue("the head is kept", rendered.startsWith("agent-1"))
+    }
+
+    @Test
+    fun `the character budget is honoured even with long names`() {
+        val long = (1..10).map { "x".repeat(30) + "-$it" }
+        val rendered = SubagentRosterHint.names(long)
+        assertTrue(
+            "budget: ${rendered.length} chars",
+            rendered.length <= SubagentRosterHint.MAX_SCHEMA_NAME_CHARS + 1, // + ellipsis
+        )
+    }
+}
