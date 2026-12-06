@@ -296,6 +296,8 @@ import com.openminis.app.ui.subagent.ChatSubagentRunsHolder
 import com.openminis.app.ui.subagent.SubagentApprovalDialog
 import com.openminis.app.ui.settings.ScheduledTaskEditorDialog
 import com.openminis.app.ui.theme.ChatColors
+import com.openminis.app.ui.theme.LocalChatPalette
+import com.openminis.app.ui.theme.PorcelainColors
 import com.openminis.app.ui.components.MinisTextButton
 
 // iOS ChatColors equivalent — semantic status colors read from the chat
@@ -2089,6 +2091,12 @@ fun ChatScreen(
             // scope so a title/model change recomposes only this lambda, not
             // the whole message list below.
             val topBarSessionTitle by viewModel.sessionTitle.collectAsState()
+            // [porcelain-ui] 材质跟随：瓷羽只影响字号 / 字族这类识别元素，
+            // 不改布局层级。用底色判定而不是单例身份 —— palette 将来可能是
+            // copy() 出来的（比如跟随系统强调色），=== 会失效；底色是瓷羽的
+            // 定义性特征，比对象引用稳。
+            val porcelain = LocalChatPalette.current.background == PorcelainColors.bone ||
+                LocalChatPalette.current.background == PorcelainColors.night
             TopAppBar(
                 title = {
                     // RikkaHub-style LEFT-aligned nav title, sitting directly
@@ -2151,13 +2159,20 @@ fun ChatScreen(
                             }
                             Text(
                                 text = displayTitle,
-                                fontSize = 16.sp,
-                                lineHeight = 19.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                // [porcelain-ui] 字号 / 字族 / 字重走 style，不写在
+                                // Text 的散参数上 —— 下面 noFontPad 这个 style 会在
+                                // TextStyle.merge 时把这些散参数盖掉，写了也白写。
+                                style = noFontPad.copy(
+                                    fontSize = if (porcelain) 21.sp else 16.sp,
+                                    lineHeight = if (porcelain) 25.sp else 19.sp,
+                                    fontWeight = if (porcelain) FontWeight.Bold else FontWeight.SemiBold,
+                                    // 衬线只给瓷羽的页面标题：它是这套皮肤的识别点。
+                                    // 默认主题继续用无衬线半粗，一行不差保持原样。
+                                    fontFamily = if (porcelain) FontFamily.Serif else null,
+                                ),
                                 color = ChatColors.primaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                style = noFontPad,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .clickable {
