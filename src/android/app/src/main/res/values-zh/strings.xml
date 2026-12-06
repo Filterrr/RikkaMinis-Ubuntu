@@ -8,6 +8,10 @@
     <string name="appearance">外观</string>
     <string name="no_sessions">暂无会话</string>
     <string name="drawer_search_hint">搜索会话…</string>
+    <string name="drawer_new_chat">新建</string>
+    <string name="drawer_search_action">搜索</string>
+    <string name="drawer_stat_sessions">段对话</string>
+    <string name="drawer_stat_messages">条消息</string>
     <string name="drawer_search_empty">无匹配结果</string>
     <string name="no_providers">添加一个提供商以开始使用</string>
     <string name="send">发送</string>

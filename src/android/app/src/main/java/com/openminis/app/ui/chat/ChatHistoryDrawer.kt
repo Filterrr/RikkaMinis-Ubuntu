@@ -20,8 +20,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.filled.CallSplit
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CallSplit
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PushPin
@@ -43,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -154,6 +156,13 @@ fun ChatHistoryDrawer(
 
     var deleteTarget by remember { mutableStateOf<ChatSessionEntity?>(null) }
 
+    // [porcelain-ui] 抽屉的材质判定提到函数作用域，标题 / 双按钮 / 统计条三处
+    // 共用。默认主题下这三个块全部不渲染，抽屉还是原来那副样子。
+    val palette = LocalChatPalette.current
+    val porcelain = palette.background == PorcelainColors.bone ||
+        palette.background == PorcelainColors.night
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+
     ModalDrawerSheet(
         modifier = Modifier.width(300.dp),
     ) {
@@ -167,10 +176,6 @@ fun ChatHistoryDrawer(
             ) {
                 // [porcelain-ui] 瓷羽把抽屉标题换成衬线，跟聊天页的会话名形成
                 // 同一套「页面标题 = 衬线」的层级；默认主题保持 20sp 无衬线粗体。
-                // 用底色判定材质，与 ChatScreen 的判定保持一致（见那边的注释）。
-                val palette = LocalChatPalette.current
-                val porcelain = palette.background == PorcelainColors.bone ||
-                    palette.background == PorcelainColors.night
                 Text(
                     text = stringResource(R.string.app_name),
                     fontSize = if (porcelain) 22.sp else 20.sp,
@@ -180,6 +185,67 @@ fun ChatHistoryDrawer(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
+            }
+
+            // [porcelain-ui] 双按钮：新建（主操作，实心）+ 搜索（次操作，描边）。
+            // 只在瓷羽下出现 —— 默认主题靠长按 / 滑动 / 底部动作条已经够用，
+            // 多两行只会把会话列表往下压。
+            if (porcelain) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable { onNewChat() },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.drawer_new_chat),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .clickable { searchFocus.requestFocus() },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.drawer_search_action),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
 
             // [feat-drawer-search] Search field between the header and the
@@ -219,7 +285,9 @@ fun ChatHistoryDrawer(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                    .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)
+                    // [porcelain-ui] 让「搜索」按钮能把焦点打到这里。
+                    .focusRequester(searchFocus),
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
                 shape = RoundedCornerShape(12.dp),
             )
@@ -373,6 +441,52 @@ fun ChatHistoryDrawer(
             // while keeping the standard IconButton touch target. Empty list
             // (nothing pinned) hides the footer entirely — divider + bar both
             // gone — so the history list fills the drawer.
+            // [porcelain-ui] 统计条：会话数 / 消息数。数字用衬线，跟标题同族，
+            // 这是设计稿里「画册扉页」的那一笔。只报真实数据 —— 设计稿上的
+            // token 用量在这个作用域拿不到，不编。
+            if (porcelain) {
+                val totalMessages = visibleSessions.sumOf { messageCounts[it.id] ?: 0 }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 22.dp, vertical = 8.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = visibleSessions.size.toString(),
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.drawer_stat_sessions),
+                            fontSize = 9.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = totalMessages.toString(),
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.drawer_stat_messages),
+                            fontSize = 9.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 22.dp),
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+            }
+
             if (footerActions.isNotEmpty()) {
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 12.dp),

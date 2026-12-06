@@ -8,6 +8,10 @@
     <string name="appearance">Appearance</string>
     <string name="no_sessions">No conversations yet</string>
     <string name="drawer_search_hint">Search conversations…</string>
+    <string name="drawer_new_chat">New</string>
+    <string name="drawer_search_action">Search</string>
+    <string name="drawer_stat_sessions">conversations</string>
+    <string name="drawer_stat_messages">messages</string>
     <string name="drawer_search_empty">No matches</string>
     <string name="no_providers">Add a provider to get started</string>
     <string name="send">Send</string>

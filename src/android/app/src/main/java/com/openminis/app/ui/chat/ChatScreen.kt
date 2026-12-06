@@ -298,6 +298,7 @@ import com.openminis.app.ui.settings.ScheduledTaskEditorDialog
 import com.openminis.app.ui.theme.ChatColors
 import com.openminis.app.ui.theme.LocalChatPalette
 import com.openminis.app.ui.theme.PorcelainColors
+import com.openminis.app.ui.theme.PorcelainWatermark
 import com.openminis.app.ui.components.MinisTextButton
 
 // iOS ChatColors equivalent — semantic status colors read from the chat
@@ -2945,6 +2946,14 @@ fun ChatScreen(
 
             // Messages + scroll-to-bottom button
             Box(modifier = Modifier.weight(1f)) {
+                // [porcelain-ui] 海鸥水印垫在消息列表底下：日间 4% / 夜间 4.8%
+                // 的墨色，压在右上角，只随瓷羽材质出现（组件内部自己判定）。
+                // 放在 Box 的第一个子项 = 最底层，消息文字永远在水印之上。
+                PorcelainWatermark(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 6.dp, end = 6.dp),
+                )
                 var toolBarHeightPx by remember { mutableStateOf(0) }
                 val density = LocalDensity.current
                 val toolBarHeightDp = with(density) { toolBarHeightPx.toDp() }
