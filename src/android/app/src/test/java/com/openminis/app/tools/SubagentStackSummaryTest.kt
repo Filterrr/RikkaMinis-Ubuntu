@@ -33,6 +33,8 @@ class SubagentStackSummaryTest {
         endedAt: Long = 0L,
         queuedAt: Long = 0L,
         title: String = "Do the thing",
+        skillName: String = "Coder",
+        agentKind: String = "skill",
         steps: List<SubagentRunRegistry.Step> = emptyList(),
         error: String? = null,
         resultText: String = "",
@@ -42,8 +44,9 @@ class SubagentStackSummaryTest {
         id = id,
         blockId = "b-$id",
         skillId = "s",
-        skillName = "Coder",
+        skillName = skillName,
         query = "q",
+        agentKind = agentKind,
         title = title,
         status = status,
         startedAtMs = startedAt,
@@ -398,6 +401,68 @@ class SubagentStackSummaryTest {
             SubagentRunRegistry.MAX_RETAINED_RUNS,
             SubagentStackSummary.MAX_VISIBLE_ROWS,
         )
+    }
+
+    // ── identity (which agent is this row?) ──────────────────────────────
+
+    /**
+     * [fix/subagent-stack-identity] The row showed `run.title`, the model's
+     * free-form tool_title — whose default is the literal "Sub-agent". Three
+     * parallel delegations all read "Sub-agent".
+     */
+    @Test
+    fun `a generic model title does not stand in for the agent name`() {
+        val id = SubagentStackSummary.identity(
+            run("x", skillName = "code-scout", title = "Sub-agent"),
+        )
+        assertEquals("code-scout", id.label)
+        assertNull("nothing to disambiguate", id.detail)
+        assertFalse(id.builtIn)
+    }
+
+    @Test
+    fun `an empty title falls back to the skill name`() {
+        val id = SubagentStackSummary.identity(run("x", skillName = "code-scout", title = "  "))
+        assertEquals("code-scout", id.label)
+        assertNull(id.detail)
+    }
+
+    /**
+     * The built-in runtime is the most common case and has a LOCALIZED name;
+     * the model's "Sub-agent" title must not shadow it.
+     */
+    @Test
+    fun `the built-in runtime is identified as built-in`() {
+        val id = SubagentStackSummary.identity(
+            run("x", skillName = "general", title = "Sub-agent", agentKind = "profile"),
+        )
+        assertTrue("caller renders the localized built-in name", id.builtIn)
+        assertNull("'Sub-agent' carries no identity", id.detail)
+    }
+
+    @Test
+    fun `a real title on a built-in run survives as detail`() {
+        val id = SubagentStackSummary.identity(
+            run("x", skillName = "general", title = "probe the API", agentKind = "profile"),
+        )
+        assertTrue(id.builtIn)
+        assertEquals("probe the API", id.detail)
+    }
+
+    @Test
+    fun `a skill run keeps its mission title as the disambiguator`() {
+        val id = SubagentStackSummary.identity(
+            run("x", skillName = "reviewer", title = "review the patch"),
+        )
+        assertEquals("reviewer", id.label)
+        assertEquals("review the patch", id.detail)
+    }
+
+    @Test
+    fun `a title equal to the name is not repeated`() {
+        val id = SubagentStackSummary.identity(run("x", skillName = "reviewer", title = "Reviewer"))
+        assertEquals("reviewer", id.label)
+        assertNull(id.detail)
     }
 
     // ── localization guard ───────────────────────────────────────────────

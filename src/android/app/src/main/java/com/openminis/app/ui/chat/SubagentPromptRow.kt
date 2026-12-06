@@ -409,8 +409,21 @@ private fun StackRunRow(
         }
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // [fix/subagent-stack-identity] The name used to be `run.title`
+                // — the model's free-form tool_title, defaulting to the literal
+                // "Sub-agent". Three parallel delegations all read "Sub-agent",
+                // and the built-in runtime (the most common case) showed the
+                // most generic word of all even though a localized name for it
+                // already exists. Now: built-in → localized name + badge;
+                // skill/role → its name, with the title as the disambiguator.
+                val identity = SubagentStackSummary.identity(run)
+                val nameText = if (identity.builtIn) {
+                    stringResource(R.string.sub_agent_builtin_name)
+                } else {
+                    identity.label
+                }
                 Text(
-                    text = run.title.ifBlank { run.skillName },
+                    text = nameText,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = ChatColors.primaryText,
@@ -418,7 +431,7 @@ private fun StackRunRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (run.agentKind == "profile") {
+                if (identity.builtIn) {
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = stringResource(R.string.subagent_builtin_badge),
@@ -431,8 +444,20 @@ private fun StackRunRow(
                     )
                 }
             }
+            // [fix/subagent-stack-identity] For a named agent the model's
+            // title is the MISSION ("review the patch"), which is the only
+            // thing telling two runs of the same agent apart — so it leads the
+            // second line and the live activity follows it. For the built-in
+            // runtime the title is usually the literal "Sub-agent", and then
+            // the activity stands alone.
+            val detail = SubagentStackSummary.identity(run).detail
+            val activityLine = if (detail.isNullOrBlank()) {
+                activityText(activity)
+            } else {
+                "$detail · ${activityText(activity)}"
+            }
             Text(
-                text = activityText(activity),
+                text = activityLine,
                 fontSize = 10.5.sp,
                 color = activityColor(activity, status),
                 maxLines = 1,

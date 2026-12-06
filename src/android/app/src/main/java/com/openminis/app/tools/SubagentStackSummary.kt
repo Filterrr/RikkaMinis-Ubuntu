@@ -195,6 +195,58 @@ object SubagentStackSummary {
      * known. Separate from the duration because the row renders them as two
      * stacked fragments and only the duration recomposes每秒.
      */
+    /**
+     * What the row CALLS this run.
+     *
+     * [fix/subagent-stack-identity] The row used to render `run.title` alone.
+     * That is the model's free-form `tool_title` (default `"Sub-agent"`), not
+     * an identity: three parallel delegations all showing "Sub-agent" is
+     * useless, and the built-in runtime — the most common case — showed the
+     * most generic word of all while a localized name for it already existed.
+     *
+     * Resolution:
+     *  - built-in profile (`agentKind == "profile"`): NAMED BY ITS KIND, so
+     *    the caller renders the localized `sub_agent_builtin_name`; the model's
+     *    title is worthless there ("Sub-agent" is what it usually wrote).
+     *  - skill / configured role: the skill name is the stable identity, the
+     *    title is what disambiguates two runs of the same agent.
+     *  - when the two are the same, say it once.
+     *
+     * No Android here: the function returns facts, the composable localizes.
+     */
+    data class Identity(
+        /** True → render the localized built-in name for [label]'s slot. */
+        val builtIn: Boolean,
+        /** Primary label: skill/role name, or the model's title as a fallback. */
+        val label: String,
+        /** Secondary disambiguator (the title), null when redundant/absent. */
+        val detail: String?,
+    )
+
+    fun identity(run: SubagentRunRegistry.Run): Identity {
+        val title = run.title.trim()
+        // The spawn tool's own default, not a user-facing name.
+        val genericTitle = title.isEmpty() || title.equals("Sub-agent", ignoreCase = true)
+        if (run.agentKind == "profile") {
+            // For the built-in the title carries no identity at all; a real
+            // title (the model wrote one) is still worth showing as detail.
+            return Identity(
+                builtIn = true,
+                label = run.skillName,
+                detail = if (genericTitle) null else title,
+            )
+        }
+        val name = run.skillName.trim()
+        return when {
+            name.isEmpty() -> Identity(false, title.ifEmpty { run.skillId }, null)
+            genericTitle -> Identity(false, name, null)
+            name.equals(title, ignoreCase = true) -> Identity(false, name, null)
+            // A configured role's title is usually the mission ("review the
+            // patch"), which is exactly what disambiguates two runs of it.
+            else -> Identity(false, name, title)
+        }
+    }
+
     fun turnLabel(run: SubagentRunRegistry.Run): String =
         if (run.maxTurns > 0) "${run.turn}/${run.maxTurns}" else ""
 
