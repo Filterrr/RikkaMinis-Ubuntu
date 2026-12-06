@@ -7,6 +7,10 @@
 
 ## 1. 设计支点
 
+下表保留原始设计稿颜色作为历史视觉意图，不是当前活跃文字色板。
+正文、辅助文字、链接及 M3 配对以本节「当前源码色槽」和 `PorcelainPalette.kt` 为准；
+原始浅灰、墨青仅用于相应装饰、禁用态或非文字图标，不因字号小而获得对比度豁免。
+
 | 项 | 日间 Bone China | 夜间 Midnight Celadon |
 |---|---|---|
 | 背景 | `#F4F2EC` 骨瓷白 | `#101719` 青黛近黑 |
@@ -33,20 +37,35 @@
 - 砂金 `#F4EEE1` / 字 `#8A6A3B`（密钥/强调色，日）
 - 夜版：`#173336`/`#6FC7C9`、`#1A2B2F`/`#9FB6BA`、`#2B2027`/`#C495B8`、`#2C2619`/`#D2B37A`
 
-### 对比度实测（日间，对 `#F4F2EC`）
-- 主文字 `#16343F` = **11.75:1**
-- 正文 `#2A454E` = **9.11:1**
-- 强调 `#2E7A82` = **4.44:1**（略低于 AA 正文 4.5，用于 ≥14sp 半粗或图标安全；要当正文用请换 `#276B73` = 4.9:1）
-- 次要 `#5B6E73` = **4.78:1**（可承载正文）
-- 三级 `#93A19F` = **2.39:1** —— **只能用于 10sp 以下辅助标签/占位符，绝不能压正文**
-- 主按钮 `#F6F4EE` on `#1E434E` = **9.70:1**
+### 当前源码色槽（`PorcelainPalette.kt`）
 
-### 夜间对比度（对 `#101719`）
-- 主文字 `#E8EFEE` = **15.55:1**
-- 正文 `#C6D4D3` = **11.88:1**
-- 潮青 `#6FC7C9` = **9.23:1**
-- 次要 `#7E9295` = **5.55:1**
-- 主按钮 `#08252A` on `#6FC7C9` = **8.17:1**
+| 槽位 | 日间 | 夜间 |
+|---|---|---|
+| `primaryText` | `#16343F` | `#E8EFEE` |
+| `secondaryText` | `#5B6E73` | `#8A9B9E` |
+| `tertiaryText` | `#55686D` | `#8A9B9E` |
+| `link` / `thinking` | `#276B73` | `#6FC7C9` |
+| `disabledText`（非活跃文字） | `#A3AFAD` | `#64787C` |
+| M3 `primary` / `onPrimary` | `#276B73` / `#FFFFFF` | `#6FC7C9` / `#08252A` |
+| M3 `tertiary` / `onTertiary` | `#806034` / `#FFFFFF` | `#D2B37A` / `#101719` |
+| M3 `tertiaryContainer` / `onTertiaryContainer` | `#F4EEE1` / `#806034` | `#2C2619` / `#D2A06A` |
+
+注意：夜间 ChatPalette 的 secondary/tertiary 均为 `#8A9B9E`，不代表 M3 的
+`secondary` / `onSurfaceVariant` 也变成此色；后两者当前仍为 `#7E9295`。
+日间 `inkBody #2A454E`、夜间 `moonBody #C6D4D3` 是保留常量，不是
+ChatPalette 独立的正文槽；界面文字应按实际读取的 `primaryText` 等槽位解释。
+
+### 对比度规则与验证
+
+删除旧稿的错误对比度数字及小字豁免：活跃正文、辅助标签、链接与占位符均按
+WCAG AA 普通文字 **≥4.5:1** 校验，**≤10sp 不豁免，14sp 半粗也不自动视为大字**。
+禁用态与纯装饰另行区分，不能把装饰浅色用于活跃文字后仍声称达标。
+
+`PorcelainPaletteTest` 使用 sRGB 通道 source-over alpha 合成，再线性化计算相对亮度，
+不使用 RGB 简单平均值充当 WCAG 亮度。日夜活跃文字覆盖背景、卡面、输入框、工具卡、
+用户气泡、工具胶囊、sheet 头部、行内代码底，以及代码块配对；M3 校验实际
+on-color / color 与 container 配对，并检查 primary、tertiary 在 surface 上的文字用法。
+这些是静态端点色板约束，不等于所有真实渲染、动画中间帧或截图已验收。
 
 ---
 
@@ -67,6 +86,10 @@
 ---
 
 ## 3. 骨架（三屏）
+
+以下为原设计示意，不把静态样例数字或尺寸当作当前实现验收结果。
+当前源码接线与示意差别见 §6.4。水印均使用原始 PNG、旋转 -7°，
+宽 128dp、高度按 865:741 原始宽高比约 109.7dp，不强拉伸到示意的 108dp。
 
 ### 3.1 聊天
 ```
@@ -122,7 +145,7 @@
 
 ## 5. 动效（保持克制）
 
-- 主题切换：色板交叉淡入 260ms，`FastOutSlowInEasing`
+- 主题切换：当前涉及瓷羽的任一端切换由同一 transition 插值 ChatPalette 与 M3 色槽，260ms，`FastOutSlowInEasing`；默认材质自身明暗切换 `snap()`，冷启动直接目标色。以下其余动效是设计意图，本文不声称本轮均已实现或验收。
 - 会话行点击：背景淡入 120ms
 - 堆栈运行点：呼吸光晕 2.4s 循环，`opacity 0.14 → 0.28`
 - 发送键按下：缩放 0.94，120ms
@@ -132,49 +155,36 @@
 
 ## 6. 落地到代码
 
-### 6.1 新增色板
-`ui/theme/ChatColors.kt` 已有 `LightChatPalette` / `DarkChatPalette`。新增一套 **Porcelain** 覆盖层：
+### 6.1 当前色板
+`ui/theme/PorcelainPalette.kt` 已定义 `PorcelainLightPalette`、`PorcelainDarkPalette`
+及 `porcelainColorScheme(dark)`，基于 `ui/theme/ChatColors.kt` 的 `ChatPalette`。
+本节仅列关键槽位；完整字段和 M3 配对以源码为准，不再保留会误导实现的旧建议代码：
+
 ```kotlin
-// 建议新增 ui/theme/PorcelainPalette.kt
-val PorcelainLight = ChatPalette(
-    isDark = false,
-    background = Color(0xFFF4F2EC),
-    secondaryBg = Color(0xFFFBFAF6),
-    inputBg = Color(0xFFFBFAF6),
-    inputIconBg = Color(0xFFF5F3EC),
-    inputBorder = Color(0xFFE9E5D9),
-    primaryText = Color(0xFF16343F),
-    secondaryText = Color(0xFF5B6E73),
-    tertiaryText = Color(0xFFA3AFAD),
-    userBubble = Color(0xFFE7EFEC),
-    toolBg = Color(0xFFFBFAF6),
-    toolBorder = Color(0xFFE9E5D9),
-    separator = Color(0xFFEFECE1),
-    sendButtonFill = Color(0xFF1E434E),
-    link = Color(0xFF2E7A82),
-    // …
-)
-val PorcelainDark = PorcelainLight.copy(
-    isDark = true,
-    background = Color(0xFF101719),
-    secondaryBg = Color(0xFF182124),
-    inputBg = Color(0xFF182124),
-    primaryText = Color(0xFFE8EFEE),
-    secondaryText = Color(0xFF9BB0B1),
-    tertiaryText = Color(0xFF64787C),
-    userBubble = Color(0xFF1C2E33),
-    toolBg = Color(0xFF182124),
-    toolBorder = Color(0xFF253033),
-    separator = Color(0xFF1F2A2D),
-    sendButtonFill = Color(0xFF6FC7C9),
-    link = Color(0xFF6FC7C9),
-)
+// PorcelainLightPalette
+primaryText = PorcelainColors.ink          // #16343F
+secondaryText = PorcelainColors.slate      // #5B6E73
+tertiaryText = PorcelainColors.auxiliary    // #55686D
+disabledText = PorcelainColors.mistFaint    // #A3AFAD，禁用态
+link = PorcelainColors.tealText            // #276B73
+thinking = PorcelainColors.tealText
+
+// PorcelainDarkPalette
+primaryText = PorcelainColors.moon         // #E8EFEE
+secondaryText = PorcelainColors.moonSecondary // #8A9B9E
+tertiaryText = PorcelainColors.moonAuxiliary // #8A9B9E
+disabledText = PorcelainColors.moonMist     // #64787C，禁用态
+link = PorcelainColors.tide                // #6FC7C9
+thinking = PorcelainColors.tide
 ```
 
 ### 6.2 主题枚举
-`AppearanceScreen` 里主题选项增加一项 `Porcelain`（显示名「瓷羽」），跟现有浅/深/跟随系统正交：
-- 材质轴：`System / Porcelain`
-- 明暗轴：`Light / Dark / Follow system`
+`AppearanceScreen` 已提供独立的材质选择（瓷羽显示名「瓷羽」），跟浅/深/跟随系统正交：
+- 材质轴：`default / porcelain`（`surface_style`）
+- 明暗轴：`Light / Dark / Follow system`（`theme_mode`）
+
+`PorcelainStyle` 检查合法取值；`Theme.kt` 显式提供 `LocalPorcelainStyle`，所有瓷羽
+布局分支读取此标识，不再靠背景色与 bone/night 相等判定，避免 260ms 插值期间身份丢失。
 
 不要塞成第四个「明暗」选项，否则用户选夜间会丢掉瓷羽。
 
@@ -183,13 +193,16 @@ val PorcelainDark = PorcelainLight.copy(
 若要严格一致，把 `NotoSerifCJK-Regular/Bold.otf` 放 `res/font/`，`FontFamily(Font(R.font.noto_serif_cjk))`。
 **只在 3 处使用**：页面标题、统计数字、设置页标题。
 
-### 6.4 接入点（按改动量从小到大）
-1. `ui/theme/Theme.kt` → 增加 Porcelain 的 Material3 `ColorScheme` 映射（surface/primary/outline 等）
-2. `ui/theme/ChatColors.kt` → 新增上面两个 palette，`MinisTheme` 里按材质+明暗选择
-3. `ui/chat/ChatScreen.kt` 顶栏 → 换成「微标 + 衬线标题 + 模型副行」三行结构（现在是左对齐标题 + 模型行，结构接近，只改排版与字色）
-4. `ui/chat/ChatHistoryDrawer.kt` → 头部换双按钮 + 搜索框 + 分组横线 + 统计条
-5. `ui/settings/SettingsComponents.kt` → `SettingsSection` 的分组标题加发丝横线；`SettingsRow` 图标块改 29dp 圆角方块 + 功能色
-6. 背景水印：在聊天区 `Box` 里叠一个 `Image`（海鸥前景 PNG，`alpha = 0.04f`，`Modifier.rotate(-7f)`），**不要**用矢量重绘
+### 6.4 当前已补齐的 UI 接线（非截图验收）
+1. `Theme.kt` / `PorcelainTransitions.kt`：ChatPalette 与 M3 同一 260ms 颜色插值，显式材质标识与颜色值分离；默认材质自身保留即时明暗切换。
+2. `ChatScreen.kt`：CONVERSATION 微标、衬线会话标题与模型副行；瓷羽顶栏 84dp 起随 fontScale 扩展，非瓷羽维持 68dp。输入卡以独立 0.5dp / 20dp 圆角 border 接在绘制后、内容 padding 前，避免不透明状态内容覆盖描边。
+3. `ChatUserMessageUI.kt`：瓷羽气泡最大 74% 宽，非排队气泡增加 0.5dp 描边；保留 16/16/4/16 圆角及 15/10 内边距，排队虚线保留原处理，默认材质仍为 80% 最大宽。
+4. `ChatHistoryDrawer.kt`：RikkaMinis 微标、衬线「会话」、真实可见会话数与最近更新时间副行；新建/搜索双按钮最小 48dp。紧凑搜索用 `BasicTextField`，视觉最小 32dp 并可随字体增长，聚焦外层及清除按钮保持 48dp；选中行卡面、0.5dp 描边和独立 5dp 圆点；分组微标/横线。底部用真实会话/消息数，不伪造智能体数或 token 用量。
+5. `SettingsScreen.kt` 与 `SettingsComponents.kt`：主设置页 PREFERENCES、衬线标题，通用设置标题同样接入；分组微标/0.5dp 横线，16dp 卡片与 0.5dp 描边；29dp / 9dp 圆角图标块按原色相映射瓷青/石板/藕紫/砂金专用日夜色，不再统一原色 13% alpha。夜间图标实际石板 `#ADC2C5`、藕紫 `#C2A0B8`、砂金 `#D2A06A`，与 §1 原稿图标配色需区分。
+6. `PorcelainWatermark.kt`：`Image` 读取 `drawable-nodpi/porcelain_gull_watermark.png` 原 P2 前景裁切像素，非 Canvas/矢量重绘；按主文字色 tint、`contentDescription = null`、旋转 -7°。默认宽 128dp、宽高比 865:741；聊天日 0.04 / 夜 0.048。抽屉当前也显式传入 **128dp**，日 0.07 / 夜 0.05。原设计 128×108dp 是示意，当前按像素原比例得到约 109.7dp 高。
+
+原设计里的统计三联条是示例对话内容而非固定 UI，不硬编码样例单测/守卫/资源数量。
+本节说明源码中实际接线，不声明所有设计动效、间距或默认主题均已逐像素验证。
 
 ### 6.5 不要动
 - 导航图、路由、`AppNavigation`
@@ -199,7 +212,24 @@ val PorcelainDark = PorcelainLight.copy(
 
 ---
 
-## 7. 交付物
+## 7. 验证状态与交付物
+
+### 验证状态
+
+- 当前 **11 项 `PorcelainPaletteTest` + 8 项 `PorcelainLayoutWiringTest` = 19 项**。
+  前者验证静态色板算法、承载面、M3 配对及默认全字段快照等；后者是注释处理与源码接线守卫，
+  覆盖显式材质、聊天/设置/抽屉、搜索触控区、PNG 水印及 260ms 色槽映射。
+- 本地验证为 **Compose 桩环境及源码检查**，不是真实 Android/Compose 编译，
+  不等于实际布局测量、触控/焦点交互测试或截图验收，不将 19 项覆盖描述成完整界面验收。
+- 首笔源码提交 `6bc7b5ef` 的 CI run **47716301728 进行中，未有通过结论**。
+  文档与抽屉尺寸补正尚待追加提交，最终 head 需重新触发 CI；旧分支的成功记录、
+  首笔提交的结果都不能代替最终 head 验证，不声明 Android 编译、instrumented 测试、
+  APK 构建或签名校验已通过。
+- 仍需真实 Android 构建、运行时与截图/真机核对：字号缩放、截断、48dp 触控区、
+  搜索/清除焦点行为、水印视觉占位与长对话干扰、夜间功能图标观感和 260ms 过渡。
+  不再使用「全部完成」「剩余布局项清空」等验收承诺。
+
+### 设计资产
 
 - 效果图（总览，日夜各三屏）：`index.html`
 - 日间三屏单页：`c_porcelain.html`

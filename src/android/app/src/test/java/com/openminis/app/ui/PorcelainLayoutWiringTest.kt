@@ -109,6 +109,8 @@ class PorcelainLayoutWiringTest {
     @Test fun `drawer header uses real repository facts and draws its watermark`() {
         val drawer = source("ui/chat/ChatHistoryDrawer.kt")
         assertTrue(drawer.contains("PorcelainWatermark("))
+        assertTrue(drawer.contains("width = 128.dp,"))
+        assertTrue(drawer.contains("alphaOverride = if (palette.isDark) 0.05f else 0.07f"))
         assertTrue(drawer.contains("R.string.porcelain_drawer_summary"))
         assertTrue(drawer.contains("visibleSessions.maxOfOrNull { it.updatedAt }"))
         assertTrue(drawer.contains("relativeDate(context, latestUpdate)"))

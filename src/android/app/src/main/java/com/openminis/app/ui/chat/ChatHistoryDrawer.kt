@@ -182,7 +182,7 @@ fun ChatHistoryDrawer(
                 ) {
                     PorcelainWatermark(
                         modifier = Modifier.align(Alignment.TopEnd),
-                        width = 92.dp,
+                        width = 128.dp,
                         alphaOverride = if (palette.isDark) 0.05f else 0.07f,
                     )
                     Column(modifier = Modifier.fillMaxWidth()) {
