@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.openminis.app.R
 import com.openminis.app.config.ChatActionSpec
@@ -624,19 +625,35 @@ private fun DrawerSectionHeader(period: DatePeriod, count: Int) {
             )
             Spacer(modifier = Modifier.width(4.dp))
         }
+        // [porcelain-ui] 瓷羽的分组标题走「微标 + 发丝横线」：字号压到 10sp、
+        // 加字距，横线向右延伸把剩余宽度吃掉，计数落在最右。这是画册扉页的
+        // 排法，跟默认主题的 13sp 半粗标签不是一回事，所以整体分支。
+        val porcelain = LocalChatPalette.current.background == PorcelainColors.bone ||
+            LocalChatPalette.current.background == PorcelainColors.night
         Text(
             text = title,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = if (porcelain) 10.sp else 13.sp,
+            letterSpacing = if (porcelain) 0.12.em else 0.em,
+            fontWeight = if (porcelain) FontWeight.Bold else FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (porcelain) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(1.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
         // [ui-polish-B] Section count, e.g. "Today 3". Derived from the group
         // the caller already has, so it costs nothing — and in a long scrolled
         // drawer it is the only cue telling the user how much sits in a
         // section they have not finished reading. Shown at every count
         // (including 1) so the header reads consistently rather than
         // appearing and disappearing between sections.
-        Spacer(modifier = Modifier.width(5.dp))
+        if (!porcelain) Spacer(modifier = Modifier.width(5.dp))
         Text(
             text = count.toString(),
             fontSize = 12.sp,
