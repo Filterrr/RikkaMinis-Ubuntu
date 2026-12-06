@@ -56,12 +56,41 @@ class SubagentStackRowWiringTest {
 
     @Test
     fun `the expanded stack renders one row per run with its activity`() {
-        assertTrue(row.contains("SubagentStackSummary.order(runs)"))
+        assertTrue(row.contains("SubagentStackSummary.sections(runs)"))
         assertTrue(row.contains("SubagentStackSummary.activity(run)"))
         assertTrue(row.contains("SubagentStackSummary.turnLabel(run)"))
         assertTrue(
-            "the fold row states how many were hidden",
+            "the overflow row states how many were left out",
             row.contains("R.string.subagent_stack_more"),
+        )
+    }
+
+    /**
+     * [feat/subagent-stack-scroll] The expanded list must SCROLL: history was
+     * reachable in the registry (20 retained runs) but the UI folded everything
+     * past three rows into a static line the user could not open.
+     */
+    @Test
+    fun `the expanded list scrolls instead of folding history away`() {
+        assertTrue(
+            "expanded body must be scrollable",
+            row.contains(".verticalScroll(rememberScrollState())"),
+        )
+        assertTrue(
+            "scroll container needs a bounded height",
+            row.contains("heightIn(") && row.contains("EXPANDED_MAX_HEIGHT_DP.dp"),
+        )
+        assertFalse(
+            "the old static fold line is what made history unreachable",
+            row.contains("val shown = ordered.take("),
+        )
+        assertTrue(
+            "finished runs get their own labelled section",
+            row.contains("R.string.subagent_stack_section_finished"),
+        )
+        assertTrue(
+            "live work gets its own labelled section",
+            row.contains("R.string.subagent_stack_section_active"),
         )
     }
 
@@ -126,7 +155,7 @@ class SubagentStackRowWiringTest {
         )
         assertFalse(
             "composition must not write state (that fights the user's tap)",
-            row.contains("expanded = true\n        autoExpand"),
+            row.contains("if (lastKey != expansionKey)"),
         )
     }
 
@@ -153,6 +182,8 @@ class SubagentStackRowWiringTest {
                 "subagent_stack_expand",
                 "subagent_stack_collapse",
                 "subagent_stack_more",
+                "subagent_stack_section_active",
+                "subagent_stack_section_finished",
             )) {
                 assertTrue("$res missing $key", xml.contains("name=\"$key\""))
             }

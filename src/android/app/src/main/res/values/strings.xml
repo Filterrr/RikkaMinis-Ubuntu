@@ -2039,6 +2039,8 @@
     <string name="subagent_stack_failed">failed %1$d</string>
     <string name="subagent_stack_expand">Show subtasks</string>
     <string name="subagent_stack_collapse">Hide subtasks</string>
+    <string name="subagent_stack_section_active">Working now</string>
+    <string name="subagent_stack_section_finished">Finished</string>
     <string name="subagent_stack_more">%1$d more finished</string>
     <string name="subagent_stack_queued_short">queued</string>
     <string name="subagent_stack_queued_waiting_slot">Queued — waiting for a slot</string>

@@ -35,6 +35,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -119,6 +121,10 @@ fun SubagentPromptRow(
     // is what `rememberSaveable` restores, even as runs keep arriving. Writing
     // `expanded` from composition (as an earlier draft did) would be a side
     // effect in composition and would fight the user's tap.
+    // `expansionKey` is a rememberSaveable INPUT: switching chat resets this to
+    // the new chat's default automatically. (Do not "fix" it with an explicit
+    // lastKey comparison — writing state from composition is a side effect and
+    // would fight the user's tap.)
     var expanded by rememberSaveable(expansionKey) { mutableStateOf(counts.active > 0) }
 
     Column(
@@ -136,25 +142,47 @@ fun SubagentPromptRow(
             onToggle = { expanded = !expanded },
         )
         if (expanded) {
-            val ordered = SubagentStackSummary.order(runs)
-            val shown = ordered.take(SubagentStackSummary.COLLAPSED_ROW_LIMIT)
-            val hidden = ordered.size - shown.size
+            // [feat/subagent-stack-scroll] The expanded list SCROLLS. Before
+            // this it took at most three rows and turned the rest into a
+            // static "3 more finished" line — the user could see that history
+            // existed but had no way to reach it. The registry retains up to
+            // 20 runs, so this is the one place they are all readable.
+            val sections = SubagentStackSummary.sections(runs)
+            val visibleRows = sections.sumOf { it.runs.size }
+                .coerceAtMost(SubagentStackSummary.MAX_VISIBLE_ROWS)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 420.dp)
+                    .heightIn(
+                        max = SubagentStackSummary.EXPANDED_MAX_HEIGHT_DP.dp,
+                    )
                     .background(
                         ChatColors.toolCapsuleBg.copy(alpha = if (ChatColors.isDark) 1f else 0.6f),
                         RoundedCornerShape(bottomStart = 11.dp, bottomEnd = 11.dp),
                     )
-                    .border(0.5.dp, ChatColors.toolBorder, RoundedCornerShape(bottomStart = 11.dp, bottomEnd = 11.dp)),
+                    .border(0.5.dp, ChatColors.toolBorder, RoundedCornerShape(bottomStart = 11.dp, bottomEnd = 11.dp))
+                    .verticalScroll(rememberScrollState()),
             ) {
-                shown.forEach { run ->
-                    StackRunRow(run = run, onOpenRun = onOpenRun)
+                var rendered = 0
+                sections.forEach { section ->
+                    if (rendered < visibleRows) {
+                        SectionHeader(
+                            kind = section.kind,
+                            count = section.runs.size,
+                        )
+                    }
+                    for (run in section.runs) {
+                        if (rendered >= visibleRows) break
+                        StackRunRow(run = run, onOpenRun = onOpenRun)
+                        rendered++
+                    }
                 }
-                if (hidden > 0) {
+                if (rendered < sections.sumOf { it.runs.size }) {
                     Text(
-                        text = stringResource(R.string.subagent_stack_more, hidden),
+                        text = stringResource(
+                            R.string.subagent_stack_more,
+                            sections.sumOf { it.runs.size } - rendered,
+                        ),
                         fontSize = 10.5.sp,
                         color = ChatColors.secondaryText,
                         modifier = Modifier
@@ -164,6 +192,54 @@ fun SubagentPromptRow(
                 }
             }
         }
+    }
+}
+
+/**
+ * Section label inside the scrollable stack: "Working now" / "Finished".
+ *
+ * [feat/subagent-stack-scroll] Only rendered when that section is non-empty,
+ * and only when there is more than one section — a single-section list needs
+ * no label telling the user what they can already see.
+ */
+@Composable
+private fun SectionHeader(kind: SubagentStackSummary.SectionKind, count: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 11.dp, end = 11.dp, top = 8.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = stringResource(
+                when (kind) {
+                    SubagentStackSummary.SectionKind.ACTIVE -> R.string.subagent_stack_section_active
+                    SubagentStackSummary.SectionKind.FINISHED -> R.string.subagent_stack_section_finished
+                },
+            ),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (kind == SubagentStackSummary.SectionKind.ACTIVE) {
+                SubagentAccent
+            } else {
+                ChatColors.tertiaryText
+            },
+            maxLines = 1,
+        )
+        Text(
+            text = count.toString(),
+            fontSize = 10.sp,
+            fontFamily = FontFamily.Monospace,
+            color = ChatColors.tertiaryText,
+            maxLines = 1,
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(0.5.dp)
+                .background(ChatColors.toolBorder.copy(alpha = 0.6f)),
+        )
     }
 }
 

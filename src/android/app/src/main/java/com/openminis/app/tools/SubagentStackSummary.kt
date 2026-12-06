@@ -235,12 +235,50 @@ object SubagentStackSummary {
         )
     }
 
+    /** Which half of the expanded stack a section is. */
+    enum class SectionKind { ACTIVE, FINISHED }
+
     /**
-     * Rows shown before the tail is folded. Three keeps the block at roughly
-     * one message's height; the folded count is stated on the fold row so
-     * nothing disappears silently.
+     * One section of the expanded stack.
+     *
+     * ACTIVE = running + queued (work that still owes you something);
+     * FINISHED = every terminal run, newest first.
+     *
+     * [feat/subagent-stack-scroll] This split exists because the expanded
+     * list became SCROLLABLE: once it can hold all ~20 retained runs, the
+     * finished ones must be grouped and labelled, or the user scrolling a
+     * long chat cannot tell where "still working" ends and "history" begins.
      */
-    const val COLLAPSED_ROW_LIMIT = 3
+    data class Section(val kind: SectionKind, val runs: List<SubagentRunRegistry.Run>)
+
+    /**
+     * Split the ordered roster into the two display sections. Empty sections
+     * are omitted, so a chat with only finished runs renders no ACTIVE header.
+     */
+    fun sections(runs: List<SubagentRunRegistry.Run>): List<Section> {
+        val ordered = order(runs)
+        val active = ordered.filter { it.isActive }
+        val finished = ordered.filterNot { it.isActive }
+        return buildList {
+            if (active.isNotEmpty()) add(Section(SectionKind.ACTIVE, active))
+            if (finished.isNotEmpty()) add(Section(SectionKind.FINISHED, finished))
+        }
+    }
+
+    /**
+     * Longest scrollable expanded list. The registry already retains at most
+     * [SubagentRunRegistry.MAX_RETAINED_RUNS] (20) runs, so this is not a data
+     * cap — it is a rendering guard: an expanded list that grows without bound
+     * would push the composer off-screen on a phone.
+     */
+    const val MAX_VISIBLE_ROWS = 20
+
+    /**
+     * Height cap for the scrollable list, in dp. Deliberately shorter than the
+     * "420dp" a non-scrolling block used: with scrolling available, a shorter
+     * window keeps chat context visible while still showing ~5 rows.
+     */
+    const val EXPANDED_MAX_HEIGHT_DP = 300
 
     const val ERROR_MAX = 90
     const val SUMMARY_MAX = 90

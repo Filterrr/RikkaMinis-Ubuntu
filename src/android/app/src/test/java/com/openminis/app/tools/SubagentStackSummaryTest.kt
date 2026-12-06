@@ -344,6 +344,62 @@ class SubagentStackSummaryTest {
         assertEquals(listOf("live", "queued", "new-done", "old-done"), ordered.map { it.id })
     }
 
+    // ── sections (the scrollable expanded list) ──────────────────────────
+
+    @Test
+    fun `sections split live work from history`() {
+        val sections = SubagentStackSummary.sections(
+            listOf(
+                run("live", status = SubagentRunRegistry.RunStatus.RUNNING, startedAt = 10L),
+                run("queued", status = SubagentRunRegistry.RunStatus.QUEUED),
+                run("done", status = SubagentRunRegistry.RunStatus.SUCCESS, endedAt = 500L),
+                run("failed", status = SubagentRunRegistry.RunStatus.FAILED, endedAt = 900L),
+            ),
+        )
+        assertEquals(2, sections.size)
+        assertEquals(SubagentStackSummary.SectionKind.ACTIVE, sections[0].kind)
+        assertEquals(listOf("live", "queued"), sections[0].runs.map { it.id })
+        assertEquals(SubagentStackSummary.SectionKind.FINISHED, sections[1].kind)
+        assertEquals(listOf("failed", "done"), sections[1].runs.map { it.id })
+    }
+
+    @Test
+    fun `an empty section is omitted`() {
+        val onlyFinished = SubagentStackSummary.sections(
+            listOf(run("a", status = SubagentRunRegistry.RunStatus.SUCCESS)),
+        )
+        assertEquals(1, onlyFinished.size)
+        assertEquals(SubagentStackSummary.SectionKind.FINISHED, onlyFinished[0].kind)
+
+        val onlyActive = SubagentStackSummary.sections(
+            listOf(run("a", status = SubagentRunRegistry.RunStatus.RUNNING)),
+        )
+        assertEquals(1, onlyActive.size)
+        assertEquals(SubagentStackSummary.SectionKind.ACTIVE, onlyActive[0].kind)
+    }
+
+    @Test
+    fun `a long history is reachable - nothing is dropped by the split`() {
+        val many = (1..18).map {
+            run("r$it", status = SubagentRunRegistry.RunStatus.SUCCESS, endedAt = it.toLong())
+        }
+        val sections = SubagentStackSummary.sections(many)
+        assertEquals(
+            "every run must appear exactly once",
+            many.map { it.id }.toSet(),
+            sections.flatMap { s -> s.runs.map { it.id } }.toSet(),
+        )
+        assertEquals(many.size, sections.sumOf { it.runs.size })
+    }
+
+    @Test
+    fun `the render cap is the registry retention, not a new data limit`() {
+        assertEquals(
+            SubagentRunRegistry.MAX_RETAINED_RUNS,
+            SubagentStackSummary.MAX_VISIBLE_ROWS,
+        )
+    }
+
     // ── localization guard ───────────────────────────────────────────────
 
     /**

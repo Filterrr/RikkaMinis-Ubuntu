@@ -1956,6 +1956,8 @@
     <string name="subagent_stack_failed">失败 %1$d</string>
     <string name="subagent_stack_expand">展开子任务</string>
     <string name="subagent_stack_collapse">收起子任务</string>
+    <string name="subagent_stack_section_active">进行中</string>
+    <string name="subagent_stack_section_finished">已结束</string>
     <string name="subagent_stack_more">还有 %1$d 个已结束</string>
     <string name="subagent_stack_queued_short">排队中</string>
     <string name="subagent_stack_queued_waiting_slot">排队中 — 等待空位</string>
