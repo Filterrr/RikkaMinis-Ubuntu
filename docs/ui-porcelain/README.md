@@ -72,11 +72,29 @@ B1「帆影」）。**只改呈现层**：导航结构、数据层、子智能�
 
 已做反向验证：把主文字改成纯黑后第 4 条失败，证明测试不是空跑。
 
+依赖只有 JUnit 4 + android.jar —— 不用 `kotlin-reflect`（该模块 test 依赖里没有），
+不用 `kotlin-test`，亮度用 `Color.red/green/blue` 而不是 `value`（Compose 的 `value`
+是 ULong，按 Long 处理会在 CI 上类型不匹配）。这三条都是踩出来的，记在这免得再踩。
+
+## CI
+
+`feat/ui-porcelain-seagull` @ `d804c4c` — run **47700329579 success**：
+scan gate 5/5、全量单测、instrumented 编译门、APK 构建与签名校验全绿，
+artifact `RikkaMinis-apk` = **65,178,018 B（62.2 MB）**。
+
+前三次红的真因（都不是设计问题，是实现细节）：
+
+| run | 原因 | 修法 |
+|---|---|---|
+| 47649376970 | `mutableStateOf` / `Icons.Outlined.Palette` 未导入 | 补 import |
+| 47652828151 | 测试用了 `kotlin-reflect` / `kotlin.test`，模块里没有 | 改显式字段清单 |
+| 47698842748 | 亮度按 `Color.value`(ULong) 做 Long 位运算 | 改 `red+green+blue` |
+
 ## 还没做
 
-- 聊天页顶栏的三行结构（微标 + 衬线标题 + 模型副行）尚未接线，当前只是换色板
-- 海鸥水印尚未放进聊天区
+- 海鸥水印尚未放进聊天区（设计稿有，代码里还没叠图）
 - 会话抽屉的双按钮 + 统计条尚未接线
 - 设置行图标块仍是原来的形式，未改成 29dp 圆角方块
+- 聊天区消息间距、统计三联条未接线
 
 这些是纯布局改动，风险低但量大，等这套色板在真机上验过观感再动。
