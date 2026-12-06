@@ -1,4 +1,5 @@
 import androidx.compose.ui.graphics.Color
+import com.openminis.app.ui.theme.ChatPalette
 import com.openminis.app.ui.theme.DarkChatPalette
 import com.openminis.app.ui.theme.LightChatPalette
 import com.openminis.app.ui.theme.PorcelainColors
@@ -18,66 +19,62 @@ import org.junit.Test
  * 一个字段漏填会静默落到 ChatPalette 的默认值，两套皮肤里就有一行颜色对不上，
  * 肉眼极难发现。测试是唯一会喊出来的东西。
  *
- * 不用 kotlin-reflect / kotlin.test：这份工程的 test 依赖里没有它们，靠反射
- * 拿字段列表的方案在 CI 上编译不过（run 47652828151）。改成显式字段清单，
- * 多写二十行，换来零依赖。
+ * 依赖只有 JUnit 4 + android.jar：
+ *   - 不用 kotlin-reflect（工程 test 依赖里没有，run 47652828151 挂这）
+ *   - 不用 kotlin-test（同上）
+ *   - 亮度直接用 Compose 的 [Color.red] / [Color.green] / [Color.blue]，
+ *     不碰 `value` 的 Long/ULong 表示（run 47698842748 挂这）
  */
 class PorcelainPaletteTest {
 
-    /** 色板形状：两边都必须覆盖同一组字段。 */
-    private fun colorFieldNames(p: com.openminis.app.ui.theme.ChatPalette): List<String> = listOf(
-        "background", "secondaryBg", "inputBg", "inputIconBg", "inputIconBorder",
-        "inputBorder", "primaryText", "secondaryText", "tertiaryText", "disabledText",
-        "userBubble", "toolBg", "toolBorder", "toolCapsuleBg", "separator",
-        "sendButton", "sendButtonDisabled", "sendButtonFill", "codeBlockBg", "codeBlockText",
-        "inlineCodeBg", "inlineCodeText", "link", "blockquoteBar", "thinking",
-        "warningBg", "warningText", "tableBorder", "inputShadow", "toastBg",
-        "thumbnailBorder", "sheetHeaderBg", "sheetHeaderBorder", "fabAccent",
-        "success", "error", "terminalThumbBg",
-    ).filter { name ->
-        // 逐个取值，漏了就直接抛，等于断言「字段真实存在」。
-        when (name) {
-            "background" -> p.background
-            "secondaryBg" -> p.secondaryBg
-            "inputBg" -> p.inputBg
-            "inputIconBg" -> p.inputIconBg
-            "inputIconBorder" -> p.inputIconBorder
-            "inputBorder" -> p.inputBorder
-            "primaryText" -> p.primaryText
-            "secondaryText" -> p.secondaryText
-            "tertiaryText" -> p.tertiaryText
-            "disabledText" -> p.disabledText
-            "userBubble" -> p.userBubble
-            "toolBg" -> p.toolBg
-            "toolBorder" -> p.toolBorder
-            "toolCapsuleBg" -> p.toolCapsuleBg
-            "separator" -> p.separator
-            "sendButton" -> p.sendButton
-            "sendButtonDisabled" -> p.sendButtonDisabled
-            "sendButtonFill" -> p.sendButtonFill
-            "codeBlockBg" -> p.codeBlockBg
-            "codeBlockText" -> p.codeBlockText
-            "inlineCodeBg" -> p.inlineCodeBg
-            "inlineCodeText" -> p.inlineCodeText
-            "link" -> p.link
-            "blockquoteBar" -> p.blockquoteBar
-            "thinking" -> p.thinking
-            "warningBg" -> p.warningBg
-            "warningText" -> p.warningText
-            "tableBorder" -> p.tableBorder
-            "inputShadow" -> p.inputShadow
-            "toastBg" -> p.toastBg
-            "thumbnailBorder" -> p.thumbnailBorder
-            "sheetHeaderBg" -> p.sheetHeaderBg
-            "sheetHeaderBorder" -> p.sheetHeaderBorder
-            "fabAccent" -> p.fabAccent
-            "success" -> p.success
-            "error" -> p.error
-            "terminalThumbBg" -> p.terminalThumbBg
-            else -> error("unknown field $name")
-        }
-        true
-    }
+    /** 亮度代理：三通道 0..1 求和，取值范围 0..3。粗粒度比较够用。 */
+    private val Color.luma: Float get() = red + green + blue
+
+    /**
+     * 日间 / 夜间必须覆盖完全相同的字段集。
+     *
+     * 显式列字段而不是反射：这份工程的 test 配置里没有 kotlin-reflect，
+     * 反射版在 CI 上编译不过。多写二十行换来零依赖，值。
+     */
+    private fun colorFieldNames(p: ChatPalette): List<String> = listOf(
+        "background" to p.background,
+        "secondaryBg" to p.secondaryBg,
+        "inputBg" to p.inputBg,
+        "inputIconBg" to p.inputIconBg,
+        "inputIconBorder" to p.inputIconBorder,
+        "inputBorder" to p.inputBorder,
+        "primaryText" to p.primaryText,
+        "secondaryText" to p.secondaryText,
+        "tertiaryText" to p.tertiaryText,
+        "disabledText" to p.disabledText,
+        "userBubble" to p.userBubble,
+        "toolBg" to p.toolBg,
+        "toolBorder" to p.toolBorder,
+        "toolCapsuleBg" to p.toolCapsuleBg,
+        "separator" to p.separator,
+        "sendButton" to p.sendButton,
+        "sendButtonDisabled" to p.sendButtonDisabled,
+        "sendButtonFill" to p.sendButtonFill,
+        "codeBlockBg" to p.codeBlockBg,
+        "codeBlockText" to p.codeBlockText,
+        "inlineCodeBg" to p.inlineCodeBg,
+        "inlineCodeText" to p.inlineCodeText,
+        "link" to p.link,
+        "blockquoteBar" to p.blockquoteBar,
+        "thinking" to p.thinking,
+        "warningBg" to p.warningBg,
+        "warningText" to p.warningText,
+        "tableBorder" to p.tableBorder,
+        "inputShadow" to p.inputShadow,
+        "toastBg" to p.toastBg,
+        "thumbnailBorder" to p.thumbnailBorder,
+        "sheetHeaderBg" to p.sheetHeaderBg,
+        "sheetHeaderBorder" to p.sheetHeaderBorder,
+        "fabAccent" to p.fabAccent,
+        "success" to p.success,
+        "error" to p.error,
+        "terminalThumbBg" to p.terminalThumbBg,
+    ).map { it.first }
 
     @Test
     fun `light and dark palettes expose the same color fields`() {
@@ -92,18 +89,13 @@ class PorcelainPaletteTest {
 
     /**
      * T153 的教训：低亮度屏上相邻层级会被压成一坨黑，用户分不出工具卡和背景。
-     * 用三通道原始值之和当粗粒度亮度代理 —— 不追求感知精确，只要求不同档。
      */
     @Test
     fun `night card sits above the night background`() {
-        val sum: (Color) -> Long = { c ->
-            val v = c.value
-            ((v shr 16) and 0xFF) + ((v shr 8) and 0xFF) + (v and 0xFF)
-        }
         assertNotEquals(PorcelainDarkPalette.secondaryBg, PorcelainDarkPalette.background)
         assertTrue(
             "夜间卡面应比背景亮一档",
-            sum(PorcelainDarkPalette.secondaryBg) > sum(PorcelainDarkPalette.background),
+            PorcelainDarkPalette.secondaryBg.luma > PorcelainDarkPalette.background.luma,
         )
     }
 
@@ -133,9 +125,7 @@ class PorcelainPaletteTest {
             "secondaryBg" to PorcelainLightPalette.secondaryBg,
             "inputBg" to PorcelainLightPalette.inputBg,
         ).forEach { (name, c) ->
-            val v = c.value
-            val luma = ((v shr 16) and 0xFF) + ((v shr 8) and 0xFF) + (v and 0xFF)
-            assertTrue("$name 太暗了，日间应是骨瓷白系", luma > 600)
+            assertTrue("$name 太暗了，日间应是骨瓷白系", c.luma > 2.35f)
         }
     }
 
@@ -163,7 +153,7 @@ class PorcelainPaletteTest {
     /** 默认主题不能被瓷羽污染 —— 没选瓷羽的用户观感必须一字不变。 */
     @Test
     fun `default themes are untouched by porcelain`() {
-        assertEquals(Color.White, LightChatPalette.background)
+        assertEquals(Color(0xFFFFFFFF), LightChatPalette.background)
         assertEquals(Color(0xFF000000), DarkChatPalette.background)
     }
 }
