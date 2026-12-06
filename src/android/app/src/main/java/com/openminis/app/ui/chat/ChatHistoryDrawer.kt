@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +62,8 @@ import com.openminis.app.ui.sessions.groupSessionsByDate
 import com.openminis.app.ui.sessions.relativeDate
 // [ui-contrast] Category accent palette follows the in-app theme.
 import com.openminis.app.ui.theme.ChatColors
+import com.openminis.app.ui.theme.LocalChatPalette
+import com.openminis.app.ui.theme.PorcelainColors
 import kotlinx.coroutines.launch
 
 /**
@@ -162,9 +165,17 @@ fun ChatHistoryDrawer(
                     .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // [porcelain-ui] 瓷羽把抽屉标题换成衬线，跟聊天页的会话名形成
+                // 同一套「页面标题 = 衬线」的层级；默认主题保持 20sp 无衬线粗体。
+                // 用底色判定材质，与 ChatScreen 的判定保持一致（见那边的注释）。
+                val palette = LocalChatPalette.current
+                val porcelain = palette.background == PorcelainColors.bone ||
+                    palette.background == PorcelainColors.night
                 Text(
                     text = stringResource(R.string.app_name),
-                    fontSize = 20.sp,
+                    fontSize = if (porcelain) 22.sp else 20.sp,
+                    lineHeight = if (porcelain) 26.sp else 24.sp,
+                    fontFamily = if (porcelain) FontFamily.Serif else null,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),

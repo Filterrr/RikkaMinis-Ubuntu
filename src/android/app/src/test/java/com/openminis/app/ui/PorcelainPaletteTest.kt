@@ -1,5 +1,4 @@
 import androidx.compose.ui.graphics.Color
-import com.openminis.app.ui.theme.ChatPalette
 import com.openminis.app.ui.theme.DarkChatPalette
 import com.openminis.app.ui.theme.LightChatPalette
 import com.openminis.app.ui.theme.PorcelainColors
@@ -7,11 +6,10 @@ import com.openminis.app.ui.theme.PorcelainDarkPalette
 import com.openminis.app.ui.theme.PorcelainLightPalette
 import com.openminis.app.ui.theme.PorcelainStyle
 import com.openminis.app.ui.theme.porcelainColorScheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.reflect.full.memberProperties
-import kotlin.reflect.jvm.isAccessible
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * 瓷羽色板的硬约束。
@@ -19,24 +17,71 @@ import kotlin.test.assertTrue
  * 这些东西放在测试里而不是注释里，是因为它们都会在「顺手调个颜色」时被破坏：
  * 一个字段漏填会静默落到 ChatPalette 的默认值，两套皮肤里就有一行颜色对不上，
  * 肉眼极难发现。测试是唯一会喊出来的东西。
+ *
+ * 不用 kotlin-reflect / kotlin.test：这份工程的 test 依赖里没有它们，靠反射
+ * 拿字段列表的方案在 CI 上编译不过（run 47652828151）。改成显式字段清单，
+ * 多写二十行，换来零依赖。
  */
 class PorcelainPaletteTest {
 
-    private fun allColors(palette: ChatPalette): Map<String, Long> =
-        ChatPalette::class.memberProperties.mapNotNull { p ->
-            p.isAccessible = true
-            val v = p.get(palette)
-            if (v is Color) p.name to v.value else null
-        }.toMap()
+    /** 色板形状：两边都必须覆盖同一组字段。 */
+    private fun colorFieldNames(p: com.openminis.app.ui.theme.ChatPalette): List<String> = listOf(
+        "background", "secondaryBg", "inputBg", "inputIconBg", "inputIconBorder",
+        "inputBorder", "primaryText", "secondaryText", "tertiaryText", "disabledText",
+        "userBubble", "toolBg", "toolBorder", "toolCapsuleBg", "separator",
+        "sendButton", "sendButtonDisabled", "sendButtonFill", "codeBlockBg", "codeBlockText",
+        "inlineCodeBg", "inlineCodeText", "link", "blockquoteBar", "thinking",
+        "warningBg", "warningText", "tableBorder", "inputShadow", "toastBg",
+        "thumbnailBorder", "sheetHeaderBg", "sheetHeaderBorder", "fabAccent",
+        "success", "error", "terminalThumbBg",
+    ).filter { name ->
+        // 逐个取值，漏了就直接抛，等于断言「字段真实存在」。
+        when (name) {
+            "background" -> p.background
+            "secondaryBg" -> p.secondaryBg
+            "inputBg" -> p.inputBg
+            "inputIconBg" -> p.inputIconBg
+            "inputIconBorder" -> p.inputIconBorder
+            "inputBorder" -> p.inputBorder
+            "primaryText" -> p.primaryText
+            "secondaryText" -> p.secondaryText
+            "tertiaryText" -> p.tertiaryText
+            "disabledText" -> p.disabledText
+            "userBubble" -> p.userBubble
+            "toolBg" -> p.toolBg
+            "toolBorder" -> p.toolBorder
+            "toolCapsuleBg" -> p.toolCapsuleBg
+            "separator" -> p.separator
+            "sendButton" -> p.sendButton
+            "sendButtonDisabled" -> p.sendButtonDisabled
+            "sendButtonFill" -> p.sendButtonFill
+            "codeBlockBg" -> p.codeBlockBg
+            "codeBlockText" -> p.codeBlockText
+            "inlineCodeBg" -> p.inlineCodeBg
+            "inlineCodeText" -> p.inlineCodeText
+            "link" -> p.link
+            "blockquoteBar" -> p.blockquoteBar
+            "thinking" -> p.thinking
+            "warningBg" -> p.warningBg
+            "warningText" -> p.warningText
+            "tableBorder" -> p.tableBorder
+            "inputShadow" -> p.inputShadow
+            "toastBg" -> p.toastBg
+            "thumbnailBorder" -> p.thumbnailBorder
+            "sheetHeaderBg" -> p.sheetHeaderBg
+            "sheetHeaderBorder" -> p.sheetHeaderBorder
+            "fabAccent" -> p.fabAccent
+            "success" -> p.success
+            "error" -> p.error
+            "terminalThumbBg" -> p.terminalThumbBg
+            else -> error("unknown field $name")
+        }
+        true
+    }
 
-    /** 日间 / 夜间必须覆盖完全相同的字段集，否则切主题会有一个颜色不跟随。 */
     @Test
     fun `light and dark palettes expose the same color fields`() {
-        assertEquals(
-            allColors(PorcelainLightPalette).keys,
-            allColors(PorcelainDarkPalette).keys,
-            "两套瓷羽色板必须覆盖同一组字段",
-        )
+        assertEquals(colorFieldNames(PorcelainLightPalette), colorFieldNames(PorcelainDarkPalette))
     }
 
     @Test
@@ -51,21 +96,22 @@ class PorcelainPaletteTest {
      */
     @Test
     fun `night card sits above the night background`() {
-        val sum: (Long) -> Long = { v ->
+        val sum: (Color) -> Long = { c ->
+            val v = c.value
             ((v shr 16) and 0xFF) + ((v shr 8) and 0xFF) + (v and 0xFF)
         }
-        assertTrue(PorcelainDarkPalette.secondaryBg.value != PorcelainDarkPalette.background.value)
+        assertNotEquals(PorcelainDarkPalette.secondaryBg, PorcelainDarkPalette.background)
         assertTrue(
-            sum(PorcelainDarkPalette.secondaryBg.value) > sum(PorcelainDarkPalette.background.value),
             "夜间卡面应比背景亮一档",
+            sum(PorcelainDarkPalette.secondaryBg) > sum(PorcelainDarkPalette.background),
         )
     }
 
-    /** 纯黑压暖白会像一层塑料膜。留下限而不是写死值，防止「顺手调深一点」调回去。 */
+    /** 纯黑压暖白会像一层塑料膜。 */
     @Test
     fun `day primary text is ink not black`() {
-        assertEquals(PorcelainColors.ink.value, PorcelainLightPalette.primaryText.value)
-        assertTrue(PorcelainLightPalette.primaryText.value != 0xFF000000L)
+        assertEquals(PorcelainColors.ink, PorcelainLightPalette.primaryText)
+        assertNotEquals(Color(0xFF000000), PorcelainLightPalette.primaryText)
     }
 
     /**
@@ -75,11 +121,11 @@ class PorcelainPaletteTest {
      */
     @Test
     fun `send fill is distinct from send text token`() {
-        assertTrue(PorcelainLightPalette.sendButtonFill.value != PorcelainLightPalette.sendButton.value)
-        assertTrue(PorcelainDarkPalette.sendButtonFill.value != PorcelainDarkPalette.sendButton.value)
+        assertNotEquals(PorcelainLightPalette.sendButtonFill, PorcelainLightPalette.sendButton)
+        assertNotEquals(PorcelainDarkPalette.sendButtonFill, PorcelainDarkPalette.sendButton)
     }
 
-    /** 日间底色必须真的是浅色；三条主背景都过一遍。 */
+    /** 日间底色必须真的是浅色。 */
     @Test
     fun `light palette background stays warm instead of near black`() {
         listOf(
@@ -89,7 +135,7 @@ class PorcelainPaletteTest {
         ).forEach { (name, c) ->
             val v = c.value
             val luma = ((v shr 16) and 0xFF) + ((v shr 8) and 0xFF) + (v and 0xFF)
-            assertTrue(luma > 600, "$name 太暗了，日间应是骨瓷白系")
+            assertTrue("$name 太暗了，日间应是骨瓷白系", luma > 600)
         }
     }
 
@@ -108,16 +154,16 @@ class PorcelainPaletteTest {
     fun `color scheme mapping uses porcelain accents`() {
         val light = porcelainColorScheme(dark = false)
         val dark = porcelainColorScheme(dark = true)
-        assertEquals(PorcelainColors.teal.value, light.primary.value)
-        assertEquals(PorcelainColors.tide.value, dark.primary.value)
-        assertEquals(PorcelainColors.bone.value, light.background.value)
-        assertEquals(PorcelainColors.night.value, dark.background.value)
+        assertEquals(PorcelainColors.teal, light.primary)
+        assertEquals(PorcelainColors.tide, dark.primary)
+        assertEquals(PorcelainColors.bone, light.background)
+        assertEquals(PorcelainColors.night, dark.background)
     }
 
     /** 默认主题不能被瓷羽污染 —— 没选瓷羽的用户观感必须一字不变。 */
     @Test
     fun `default themes are untouched by porcelain`() {
-        assertEquals(0xFFFFFFFFL, LightChatPalette.background.value)
-        assertEquals(0xFF000000L, DarkChatPalette.background.value)
+        assertEquals(Color.White, LightChatPalette.background)
+        assertEquals(Color(0xFF000000), DarkChatPalette.background)
     }
 }
