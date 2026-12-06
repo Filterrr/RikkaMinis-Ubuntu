@@ -403,6 +403,10 @@ fun SettingsChoiceRow(
     onSelect: () -> Unit,
     leading: (@Composable () -> Unit)? = null,
     showDivider: Boolean = true,
+    // [porcelain-ui] 可选的第二行说明。瓷羽的材质选项光看名字不知道差别，
+    // 加一行副标题成本最低，也不会把这一行撑高到跟 SettingsRow 不一致
+    // （bodyMedium 12sp 行高 16sp，仍在 56dp 最小高度内）。
+    subtitle: String? = null,
 ) {
     Column {
         Row(
@@ -419,12 +423,21 @@ fun SettingsChoiceRow(
                 leading()
                 Spacer(Modifier.width(12.dp))
             }
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (subtitle != null) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 1.dp),
+                    )
+                }
+            }
             if (selected) {
                 Icon(
                     Icons.Default.Check,

@@ -1,0 +1,210 @@
+/* Concept C — 瓷羽 Porcelain Feather
+   Day = bone china. Night = celadon dusk. Same skin, two glazes. */
+.c, .c.night {
+  --paper: #F4F2EC;
+  --card: #FBFAF6;
+  --hair: #E9E5D9;
+  --hair-2: #EFECE1;
+  --ink: #16343F;
+  --ink-2: #2A454E;
+  --ink-3: #93A19F;
+  --ink-4: #A3AFAD;
+  --user-bg: #E7EFEC;
+  --user-line: #DCE7E3;
+  --user-ink: #1B3D48;
+  --accent: #2E7A82;
+  --accent-ink: #24606B;
+  --chip: #F5F3EC;
+  --search: #EDEAE2;
+  --send: #1E434E;
+  --send-ink: #F6F4EE;
+  --ok: #2E7A5E;
+  --warn: #B0724A;
+  --shadow: rgba(22, 52, 63, .4);
+  --pbg: #F4F2EC;
+}
+
+.c.night {
+  --paper: #101719;
+  --card: #182124;
+  --hair: #253033;
+  --hair-2: #1F2A2D;
+  --ink: #E8EFEE;
+  --ink-2: #C6D4D3;
+  --ink-3: #7E9295;
+  --ink-4: #64787C;
+  --user-bg: #1C2E33;
+  --user-line: #273F45;
+  --user-ink: #DCEBEA;
+  --accent: #6FC7C9;
+  --accent-ink: #8ED9DB;
+  --chip: #1B2528;
+  --search: #172023;
+  --send: #6FC7C9;
+  --send-ink: #08252A;
+  --ok: #5FC79F;
+  --warn: #D2A06A;
+  --shadow: rgba(0, 0, 0, .75);
+  --pbg: #101719;
+}
+
+/* ---------------- chat ---------------- */
+.c .topbar {
+  flex: 0 0 auto; padding: 0 20px 12px; position: relative; z-index: 3;
+  display: flex; align-items: flex-start; gap: 10px;
+}
+.c .topbar .menu { flex: 0 0 auto; margin-top: 1px; color: var(--ink-3); }
+.c .topbar .titles { flex: 1; min-width: 0; }
+.c .topbar .titles .k { font-size: 9px; letter-spacing: .22em; color: var(--ink-4); font-weight: 600; }
+.c .topbar .titles .t {
+  font-family: "Noto Serif CJK SC", serif; font-size: 21px; font-weight: 700;
+  letter-spacing: .01em; line-height: 1.22; margin-top: 3px; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.c .topbar .titles .m { font-size: 10.5px; color: var(--ink-3); margin-top: 3px; letter-spacing: .01em; }
+.c .topbar .round {
+  width: 33px; height: 33px; border-radius: 50%; flex: 0 0 33px;
+  background: var(--card); box-shadow: 0 2px 8px -3px var(--shadow), inset 0 0 0 1px var(--hair);
+  display: flex; align-items: center; justify-content: center; color: var(--ink-2);
+}
+
+.c .thread { padding: 0 20px; position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; }
+.c .thread::before {
+  content: ""; position: absolute; left: -20px; right: -20px; top: -30px; height: 360px; pointer-events: none; z-index: -1;
+  background: radial-gradient(70% 60% at 78% 22%, rgba(46,122,130,.07) 0%, transparent 70%);
+}
+.c.night .thread::before {
+  background: radial-gradient(72% 62% at 76% 20%, rgba(111,199,201,.10) 0%, transparent 72%);
+}
+.c .watermark {
+  position: absolute; right: -4px; top: -10px; width: 128px; height: 108px; opacity: .04; pointer-events: none; z-index: 0;
+  transform: rotate(-7deg);
+}
+.c.night .watermark { opacity: .048; }
+.c .watermark svg { width: 100%; height: 100%; display: block; }
+.c .thread > .msg, .c .thread > .day { position: relative; z-index: 1; }
+.c .day { align-self: center; font-size: 9.5px; letter-spacing: .16em; color: var(--ink-4); margin-bottom: 16px; }
+
+.c .msg.user { align-self: flex-end; max-width: 74%; margin-bottom: 16px; }
+.c .msg.user .bubble {
+  background: var(--user-bg); color: var(--user-ink); border-radius: 16px 16px 4px 16px;
+  padding: 10px 14px; font-size: 13px; line-height: 1.6;
+  box-shadow: inset 0 0 0 1px var(--user-line);
+}
+.c .msg.ai { margin-bottom: 4px; }
+.c .msg.ai .who { display: flex; align-items: center; gap: 6px; margin-bottom: 9px; }
+.c .msg.ai .who .mini { width: 15px; height: 15px; opacity: .85; }
+.c .msg.ai .who span { font-size: 9px; letter-spacing: .2em; color: var(--ink-4); font-weight: 700; }
+.c .msg.ai p { font-size: 13px; line-height: 1.75; color: var(--ink-2); }
+.c .msg.ai p + p { margin-top: 9px; }
+.c .msg.ai .big { font-size: 14.5px; line-height: 1.55; color: var(--ink); font-weight: 550; }
+.c .msg.ai .big em { font-style: normal; color: var(--accent); }
+
+.c .split { display: flex; gap: 8px; margin-top: 12px; }
+.c .stat {
+  flex: 1; background: var(--card); border-radius: 12px; padding: 10px 11px;
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.c .stat .n { font-family: "Noto Serif CJK SC", serif; font-size: 19px; font-weight: 700; line-height: 1.1; color: var(--ink); }
+.c .stat .l { font-size: 9.5px; color: var(--ink-3); margin-top: 3px; letter-spacing: .04em; }
+.c .stat.ok .n { color: var(--ok); }
+.c .stat.warn .n { color: var(--warn); }
+
+.c .stack { margin-top: 10px; background: var(--card); border-radius: 14px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--hair); }
+.c .stack .sh { display: flex; align-items: center; gap: 7px; padding: 9px 12px 8px; font-size: 10px; letter-spacing: .1em; color: var(--ink-3); font-weight: 600; }
+.c .stack .sh .n { margin-left: auto; color: var(--ink-3); letter-spacing: 0; font-weight: 600; }
+.c .st { display: flex; align-items: center; gap: 9px; padding: 9px 12px; font-size: 11.5px; }
+.c .st + .st { border-top: 1px solid var(--hair-2); }
+.c .st .dotm { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 6px; background: var(--hair); }
+.c .st.run .dotm { background: var(--accent); box-shadow: 0 0 0 3px rgba(46,122,130,.14); }
+.c.night .st.run .dotm { box-shadow: 0 0 0 3px rgba(111,199,201,.18); }
+.c .st.done .dotm { background: var(--ok); }
+.c .st .nm { font-weight: 600; color: var(--ink); }
+.c .st .act { color: var(--ink-3); font-size: 10.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.c .st .rt { margin-left: auto; font-size: 10px; color: var(--ink-4); font-variant-numeric: tabular-nums; }
+
+.c .composer { flex: 0 0 auto; padding: 12px 16px 4px; position: relative; z-index: 2; }
+.c .cmp {
+  background: var(--card); border-radius: 20px; padding: 12px 13px 10px;
+  box-shadow: 0 12px 30px -20px var(--shadow), inset 0 0 0 1px var(--hair);
+}
+.c .cmp .ph { font-size: 13px; color: var(--ink-4); padding: 1px 3px 11px; }
+.c .cmp .row { display: flex; align-items: center; gap: 5px; }
+.c .chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px;
+  border-radius: 8px; font-size: 10.5px; font-weight: 550; color: var(--ink-3); background: var(--chip);
+}
+.c .chip.on { background: var(--user-bg); color: var(--accent-ink); }
+.c .cmp .send {
+  margin-left: auto; width: 33px; height: 33px; border-radius: 50%;
+  background: var(--send); color: var(--send-ink); display: flex; align-items: center; justify-content: center;
+}
+.c.night .cmp .send { box-shadow: 0 6px 18px -8px rgba(111,199,201,.7); }
+.c .foot { text-align: center; font-size: 9px; color: var(--ink-4); padding: 7px 0 0; letter-spacing: .05em; }
+
+/* ---------------- drawer ---------------- */
+.c .drawer { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--paper); position: relative; }
+.c .drawer .art {
+  position: absolute; right: -8px; top: -12px; width: 128px; height: 108px; opacity: .07; pointer-events: none;
+  transform: rotate(-5deg);
+}
+.c.night .drawer .art { opacity: .05; }
+.c .drawer .art svg { width: 100%; height: 100%; }
+.c .dr-head { padding: 8px 22px 0; position: relative; z-index: 1; }
+.c .dr-head .k { font-size: 9px; letter-spacing: .24em; color: var(--ink-4); font-weight: 600; }
+.c .dr-head h3 { font-family: "Noto Serif CJK SC", serif; font-size: 28px; font-weight: 700; margin-top: 4px; letter-spacing: .02em; color: var(--ink); }
+.c .dr-head .s { font-size: 11px; color: var(--ink-3); margin-top: 5px; }
+.c .dr-actions { display: flex; gap: 8px; margin-top: 15px; }
+.c .dr-actions .b {
+  flex: 1; height: 38px; border-radius: 11px; display: flex; align-items: center; justify-content: center; gap: 7px;
+  font-size: 12px; font-weight: 600; background: var(--card); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--hair);
+}
+.c .dr-actions .b.primary { background: var(--send); color: var(--send-ink); box-shadow: none; }
+.c.night .dr-actions .b.primary { box-shadow: 0 10px 24px -14px rgba(111,199,201,.75); }
+.c .dr-search { margin: 10px 22px 0; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 11px; border-radius: 9px; background: var(--search); color: var(--ink-4); font-size: 11.5px; }
+.c .dr-list { flex: 1; min-height: 0; padding: 6px 14px 0; position: relative; z-index: 1; overflow: hidden; }
+.c .dr-group { display: flex; align-items: center; gap: 8px; padding: 13px 8px 7px; }
+.c .dr-group b { font-size: 9.5px; letter-spacing: .16em; color: var(--ink-4); font-weight: 700; }
+.c .dr-group s { flex: 1; height: 1px; background: var(--hair); text-decoration: none; }
+.c .srow { display: flex; align-items: flex-start; gap: 10px; padding: 9px 8px; border-radius: 10px; }
+.c .srow.active { background: var(--card); box-shadow: inset 0 0 0 1px var(--hair); }
+.c .srow .tx { min-width: 0; flex: 1; }
+.c .srow .ti { font-size: 12.5px; font-weight: 550; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c .srow .sb { font-size: 10px; color: var(--ink-3); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c .srow .tick { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); margin-top: 6px; flex: 0 0 5px; }
+.c .dr-foot { padding: 12px 22px 8px; display: flex; align-items: center; gap: 10px; position: relative; z-index: 1; }
+.c .dr-stat {
+  margin: 0 22px; padding: 12px 0 11px; display: flex; border-top: 1px solid var(--hair); position: relative; z-index: 1;
+}
+.c .dr-stat > div { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.c .dr-stat b { font-family: "Noto Serif CJK SC", serif; font-size: 17px; font-weight: 700; color: var(--ink); line-height: 1; }
+.c .dr-stat span { font-size: 9px; color: var(--ink-4); letter-spacing: .06em; }
+.c .dr-foot .fb { font-size: 10.5px; color: var(--ink-3); letter-spacing: .04em; }
+.c .dr-foot .sp { flex: 1; }
+.c .dr-foot .ver { font-size: 9px; color: var(--ink-4); letter-spacing: .06em; }
+
+/* ---------------- settings ---------------- */
+.c .set-head { padding: 8px 22px 0; }
+.c .set-head .k { font-size: 9px; letter-spacing: .24em; color: var(--ink-4); font-weight: 600; }
+.c .set-head h3 { font-family: "Noto Serif CJK SC", serif; font-size: 28px; font-weight: 700; margin-top: 4px; letter-spacing: .02em; color: var(--ink); }
+.c .set-body { flex: 1; min-height: 0; padding: 14px 16px 0; overflow: hidden; }
+.c .sect { margin-bottom: 15px; }
+.c .sect .lbl { font-size: 9.5px; letter-spacing: .16em; color: var(--ink-4); font-weight: 700; padding: 0 6px 7px; display: flex; align-items: center; gap: 8px; }
+.c .sect .lbl s { flex: 1; height: 1px; background: var(--hair); text-decoration: none; }
+.c .card { background: var(--card); border-radius: 16px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--hair); }
+.c .sr { display: flex; align-items: center; gap: 11px; padding: 11px 13px; }
+.c .sr + .sr { border-top: 1px solid var(--hair-2); }
+.c .sr .tile { width: 29px; height: 29px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex: 0 0 29px; }
+.c .sr .tile svg { width: 15px; height: 15px; }
+.c .sr .tx { flex: 1; min-width: 0; }
+.c .sr .ti { font-size: 12.5px; font-weight: 550; color: var(--ink); }
+.c .sr .sb { font-size: 10px; color: var(--ink-3); margin-top: 2px; }
+.c .sr .chev { color: var(--ink-4); opacity: .7; }
+.c .sr .val { font-size: 11px; color: var(--ink-3); margin-right: 2px; }
+.c .sr .badge { font-size: 9px; font-weight: 700; padding: 2.5px 6.5px; border-radius: 5px; background: var(--user-bg); color: var(--ok); letter-spacing: .02em; }
+.c .set-foot { padding: 6px 22px 8px; text-align: center; font-size: 9px; color: var(--ink-4); letter-spacing: .06em; }
+
+/* night-only finishing touches */
+.c.night .phone { background: #0C1315; }
+.c.night .cmp { box-shadow: 0 18px 36px -24px rgba(0,0,0,.9), inset 0 0 0 1px #273336; }
+.c.night .stat, .c.night .stack, .c.night .card { box-shadow: inset 0 0 0 1px #253033; }

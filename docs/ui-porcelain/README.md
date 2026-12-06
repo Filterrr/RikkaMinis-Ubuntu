@@ -1,0 +1,82 @@
+# 瓷羽 / Porcelain Feather
+
+海鸥主题。灵感来自已定稿的 P2「逸白」图标（骨瓷白底 + 墨蓝灰飞鸟，当前活动变体为
+B1「帆影」）。**只改呈现层**：导航结构、数据层、子智能体逻辑一行没动。
+
+设计稿（本目录直接打开，不需要起服务器）：
+
+- `index.html` — 交付总览，日间三屏 + 夜间三屏
+- `c_porcelain.html` — 日间单页
+- `c_porcelain_night.html` — 夜间单页
+- `a_tidal_white.html` / `b_deep_tide.html` — 落选的两版，留作比较
+- `SPEC.md` — 色板、排版、组件、Compose 接入点的完整规格
+
+## 两轴模型
+
+`theme_mode` 只回答「亮还是暗」。材质回答「用哪套皮」。两者**正交**：
+
+| theme_mode | surface_style | 结果 |
+|---|---|---|
+| 0/1/2 | `default` | 原来的青绿 + iOS 灰，行为与旧版逐像素一致 |
+| 0/1/2 | `porcelain` | 瓷羽日间 / 或瓷羽夜釉 |
+
+为什么不做成「theme_mode = 3」：那会让「瓷羽 + 夜间」变成不可表达的组合，并且所有
+`themeMode == 2` 的暗色判断都会失效。材质单独存一个字符串键 `surface_style`，
+将来加第三种材质是纯增量改动。
+
+## 代码位置
+
+| 文件 | 作用 |
+|---|---|
+| `ui/theme/PorcelainPalette.kt` | 两套 `ChatPalette` + M3 `ColorScheme` 映射 + 所有色值常量 |
+| `ui/theme/PorcelainStyle.kt` | 材质枚举与非法值归一 |
+| `ui/theme/Theme.kt` | `MinisTheme(surfaceStyle = …)` 选择色板 |
+| `ui/settings/AppearanceScreen.kt` | 主题下方的「材质」选择区；`KEY_SURFACE_STYLE` |
+| `ui/settings/SettingsComponents.kt` | `SettingsChoiceRow` 增加可选 `subtitle` |
+| `MainActivity.kt` | 读取偏好并传给 `MinisTheme` |
+
+## 色板要点
+
+- 日间底 `#F4F2EC` 骨瓷白，卡面 `#FBFAF6`，描边 `#E9E5D9`
+- 夜间底 `#101719` 青黛，卡面 `#182124`（比底亮一档，T153 的教训）
+- 强调色：日 `#2E7A82` 墨青 / 夜 `#6FC7C9` 潮青
+- 主文字：日 `#16343F` 深墨（**不是纯黑**，纯黑压暖白像塑料膜）
+- `sendButtonFill` 与 `sendButton` 保持分离 —— 这两个槽位合成一个 token 会打穿文字对比度
+
+对比度（实测）：
+
+| | 日间（对 #F4F2EC） | 夜间（对 #101719） |
+|---|---|---|
+| 主文字 | 11.75:1 | 15.55:1 |
+| 正文 | 9.11:1 | 11.88:1 |
+| 强调 | 4.44:1 | 9.23:1 |
+| 次要 | 4.78:1 | 5.55:1 |
+| 三级 | 2.39:1 ⚠️ | 4.5:1 |
+
+⚠️ 日间三级色只能用于 ≤10sp 的占位符和分组微标，绝不能承载正文。
+这个下限由 `PorcelainPaletteTest` 守着。
+
+## 测试
+
+`PorcelainPaletteTest`（9 例）：
+
+1. 日夜字段集必须一致（漏填字段会静默落到默认值）
+2. `isDark` 标记正确
+3. 夜间卡面亮度高于背景
+4. 日间主文字是深墨不是纯黑
+5. `sendButtonFill ≠ sendButton`
+6. 日间三条背景都够亮
+7. 材质枚举拒绝脏值 / null / 空串
+8. M3 映射使用瓷羽强调色
+9. 默认主题未被污染
+
+已做反向验证：把主文字改成纯黑后第 4 条失败，证明测试不是空跑。
+
+## 还没做
+
+- 聊天页顶栏的三行结构（微标 + 衬线标题 + 模型副行）尚未接线，当前只是换色板
+- 海鸥水印尚未放进聊天区
+- 会话抽屉的双按钮 + 统计条尚未接线
+- 设置行图标块仍是原来的形式，未改成 29dp 圆角方块
+
+这些是纯布局改动，风险低但量大，等这套色板在真机上验过观感再动。
