@@ -2031,6 +2031,25 @@
     <string name="subagent_output_empty">This tool produced no output.</string>
     <string name="subagent_output_running">Running — no output yet.</string>
     <string name="subagent_close">Close</string>
+    <!-- [feat/subagent-stack-row] In-chat sub-agent stack (collapsed line + expanded rows) -->
+    <string name="subagent_stack_title">Subtasks</string>
+    <string name="subagent_stack_running">running %1$d</string>
+    <string name="subagent_stack_queued">queued %1$d</string>
+    <string name="subagent_stack_completed">done %1$d</string>
+    <string name="subagent_stack_failed">failed %1$d</string>
+    <string name="subagent_stack_expand">Show subtasks</string>
+    <string name="subagent_stack_collapse">Hide subtasks</string>
+    <string name="subagent_stack_section_active">Working now</string>
+    <string name="subagent_stack_section_finished">Finished</string>
+    <string name="subagent_stack_more">%1$d more finished</string>
+    <string name="subagent_stack_queued_short">queued</string>
+    <string name="subagent_stack_queued_waiting_slot">Queued — waiting for a slot</string>
+    <string name="subagent_stack_queued_with_wait">Queued — waited %1$s</string>
+    <string name="subagent_stack_waiting_answer">Waiting for your answer</string>
+    <string name="subagent_stack_timed_out">Timed out</string>
+    <string name="subagent_stack_failed_short">Failed</string>
+    <string name="subagent_stack_done_short">Done</string>
+    <string name="subagent_stack_cancelled">Cancelled</string>
 
     <!-- [backup-upstream-1.14] Backup & restore UI strings, from upstream 1.14 -->
 <string name="backup_category_chats">Chats</string>
@@ -2049,6 +2068,8 @@
 <string name="backup_count_chats">%1$d messages · %2$d files · %3$s</string>
 <string name="backup_count_items">%1$d items · %2$s</string>
 <string name="backup_count_providers">%1$d providers · %2$s</string>
+<string name="backup_count_providers_agents">%1$d providers · %2$d sub-agents · %3$s</string>
+<string name="backup_subagents_restored">%1$d sub-agent(s) restored</string>
 <string name="backup_count_providers_rules">%1$d providers · %2$d thinking rules · %3$s</string>
 <string name="backup_count_servers">%1$d servers · %2$s</string>
 <string name="backup_count_skills">%1$d skills · %2$d files · %3$s</string>

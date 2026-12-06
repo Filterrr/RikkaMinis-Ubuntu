@@ -1948,6 +1948,25 @@
     <string name="subagent_output_empty">该工具没有输出。</string>
     <string name="subagent_output_running">运行中——暂无输出。</string>
     <string name="subagent_close">关闭</string>
+    <!-- [feat/subagent-stack-row] 聊天内子智能体堆栈（收起一行 / 展开列表） -->
+    <string name="subagent_stack_title">子任务</string>
+    <string name="subagent_stack_running">运行中 %1$d</string>
+    <string name="subagent_stack_queued">排队 %1$d</string>
+    <string name="subagent_stack_completed">已完成 %1$d</string>
+    <string name="subagent_stack_failed">失败 %1$d</string>
+    <string name="subagent_stack_expand">展开子任务</string>
+    <string name="subagent_stack_collapse">收起子任务</string>
+    <string name="subagent_stack_section_active">进行中</string>
+    <string name="subagent_stack_section_finished">已结束</string>
+    <string name="subagent_stack_more">还有 %1$d 个已结束</string>
+    <string name="subagent_stack_queued_short">排队中</string>
+    <string name="subagent_stack_queued_waiting_slot">排队中 — 等待空位</string>
+    <string name="subagent_stack_queued_with_wait">排队中 — 已等 %1$s</string>
+    <string name="subagent_stack_waiting_answer">等待你回答</string>
+    <string name="subagent_stack_timed_out">已超时</string>
+    <string name="subagent_stack_failed_short">失败</string>
+    <string name="subagent_stack_done_short">已完成</string>
+    <string name="subagent_stack_cancelled">已取消</string>
 
     <!-- [backup-upstream-1.14] backup UI translations -->
 <string name="backup_category_chats">对话</string>
@@ -1966,6 +1985,8 @@
 <string name="backup_count_chats">%1$d 条消息 · %2$d 个文件 · %3$s</string>
 <string name="backup_count_items">%1$d 项 · %2$s</string>
 <string name="backup_count_providers">%1$d 个服务商 · %2$s</string>
+<string name="backup_count_providers_agents">%1$d 个服务商 · %2$d 个子智能体 · %3$s</string>
+<string name="backup_subagents_restored">已恢复 %1$d 个子智能体</string>
 <string name="backup_count_providers_rules">%1$d 个服务商 · %2$d 条思考规则 · %3$s</string>
 <string name="backup_count_servers">%1$d 个服务器 · %2$s</string>
 <string name="backup_count_skills">%1$d 个技能 · %2$d 个文件 · %3$s</string>

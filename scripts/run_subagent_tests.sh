@@ -98,6 +98,7 @@ for f in \
   tools/SubagentArtifactSize.kt \
   tools/SubagentRunRegistry.kt \
   tools/SubagentRunFormat.kt \
+  tools/SubagentStackSummary.kt \
   tools/SubagentContextTokens.kt \
   tools/SubagentCheckpointFormat.kt \
   tools/SubagentRosterHint.kt \
@@ -127,6 +128,7 @@ for f in \
   ui/chat/StopScope.kt \
   tools/SubagentModelChoice.kt \
   backup/BackupFormat.kt \
+  backup/BackupSubAgents.kt \
   tools/SubagentTaskFingerprint.kt \
   tools/SubagentDelegation.kt \
   tools/SubagentPartialRecovery.kt \

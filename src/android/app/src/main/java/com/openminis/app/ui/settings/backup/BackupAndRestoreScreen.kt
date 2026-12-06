@@ -1383,6 +1383,20 @@ private fun RestoreReport(
         SettingsSection(footer = msg) {}
     }
 
+    // [feat/backup-subagents] Say that the user's agents came back.
+    //
+    // They ride in the providers category and used to be invisible: a restore
+    // could bring three agents across and the screen said "8 providers", so a
+    // user who had customized agents had no way to know they survived — and
+    // re-entered them by hand. Only shown when something was actually applied;
+    // a package without agents says nothing.
+    val agentsRestored = prov?.subAgentsRestored ?: 0
+    if (agentsRestored > 0) {
+        SettingsSection(
+            footer = stringResource(R.string.backup_subagents_restored, agentsRestored),
+        ) {}
+    }
+
     Column(Modifier.padding(16.dp)) {
         MinisButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.backup_done))
@@ -1969,6 +1983,12 @@ private fun categoryCountLabel(
         stringResource(
             R.string.backup_count_providers_rules,
             stat.entries, stat.thinkingRules ?: 0, humanBytes(stat.bytes),
+        )
+
+    cat == BackupCategory.PROVIDERS && (stat.subAgents ?: 0) > 0 ->
+        stringResource(
+            R.string.backup_count_providers_agents,
+            stat.entries, stat.subAgents ?: 0, humanBytes(stat.bytes),
         )
 
     cat == BackupCategory.PROVIDERS ->

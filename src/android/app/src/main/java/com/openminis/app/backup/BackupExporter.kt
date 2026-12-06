@@ -481,20 +481,27 @@ class BackupExporter(
         // data/sub_agents.jsonl, the only place iOS reads them from (they left
         // its ProviderConfig). They stay in provider_config.json too, which is
         // what older Android builds restore from.
-        if (exportSubAgents(dataDir, config.subAgents) > 0) {
+        // [feat/backup-subagents] Count them for the manifest, not just the
+        // byte total: "8 providers" alone never told the user their agents
+        // were in the package, so people re-entered them by hand after a
+        // restore that had actually carried them.
+        val agentCount = exportSubAgents(dataDir, config.subAgents)
+        if (agentCount > 0) {
             bytes += File(dataDir, "${BackupSubAgentMapping.FILE_BASE}.jsonl").length()
         }
-        // `entries` is PROVIDERS only. Custom thinking rules ride in this
-        // category (they have no category of their own, and giving them one
-        // would change the cross-platform category set), but adding them to
-        // `entries` made 8 providers + 1 rule read as "9 providers". They are
-        // reported separately instead; the exported DATA is unchanged.
+        // `entries` is PROVIDERS only. Custom thinking rules AND custom sub
+        // agents ride in this category (neither has a category of its own, and
+        // giving them one would change the cross-platform category set), but
+        // adding them to `entries` made 8 providers + 1 rule read as
+        // "9 providers". Both are reported separately instead; the exported
+        // DATA is unchanged.
         return BackupManifest.CategoryStat(
             entries = config.instances.size,
             bytes = bytes,
             encrypted = false,
             includesCredentials = includeCredentials,
             thinkingRules = ruleCount.takeIf { it > 0 },
+            subAgents = agentCount.takeIf { it > 0 },
         )
     }
 

@@ -4613,8 +4613,12 @@ fun ChatScreen(
                     runs = subagentRuns,
                     activeCount = subagentActiveCount,
                     // [feat/subagent-roster-routing] P2-11 — the chat-level
-                    // delegation spend, next to the run pills.
+                    // delegation spend, on the right of the collapsed line.
                     costLabel = subagentCostLabel,
+                    // [feat/subagent-stack-row] Expansion is remembered per
+                    // SESSION: leaving one chat's stack open must not open
+                    // every other chat's.
+                    expansionKey = sessionId,
                     onOpenRun = { runId ->
                         // Live registry flow already published to
                         // ChatSubagentRunsHolder by the SideEffect above —
