@@ -78,9 +78,10 @@ B1「帆影」）。**只改呈现层**：导航结构、数据层、子智能�
 
 ## CI
 
-`feat/ui-porcelain-seagull` @ `d804c4c` — run **47700329579 success**：
+`feat/ui-porcelain-seagull` @ `2a3d636` — run **47704569592 success**：
 scan gate 5/5、全量单测、instrumented 编译门、APK 构建与签名校验全绿，
-artifact `RikkaMinis-apk` = **65,178,018 B（62.2 MB）**。
+artifact `RikkaMinis-apk` = **65,181,310 B（62.2 MB）**。
+（前一版色板提交 `d804c4c` 的 run 47700329579 同样 success，65,178,018 B。）
 
 前三次红的真因（都不是设计问题，是实现细节）：
 
