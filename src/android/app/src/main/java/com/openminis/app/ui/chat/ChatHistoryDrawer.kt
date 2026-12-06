@@ -2,6 +2,7 @@ package com.openminis.app.ui.chat
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -66,7 +69,9 @@ import com.openminis.app.ui.sessions.relativeDate
 // [ui-contrast] Category accent palette follows the in-app theme.
 import com.openminis.app.ui.theme.ChatColors
 import com.openminis.app.ui.theme.LocalChatPalette
+import com.openminis.app.ui.theme.LocalPorcelainStyle
 import com.openminis.app.ui.theme.PorcelainColors
+import com.openminis.app.ui.theme.PorcelainWatermark
 import kotlinx.coroutines.launch
 
 /**
@@ -160,32 +165,76 @@ fun ChatHistoryDrawer(
     // [porcelain-ui] 抽屉的材质判定提到函数作用域，标题 / 双按钮 / 统计条三处
     // 共用。默认主题下这三个块全部不渲染，抽屉还是原来那副样子。
     val palette = LocalChatPalette.current
-    val porcelain = palette.background == PorcelainColors.bone ||
-        palette.background == PorcelainColors.night
+    val porcelain = LocalPorcelainStyle.current
+    val context = LocalContext.current
+    val latestUpdate = visibleSessions.maxOfOrNull { it.updatedAt }
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
 
     ModalDrawerSheet(
         modifier = Modifier.width(300.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Header: bare app title — all actions live at the bottom.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // [porcelain-ui] 瓷羽把抽屉标题换成衬线，跟聊天页的会话名形成
-                // 同一套「页面标题 = 衬线」的层级；默认主题保持 20sp 无衬线粗体。
-                Text(
-                    text = stringResource(R.string.app_name),
-                    fontSize = if (porcelain) 22.sp else 20.sp,
-                    lineHeight = if (porcelain) 26.sp else 24.sp,
-                    fontFamily = if (porcelain) FontFamily.Serif else null,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
+            if (porcelain) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp),
+                ) {
+                    PorcelainWatermark(
+                        modifier = Modifier.align(Alignment.TopEnd),
+                        width = 92.dp,
+                        alphaOverride = if (palette.isDark) 0.05f else 0.07f,
+                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "RikkaMinis",
+                            fontSize = 10.sp,
+                            letterSpacing = 0.12.em,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.secondaryText,
+                        )
+                        Text(
+                            text = stringResource(R.string.porcelain_drawer_title),
+                            fontSize = 21.sp,
+                            lineHeight = 26.sp,
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.primaryText,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        Text(
+                            text = if (latestUpdate != null) {
+                                stringResource(
+                                    R.string.porcelain_drawer_summary,
+                                    visibleSessions.size,
+                                    relativeDate(context, latestUpdate),
+                                )
+                            } else {
+                                "${visibleSessions.size} ${stringResource(R.string.drawer_stat_sessions)}"
+                            },
+                            fontSize = 11.sp,
+                            color = palette.secondaryText,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            } else {
+                // Default material keeps its original bare app-name header.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        fontSize = 20.sp,
+                        lineHeight = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
             // [porcelain-ui] 双按钮：新建（主操作，实心）+ 搜索（次操作，描边）。
@@ -201,10 +250,11 @@ fun ChatHistoryDrawer(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .height(38.dp)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(11.dp))
                             .background(MaterialTheme.colorScheme.primary)
-                            .clickable { onNewChat() },
+                            .clickable { onNewChat() }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
@@ -225,10 +275,12 @@ fun ChatHistoryDrawer(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .height(38.dp)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(11.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .clickable { searchFocus.requestFocus() },
+                            .border(0.5.dp, palette.inputBorder, RoundedCornerShape(11.dp))
+                            .clickable { searchFocus.requestFocus() }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
@@ -249,49 +301,121 @@ fun ChatHistoryDrawer(
                 }
             }
 
-            // [feat-drawer-search] Search field between the header and the
-            // draft row. Uses OutlinedTextField (single line, compact) so
-            // IME composition behaves; the clear affordance resets to the
-            // grouped view.
-            androidx.compose.material3.OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                singleLine = true,
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.drawer_search_hint),
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // Porcelain uses a real compact editor: 32dp is a visual minimum,
+            // not a forced OutlinedTextField height. Text/padding can grow with
+            // font scale; the surrounding focus target and clear button are 48dp.
+            if (porcelain) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp)
+                        .heightIn(min = 48.dp)
+                        .clickable { searchFocus.requestFocus() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                            color = palette.primaryText,
+                        ),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.primaryText),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(searchFocus),
+                        decorationBox = { innerTextField ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 32.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (palette.isDark) PorcelainColors.nightSearch else PorcelainColors.search)
+                                    .border(0.5.dp, palette.inputBorder, RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = palette.secondaryText,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Box(modifier = Modifier.weight(1f)) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            text = stringResource(R.string.drawer_search_hint),
+                                            fontSize = 13.sp,
+                                            lineHeight = 20.sp,
+                                            color = palette.secondaryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                                if (searchQuery.isNotEmpty()) Spacer(Modifier.width(32.dp))
+                            }
+                        },
                     )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
+                        IconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier.align(Alignment.CenterEnd).size(48.dp),
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = stringResource(R.string.action_cancel),
                                 modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = palette.secondaryText,
                             )
                         }
                     }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)
-                    // [porcelain-ui] 让「搜索」按钮能把焦点打到这里。
-                    .focusRequester(searchFocus),
-                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
-                shape = RoundedCornerShape(12.dp),
-            )
+                }
+            } else {
+                // Default material retains its original OutlinedTextField.
+                androidx.compose.material3.OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.drawer_search_hint),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.action_cancel),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)
+                        .focusRequester(searchFocus),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
+                    shape = RoundedCornerShape(12.dp),
+                )
+            }
 
             // [composer-draft-v1] Persistent unsent-draft entry. Click resumes
             // the draft session; long-press discards it. Shown above the
@@ -628,8 +752,7 @@ private fun DrawerSectionHeader(period: DatePeriod, count: Int) {
         // [porcelain-ui] 瓷羽的分组标题走「微标 + 发丝横线」：字号压到 10sp、
         // 加字距，横线向右延伸把剩余宽度吃掉，计数落在最右。这是画册扉页的
         // 排法，跟默认主题的 13sp 半粗标签不是一回事，所以整体分支。
-        val porcelain = LocalChatPalette.current.background == PorcelainColors.bone ||
-            LocalChatPalette.current.background == PorcelainColors.night
+        val porcelain = LocalPorcelainStyle.current
         Text(
             text = title,
             fontSize = if (porcelain) 10.sp else 13.sp,
@@ -642,7 +765,7 @@ private fun DrawerSectionHeader(period: DatePeriod, count: Int) {
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(1.dp)
+                    .height(0.5.dp)
                     .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -684,21 +807,46 @@ private fun DrawerSessionRow(
     val timeText = remember(session.updatedAt, ctx) { relativeDate(ctx, session.updatedAt) }
     val activeSessions by SessionActivityTracker.activeSessions.collectAsState()
     val isActive = session.id in activeSessions
+    val porcelain = LocalPorcelainStyle.current
+    val palette = LocalChatPalette.current
+    val selectedShape = RoundedCornerShape(12.dp)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(selectedShape)
             .background(
-                if (selected) MaterialTheme.colorScheme.secondaryContainer
-                else androidx.compose.ui.graphics.Color.Transparent,
+                when {
+                    selected && porcelain -> palette.secondaryBg
+                    selected -> MaterialTheme.colorScheme.secondaryContainer
+                    else -> androidx.compose.ui.graphics.Color.Transparent
+                },
+            )
+            .then(
+                if (selected && porcelain) {
+                    Modifier.border(0.5.dp, palette.inputBorder, selectedShape)
+                } else Modifier,
             )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // Selection belongs to the row, not to the category's running badge.
+        // Keep a 5dp slot across porcelain rows so selecting does not shift text.
+        if (porcelain) {
+            Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .then(
+                        if (selected) Modifier.background(
+                            if (palette.isDark) PorcelainColors.tide else PorcelainColors.teal,
+                            CircleShape,
+                        ) else Modifier,
+                    ),
+            )
+        }
         Box(
             modifier = Modifier
                 .size(34.dp)

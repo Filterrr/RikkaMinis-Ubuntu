@@ -1,6 +1,7 @@
 package com.openminis.app.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
@@ -60,13 +61,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.openminis.app.R
 import com.openminis.app.ui.theme.ChatColors
+import com.openminis.app.ui.theme.LocalChatPalette
+import com.openminis.app.ui.theme.LocalPorcelainStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,10 +117,33 @@ fun SettingsScreen(
     onNetworkClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val porcelain = LocalPorcelainStyle.current
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
+                expandedHeight = if (porcelain) 64.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) else 64.dp,
+                title = {
+                    if (porcelain) {
+                        Column {
+                            Text(
+                                stringResource(R.string.settings_preferences_micro_label),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 9.sp,
+                                letterSpacing = 2.sp,
+                                color = LocalChatPalette.current.secondaryText,
+                            )
+                            Text(
+                                stringResource(R.string.settings_title),
+                                fontFamily = FontFamily.Serif,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 21.sp,
+                                color = LocalChatPalette.current.primaryText,
+                            )
+                        }
+                    } else {
+                        Text(stringResource(R.string.settings_title))
+                    }
+                },
                 // No back arrow: Settings is a top-level surface reached from
                 // the chat-history drawer / bottom nav, so system back gesture
                 // and the bottom navigation bar are the natural return paths.
@@ -361,28 +389,39 @@ private fun SettingsSection(
     footer: String? = null,
     content: @Composable () -> Unit,
 ) {
+    val porcelain = LocalPorcelainStyle.current
+    val palette = LocalChatPalette.current
+    val cardShape = RoundedCornerShape(if (porcelain) 16.dp else 12.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 20.dp),
     ) {
         // Section header
-        Text(
-            text = title.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.5.sp,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
+        if (porcelain) {
+            PorcelainSettingsSectionHeader(title, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        } else {
+            Text(
+                text = title.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.5.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
 
         // Section card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(color = MaterialTheme.colorScheme.surfaceContainerLow),
+                .clip(cardShape)
+                .background(if (porcelain) palette.secondaryBg else MaterialTheme.colorScheme.surfaceContainerLow)
+                .then(
+                    if (porcelain) Modifier.border(0.5.dp, palette.inputBorder, cardShape)
+                    else Modifier,
+                ),
         ) {
             content()
         }
@@ -413,6 +452,8 @@ private fun SettingsItem(
     onClick: () -> Unit,
     showDivider: Boolean = true,
 ) {
+    val porcelain = LocalPorcelainStyle.current
+    val (tileBackground, tileInk) = porcelainSettingsIconColors(iconColor, LocalChatPalette.current.isDark)
     Column {
         Row(
             modifier = Modifier
@@ -421,21 +462,21 @@ private fun SettingsItem(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Colored circle icon (matching iOS settings style)
+            // Porcelain uses a light rounded tile; default keeps the original solid circle.
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(if (porcelain) 29.dp else 30.dp)
                     .background(
-                        color = iconColor,
-                        shape = CircleShape,
+                        color = if (porcelain) tileBackground else iconColor,
+                        shape = if (porcelain) RoundedCornerShape(9.dp) else CircleShape,
                     ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
+                    tint = if (porcelain) tileInk else Color.White,
+                    modifier = Modifier.size(if (porcelain) 15.dp else 16.dp),
                 )
             }
 

@@ -1,5 +1,6 @@
 package com.openminis.app.ui.theme
 
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -158,12 +159,29 @@ fun MinisTheme(
         else -> LightChatPalette
     }
 
+    // Material identity is explicit: interpolated colours cannot identify a skin.
+    // One transition drives every token and starts at its target on cold launch.
+    val transition = updateTransition(SurfaceThemeTarget(porcelain, darkTheme), label = "surfaceTheme")
+    val animatedScheme = animatedMaterialScheme(transition) { target ->
+        when {
+            target.porcelain -> porcelainColorScheme(target.dark)
+            target.dark -> DarkColorScheme
+            else -> LightColorScheme
+        }
+    }
+    val animatedPalette = animatedChatPalette(transition)
+    // Keep the default material's old immediate dark/light switch exactly intact.
+    val porcelainTransition = transition.currentState.porcelain || transition.targetState.porcelain
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = if (porcelainTransition) animatedScheme else colorScheme,
         shapes = MinisShapes,
         typography = typography,
     ) {
-        CompositionLocalProvider(LocalChatPalette provides chatPalette, content = content)
+        CompositionLocalProvider(
+            LocalPorcelainStyle provides porcelain,
+            LocalChatPalette provides if (porcelainTransition) animatedPalette else chatPalette,
+            content = content,
+        )
     }
 }
 

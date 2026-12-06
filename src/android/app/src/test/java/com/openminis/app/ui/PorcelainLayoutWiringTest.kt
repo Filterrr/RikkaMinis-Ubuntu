@@ -1,0 +1,145 @@
+package com.openminis.app.ui
+
+import com.openminis.app.ProductionSources
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Source wiring guards, not screenshots or a substitute for Compose/device tests. */
+class PorcelainLayoutWiringTest {
+    private fun source(path: String): String = stripComments(ProductionSources.read(path))
+
+    // Preserve string literals: a MIME wildcard such as "image/*" is not a comment.
+    private fun stripComments(text: String): String {
+        val out = StringBuilder()
+        var i = 0
+        while (i < text.length) {
+            when {
+                text.startsWith("//", i) -> {
+                    while (i < text.length && text[i] != '\n') i++
+                    out.append(' ')
+                }
+                text.startsWith("/*", i) -> {
+                    var depth = 1
+                    i += 2
+                    while (i < text.length && depth > 0) {
+                        when {
+                            text.startsWith("/*", i) -> { depth++; i += 2 }
+                            text.startsWith("*/", i) -> { depth--; i += 2 }
+                            else -> { if (text[i] == '\n') out.append('\n'); i++ }
+                        }
+                    }
+                    out.append(' ')
+                }
+                text.startsWith("\"\"\"", i) -> {
+                    val end = text.indexOf("\"\"\"", i + 3).let { if (it < 0) text.length else it + 3 }
+                    out.append(text, i, end)
+                    i = end
+                }
+                text[i] == '"' || text[i] == '\'' -> {
+                    val quote = text[i]
+                    out.append(text[i++])
+                    while (i < text.length) {
+                        val ch = text[i++]
+                        out.append(ch)
+                        if (ch == '\\' && i < text.length) out.append(text[i++])
+                        else if (ch == quote) break
+                    }
+                }
+                else -> out.append(text[i++])
+            }
+        }
+        return out.toString()
+    }
+
+    @Test fun `comment stripper preserves MIME strings and handles nested comments`() {
+        val input = "val mime = \"image/*\" // ignore\n/* outer /* nested */ done */ val url = \"https://example.org\""
+        val clean = stripComments(input)
+        assertTrue(clean.contains("\"image/*\""))
+        assertTrue(clean.contains("\"https://example.org\""))
+        assertFalse(clean.contains("ignore"))
+        assertFalse(clean.contains("nested"))
+    }
+
+    @Test fun `material identity does not depend on interpolated colours`() {
+        val theme = source("ui/theme/Theme.kt")
+        assertTrue(theme.contains("LocalPorcelainStyle provides porcelain"))
+        for (path in listOf("ui/chat/ChatScreen.kt", "ui/chat/ChatUserMessageUI.kt",
+            "ui/chat/ChatHistoryDrawer.kt", "ui/settings/SettingsComponents.kt",
+            "ui/settings/SettingsScreen.kt", "ui/theme/PorcelainWatermark.kt")) {
+            val text = source(path)
+            assertTrue(path, text.contains("LocalPorcelainStyle.current"))
+            assertFalse(path, Regex("background\\s*==\\s*PorcelainColors").containsMatchIn(text))
+        }
+    }
+
+    @Test fun `settings main and reusable sections both receive porcelain layout`() {
+        for (path in listOf("ui/settings/SettingsScreen.kt", "ui/settings/SettingsComponents.kt")) {
+            val text = source(path)
+            assertTrue(path, text.contains("FontFamily.Serif"))
+            assertTrue(path, text.contains(".border("))
+            assertTrue(path, text.contains("0.5.dp"))
+            assertTrue(path, text.contains("16.dp"))
+        }
+        assertTrue(source("ui/settings/SettingsScreen.kt").contains("R.string.settings_preferences_micro_label"))
+    }
+
+    @Test fun `chat eyebrow bubble width and composer border are actually wired`() {
+        val chat = source("ui/chat/ChatScreen.kt")
+        assertTrue(chat.contains("R.string.porcelain_conversation_eyebrow"))
+        assertTrue(chat.contains("val composerBorder = ChatColors.inputBorder"))
+        assertTrue(chat.contains("color = composerBorder,"))
+        val drawBehindStart = chat.indexOf(".drawBehind", chat.indexOf("val composerBorder"))
+        val borderStart = chat.indexOf("if (porcelain) Modifier.border(", drawBehindStart)
+        val nextPadding = chat.indexOf(".padding(", borderStart)
+        assertTrue("draw border outside drawBehind and before content padding",
+            drawBehindStart >= 0 && borderStart > drawBehindStart && nextPadding > borderStart)
+        assertFalse("do not paint the border behind opaque status content",
+            chat.contains("android.graphics.Paint.Style.STROKE"))
+        val topBar = chat.substringAfter("val porcelain = LocalPorcelainStyle.current\n            TopAppBar(")
+            .substringBefore("bottomBar =")
+        org.junit.Assert.assertEquals("no duplicated height argument", 1,
+            Regex("expandedHeight\\s*=").findAll(topBar).count())
+        assertTrue(topBar.contains("} else 68.dp,"))
+        val bubble = source("ui/chat/ChatUserMessageUI.kt")
+        assertTrue(bubble.contains("this.maxWidth * if (porcelain) 0.74f else 0.8f"))
+        assertTrue(bubble.contains("if (porcelain && !isQueued) Modifier.border("))
+    }
+
+    @Test fun `drawer header uses real repository facts and draws its watermark`() {
+        val drawer = source("ui/chat/ChatHistoryDrawer.kt")
+        assertTrue(drawer.contains("PorcelainWatermark("))
+        assertTrue(drawer.contains("R.string.porcelain_drawer_summary"))
+        assertTrue(drawer.contains("visibleSessions.maxOfOrNull { it.updatedAt }"))
+        assertTrue(drawer.contains("relativeDate(context, latestUpdate)"))
+        assertTrue(drawer.contains("if (selected && porcelain)"))
+        assertTrue(drawer.contains(".size(5.dp)"))
+    }
+
+    @Test fun `compact search is not a clipped material field`() {
+        val drawer = source("ui/chat/ChatHistoryDrawer.kt")
+        assertTrue(drawer.contains("BasicTextField("))
+        assertTrue(drawer.contains(".focusRequester(searchFocus)"))
+        assertTrue(drawer.contains(".heightIn(min = 48.dp)"))
+        assertFalse(drawer.contains(".height(32.dp)"))
+    }
+
+    @Test fun `watermark is original raster with specified rotation`() {
+        val watermark = source("ui/theme/PorcelainWatermark.kt")
+        assertTrue(watermark.contains("painterResource(R.drawable.porcelain_gull_watermark)"))
+        assertTrue(watermark.contains(".rotate(-7f)"))
+        assertTrue(watermark.contains("contentDescription = null"))
+        assertFalse(watermark.contains("PathParser"))
+    }
+
+    @Test fun `every chat colour is mapped into the same 260ms transition`() {
+        val palette = source("ui/theme/ChatColors.kt").substringBefore("val LightChatPalette")
+        val fields = Regex("val (\\w+): Color").findAll(palette).map { it.groupValues[1] }.toSet()
+        val transition = source("ui/theme/PorcelainTransitions.kt")
+        val mapped = Regex("(\\w+) = transition.colour\\(\"chat\\.").findAll(transition)
+            .map { it.groupValues[1] }.toSet()
+        org.junit.Assert.assertEquals(fields, mapped)
+        assertTrue(transition.contains("tween(260, easing = FastOutSlowInEasing) else snap()"))
+        assertTrue(source("ui/theme/Theme.kt").contains("if (porcelainTransition) animatedPalette else chatPalette"))
+    }
+}

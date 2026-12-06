@@ -12,19 +12,13 @@ import androidx.compose.ui.graphics.Color
  * 两套 palette 就是 80 行。混在一起会让原来那两个「iOS 对齐」的 palette 变
  * 得难读，也说不清哪些值是瓷羽专有的。
  *
- * 对比度（WCAG，实测见 docs/ui/porcelain.md）：
- *   日间  primaryText #16343F on #F4F2EC = 11.75:1
- *         body        #2A454E on #F4F2EC =  9.11:1
- *         accent      #2E7A82 on #F4F2EC =  4.44:1  （仅图标 / ≥14sp 半粗）
- *         secondary   #5B6E73 on #F4F2EC =  4.78:1
- *         tertiary    #93A19F on #F4F2EC =  2.39:1  （仅 ≤10sp 辅助标签）
- *   夜间  primaryText #E8EFEE on #101719 = 15.55:1
- *         body        #C6D4D3 on #101719 = 11.88:1
- *         accent      #6FC7C9 on #101719 =  9.23:1
+ * 可读性：正文及辅助文字一律按 WCAG AA 普通文字 ≥4.5:1 校验，
+ * 不存在「≤10sp 辅助标签豁免」；小字同样必须达标。实测由
+ * PorcelainPaletteTest 使用 sRGB 线性化及 alpha 合成，覆盖背景、卡面、
+ * 输入框、工具卡和用户气泡，而非只检查主背景。
  *
- * [porcelain-tertiary-guard] 日间 tertiary 只有 2.39:1，这不是手滑：iOS 那套
- * 也是 30% alpha 的系统色。它出现的地方只有占位符、分组微标和分隔标题，全部
- * ≤10sp。任何正文级文本必须用 secondaryText 起步。
+ * mist / mistFaint / moonMist 和原始 teal 保留给装饰、禁用态或非文字图标；
+ * 活跃文字使用 slate / moonSecondary / moonAuxiliary / tealText 等可读色。
  */
 object PorcelainColors {
     // 底
@@ -37,9 +31,11 @@ object PorcelainColors {
     val ink = Color(0xFF16343F)         // 深墨（主文字）
     val inkBody = Color(0xFF2A454E)     // 正文
     val slate = Color(0xFF5B6E73)       // 次要文字
-    val mist = Color(0xFF93A19F)        // 三级 / 辅助
-    val mistFaint = Color(0xFFA3AFAD)   // 占位符
-    val teal = Color(0xFF2E7A82)        // 墨青（强调）
+    val mist = Color(0xFF93A19F)        // 装饰 / 禁用态，不能用于活跃文字
+    val mistFaint = Color(0xFFA3AFAD)   // 禁用文字
+    val auxiliary = Color(0xFF55686D)  // 辅助文字，含瓷青气泡上 ≥4.5:1
+    val teal = Color(0xFF2E7A82)        // 墨青（装饰强调 / 图标）
+    val tealText = Color(0xFF276B73)    // 链接及正文强调，含瓷青底 ≥4.5:1
     val tealDeep = Color(0xFF1E434E)    // 主按钮填充
     val tealInk = Color(0xFF24606B)     // 墨青文字（chip 选中）
     val chip = Color(0xFFF5F3EC)
@@ -57,8 +53,11 @@ object PorcelainColors {
     val nightUserLine = Color(0xFF273F45)
     val moon = Color(0xFFE8EFEE)
     val moonBody = Color(0xFFC6D4D3)
-    val moonSlate = Color(0xFF7E9295)
-    val moonMist = Color(0xFF64787C)
+    val moonSlate = Color(0xFF7E9295)   // 装饰灰蓝
+    val moonSecondary = Color(0xFF8A9B9E) // 次要文字，含夜间气泡上 ≥4.5:1
+    val moonAuxiliary = Color(0xFF8A9B9E) // 辅助文字；禁用态仍用 moonMist
+    val moonMist = Color(0xFF64787C)    // 装饰 / 禁用态
+    val nightGold = Color(0xFFD2B37A)   // 夜间 M3 tertiary / onTertiary 配对
     val tide = Color(0xFF6FC7C9)        // 潮青
     val tideInk = Color(0xFF8ED9DB)
     val tideDeep = Color(0xFF08252A)    // 潮青上的字
@@ -75,7 +74,8 @@ object PorcelainColors {
     val tilePlumBg = Color(0xFFF0E9EE)
     val tilePlumInk = Color(0xFF7A5A72)
     val tileSandBg = Color(0xFFF4EEE1)
-    val tileSandInk = Color(0xFF8A6A3B)
+    val tileSandInk = Color(0xFF8A6A3B) // 装饰图标色
+    val sandText = Color(0xFF806034)    // 日间 M3 金色文字，暖沙容器上 ≥4.5:1
     val tileTealBgNight = Color(0xFF173336)
     val tileSlateBgNight = Color(0xFF1A2B2F)
     val tilePlumBgNight = Color(0xFF2B2027)
@@ -96,9 +96,8 @@ val PorcelainLightPalette = ChatPalette(
     inputBorder = PorcelainColors.sand,
     primaryText = PorcelainColors.ink,
     secondaryText = PorcelainColors.slate,
-    // 0xFFA3AFAD 而不是 0x4D3C3C43：瓷羽的「淡」是实色灰绿，不是半透明黑。
-    // 半透明黑落在暖白上会发脏，跟骨瓷的观感正好相反。
-    tertiaryText = PorcelainColors.mistFaint,
+    // 辅助文字也按普通文字 AA 校验；浅灰绿只保留给禁用态。
+    tertiaryText = PorcelainColors.auxiliary,
     disabledText = PorcelainColors.mistFaint,
     userBubble = PorcelainColors.celadon,
     toolBg = PorcelainColors.paper,
@@ -115,9 +114,9 @@ val PorcelainLightPalette = ChatPalette(
     codeBlockText = Color(0xFFDCEFEA),
     inlineCodeBg = PorcelainColors.chip,
     inlineCodeText = Color(0xFF9A5B2E),
-    link = PorcelainColors.teal,
+    link = PorcelainColors.tealText,
     blockquoteBar = Color(0x802E7A82),
-    thinking = PorcelainColors.teal,
+    thinking = PorcelainColors.tealText,
     warningBg = Color(0x14B0724A),
     warningText = Color(0xB316343F),
     tableBorder = PorcelainColors.sand,
@@ -148,8 +147,8 @@ val PorcelainDarkPalette = ChatPalette(
     inputIconBorder = PorcelainColors.nightLine,
     inputBorder = PorcelainColors.nightLine,
     primaryText = PorcelainColors.moon,
-    secondaryText = PorcelainColors.moonSlate,
-    tertiaryText = PorcelainColors.moonMist,
+    secondaryText = PorcelainColors.moonSecondary,
+    tertiaryText = PorcelainColors.moonAuxiliary,
     disabledText = PorcelainColors.moonMist,
     userBubble = PorcelainColors.nightUser,
     toolBg = PorcelainColors.nightCard,
@@ -197,7 +196,7 @@ fun porcelainColorScheme(dark: Boolean) = if (dark) {
         onSecondary = PorcelainColors.night,
         secondaryContainer = PorcelainColors.tileSlateBgNight,
         onSecondaryContainer = PorcelainColors.moon,
-        tertiary = PorcelainColors.tileSandInk,
+        tertiary = PorcelainColors.nightGold,
         onTertiary = PorcelainColors.night,
         tertiaryContainer = PorcelainColors.tileSandBgNight,
         onTertiaryContainer = PorcelainColors.nightWarning,
@@ -219,7 +218,7 @@ fun porcelainColorScheme(dark: Boolean) = if (dark) {
     )
 } else {
     androidx.compose.material3.lightColorScheme(
-        primary = PorcelainColors.teal,
+        primary = PorcelainColors.tealText,
         onPrimary = Color(0xFFFFFFFF),
         primaryContainer = PorcelainColors.tileTealBg,
         onPrimaryContainer = PorcelainColors.tealInk,
@@ -227,10 +226,10 @@ fun porcelainColorScheme(dark: Boolean) = if (dark) {
         onSecondary = Color(0xFFFFFFFF),
         secondaryContainer = PorcelainColors.tileSlateBg,
         onSecondaryContainer = PorcelainColors.ink,
-        tertiary = PorcelainColors.tileSandInk,
+        tertiary = PorcelainColors.sandText,
         onTertiary = Color(0xFFFFFFFF),
         tertiaryContainer = PorcelainColors.tileSandBg,
-        onTertiaryContainer = PorcelainColors.tileSandInk,
+        onTertiaryContainer = PorcelainColors.sandText,
         background = PorcelainColors.bone,
         onBackground = PorcelainColors.ink,
         surface = PorcelainColors.bone,

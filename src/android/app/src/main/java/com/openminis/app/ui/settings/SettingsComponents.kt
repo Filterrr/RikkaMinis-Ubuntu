@@ -1,6 +1,7 @@
 package com.openminis.app.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,12 +37,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.openminis.app.R
 import com.openminis.app.ui.theme.LocalChatPalette
+import com.openminis.app.ui.theme.LocalPorcelainStyle
 import com.openminis.app.ui.theme.PorcelainColors
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -84,13 +87,23 @@ fun SettingsScaffold(
     scrollable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val porcelain = LocalPorcelainStyle.current
     Scaffold(
         topBar = {
             val titleSlot: @Composable () -> Unit = {
-                Text(
-                    title,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                if (porcelain) {
+                    Text(
+                        title,
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 21.sp,
+                    )
+                } else {
+                    Text(
+                        title,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
             val navigationSlot: @Composable () -> Unit = {
                 if (navigation != null) {
@@ -150,6 +163,9 @@ fun SettingsSection(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val porcelain = LocalPorcelainStyle.current
+    val palette = LocalChatPalette.current
+    val cardShape = RoundedCornerShape(if (porcelain) 16.dp else 14.dp)
     // [T-android-settings-ui-md3] Section vertical rhythm normalized to the 4dp
     // grid (fix_android_settings_ui.md #13): 24dp between sections instead of the
     // off-grid 20dp. Applied as top padding so the first section under a TopAppBar
@@ -160,24 +176,30 @@ fun SettingsSection(
             .padding(top = 24.dp),
     ) {
         if (header != null) {
-            Text(
-                text = header.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.5.sp,
-                // [T-android-settings-ui-md3] #5 header→card gap = 8dp (was 6dp,
-                // off-grid). Horizontal stays 32dp to align the header text with
-                // the inset card's content.
-                modifier = Modifier.padding(start = 32.dp, end = 32.dp, bottom = 8.dp),
-            )
+            if (porcelain) {
+                PorcelainSettingsSectionHeader(header, Modifier.padding(start = 32.dp, end = 32.dp, bottom = 8.dp))
+            } else {
+                Text(
+                    text = header.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.5.sp,
+                    // Keep the original default-material header spacing.
+                    modifier = Modifier.padding(start = 32.dp, end = 32.dp, bottom = 8.dp),
+                )
+            }
         }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .clip(cardShape)
+                .background(if (porcelain) palette.secondaryBg else MaterialTheme.colorScheme.surfaceContainerLow)
+                .then(
+                    if (porcelain) Modifier.border(0.5.dp, palette.inputBorder, cardShape)
+                    else Modifier,
+                )
                 // [T-android-settings-ui-md3] #2 give the card a bottom breathing
                 // space so the LAST row isn't flush against the rounded edge.
                 // Rows carry their own vertical padding; this adds the missing
@@ -198,6 +220,59 @@ fun SettingsSection(
                 lineHeight = 16.sp,
             )
         }
+    }
+}
+
+// ─── Porcelain-only settings styling ───────────────────────────────────────────
+
+/** A growing label, followed by a hairline; no fixed height or single-line clipping. */
+@Composable
+internal fun PorcelainSettingsSectionHeader(text: String, modifier: Modifier = Modifier) {
+    val palette = LocalChatPalette.current
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = text.uppercase(),
+            modifier = Modifier.weight(1f, fill = false),
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 1.5.sp,
+            color = palette.secondaryText,
+        )
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.weight(1f).height(0.5.dp).background(palette.inputBorder))
+    }
+}
+
+/** Map the original icon hue to teal / slate / plum / gold, without changing callers. */
+internal fun porcelainSettingsIconColors(source: Color, dark: Boolean): Pair<Color, Color> {
+    val high = maxOf(source.red, source.green, source.blue)
+    val low = minOf(source.red, source.green, source.blue)
+    val delta = high - low
+    val hue = if (delta < 0.001f) 0f else {
+        val sector = when (high) {
+            source.red -> (source.green - source.blue) / delta
+            source.green -> (source.blue - source.red) / delta + 2f
+            else -> (source.red - source.green) / delta + 4f
+        }
+        (sector * 60f + 360f) % 360f
+    }
+    return when {
+        delta < 0.08f ->
+            (if (dark) PorcelainColors.tileSlateBgNight else PorcelainColors.tileSlateBg) to
+                (if (dark) Color(0xFFADC2C5) else PorcelainColors.tileSlateInk)
+        hue >= 245f && hue < 345f ->
+            (if (dark) PorcelainColors.tilePlumBgNight else PorcelainColors.tilePlumBg) to
+                (if (dark) Color(0xFFC2A0B8) else PorcelainColors.tilePlumInk)
+        hue < 75f || hue >= 345f ->
+            (if (dark) PorcelainColors.tileSandBgNight else PorcelainColors.tileSandBg) to
+                (if (dark) PorcelainColors.nightWarning else PorcelainColors.tileSandInk)
+        hue < 195f ->
+            (if (dark) PorcelainColors.tileTealBgNight else PorcelainColors.tileTealBg) to
+                (if (dark) PorcelainColors.tide else PorcelainColors.tileTealInk)
+        else ->
+            (if (dark) PorcelainColors.tileSlateBgNight else PorcelainColors.tileSlateBg) to
+                (if (dark) Color(0xFFADC2C5) else PorcelainColors.tileSlateInk)
     }
 }
 
@@ -267,17 +342,16 @@ fun SettingsRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {
-                // [porcelain-ui] 瓷羽的图标块是「浅底 + 同色线条」，不是「实底 +
-                // 白图标」。深色实方块在骨瓷底上太重，会把整页压成一块块色斑；
-                // 浅染 13% 既能认出这是什么功能，又退到背景里。
-                // 默认主题保持原来的实底白图标，一个像素不改。
-                val porcelain = LocalChatPalette.current.background == PorcelainColors.bone ||
-                    LocalChatPalette.current.background == PorcelainColors.night
+                // Default material keeps its original solid tile and white icon.
+                val porcelain = LocalPorcelainStyle.current
+                val (tileBackground, tileInk) = porcelainSettingsIconColors(
+                    iconColor, LocalChatPalette.current.isDark,
+                )
                 Box(
                     modifier = Modifier
                         .size(if (porcelain) 29.dp else 30.dp)
                         .background(
-                            if (porcelain) iconColor.copy(alpha = 0.13f) else iconColor,
+                            if (porcelain) tileBackground else iconColor,
                             RoundedCornerShape(if (porcelain) 9.dp else 8.dp),
                         ),
                     contentAlignment = Alignment.Center,
@@ -285,7 +359,7 @@ fun SettingsRow(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (porcelain) iconColor else Color.White,
+                        tint = if (porcelain) tileInk else Color.White,
                         modifier = Modifier.size(if (porcelain) 15.dp else 18.dp),
                     )
                 }

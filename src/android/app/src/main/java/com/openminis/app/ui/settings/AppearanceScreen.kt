@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import kotlin.math.roundToInt
 import com.openminis.app.ui.theme.ChatColors
+import com.openminis.app.ui.theme.LocalChatPalette
 import com.openminis.app.ui.theme.PorcelainColors
 import com.openminis.app.ui.theme.PorcelainStyle
 
@@ -293,7 +294,7 @@ fun AppearanceScreen(
                     stringResource(R.string.appearance_surface_porcelain),
                     stringResource(R.string.appearance_surface_porcelain_sub),
                     PorcelainStyle.PORCELAIN,
-                    PorcelainColors.teal,
+                    if (LocalChatPalette.current.isDark) PorcelainColors.tide else PorcelainColors.teal,
                 ),
             )
             surfaceRows.forEachIndexed { idx, row ->

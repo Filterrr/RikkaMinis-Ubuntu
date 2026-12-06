@@ -1,5 +1,10 @@
 package com.openminis.app.ui.theme
 
+import androidx.compose.runtime.compositionLocalOf
+
+/** Explicit material identity: animated background colours are not an identity token. */
+val LocalPorcelainStyle = compositionLocalOf { false }
+
 /**
  * [porcelain-ui] 材质轴上的两个取值。
  *

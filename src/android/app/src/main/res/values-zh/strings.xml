@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="porcelain_conversation_eyebrow">CONVERSATION</string>
+    <string name="settings_preferences_micro_label">PREFERENCES</string>
+    <string name="porcelain_drawer_title">会话</string>
+    <string name="porcelain_drawer_summary">%1$d 段对话 · 最近更新 %2$s</string>
     <string name="app_name">RikkaMinis</string>
     <string name="new_chat">新对话</string>
     <string name="settings">设置</string>
