@@ -270,6 +270,17 @@ data class BackupManifest(
          * saw "9 providers". Counted separately so the UI can name them.
          */
         @SerialName("thinking_rules") val thinkingRules: Int? = null,
+        /**
+         * Providers only: custom sub agents travelling in the same category
+         * (`data/sub_agents.jsonl`).
+         *
+         * [feat/backup-subagents] Same rule as [thinkingRules]: they ride in
+         * `providers` because inventing a category would change the
+         * cross-platform set, but they must not inflate [entries]. Without
+         * this count the user was told "8 providers" and had no way to know
+         * their agents were in the package at all.
+         */
+        @SerialName("sub_agents") val subAgents: Int? = null,
     )
 
     /** §3.4. `maxFileBytes == null` means unlimited — the default. */

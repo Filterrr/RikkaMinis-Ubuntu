@@ -80,6 +80,15 @@ class BackupImporter(
          */
         var credentialsRestored: Int = 0,
         var credentialsKept: Int = 0,
+        /**
+         * Providers only: custom sub agents applied from `sub_agents.jsonl`.
+         *
+         * [feat/backup-subagents] Counted SEPARATELY from [imported]. The
+         * restore screen reports "N providers restored"; folding agents into
+         * that number made a package with 8 providers and 3 agents claim 11
+         * providers. Named on its own line, like thinking rules.
+         */
+        var subAgentsRestored: Int = 0,
         var failed: String? = null,
     )
 
@@ -836,7 +845,9 @@ class BackupImporter(
         }
         if (agents.isNotEmpty()) {
             val (written, skipped) = repo.restoreBackupSubAgents(agents)
-            report.imported += written
+            // [feat/backup-subagents] NOT added to `imported`: that counter is
+            // the provider count the user reads. Agents get their own line.
+            report.subAgentsRestored += written
             report.skipped += skipped
             AppLogger.info(TAG, "[Restore] sub agents: $written applied, $skipped skipped (local newer, unchanged or same name)")
         }

@@ -128,6 +128,7 @@ for f in \
   ui/chat/StopScope.kt \
   tools/SubagentModelChoice.kt \
   backup/BackupFormat.kt \
+  backup/BackupSubAgents.kt \
   tools/SubagentTaskFingerprint.kt \
   tools/SubagentDelegation.kt \
   tools/SubagentPartialRecovery.kt \

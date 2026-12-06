@@ -2068,6 +2068,8 @@
 <string name="backup_count_chats">%1$d messages · %2$d files · %3$s</string>
 <string name="backup_count_items">%1$d items · %2$s</string>
 <string name="backup_count_providers">%1$d providers · %2$s</string>
+<string name="backup_count_providers_agents">%1$d providers · %2$d sub-agents · %3$s</string>
+<string name="backup_subagents_restored">%1$d sub-agent(s) restored</string>
 <string name="backup_count_providers_rules">%1$d providers · %2$d thinking rules · %3$s</string>
 <string name="backup_count_servers">%1$d servers · %2$s</string>
 <string name="backup_count_skills">%1$d skills · %2$d files · %3$s</string>

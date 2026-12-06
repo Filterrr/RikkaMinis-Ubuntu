@@ -1985,6 +1985,8 @@
 <string name="backup_count_chats">%1$d 条消息 · %2$d 个文件 · %3$s</string>
 <string name="backup_count_items">%1$d 项 · %2$s</string>
 <string name="backup_count_providers">%1$d 个服务商 · %2$s</string>
+<string name="backup_count_providers_agents">%1$d 个服务商 · %2$d 个子智能体 · %3$s</string>
+<string name="backup_subagents_restored">已恢复 %1$d 个子智能体</string>
 <string name="backup_count_providers_rules">%1$d 个服务商 · %2$d 条思考规则 · %3$s</string>
 <string name="backup_count_servers">%1$d 个服务器 · %2$s</string>
 <string name="backup_count_skills">%1$d 个技能 · %2$d 个文件 · %3$s</string>
