@@ -30,6 +30,13 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun PorcelainWatermark(modifier: Modifier = Modifier, width: Dp = 128.dp) {
+    // 先取路径再判材质：早退写在 remember 之前虽然合法，但换肤时同一个
+    // Composable 会在「有 remember」和「没 remember」两种形态之间切换，
+    // 没必要给重组器留这种边界。这三条路径解析一次就一直在。
+    val paths = remember {
+        GULL_PATHS.map { d -> PathParser().parsePathString(d).toPath() }
+    }
+
     val palette = LocalChatPalette.current
     val isPorcelain = palette.background == PorcelainColors.bone ||
         palette.background == PorcelainColors.night
@@ -38,12 +45,6 @@ fun PorcelainWatermark(modifier: Modifier = Modifier, width: Dp = 128.dp) {
     val night = palette.background == PorcelainColors.night
     val ink = if (night) PorcelainColors.moon.copy(alpha = 0.048f)
     else PorcelainColors.ink.copy(alpha = 0.04f)
-
-    // 路径只解析一次，之后每次重组复用。Path 是不可变的绘制数据，反复
-    // 用在 drawPath 里没问题。
-    val paths = remember {
-        GULL_PATHS.map { d -> PathParser().parsePathString(d).toPath() }
-    }
 
     Canvas(
         modifier = modifier
