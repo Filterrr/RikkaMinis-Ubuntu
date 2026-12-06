@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
@@ -42,12 +43,14 @@ import com.openminis.app.ui.settings.KEY_FONT_APP_BASE
 import com.openminis.app.ui.settings.KEY_KEEP_SCREEN_AWAKE
 import com.openminis.app.ui.settings.KEY_LANGUAGE
 import com.openminis.app.ui.settings.KEY_LAUNCH_SESSION
+import com.openminis.app.ui.settings.KEY_SURFACE_STYLE
 import com.openminis.app.ui.settings.KEY_THEME_MODE
 import com.openminis.app.ui.settings.PREF_APPEARANCE
 import com.openminis.app.ui.settings.getAppearancePrefs
 import com.openminis.app.ui.settings.fontScaleForLevel
 import com.openminis.app.ui.settings.keepScreenAwakeEnabled
 import com.openminis.app.ui.theme.MinisTheme
+import com.openminis.app.ui.theme.PorcelainStyle
 
 private const val KEY_CURRENT_CHAT_SESSION_ID = "minis.current_chat_session_id"
 /** [P3-crash-recovery] 进程级持久化的 lastSessionId（独立 prefs 文件，非 savedInstanceState）。
@@ -358,12 +361,23 @@ class MainActivity : ComponentActivity() {
             val prefs = remember { getAppearancePrefs(this) }
             var themeMode by remember { mutableIntStateOf(prefs.getInt(KEY_THEME_MODE, 0)) }
             var appBaseLevel by remember { mutableIntStateOf(prefs.getInt(KEY_FONT_APP_BASE, 0)) }
+            // [porcelain-ui] 材质轴独立于 themeMode。默认 default，老用户升级后
+            // 观感完全不变 —— 只有在外观页主动选「瓷羽」才会换掉整套色板。
+            var surfaceStyle by remember {
+                mutableStateOf(
+                    prefs.getString(KEY_SURFACE_STYLE, PorcelainStyle.DEFAULT)
+                        .takeIf { PorcelainStyle.isValid(it) } ?: PorcelainStyle.DEFAULT,
+                )
+            }
 
             DisposableEffect(prefs) {
                 val listener = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
                     when (key) {
                         KEY_THEME_MODE -> themeMode = sp.getInt(KEY_THEME_MODE, 0)
                         KEY_FONT_APP_BASE -> appBaseLevel = sp.getInt(KEY_FONT_APP_BASE, 0)
+                        KEY_SURFACE_STYLE -> surfaceStyle = sp.getString(
+                            KEY_SURFACE_STYLE, PorcelainStyle.DEFAULT,
+                        ).takeIf { PorcelainStyle.isValid(it) } ?: PorcelainStyle.DEFAULT
                         KEY_KEEP_SCREEN_AWAKE -> applyKeepScreenAwakeFlag(
                             SessionActivityTracker.activeSessions.value.isNotEmpty()
                         )
@@ -413,7 +427,7 @@ class MainActivity : ComponentActivity() {
             // recomposition, so the back stack is untouched.
             val navController = rememberNavController().also { this.navController = it }
 
-            MinisTheme(darkTheme = darkTheme, fontScale = fontScale) {
+            MinisTheme(darkTheme = darkTheme, fontScale = fontScale, surfaceStyle = surfaceStyle) {
 
                 // T166: drive `SessionActivityTracker.setPresent` /
                 // `setAbsent` from the nav back-stack so the foreground

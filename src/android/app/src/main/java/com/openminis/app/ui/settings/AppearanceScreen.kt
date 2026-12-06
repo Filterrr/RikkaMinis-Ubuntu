@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Launch
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.ScreenLockPortrait
 import androidx.compose.material.icons.outlined.Shield
@@ -65,10 +66,16 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import kotlin.math.roundToInt
 import com.openminis.app.ui.theme.ChatColors
+import com.openminis.app.ui.theme.PorcelainColors
+import com.openminis.app.ui.theme.PorcelainStyle
 
 // -- Preference Keys --
 const val PREF_APPEARANCE = "appearance_prefs"
 const val KEY_THEME_MODE = "theme_mode"            // 0=System, 1=Light, 2=Dark
+// [porcelain-ui] 材质轴，跟 theme_mode 正交：明暗管「几点天黑」，材质管「用哪套皮」。
+// 存字符串而不是 Int，是因为将来可能加更多材质（海盐、暮砂…），Int 枚举一扩
+// 就要回头改所有 `themeMode == 2` 这类判断，字符串加一项是纯增量。
+const val KEY_SURFACE_STYLE = "surface_style"      // "default" | "porcelain"
 const val KEY_LAUNCH_SESSION = "launch_session"    // 0=Auto, 1=LastSession, 2=NewChat, 3=Safe
 // iOS-aligned key names — match `@AppStorage("returnKeyBehavior")` and
 // `@AppStorage("keepScreenAwakeDuringTasks")` in ContentView.swift so
@@ -166,6 +173,14 @@ fun AppearanceScreen(
     val prefs = remember { getAppearancePrefs(context) }
 
     var themeMode by remember { mutableIntStateOf(prefs.getInt(KEY_THEME_MODE, 0)) }
+    // [porcelain-ui] 材质开关。读的时候就把脏值归一成 default，避免手工改
+    // prefs 或备份恢复了未来版本的值之后，界面出现一个谁也不认识的选项。
+    var surfaceStyle by remember {
+        mutableStateOf(
+            prefs.getString(KEY_SURFACE_STYLE, PorcelainStyle.DEFAULT)
+                ?.takeIf { PorcelainStyle.isValid(it) } ?: PorcelainStyle.DEFAULT,
+        )
+    }
     var launchSession by remember { mutableIntStateOf(prefs.getInt(KEY_LAUNCH_SESSION, 0)) }
     var returnKeyBehavior by remember { mutableIntStateOf(prefs.getInt(KEY_RETURN_KEY_BEHAVIOR, 0)) }
     var keepScreenAwake by remember { mutableStateOf(prefs.getBoolean(KEY_KEEP_SCREEN_AWAKE, false)) }
@@ -190,6 +205,8 @@ fun AppearanceScreen(
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
                 KEY_THEME_MODE -> themeMode = prefs.getInt(key, 0)
+                KEY_SURFACE_STYLE -> surfaceStyle = prefs.getString(key, PorcelainStyle.DEFAULT)
+                    ?.takeIf { PorcelainStyle.isValid(it) } ?: PorcelainStyle.DEFAULT
                 KEY_LAUNCH_SESSION -> launchSession = prefs.getInt(key, 0)
                 KEY_RETURN_KEY_BEHAVIOR -> returnKeyBehavior = prefs.getInt(key, 0)
                 KEY_KEEP_SCREEN_AWAKE -> keepScreenAwake = prefs.getBoolean(key, false)
@@ -252,6 +269,50 @@ fun AppearanceScreen(
                         )
                     },
                     showDivider = idx < themeRows.size - 1,
+                )
+            }
+        }
+
+        // -- 材质（瓷羽）--
+        // [porcelain-ui] 独立于上面的明暗三选。明暗决定「亮还是暗」，材质决定
+        // 「用哪套皮」，两轴正交才能同时选「瓷羽 + 夜间」。放在明暗正下方，
+        // 是因为用户换肤时的心理顺序就是先明暗后风格。
+        SettingsSection(
+            header = stringResource(R.string.appearance_section_surface),
+            footer = stringResource(R.string.appearance_surface_footer),
+        ) {
+            data class SurfaceRow(val label: String, val sub: String?, val value: String, val tint: Color)
+            val surfaceRows = listOf(
+                SurfaceRow(
+                    stringResource(R.string.appearance_surface_default),
+                    stringResource(R.string.appearance_surface_default_sub),
+                    PorcelainStyle.DEFAULT,
+                    tileTeal,
+                ),
+                SurfaceRow(
+                    stringResource(R.string.appearance_surface_porcelain),
+                    stringResource(R.string.appearance_surface_porcelain_sub),
+                    PorcelainStyle.PORCELAIN,
+                    PorcelainColors.teal,
+                ),
+            )
+            surfaceRows.forEachIndexed { idx, row ->
+                SettingsChoiceRow(
+                    title = row.label,
+                    subtitle = row.sub,
+                    selected = surfaceStyle == row.value,
+                    onSelect = {
+                        surfaceStyle = row.value
+                        prefs.edit().putString(KEY_SURFACE_STYLE, row.value).apply()
+                    },
+                    leading = {
+                        androidx.compose.material3.Icon(
+                            Icons.Outlined.Palette,
+                            contentDescription = null,
+                            tint = row.tint,
+                        )
+                    },
+                    showDivider = idx < surfaceRows.size - 1,
                 )
             }
         }

@@ -138,11 +138,25 @@ private val MinisShapes = Shapes(
 fun MinisTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     fontScale: Float = 1f,
+    // [porcelain-ui] 材质轴。null = 跟随系统 / 默认（青绿 + iOS 灰），
+    // "porcelain" = 瓷羽。跟明暗轴正交，所以「瓷羽 + 夜间」和「默认 + 夜间」
+    // 是四种不同组合，用户可以在外观页分别选。
+    surfaceStyle: String? = null,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val porcelain = surfaceStyle == PorcelainStyle.PORCELAIN
+    val colorScheme = when {
+        porcelain -> porcelainColorScheme(darkTheme)
+        darkTheme -> DarkColorScheme
+        else -> LightColorScheme
+    }
     val typography = scaledTypography(fontScale)
-    val chatPalette = if (darkTheme) DarkChatPalette else LightChatPalette
+    val chatPalette = when {
+        porcelain && darkTheme -> PorcelainDarkPalette
+        porcelain -> PorcelainLightPalette
+        darkTheme -> DarkChatPalette
+        else -> LightChatPalette
+    }
 
     MaterialTheme(
         colorScheme = colorScheme,

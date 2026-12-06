@@ -35,6 +35,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.openminis.app.R
+import com.openminis.app.ui.theme.LocalChatPalette
+import com.openminis.app.ui.theme.PorcelainColors
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -265,17 +267,26 @@ fun SettingsRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {
+                // [porcelain-ui] 瓷羽的图标块是「浅底 + 同色线条」，不是「实底 +
+                // 白图标」。深色实方块在骨瓷底上太重，会把整页压成一块块色斑；
+                // 浅染 13% 既能认出这是什么功能，又退到背景里。
+                // 默认主题保持原来的实底白图标，一个像素不改。
+                val porcelain = LocalChatPalette.current.background == PorcelainColors.bone ||
+                    LocalChatPalette.current.background == PorcelainColors.night
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
-                        .background(iconColor, RoundedCornerShape(8.dp)),
+                        .size(if (porcelain) 29.dp else 30.dp)
+                        .background(
+                            if (porcelain) iconColor.copy(alpha = 0.13f) else iconColor,
+                            RoundedCornerShape(if (porcelain) 9.dp else 8.dp),
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
+                        tint = if (porcelain) iconColor else Color.White,
+                        modifier = Modifier.size(if (porcelain) 15.dp else 18.dp),
                     )
                 }
                 Spacer(Modifier.width(14.dp))
@@ -403,6 +414,10 @@ fun SettingsChoiceRow(
     onSelect: () -> Unit,
     leading: (@Composable () -> Unit)? = null,
     showDivider: Boolean = true,
+    // [porcelain-ui] 可选的第二行说明。瓷羽的材质选项光看名字不知道差别，
+    // 加一行副标题成本最低，也不会把这一行撑高到跟 SettingsRow 不一致
+    // （bodyMedium 12sp 行高 16sp，仍在 56dp 最小高度内）。
+    subtitle: String? = null,
 ) {
     Column {
         Row(
@@ -419,12 +434,21 @@ fun SettingsChoiceRow(
                 leading()
                 Spacer(Modifier.width(12.dp))
             }
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (subtitle != null) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 1.dp),
+                    )
+                }
+            }
             if (selected) {
                 Icon(
                     Icons.Default.Check,

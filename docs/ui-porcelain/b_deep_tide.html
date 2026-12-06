@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>墨潮 · 海鸥 UI 方案 B</title>
+<link rel="stylesheet" href="css/base.css"><link rel="stylesheet" href="css/b.css">
+</head><body class="pres b on-dark">
+<div class="pres-head"><div><div class="pres-eyebrow">CONCEPT B · DEEP TIDE</div><h1>墨潮 <em>／ Deep Tide</em></h1><div class="pres-sub">深色优先的一套：把墨蓝灰海鸥放进深夜海面，紫青的反光和主按钮的微光都从海面往上打。顶部和输入框用极细的内描边代替阴影，代码块和工具卡在这种底上最耐看。</div></div><div class="swatches"><div class="sw"><i style="background:#0C1519"></i><span>深夜</span></div><div class="sw"><i style="background:#122127"></i><span>海面</span></div><div class="sw"><i style="background:#143034"></i><span>浅潮</span></div><div class="sw"><i style="background:#7FD6D6"></i><span>潮光</span></div><div class="sw"><i style="background:#1D2C31"></i><span>暗纹</span></div><div class="sw"><i style="background:#E9F1F1"></i><span>浪白</span></div></div></div><div class="stage"><div class="slot"><div class="cap"><b>01</b><s></s>聊天 · 工具卡与堆栈</div><div class="phone " style=""><div class="statusbar"><span>9:41</span><span class="right"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="wifi"></span><span class="batt"><i></i></span></span></div><div class="screen">
+<div class="topbar">
+  <div class="iconbtn"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div>
+  <div class="brand">
+    <div class="mark"><svg class="bird" viewBox="250 220 580 520" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="bg-b-mark-0" x1="0" y1="0" x2="1" y2=".15"><stop offset="0" stop-color="#6F8187"/><stop offset=".4" stop-color="#374E58"/><stop offset=".69" stop-color="#536971"/><stop offset="1" stop-color="#344C57"/></linearGradient><linearGradient id="bg-b-mark-1" x1="0" y1="0" x2="1" y2=".15"><stop offset="0" stop-color="#536B74"/><stop offset=".4" stop-color="#243D4A"/><stop offset=".69" stop-color="#3C5864"/><stop offset="1" stop-color="#203844"/></linearGradient><linearGradient id="bg-b-mark-2" x1="0" y1="0" x2="1" y2=".15"><stop offset="0" stop-color="#425C69"/><stop offset=".4" stop-color="#203B49"/><stop offset=".69" stop-color="#324F5D"/><stop offset="1" stop-color="#19323E"/></linearGradient></defs><g transform="translate(512 512) scale(1.17) translate(-540 -475)"><path d="M539 526 C621 443 696 360 763 278 C725 421 648 512 557 567 Z" fill="url(#bg-b-mark-0)"/><path d="M487 572 C470 489 423 386 310 267 C437 296 537 386 566 481 L579 544 L538 594 Z" fill="url(#bg-b-mark-1)"/><path d="M309 648 L437 570 C494 554 546 560 590 534 C629 509 644 470 680 464 C703 459 722 467 736 484 L786 499 L735 508 C709 541 678 573 634 594 C574 619 497 620 430 618 L330 677 L343 648 L304 662 Z" fill="url(#bg-b-mark-2)"/></g></svg></div>
+    <div>
+      <div class="name">RikkaMinis</div>
+      <div class="meta"><span class="dot"></span>Opus 4.5 · 空闲 · 上下文 42%</div>
+    </div>
+  </div>
+  <div class="ghost"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></div>
+  <div class="ghost"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></div>
+</div>
+
+<div class="thread">
+  <div class="day">今天 · 21:08</div>
+
+  <div class="msg user" style="opacity:.42"><div class="bubble">把 V2 堆栈行合进去，别动 main</div></div>
+  <div class="msg ai" style="opacity:.5">
+    <p>已在新分支上做完，main 还是 cc07c6eb，没开 PR。</p>
+  </div>
+
+  <div class="msg user"><div class="bubble">跑一遍 subagent 测试，然后把失败的源码守卫列出来</div></div>
+
+  <div class="msg ai">
+    <div class="who"><div class="mini"><svg class="bird" viewBox="250 220 580 520" xmlns="http://www.w3.org/2000/svg"><defs></defs><g transform="translate(512 512) scale(1.17) translate(-540 -475)"><path d="M539 526 C621 443 696 360 763 278 C725 421 648 512 557 567 Z" fill="#6FA9AC"/><path d="M487 572 C470 489 423 386 310 267 C437 296 537 386 566 481 L579 544 L538 594 Z" fill="#6FA9AC"/><path d="M309 648 L437 570 C494 554 546 560 590 534 C629 509 644 470 680 464 C703 459 722 467 736 484 L786 499 L735 508 C709 541 678 573 634 594 C574 619 497 620 430 618 L330 677 L343 648 L304 662 Z" fill="#6FA9AC"/></g></svg></div><span>RIKKAMINIS</span></div>
+    <p>1207 个用例全绿，源码守卫 5/5 过。顺手把 CI 也 trigger 了，等构建完我把 artifact 大小报你。</p>
+
+    <div class="toolcard">
+      <div class="hd"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="4.6" width="17.6" height="14.8" rx="3"/><path d="M7.4 10l2.6 2.4-2.6 2.4M12.8 15h4"/></svg><span class="nm">shell</span><span class="tag">成功 · 3m 12s</span></div>
+      <div class="bd"><span class="k">$</span> sh scripts/run_subagent_tests.sh<br>
+      <span class="ok">OK 1207 tests · scan 5/5</span><br>
+      <span class="k">$</span> gh workflow run build-apk.yml</div>
+    </div>
+
+    <div class="subagents">
+      <div class="sa"><i class="rail"></i><span class="nm">测试审计</span><span class="act">1207 例通过 · 无跳过</span><span class="rt">6 轮</span></div>
+      <div class="sa run"><i class="rail"></i><span class="nm">CI 盯梢</span><span class="act">等待 build-apk 排队…</span><span class="rt">0:24</span></div>
+    </div>
+
+    <p style="margin-top:11px">CI 我已经挂上了，你不用守着。出来结果我直接推到这条会话，<b>失败就把日志尾巴贴上</b>。</p>
+  </div>
+</div>
+
+<div class="composer">
+  <div class="cmp-card">
+    <div class="ph">继续问，或输入 / 调用命令…</div>
+    <div class="row">
+      <span class="chip on"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg> Opus 4.5</span>
+      <span class="chip"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.4V12l3.2 2"/></svg> 42%</span>
+      <span class="chip"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l8.4 4.2-8.4 4.2L3.6 7.8z"/><path d="M3.6 12.2l8.4 4.2 8.4-4.2M3.6 16.2l8.4 4.2 8.4-4.2"/></svg> 快速</span>
+      <div class="send"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></div>
+    </div>
+  </div>
+  <div class="hint">夜间 · 海面模式 · 长按 ↑ 语音</div>
+</div>
+</div><div class="gesture"><i></i></div></div></div><div class="slot"><div class="cap"><b>02</b><s></s>会话抽屉</div><div class="phone " style=""><div class="statusbar"><span>9:41</span><span class="right"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="wifi"></span><span class="batt"><i></i></span></span></div><div class="screen">
+<div class="drawer">
+  <div class="sea"></div>
+  <div class="dr-head">
+    <div class="dr-brand">
+      <div class="mark"><svg class="bird" viewBox="250 220 580 520" xmlns="http://www.w3.org/2000/svg"><defs></defs><g transform="translate(512 512) scale(1.17) translate(-540 -475)"><path d="M539 526 C621 443 696 360 763 278 C725 421 648 512 557 567 Z" fill="#BFE6E4"/><path d="M487 572 C470 489 423 386 310 267 C437 296 537 386 566 481 L579 544 L538 594 Z" fill="#BFE6E4"/><path d="M309 648 L437 570 C494 554 546 560 590 534 C629 509 644 470 680 464 C703 459 722 467 736 484 L786 499 L735 508 C709 541 678 573 634 594 C574 619 497 620 430 618 L330 677 L343 648 L304 662 Z" fill="#BFE6E4"/></g></svg></div>
+      <div><div class="t">RikkaMinis</div><div class="s">Deep Tide</div></div>
+    </div>
+    <div class="newbtn"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg> 新建会话 <span class="k">⌘N</span></div>
+    <div class="dr-search"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.2"/><path d="M16 16l4 4"/></svg> 搜索会话与消息</div>
+  </div>
+  <div class="dr-list"><div class="dr-group">置顶</div><div class="srow active"><div class="sq"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l8.4 4.2-8.4 4.2L3.6 7.8z"/><path d="M3.6 12.2l8.4 4.2 8.4-4.2M3.6 16.2l8.4 4.2 8.4-4.2"/></svg></div><div class="tx"><div class="ti">会话列表与子智能体堆栈</div><div class="sb">还差 CI 一遍复跑</div></div><span class="pin"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l-1 6 4 4H6l4-4-1-6z"/><path d="M12 13v7"/></svg></span></div><div class="dr-group">今天</div><div class="srow"><div class="sq"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l8.4 4.2-8.4 4.2L3.6 7.8z"/><path d="M3.6 12.2l8.4 4.2 8.4-4.2M3.6 16.2l8.4 4.2 8.4-4.2"/></svg></div><div class="tx"><div class="ti">launcher M3 → P2 资源替换</div><div class="sb">34 个资源，全部替换完成</div></div></div><div class="srow"><div class="sq"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l8.4 4.2-8.4 4.2L3.6 7.8z"/><path d="M3.6 12.2l8.4 4.2 8.4-4.2M3.6 16.2l8.4 4.2 8.4-4.2"/></svg></div><div class="tx"><div class="ti">备份包里加子智能体可见性</div><div class="sb">commit a1ff1755 · CI success</div></div></div><div class="srow"><div class="sq"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l8.4 4.2-8.4 4.2L3.6 7.8z"/><path d="M3.6 12.2l8.4 4.2 8.4-4.2M3.6 16.2l8.4 4.2 8.4-4.2"/></svg></div><div class="tx"><div class="ti">子智能体身份显示修复</div><div class="sb">内置 runtime 现在有名字了</div></div></div><div class="dr-group">昨天</div><div class="srow"><div class="sq"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l8.4 4.2-8.4 4.2L3.6 7.8z"/><path d="M3.6 12.2l8.4 4.2 8.4-4.2M3.6 16.2l8.4 4.2 8.4-4.2"/></svg></div><div class="tx"><div class="ti">海鸥图标 B1 帆影定稿</div><div class="sb">安全半径 30.36dp · 圆形零裁切</div></div></div><div class="srow"><div class="sq"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l8.4 4.2-8.4 4.2L3.6 7.8z"/><path d="M3.6 12.2l8.4 4.2 8.4-4.2M3.6 16.2l8.4 4.2 8.4-4.2"/></svg></div><div class="tx"><div class="ti">涨停板复盘 12-04</div><div class="sb">退潮期 · 仓位 0%</div></div></div></div>
+  <div class="dr-foot">
+    <div class="fb"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></div>
+    <div class="fb"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4l7.2 2.8v5.6c0 4-3 7-7.2 8.8-4.2-1.8-7.2-4.8-7.2-8.8V6.2z"/></svg></div>
+    <div class="fb"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="4.6" width="17.6" height="14.8" rx="3"/><path d="M7.4 10l2.6 2.4-2.6 2.4M12.8 15h4"/></svg></div>
+    <div class="ver">v2.4.0 · 65 MB</div>
+  </div>
+</div>
+</div><div class="gesture"><i></i></div></div></div><div class="slot"><div class="cap"><b>03</b><s></s>设置</div><div class="phone " style=""><div class="statusbar"><span>9:41</span><span class="right"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="wifi"></span><span class="batt"><i></i></span></span></div><div class="screen">
+<div class="set-head">
+  <div class="eyebrow">PREFERENCES</div>
+  <h2>设置</h2>
+  <div class="sub">墨潮主题 · 海面反光跟随深色模式</div>
+</div>
+<div class="set-body">
+  <div class="sect"><div class="lbl">外观</div><div class="panel">
+    <div class="sr"><div class="tile" style="background:#143034;color:#7FD6D6"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6c4.7 0 8.4 3.4 8.4 7.6 0 2.6-1.9 3.7-3.7 3.7h-1.4c-1 0-1.8.8-1.8 1.8 0 .5.2.9.2 1.4 0 1.3-1 2.3-2.3 2.3-4.5 0-8-3.7-8-8.1S7.3 3.6 12 3.6z"/><circle cx="8.6" cy="9.4" r="1"/><circle cx="12" cy="7.6" r="1"/><circle cx="15.4" cy="9.4" r="1"/></svg></div><div class="tx"><div class="ti">主题</div><div class="sb">墨潮 · 深色</div></div><span class="val">深色</span><span class="chev"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></div>
+    <div class="sr"><div class="tile" style="background:#143034;color:#7FD6D6"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg></div><div class="tx"><div class="ti">强调色</div><div class="sb">海鸥墨蓝</div></div><span class="val">墨蓝</span><span class="chev"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></div>
+  </div></div>
+  <div class="sect"><div class="lbl">智能体运行时</div><div class="panel">
+    <div class="sr"><div class="tile" style="background:#14272D;color:#6EC0C3"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4.4" y="7.4" width="15.2" height="11.6" rx="3.4"/><path d="M12 3.4v4M9 12.4h.01M15 12.4h.01M9.6 15.6h4.8"/></svg></div><div class="tx"><div class="ti">子智能体</div><div class="sb">4 个角色 · 1 个在跑</div></div><span class="badge">1</span><span class="chev"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></div>
+    <div class="sr"><div class="tile" style="background:#182A2F;color:#94A9AC"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.4V12l3.2 2"/></svg></div><div class="tx"><div class="ti">定时任务</div><div class="sb">每天 08:30 巡检</div></div><span class="chev"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></div>
+    <div class="sr"><div class="tile" style="background:#2B2027;color:#C495B8"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l7.4 4v8.8l-7.4 4-7.4-4V7.6z"/><path d="M12 8v8M8.4 10v4M15.6 10v4"/></svg></div><div class="tx"><div class="ti">记忆</div><div class="sb">GLOBAL.md · 今日日志</div></div><span class="chev"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></div>
+    <div class="sr"><div class="tile" style="background:#192B30;color:#9FB6B8"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="4.6" width="17.6" height="14.8" rx="3"/><path d="M7.4 10l2.6 2.4-2.6 2.4M12.8 15h4"/></svg></div><div class="tx"><div class="ti">沙箱与终端</div><div class="sb">Alpine · aarch64</div></div><span class="chev"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></div>
+  </div></div>
+  <div class="sect"><div class="lbl">模型与连接</div><div class="panel">
+    <div class="sr"><div class="tile" style="background:#14272D;color:#6EC0C3"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l8.4 4.2-8.4 4.2L3.6 7.8z"/><path d="M3.6 12.2l8.4 4.2 8.4-4.2M3.6 16.2l8.4 4.2 8.4-4.2"/></svg></div><div class="tx"><div class="ti">服务商</div><div class="sb">OpenRouter · 3 个可用</div></div><span class="badge">3</span><span class="chev"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></div>
+    <div class="sr"><div class="tile" style="background:#2C2619;color:#D2B37A"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15.5" r="3.4"/><path d="M10.5 13L19 4.5M16 5.5l2.2 2.2M14 7.5l2.2 2.2"/></svg></div><div class="tx"><div class="ti">环境变量</div><div class="sb">2 个已设置</div></div><span class="chev"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></div>
+  </div></div>
+</div>
+<div class="set-foot">RikkaMinis · Deep Tide · 2026</div>
+</div><div class="gesture"><i></i></div></div></div></div>
+</body></html>

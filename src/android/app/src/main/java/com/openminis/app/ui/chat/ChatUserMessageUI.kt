@@ -272,6 +272,8 @@ import com.openminis.app.data.repository.MemoryRepository
 import com.openminis.app.data.repository.ProviderRepository
 import com.openminis.app.ui.browser.BrowserSheet
 import com.openminis.app.ui.theme.ChatColors
+import com.openminis.app.ui.theme.LocalChatPalette
+import com.openminis.app.ui.theme.PorcelainColors
 import com.openminis.app.ui.components.MinisTextButton
 
 // ─── User Message (right-aligned, iOS: tertiarySystemFill bubble, 18dp radius) ─
@@ -304,6 +306,11 @@ internal fun UserMessageBubble(
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val isQueued = message.isQueued
+    // [porcelain-ui] 气泡形状 / 内边距 / 消息间距的瓷羽微调。只是把直角收得更
+    // 圆、留白放大一档，不改结构；排队中的虚线气泡保持原样（它的描边半径是
+    // 写死 18dp 的，跟 16/4 的形状对不上会看起来歪）。
+    val porcelain = LocalChatPalette.current.background == PorcelainColors.bone ||
+        LocalChatPalette.current.background == PorcelainColors.night
 
     BoxWithConstraints(
         modifier = Modifier
@@ -315,7 +322,15 @@ internal fun UserMessageBubble(
             // together with the assistant trailing-block bottom + LazyColumn
             // spacedBy(2). Bottom stays 4dp: the User→Assistant boundary is
             // user.bottom(4) + spacedBy(2) + AssistantHeader.top(10) = 16.
-            .padding(top = if (precededByUser) 14.dp else 10.dp, bottom = 4.dp),
+            .padding(
+                top = when {
+                    porcelain && precededByUser -> 16.dp
+                    porcelain -> 14.dp
+                    precededByUser -> 14.dp
+                    else -> 10.dp
+                },
+                bottom = if (porcelain) 6.dp else 4.dp,
+            ),
     ) {
         // Cap the bubble at 80% of the LazyColumn's available width (mirrors iOS
         // proportional sizing; prevents single-line messages from spanning the
@@ -375,7 +390,11 @@ internal fun UserMessageBubble(
                     ) {
                         val textColor = if (isQueued) secondaryTextColor else MaterialTheme.colorScheme.onSurface
                         val bubbleBg = if (isQueued) Color.Transparent else userBubbleColor
-                        val shape = RoundedCornerShape(18.dp)
+                        val shape = if (porcelain && !isQueued) {
+                            RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp)
+                        } else {
+                            RoundedCornerShape(18.dp)
+                        }
                         val dashedStroke = if (isQueued) {
                             Modifier.drawBehind {
                                 val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
@@ -430,7 +449,10 @@ internal fun UserMessageBubble(
                                         .background(bubbleBg, shape)
                                         .clip(shape)
                                         .then(dashedStroke)
-                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                        .padding(
+                                            horizontal = if (porcelain) 15.dp else 14.dp,
+                                            vertical = if (porcelain) 10.dp else 8.dp,
+                                        ),
                                 )
                             }
                         }

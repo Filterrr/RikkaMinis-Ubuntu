@@ -1,0 +1,110 @@
+/* Shared presentation + phone chrome for the seagull UI concepts. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body { -webkit-font-smoothing: antialiased; }
+
+body.pres {
+  font-family: "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
+  background: #ECE9E1;
+  color: #1B2A31;
+  padding: 34px 40px 46px;
+  min-width: 1340px;
+}
+
+.pres-head {
+  max-width: 1340px; margin: 0 auto 24px;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 30px;
+}
+.pres-eyebrow {
+  font-size: 10.5px; letter-spacing: .24em; text-transform: uppercase;
+  color: #8C8778; margin-bottom: 8px; font-weight: 600;
+}
+.pres-head h1 {
+  font-family: "Noto Serif CJK SC", "Noto Serif SC", serif;
+  font-size: 33px; line-height: 1.16; font-weight: 700; letter-spacing: .01em;
+}
+.pres-head h1 em { font-style: normal; opacity: .42; font-weight: 400; }
+.pres-sub { font-size: 12.5px; line-height: 1.7; color: #6C6A60; margin-top: 9px; max-width: 560px; }
+
+.swatches { display: flex; gap: 9px; align-items: center; padding-bottom: 4px; }
+.sw { display: flex; flex-direction: column; gap: 6px; align-items: center; width: 46px; }
+.sw i { width: 46px; height: 34px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+.sw span { font-size: 8.5px; letter-spacing: .02em; color: #7C786C; font-variant-numeric: tabular-nums; }
+
+.stage { display: flex; gap: 42px; justify-content: center; align-items: flex-start; max-width: 1340px; margin: 0 auto; }
+.slot { display: flex; flex-direction: column; gap: 13px; align-items: center; }
+.slot .cap {
+  font-size: 11px; letter-spacing: .13em; color: #7D796D;
+  display: flex; align-items: center; gap: 7px; font-weight: 500;
+}
+.slot .cap b { font-weight: 700; color: #4C4A42; letter-spacing: .06em; }
+.slot .cap s { width: 18px; height: 1px; background: currentColor; opacity: .45; text-decoration: none; }
+
+/* ---------- phone chrome ---------- */
+.phone {
+  width: 390px; height: 844px; flex: none;
+  border-radius: 44px; overflow: hidden; position: relative;
+  background: var(--pbg, #fff);
+  box-shadow: 0 30px 64px -20px rgba(18, 32, 39, .42), 0 0 0 1px rgba(18, 32, 39, .10);
+  display: flex; flex-direction: column;
+  color: var(--ink, #1B2A31);
+}
+body.pres.on-dark .phone {
+  box-shadow: 0 34px 70px -22px rgba(0,0,0,.85), 0 0 0 1px rgba(140,220,225,.22),
+              inset 0 0 0 1px rgba(255,255,255,.04);
+}
+.phone.light-shadow { box-shadow: 0 30px 64px -22px rgba(18, 32, 39, .34), 0 0 0 1px rgba(18, 32, 39, .09); }
+
+.statusbar {
+  flex: 0 0 46px; height: 46px; display: flex; align-items: center;
+  justify-content: space-between; padding: 0 27px 0 30px;
+  font-size: 12.5px; font-weight: 600; letter-spacing: .01em; color: var(--ink, #1B2A31);
+}
+.statusbar .right { display: flex; align-items: center; gap: 6px; }
+.sig { display: flex; align-items: flex-end; gap: 2px; height: 11px; }
+.sig i { width: 3px; background: currentColor; border-radius: 1px; }
+.sig i:nth-child(1) { height: 4px; } .sig i:nth-child(2) { height: 6px; }
+.sig i:nth-child(3) { height: 8px; } .sig i:nth-child(4) { height: 11px; opacity: .35; }
+.wifi { width: 14px; height: 11px; position: relative; }
+.wifi::before, .wifi::after {
+  content: ""; position: absolute; left: 50%; transform: translateX(-50%);
+  border: 1.6px solid currentColor; border-bottom-color: transparent; border-left-color: transparent;
+  border-right-color: transparent; border-radius: 50%;
+}
+.wifi::before { width: 13px; height: 13px; top: 1px; }
+.wifi::after { width: 7px; height: 7px; top: 5px; }
+.batt { width: 23px; height: 11.5px; border: 1.2px solid currentColor; border-radius: 3px; opacity: .9; position: relative; }
+.batt::after { content: ""; position: absolute; right: -3.4px; top: 3px; width: 1.8px; height: 4.5px; background: currentColor; border-radius: 0 1px 1px 0; opacity: .55; }
+.batt i { position: absolute; inset: 1.6px; width: 62%; background: currentColor; border-radius: 1.2px; }
+
+.screen { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+
+.gesture { flex: 0 0 24px; display: flex; align-items: center; justify-content: center; }
+.gesture i { width: 128px; height: 4px; border-radius: 2px; background: currentColor; opacity: .3; }
+
+/* icons drawn with svg strokes */
+.ic { width: 22px; height: 22px; display: block; }
+.iconbtn {
+  width: 38px; height: 38px; border-radius: 12px; border: 0; background: transparent;
+  display: flex; align-items: center; justify-content: center; color: inherit; flex: 0 0 auto;
+}
+.bird { display: block; }
+
+/* thread scroll region: no scrollbar in a mockup */
+.thread { flex: 1; min-height: 0; overflow: hidden; }
+
+@media (max-width: 1339px) {
+  body.pres { min-width: 0; padding: 22px 14px 30px; }
+  .pres-head { flex-direction: column; align-items: flex-start; gap: 16px; }
+  .pres-head h1 { font-size: 26px; }
+  .swatches { flex-wrap: wrap; }
+  .stage { flex-direction: column; align-items: center; gap: 34px; }
+}
+
+/* caption strip for dark backdrop */
+body.pres.on-dark { background: #0B1418; color: #E8F0F0; }
+body.pres.on-dark .pres-eyebrow { color: #6E8B90; }
+body.pres.on-dark .pres-sub { color: #93A8AC; }
+body.pres.on-dark .slot .cap { color: #7E979C; }
+body.pres.on-dark .slot .cap b { color: #CFE0E1; }
+body.pres.on-dark .sw span { color: #7E979C; }
