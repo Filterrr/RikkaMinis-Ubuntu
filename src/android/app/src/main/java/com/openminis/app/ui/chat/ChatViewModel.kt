@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Extension
+import com.openminis.app.data.TokenEstimator
 import com.openminis.app.data.BPETokenizer
 import com.openminis.app.data.ContextOffload
 import com.openminis.app.data.ContextPolicy
@@ -392,6 +393,9 @@ class ChatViewModel(
         /// `COMPACT_KEEP_RECENT_USER_TURNS` philosophy (current task stays warm)
         /// while trimming much more greedily than compact's 3-turn lookback.
         private const val MIN_CONTEXT_TURNS_TO_KEEP = 6
+        /// 非 CJK 文本的估算密度（字符/token）。中文不再套这个数——见
+        /// [com.openminis.app.data.TokenEstimator]：CJK 按字计 1.5 token。
+        private const val ESTIMATE_CHARS_PER_TOKEN = 3.5
         /// Max per-tool-call retained `accumulated` JSON snapshots from
         /// `ToolInputDelta`. Drained on preflight failure for diagnosis.
         private const val TOOL_INPUT_CHUNK_RING_MAX = 10
@@ -7929,15 +7933,15 @@ class ChatViewModel(
      * for the candidate ranking.
      */
     private fun estimateContextTokens(): Int {
-        var totalChars = 0
+        var counts = TokenEstimator.Counts()
         var imageTokens = 0
         for (msg in agentHistory) {
             for (part in msg.contentParts) {
                 when (part) {
-                    is AgentContentPart.Text -> totalChars += part.text.length
-                    is AgentContentPart.ToolUse -> totalChars += part.input.toString().length
+                    is AgentContentPart.Text -> counts += TokenEstimator.count(part.text)
+                    is AgentContentPart.ToolUse -> counts += TokenEstimator.count(part.input.toString())
                     is AgentContentPart.ToolResult -> {
-                        totalChars += part.content.length
+                        counts += TokenEstimator.count(part.content)
                         part.imageData?.let { imageTokens += BPETokenizer.countImageTokens(it) }
                     }
                     is AgentContentPart.ImageData -> {
@@ -7946,7 +7950,8 @@ class ChatViewModel(
                 }
             }
         }
-        return (totalChars / 3.5).toInt() + imageTokens
+        // CJK 按字计费，非 CJK 仍是旧密度（3.5 字符/token）。
+        return TokenEstimator.fromCountsCompat(counts, ESTIMATE_CHARS_PER_TOKEN) + imageTokens
     }
 
     /**

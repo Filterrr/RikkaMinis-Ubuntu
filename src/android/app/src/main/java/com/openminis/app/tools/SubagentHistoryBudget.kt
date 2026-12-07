@@ -1,5 +1,6 @@
 package com.openminis.app.tools
 
+import com.openminis.app.data.TokenEstimator
 import com.openminis.app.data.model.AgentContentPart
 import com.openminis.app.data.model.LLMMessage
 
@@ -151,19 +152,20 @@ object SubagentHistoryBudget {
     }
 
     fun estimateTokens(messages: List<LLMMessage>): Int {
-        var chars = 0
+        var counts = TokenEstimator.Counts()
+        var flatImageTokens = 0
         for (msg in messages) {
             // A tool_result carrier duplicates its payload in BOTH `content`
             // (the "Result of <tool> (<id>):\n..." rendering the runner writes)
             // and the ToolResult part. Counting both would double every tool
             // output — exactly the messages that dominate a sub-agent history.
             val carriesToolResult = msg.contentParts.any { it is AgentContentPart.ToolResult }
-            if (!carriesToolResult) chars += msg.content.length
+            if (!carriesToolResult) counts += TokenEstimator.count(msg.content)
             for (part in msg.contentParts) {
-                chars += when (part) {
-                    is AgentContentPart.Text -> part.text.length
-                    is AgentContentPart.ToolUse -> part.input.toString().length
-                    is AgentContentPart.ToolResult ->
+                when (part) {
+                    is AgentContentPart.Text -> counts += TokenEstimator.count(part.text)
+                    is AgentContentPart.ToolUse -> counts += TokenEstimator.count(part.input.toString())
+                    is AgentContentPart.ToolResult -> {
                         // [T-subagent-vision] A tool_result can now carry an
                         // image (read_image / browser screenshot) whose BYTES
                         // dominate the part. Counting only `content` would let
@@ -175,12 +177,15 @@ object SubagentHistoryBudget {
                         // the wire cost of an image is bounded by its
                         // dimensions after provider-side compression, not by
                         // its encoded byte length.
-                        part.content.length + if (part.imageData != null) IMAGE_TOKEN_GUESS else 0
-                    is AgentContentPart.ImageData -> IMAGE_TOKEN_GUESS
+                        counts += TokenEstimator.count(part.content)
+                        if (part.imageData != null) flatImageTokens += IMAGE_TOKEN_GUESS
+                    }
+                    is AgentContentPart.ImageData -> flatImageTokens += IMAGE_TOKEN_GUESS
                 }
             }
         }
-        return (chars / CHARS_PER_TOKEN).toInt()
+        // 中文按字计费，不再套 chars/3.5。纯 ASCII 仍走旧整数截断语义。
+        return TokenEstimator.fromCountsCompat(counts, CHARS_PER_TOKEN) + flatImageTokens
     }
 
     /**
