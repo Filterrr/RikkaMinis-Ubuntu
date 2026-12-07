@@ -21,6 +21,7 @@ import com.openminis.app.agent.runtime.AgentTerminalReason
 import com.openminis.app.agent.runtime.BudgetDecision
 import com.openminis.app.agent.runtime.BudgetExhaustedReason
 import com.openminis.app.agent.runtime.BudgetSnapshot
+import com.openminis.app.agent.runtime.BudgetWarningPolicy
 import com.openminis.app.agent.runtime.ProviderAttemptOutcome
 import com.openminis.app.agent.Level
 import com.openminis.app.agent.ToolLoopDetector
@@ -2119,6 +2120,15 @@ class ChatViewModel(
 
     @Volatile
     private var activeRunBudget: AgentExecutionBudget? = null
+
+    /**
+     * [budget-warning] 本轮 run 已经发过的预算预警档位（[BudgetWarningPolicy.key]）。
+     * 每档只提示一次 —— 否则在最后几分钟会每轮往历史里塞同一条提醒，
+     * 既浪费 token，也会让模型把「收口」当成噪音忽略掉。
+     *
+     * 在 [runAgentLoop] 入口处 clear：这是 run 级状态，不是会话级。
+     */
+    private val warnedBudgetLevels = mutableSetOf<String>()
 
     /**
      * T7-C: 本轮 run 因预算耗尽（deadline / 计数上限）而中断的原因。
@@ -8501,6 +8511,8 @@ class ChatViewModel(
             monotonicClock = { SystemClock.elapsedRealtime() },
         )
         activeRunBudget = observeBudget
+        // run 级状态：换一轮 run 就要重置已提示的预警档位。
+        warnedBudgetLevels.clear()
         traceRunFile = newTraceFile()
         activeTraceTurn = -1
         agentTraceRecorder.beginRun(
@@ -8732,6 +8744,32 @@ class ChatViewModel(
                 // T7-D: 旁路验证 —— deadline 到达
                 t7Reduce(AgentRunEvent.DeadlineReached())
                 break
+            }
+            // [budget-warning] 触顶之前的收敛窗口。
+            //
+            // 原本只有「耗尽即中断」：8 小时的任务在第 7 小时 59 分仍全速干活，
+            // 然后毫无预兆地被切断，交出半成品。这里按剩余比例分档，在真正
+            // 触顶之前给模型一次收口机会。
+            //
+            // 只提示、不改任何上限；每档只发一次（warnedLevels 去重），
+            // 避免在最后几分钟每轮都刷同一条。
+            activeRunBudget?.let { budget ->
+                val snap = budget.snapshot()
+                val rem = budget.remaining()
+                val lvl = BudgetWarningPolicy.level(
+                    remaining = rem,
+                    totalMillis = T7_OBSERVE_DEADLINE_MS,
+                    totalTurns = rem.turnsRemaining + snap.turnsUsed,
+                )
+                if (lvl != BudgetWarningPolicy.Level.NONE && warnedBudgetLevels.add(BudgetWarningPolicy.key(lvl))) {
+                    BudgetWarningPolicy.message(lvl, rem, T7_OBSERVE_DEADLINE_MS)?.let { note ->
+                        AppLogger.info(TAG_STREAM, "budget warning injected: $lvl")
+                        agentHistory += LLMMessage(
+                            role = LLMMessage.Role.USER,
+                            content = note,
+                        )
+                    }
+                }
             }
             // Sanitize history before each API call (mirrors iOS pre-API validation)
             sanitizeAgentHistory()
