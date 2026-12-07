@@ -404,53 +404,29 @@ Environment variables:
 - To check if a variable is set, use `[ -n "${'$'}VAR" ] && echo 'set' || echo 'not set'`. NEVER use echo ${'$'}VAR, printenv VAR, or any command that would output the actual value into the conversation context.${memorySystemSection}
 """
 
-        return buildString {
-            append(base)
-            if (skillFragment != null) {
-                append("\n\n")
-                append(skillFragment)
-            }
-            if (integrationFragment != null) {
-                append("\n\n")
-                append(integrationFragment)
-            }
-            if (mcpFragment != null) {
-                append("\n\n")
-                append(mcpFragment)
-            }
-            if (globalMemoryFragment != null) {
-                append("\n\n")
-                append(globalMemoryFragment)
-            }
-            if (dailyMemoryFragment != null) {
-                append("\n\n")
-                append(dailyMemoryFragment)
-            }
-            // [T6-rollup] Inject MEMORY-ROLLUP.md (distilled stable rules)
-            // as a compact memory fragment, plus a size hint to trigger
-            // on-demand rollup when daily logs grow large.
-            if (rollupFragment != null) {
-                append("\n\nMemory rollup (MEMORY-ROLLUP.md — stable rules distilled from daily logs):\n")
-                append(rollupFragment)
-            }
-            if (rollupSizeHint != null && rollupBytes >= 50_000L) {
-                append("\n\nNote: Daily logs are large ($rollupSizeHint). ")
-                append("memory_rollup selects the largest eligible old log that has not been distilled yet; ")
-                append("call it to surface stable rules without waiting for the calendar to advance. ")
-                append("It is idempotent and leaves source logs unchanged.")
-            }
-            // Runtime context goes last so the prefix above stays byte-stable
-            // across requests within the same day. Keep ordering deterministic
-            // (date → tz → lang → model count) — any reorder defeats the cache.
-            append("\n\nRuntime context:\n")
-            append("- Current date: ").append(dateStr).append(" (").append(tzId).append(")\n")
-            append("- Device language: ").append(lang).append("\n")
-            append("- minis-model-use models available: ").append(modelUseCount)
-            if (recentErrorsFragment != null) {
-                append("\n\n")
-                append(recentErrorsFragment)
-            }
-        }
+        // [T-prompt-assembler] The fragmentation + runtime-context tail lives
+        // in SystemPromptAssembler so it can be tested on a bare JVM. The
+        // memory gate is enforced there too: memoryOn=false drops every
+        // memory fragment even if a caller forgets to null them out.
+        return SystemPromptAssembler.assemble(
+            base = base,
+            date = dateStr,
+            timeZoneId = tzId,
+            deviceLanguage = lang,
+            modelUseCount = modelUseCount,
+            memoryOn = memoryOn,
+            fragments = SystemPromptAssembler.Fragments(
+                skill = skillFragment,
+                integration = integrationFragment,
+                mcp = mcpFragment,
+                globalMemory = globalMemoryFragment,
+                dailyMemory = dailyMemoryFragment,
+                rollupSizeHint = rollupSizeHint,
+                rollupBytes = rollupBytes,
+                rollup = rollupFragment,
+                recentErrors = recentErrorsFragment,
+            ),
+        )
     }
 
 }

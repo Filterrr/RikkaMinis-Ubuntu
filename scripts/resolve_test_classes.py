@@ -62,6 +62,11 @@ EXTRA_TEST_NAMES = {
     # [feat/scheduled-agent] Scheduled-task tests live in the scheduled
     # package but cover the sub-agent runtime they reuse (headless host).
     "ScheduledAgentTaskTest",
+    # [T-prompt-assembler] Pure-JVM tests for the agent system prompt tail.
+    # Not named "Subagent*" because the prompt is the MAIN agent's, but it
+    # is compiled by the same harness (no android.jar needed).
+    "SystemPromptAssemblerTest",
+    "SystemPromptAssemblerWiringTest",
 }
 
 

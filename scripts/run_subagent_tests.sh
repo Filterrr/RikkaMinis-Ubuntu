@@ -67,6 +67,7 @@ for f in \
   tools/AgentCapabilities.kt \
   agent/SoulStore.kt \
   agent/SystemPromptBuilder.kt \
+  agent/SystemPromptAssembler.kt \
   tools/SubagentAllowedTools.kt \
   tools/SubagentModelResolver.kt \
   tools/SubagentModelArg.kt \
