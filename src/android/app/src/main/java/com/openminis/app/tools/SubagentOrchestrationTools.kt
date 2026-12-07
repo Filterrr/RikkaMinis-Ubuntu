@@ -32,7 +32,8 @@ object SubagentOrchestrationTools {
 
     private fun timeoutParam(defaultSec: Int, toolLabel: String): Pair<String, AgentToolParam> = "timeout_sec" to AgentToolParam(
         "integer",
-        "Optional. Max seconds to wait before giving up (default $defaultSec for $toolLabel). " +
+        "Optional. Max seconds to wait before giving up (default $defaultSec for $toolLabel; " +
+            "positive values are capped at 7200 seconds / 120 minutes). " +
             "On timeout the runs KEEP running in the background — call the tool again later " +
             "to collect stragglers. Prefer several short waits over one long one: a large value " +
             "parks this turn (and the user's view of it) until the wait ends.",

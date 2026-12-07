@@ -55,6 +55,25 @@ object SubagentOrchestration {
      */
     const val DEFAULT_WAIT_ANY_TIMEOUT_MS = 5L * 60 * 1000
 
+    const val MAX_WAIT_TIMEOUT_SECONDS = 120L * 60
+
+    /** Tool input is seconds; defaults are already milliseconds. Clamp before multiplication. */
+    fun timeoutMillis(timeoutSeconds: Long, defaultMillis: Long): Long =
+        if (timeoutSeconds <= 0) defaultMillis.coerceIn(0L, MAX_WAIT_TIMEOUT_SECONDS * 1000L)
+        else timeoutSeconds.coerceAtMost(MAX_WAIT_TIMEOUT_SECONDS) * 1000L
+
+    /** Saturating addition also protects callers of the pure await APIs. */
+    internal fun deadlineMillis(nowMillis: Long, timeoutMillis: Long): Long {
+        val duration = timeoutMillis.coerceAtLeast(0L)
+        return if (nowMillis > Long.MAX_VALUE - duration) Long.MAX_VALUE else nowMillis + duration
+    }
+
+    internal fun remainingMillis(deadline: Long, nowMillis: Long): Long = when {
+        deadline <= nowMillis -> 0L
+        nowMillis < 0 && deadline > Long.MAX_VALUE + nowMillis -> Long.MAX_VALUE
+        else -> deadline - nowMillis
+    }
+
     // ── Group model ──────────────────────────────────────────────────────
 
     /**
@@ -522,7 +541,7 @@ object SubagentOrchestration {
         timeoutMs: Long,
     ): List<JobOutcome> {
         if (jobs.isEmpty()) return emptyList()
-        val deadline = System.currentTimeMillis() + timeoutMs
+        val deadline = deadlineMillis(System.currentTimeMillis(), timeoutMs)
         val outcomes = arrayOfNulls<JobOutcome>(jobs.size)
         kotlinx.coroutines.coroutineScope {
             jobs.forEachIndexed { idx, job ->
@@ -577,35 +596,68 @@ object SubagentOrchestration {
         successOnly: Boolean,
     ): JobOutcome? {
         if (jobs.isEmpty()) return null
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (true) {
-            val remaining = deadline - System.currentTimeMillis()
+        val deadline = deadlineMillis(System.currentTimeMillis(), timeoutMs)
+        var pending = jobs
+        while (pending.isNotEmpty()) {
+            val remaining = remainingMillis(deadline, System.currentTimeMillis())
             if (remaining <= 0) return null
             val completed = kotlinx.coroutines.withTimeoutOrNull(remaining) {
-                kotlinx.coroutines.selects.select<SubagentOrchestration.JobOutcome> {
-                    jobs.forEach { job ->
-                        job.deferred.onAwait { outcome -> outcome }
-                    }
+                kotlinx.coroutines.selects.select<JobOutcome> {
+                    pending.forEach { job -> job.deferred.onAwait { outcome -> outcome } }
                 }
-            } ?: return null  // timeout — nobody completed in the window
-            // [T-subagent-orchestration] successOnly: the caller wants the
-            // first SUCCESSFUL completion — a failed or cancelled outcome is
-            // dropped from the race (even with a partial report; join is the
-            // tool for collecting partials).
-            //
-            // [fix/subagent-verdict-consistency-v3] "Successful" here is the
-            // VERDICT, not the binary `success` flag. The flag is true for
-            // any run that reached its terminal write without throwing —
-            // including a DEGRADED runtime digest, a model-declared PARTIAL
-            // and a STOPPED_EARLY readout. A success_only race must not
-            // hand the parent a digest as if it were the answer, so the
-            // race keeps going until a run actually DELIVERED.
+            } ?: return null
+            // successOnly selects a delivered winner, but waitAnyResults retains skipped partials.
             if (successOnly && (completed.cancelled || !completed.delivered)) {
-                val remainingJobs = jobs.filter { it.runId != completed.runId }
-                if (remainingJobs.isEmpty()) return null
-                return waitAny(remainingJobs, deadline - System.currentTimeMillis(), successOnly)
+                pending = pending.filter { it.runId != completed.runId }
+            } else {
+                return completed
             }
-            return completed
+        }
+        return null
+    }
+
+    data class WaitAnyResult(
+        val winner: JobOutcome?,
+        val terminal: List<JobOutcome>,
+        val runningRunIds: List<String>,
+    )
+
+    /** Snapshot completed members while the caller still holds the whole batch's awaiting guard. */
+    suspend fun waitAnyResults(
+        jobs: List<SubagentJob>,
+        timeoutMs: Long,
+        successOnly: Boolean,
+    ): WaitAnyResult {
+        val winner = waitAny(jobs, timeoutMs, successOnly)
+        val terminal = mutableListOf<JobOutcome>()
+        val running = mutableListOf<String>()
+        for (job in jobs) {
+            if (job.deferred.isCompleted) terminal += job.deferred.await()
+            else running += job.runId
+        }
+        return WaitAnyResult(winner, terminal, running)
+    }
+
+    /** Shared framing, with the same full result envelope for every returned terminal member. */
+    fun renderWaitAnyResult(
+        result: WaitAnyResult,
+        groupId: String,
+        timeoutMs: Long,
+        renderTerminal: (JobOutcome) -> String,
+    ): String = buildString {
+        when {
+            result.winner != null -> append("wait_any winner: ${result.winner.runId}")
+            result.runningRunIds.isEmpty() -> append("wait_any: group $groupId is terminal — no eligible winner; all members finished.")
+            else -> append("wait_any timed out after ${timeoutMs / 1000}s — no eligible winner in group $groupId.")
+        }
+        for (outcome in result.terminal) {
+            append("\n\n---\n")
+            append(renderTerminal(outcome))
+        }
+        append("\n\n---\nStill running (snapshot): ")
+        append(result.runningRunIds.joinToString(", ").ifEmpty { "(none)" })
+        if (result.runningRunIds.isNotEmpty()) {
+            append(". Call wait_any or join_subagents for these runs, or cancel_subagents if no longer needed.")
         }
     }
 
@@ -621,7 +673,7 @@ object SubagentOrchestration {
         deadline: Long,
         block: suspend () -> T,
     ): T {
-        val remaining = deadline - System.currentTimeMillis()
+        val remaining = remainingMillis(deadline, System.currentTimeMillis())
         if (remaining <= 0) throw TimeoutException("join deadline passed")
         return kotlinx.coroutines.withTimeout(remaining) { block() }
     }

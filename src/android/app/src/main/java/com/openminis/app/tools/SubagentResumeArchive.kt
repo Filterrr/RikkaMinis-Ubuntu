@@ -10,8 +10,10 @@ import org.json.JSONObject
  * a `resume_run_id` died with the process — exactly the case a continuation
  * is most useful in (a long run that stopped overnight, an app that was
  * killed mid-task). Everything a continuation needs is small and already
- * known at terminal time, so it is written next to the run's artifacts as
- * `<artifacts dir>/resume.json`:
+ * known at terminal time, so each run writes its own identity archive at
+ * `<artifacts root>/<runId>/resume.json`. The snapshot's workspaceDir may
+ * point to an inherited/shared artifact directory; it never selects the
+ * archive's location (continuations must not overwrite their ancestors):
  *
  *     runId, skillId, skillName, status, error, turns, maxTurns,
  *     report (bounded), artifacts (bounded)
@@ -25,7 +27,7 @@ import org.json.JSONObject
  * Bounds are the same ones the hand-off uses — a continuation message rides
  * in a USER turn, so it must not grow with the previous run's verbosity.
  *
- * Pure + JVM-testable (org.json only); the file I/O lives in [SubagentRunner].
+ * Pure + JVM-testable (org.json only); file I/O lives in [SubagentResumeArchiveStore].
  */
 internal object SubagentResumeArchive {
 

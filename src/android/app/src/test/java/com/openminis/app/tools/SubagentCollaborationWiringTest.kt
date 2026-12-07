@@ -112,11 +112,13 @@ class SubagentCollaborationWiringTest {
         assertTrue(editor.contains("R.string.sub_agent_role_allow_shell"))
         assertTrue(editor.contains("R.string.sub_agent_role_allow_browser"))
         assertTrue(editor.contains("R.string.sub_agent_role_allow_writes"))
-        assertTrue(editor.contains("disallowedTools = denied,"))
+        assertTrue(editor.contains("disallowedTools = deniedTools,"))
+        assertTrue(editor.contains("allowedTools = allowedTools.takeIf { it.isNotEmpty() }"))
         assertTrue(editor.contains("maxMinutes = maxMinutesText.toIntOrNull()"))
         assertTrue(editor.contains("maxTokens = maxTokensText.toLongOrNull()"))
-        // managed denials must not erase denials the dialog does not own
-        assertTrue(editor.contains("unmanagedDenials"))
+        // The whole denial list now remains editable; unchanged unrelated denials survive.
+        assertTrue(editor.contains("initial?.disallowedTools.orEmpty().joinToString"))
+        assertTrue(editor.contains("deniedTools.filterNot { it in tools }"))
     }
 
     // ── Live steer ───────────────────────────────────────────────────────

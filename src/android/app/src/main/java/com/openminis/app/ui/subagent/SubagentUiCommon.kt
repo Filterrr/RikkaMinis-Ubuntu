@@ -13,6 +13,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import com.openminis.app.R
 import com.openminis.app.tools.SubagentRunFormat
 import com.openminis.app.tools.SubagentRunRegistry
 import com.openminis.app.ui.chat.ToolCancelColor
@@ -43,7 +45,21 @@ internal fun runStatusColor(run: SubagentRunRegistry.Run?): Color = when {
 }
 
 /** Short human label for a run state — identical wording on both surfaces. */
-internal fun runStatusLabel(run: SubagentRunRegistry.Run?): String = SubagentRunFormat.statusLabel(run)
+@Composable
+internal fun runStatusLabel(run: SubagentRunRegistry.Run?): String = stringResource(when {
+    run == null -> R.string.subagent_detail_finished
+    run.waitingUserSinceMs > 0L && run.isActive -> R.string.subagent_stack_waiting_answer
+    run.isQueued -> R.string.subagent_stack_queued_short
+    run.isExecuting -> R.string.subagent_detail_running
+    else -> when (run.status) {
+        SubagentRunRegistry.RunStatus.SUCCESS -> R.string.subagent_stack_done_short
+        SubagentRunRegistry.RunStatus.FAILED -> R.string.subagent_stack_failed_short
+        SubagentRunRegistry.RunStatus.TIMED_OUT -> R.string.subagent_stack_timed_out
+        SubagentRunRegistry.RunStatus.CANCELLED -> R.string.subagent_stack_cancelled
+        SubagentRunRegistry.RunStatus.QUEUED -> R.string.subagent_stack_queued_short
+        SubagentRunRegistry.RunStatus.RUNNING -> R.string.subagent_detail_running
+    }
+})
 
 /**
  * Live elapsed time for a run, in ms. While the run is active the returned

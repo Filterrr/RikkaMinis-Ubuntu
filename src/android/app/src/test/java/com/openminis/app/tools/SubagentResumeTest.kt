@@ -216,7 +216,7 @@ class SubagentResumeTest {
         )
         assertTrue(
             "archives must be pruned so the workspace does not grow forever",
-            runner.contains("pruneResumeArchives(SubagentResumeArchive.MAX_ARCHIVES)"),
+            runner.contains("resumeArchiveStore()?.prune(keep = SubagentResumeArchive.MAX_ARCHIVES)"),
         )
     }
 }
