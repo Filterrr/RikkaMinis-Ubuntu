@@ -2208,4 +2208,69 @@
 
     <string name="webdav_scope_all">全部类别</string>
     <string name="webdav_scope_count">已选 %1$d/%2$d 项</string>
+
+    <!-- Sub-agent usability: explicit controls and portable roles. -->
+    <string name="subagent_detail_actions">任务操作</string>
+    <string name="subagent_detail_steer">发送纠偏</string>
+    <string name="subagent_detail_extend">延长 5 分钟</string>
+    <string name="subagent_detail_resume">复用成果继续</string>
+    <string name="subagent_detail_retry">从头重试</string>
+    <string name="subagent_detail_stop">停止此子智能体</string>
+    <string name="subagent_detail_unavailable">此任务已不在当前运行列表中。</string>
+    <string name="subagent_detail_steer_hint">子智能体会在下一轮读取纠偏，已经运行中的工具不会被中断。</string>
+    <string name="subagent_detail_steer_question">需要调整什么？</string>
+    <string name="subagent_detail_send">发送纠偏</string>
+    <string name="subagent_detail_resume_title">复用现有成果继续？</string>
+    <string name="subagent_detail_resume_hint">使用新预算启动后台续跑，复用工作目录和成果，并核实已完成的工作而非重复执行。续跑会继续产生模型用量。</string>
+    <string name="subagent_detail_retry_title">从头重新执行？</string>
+    <string name="subagent_detail_retry_hint">在新的工作目录中后台重做相同任务，不复用已有成果。重试会继续产生模型用量。</string>
+    <string name="subagent_detail_expand_lines">⋯ 共 %1$d 行，点击展开</string>
+    <string name="subagent_detail_steer_placeholder">调整任务方向，下一轮生效</string>
+    <string name="subagent_detail_turns">第 %1$d/%2$d 轮</string>
+    <string name="subagent_detail_minutes_left">约剩 %1$d 分钟</string>
+    <string name="subagent_detail_under_minute">不足 1 分钟</string>
+    <string name="subagent_detail_running">运行中</string>
+    <string name="subagent_detail_finished">已结束</string>
+    <string name="subagent_export_copy">复制结果快照</string>
+    <string name="subagent_export_save">导出结果为 Markdown</string>
+    <string name="subagent_export_title">子智能体任务快照</string>
+    <string name="subagent_export_task">任务</string>
+    <string name="subagent_export_status">运行状态</string>
+    <string name="subagent_export_result">当前结果</string>
+    <string name="subagent_export_empty">当前快照没有可用的结果正文。</string>
+    <string name="subagent_export_active">这是运行中快照，不是最终完成报告。</string>
+    <string name="subagent_export_artifacts">已记录的成果路径（未附带文件）</string>
+    <string name="subagent_export_journal">执行日志路径</string>
+    <string name="subagent_export_error">错误或中断原因</string>
+    <string name="subagent_export_model">模型</string>
+    <string name="subagent_export_usage">已报告 Token（输入 → 输出）</string>
+    <string name="subagent_export_unknown">未知</string>
+    <string name="subagent_export_copied">已复制结果快照，分享前注意核对内容。</string>
+    <string name="subagent_export_saved">结果快照已保存</string>
+    <string name="subagent_export_failed">无法复制或保存结果快照</string>
+    <string name="sub_agent_role_template_title">选择角色模板</string>
+    <string name="sub_agent_role_template_blank">空白角色</string>
+    <string name="sub_agent_role_template_research">研究调研</string>
+    <string name="sub_agent_role_template_coding">编码实现</string>
+    <string name="sub_agent_role_template_review">只读审查（仅文件读取和网页搜索）</string>
+    <string name="sub_agent_role_template_data">数据分析</string>
+    <string name="sub_agent_role_duplicate">复制为编辑草稿</string>
+    <string name="sub_agent_role_export">导出角色 JSON</string>
+    <string name="sub_agent_role_import">导入角色 JSON 为编辑草稿</string>
+    <string name="sub_agent_role_export_success">角色已导出，不包含身份 ID 和内置标记。</string>
+    <string name="sub_agent_role_import_group_reset">导入角色指定的模型组在本设备不可用，已改为自动选择。请检查草稿后再保存。</string>
+    <string name="sub_agent_role_transfer_too_large">角色文件超过 64 KiB 大小上限。</string>
+    <string name="sub_agent_role_transfer_version">不支持此角色文件版本。</string>
+    <string name="sub_agent_role_transfer_invalid">角色文件或格式无效，未修改任何角色。</string>
+    <string name="sub_agent_role_transfer_io_error">无法打开、读取或写入角色文档，请检查访问权限后重试。</string>
+    <string name="sub_agent_roster_limit_reached">角色数量已达上限（含内置角色共 10 个），请先删除一个自定义角色再保存新角色。</string>
+    <string name="sub_agent_role_delete_title">删除此角色？</string>
+    <string name="sub_agent_role_delete_message">此操作将从花名册移除该角色，不会删除已有运行历史。</string>
+    <string name="sub_agent_role_allowed_tools">工具白名单（可选）</string>
+    <string name="sub_agent_role_allowed_tools_hint">以逗号分隔的准确工具名。留空表示运行时默认权限，并非只读。下方禁止项始终优先；开关无法扩展此白名单。</string>
+    <string name="sub_agent_role_denied_tools_label">工具禁止列表</string>
+    <string name="sub_agent_role_denied_tools_hint">以逗号分隔的准确工具名，禁止项优先于白名单。每份列表最多 64 项；工具名使用英文字母、数字、下划线、点、冒号或连字符。</string>
+
+    <!-- Sub-agent usability: explicit controls and portable roles. -->
+    <string name="sub_agent_role_actions">角色操作</string>
 </resources>

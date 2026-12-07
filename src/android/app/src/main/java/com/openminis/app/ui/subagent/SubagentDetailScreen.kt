@@ -43,6 +43,11 @@ import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.openminis.app.tools.SubagentStackSummary
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -137,11 +142,33 @@ fun SubagentDetailScreen(
     // chat layer's lambdas because this nav-level route has no VM reference;
     // each returns the user-facing feedback line rendered as a toast.
     val context = androidx.compose.ui.platform.LocalContext.current
-    var steerOpen by remember(runId) { mutableStateOf(false) }
-    var steerText by remember(runId) { mutableStateOf("") }
+    var steerOpen by rememberSaveable(runId) { mutableStateOf(false) }
+    var steerText by rememberSaveable(runId) { mutableStateOf("") }
     var steerFeedback by remember(runId) { mutableStateOf<String?>(null) }
-    var resumeConfirm by remember(runId) { mutableStateOf(false) }
-    var retryConfirm by remember(runId) { mutableStateOf(false) }
+    var resumeConfirm by rememberSaveable(runId) { mutableStateOf(false) }
+    var retryConfirm by rememberSaveable(runId) { mutableStateOf(false) }
+    var actionsOpen by remember(runId) { mutableStateOf(false) }
+    val localizedStatus = runStatusLabel(run)
+    val exportActions = rememberSubagentExportActions(run, localizedStatus)
+    val identity = run?.let(SubagentStackSummary::identity)
+    val builtInName = stringResource(R.string.sub_agent_builtin_name)
+    val pageTitle = when {
+        identity == null -> builtInName
+        identity.builtIn -> builtInName
+        else -> identity.label
+    }
+    val turnLabel = run?.let { stringResource(R.string.subagent_detail_turns, it.turn, it.maxTurns) }
+    val remainingMinutes = run?.takeIf { it.isExecuting && it.timeoutSeconds > 0 }?.let {
+        val activeWait = if (it.waitingUserSinceMs > 0L) {
+            (System.currentTimeMillis() - it.waitingUserSinceMs).coerceAtLeast(0L)
+        } else 0L
+        val remaining = (it.timeoutSeconds * 1000L + it.userWaitMillis + activeWait - elapsedMs).coerceAtLeast(0L)
+        (remaining + 59_999L) / 60_000L
+    }
+    val remainingLabel = remainingMinutes?.let {
+        if (it > 0) stringResource(R.string.subagent_detail_minutes_left, it)
+        else stringResource(R.string.subagent_detail_under_minute)
+    }
     fun toast(message: String) {
         android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
     }
@@ -161,7 +188,7 @@ fun SubagentDetailScreen(
                         // Line 1: run title — mirrors the chat title's
                         // 16sp/19lh SemiBold rhythm.
                         Text(
-                            text = run?.title?.ifBlank { run.skillName } ?: "Sub-agent",
+                            text = pageTitle,
                             fontSize = 16.sp,
                             lineHeight = 19.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -186,22 +213,19 @@ fun SubagentDetailScreen(
                             )
                             Text(
                                 text = buildString {
-                                    append(runStatusLabel(run))
+                                    append(localizedStatus)
                                     if (run != null) {
                                         if (run.isExecuting && run.maxTurns > 0) {
-                                            append(" · turn ${run.turn}/${run.maxTurns}")
+                                            append(" · ").append(turnLabel)
                                         }
-                                        com.openminis.app.tools.SubagentRunFormat
-                                            .remainingBudgetLabel(run)?.let {
-                                                append(" · ").append(it)
-                                            }
+                                        remainingLabel?.let { append(" · ").append(it) }
                                         append(" · ")
                                         append(formatSubagentDuration(elapsedMs))
                                     }
                                 },
                                 fontSize = 11.sp,
                                 lineHeight = 13.sp,
-                                color = ChatColors.tertiaryText,
+                                color = ChatColors.secondaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -212,7 +236,7 @@ fun SubagentDetailScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.common_back),
                             tint = ChatColors.primaryText,
                         )
                     }
@@ -275,78 +299,62 @@ fun SubagentDetailScreen(
                             color = SubagentAccent,
                         )
                     }
-                    // [batch3-user-controls] DIRECT user actions — the
-                    // runtime had steer/resume/extend internally, but only
-                    // the MODEL could reach them. Detached runs are exactly
-                    // where the user needs the override, so the detail page
-                    // gets the controls the chat turn cannot offer.
-                    if (run != null && run.isActive) {
-                        if (ChatSubagentRunsHolder.steerRun != null) {
-                            IconButton(onClick = { steerFeedback = null; steerOpen = true }) {
-                                Icon(
-                                    Icons.Default.EditNote,
-                                    contentDescription = "Send a course correction",
-                                    tint = ChatColors.primaryText,
-                                )
-                            }
-                        }
-                        if (ChatSubagentRunsHolder.extendRun != null) {
-                            IconButton(
-                                onClick = {
-                                    ChatSubagentRunsHolder.extendRun?.invoke(run.id)
-                                        ?.let(::toast)
-                                },
-                            ) {
-                                Icon(
-                                    Icons.Default.Bolt,
-                                    contentDescription = "Extend by 5 minutes",
-                                    tint = ChatColors.primaryText,
-                                )
-                            }
-                        }
-                    }
-                    if (run != null && !run.isActive && ChatSubagentRunsHolder.resumeRun != null) {
-                        IconButton(onClick = { resumeConfirm = true }) {
+                    // One overflow instead of 4–5 toolbar icons crushing the title on phones.
+                    if (run != null) {
+                        IconButton(onClick = { actionsOpen = true }) {
                             Icon(
-                                Icons.Default.Refresh,
-                                contentDescription = "Continue the unfinished work",
+                                Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.subagent_detail_actions),
                                 tint = ChatColors.primaryText,
                             )
                         }
-                    }
-                    // [feat/subagent-retry] Retry from scratch — new runId,
-                    // new workspace, same skill + query. Only for terminal
-                    // runs (not running). Shown next to Continue so the user
-                    // can choose: reuse old workspace vs. start over.
-                    if (run != null && !run.isActive && ChatSubagentRunsHolder.retryRun != null) {
-                        IconButton(onClick = { retryConfirm = true }) {
-                            Icon(
-                                Icons.Default.Autorenew,
-                                contentDescription = "Run the same task again from scratch",
-                                tint = ChatColors.primaryText,
+                        DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                            if (run.isActive && ChatSubagentRunsHolder.steerRun != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.subagent_detail_steer)) },
+                                    onClick = { actionsOpen = false; steerFeedback = null; steerOpen = true },
+                                )
+                            }
+                            if (run.isActive && ChatSubagentRunsHolder.extendRun != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.subagent_detail_extend)) },
+                                    onClick = {
+                                        actionsOpen = false
+                                        ChatSubagentRunsHolder.extendRun?.invoke(run.id)?.let(::toast)
+                                    },
+                                )
+                            }
+                            if (!run.isActive && ChatSubagentRunsHolder.resumeRun != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.subagent_detail_resume)) },
+                                    onClick = { actionsOpen = false; resumeConfirm = true },
+                                )
+                            }
+                            if (!run.isActive && ChatSubagentRunsHolder.retryRun != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.subagent_detail_retry)) },
+                                    onClick = { actionsOpen = false; retryConfirm = true },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.subagent_export_copy)) },
+                                onClick = { actionsOpen = false; exportActions.copy() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.subagent_export_save)) },
+                                enabled = !exportActions.busy,
+                                onClick = { actionsOpen = false; exportActions.save() },
                             )
                         }
                     }
-                    // [T-subagent-user-cancel] Stop, for DETACHED runs only.
-                    //
-                    // An inline run cannot be stopped from here (it executes
-                    // inside the parent turn), so showing a button that silently
-                    // does nothing would be worse than showing none — the
-                    // navigation-level holder already returns an explanatory
-                    // message for that case, and this branch keeps the pill
-                    // honest about which kind of run the user is looking at.
-                    if (run != null && run.isActive && onStop != null) {
-                        val detached = remember(run.id, run.status) {
-                            ChatSubagentRunsHolder.isDetached(run.id)
-                        }
-                        if (detached) {
-                            IconButton(onClick = { onStop(run.id) }) {
-                                Icon(
-                                    Icons.Default.StopCircle,
-                                    contentDescription = "Stop this sub-agent",
-                                    tint = ToolCancelColor,
-                                )
-                            }
+                    // Stop stays a one-tap control, but only for detached runs.
+                    if (run != null && run.isActive && onStop != null && ChatSubagentRunsHolder.isDetached(run.id)) {
+                        IconButton(onClick = { onStop(run.id) }) {
+                            Icon(
+                                Icons.Default.StopCircle,
+                                contentDescription = stringResource(R.string.subagent_detail_stop),
+                                tint = ToolCancelColor,
+                            )
                         }
                     }
                 },
@@ -388,7 +396,7 @@ fun SubagentDetailScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    "This sub-agent run is no longer available.",
+                    stringResource(R.string.subagent_detail_unavailable),
                     color = ChatColors.secondaryText,
                     fontSize = 14.sp,
                 )
@@ -418,19 +426,18 @@ fun SubagentDetailScreen(
     if (steerOpen && run != null) {
         AlertDialog(
             onDismissRequest = { steerOpen = false },
-            title = { Text("Course correction") },
+            title = { Text(stringResource(R.string.subagent_detail_steer)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "The sub-agent reads this at its next turn boundary. " +
-                            "A tool call already running is not interrupted.",
+                        stringResource(R.string.subagent_detail_steer_hint),
                         fontSize = 12.sp,
                         color = ChatColors.secondaryText,
                     )
                     OutlinedTextField(
                         value = steerText,
                         onValueChange = { steerText = it.take(2000) },
-                        label = { Text("What should change?") },
+                        label = { Text(stringResource(R.string.subagent_detail_steer_question)) },
                         minLines = 2,
                     )
                     steerFeedback?.let {
@@ -443,13 +450,13 @@ fun SubagentDetailScreen(
                     onClick = {
                         val feedback = ChatSubagentRunsHolder.steerRun?.invoke(run.id, steerText)
                         steerFeedback = feedback
-                        if (feedback != null && !feedback.startsWith("Could not")) {
+                        if (feedback?.startsWith("Queued") == true) {
                             steerText = ""
                             steerOpen = false
                             toast(feedback)
                         }
                     },
-                ) { Text("Send") }
+                ) { Text(stringResource(R.string.subagent_detail_send)) }
             },
             dismissButton = {
                 TextButton(onClick = { steerOpen = false }) { Text(stringResource(R.string.common_close)) }
@@ -462,11 +469,10 @@ fun SubagentDetailScreen(
     if (resumeConfirm && run != null) {
         AlertDialog(
             onDismissRequest = { resumeConfirm = false },
-            title = { Text("Continue unfinished work?") },
+            title = { Text(stringResource(R.string.subagent_detail_resume_title)) },
             text = {
                 Text(
-                    "Spawns a detached continuation of this run. It reuses the workspace and " +
-                        "artifacts, and should verify what was already written instead of redoing it.",
+                    stringResource(R.string.subagent_detail_resume_hint),
                     fontSize = 13.sp,
                 )
             },
@@ -476,7 +482,7 @@ fun SubagentDetailScreen(
                         resumeConfirm = false
                         ChatSubagentRunsHolder.resumeRun?.invoke(run.id)?.let(::toast)
                     },
-                ) { Text("Continue") }
+                ) { Text(stringResource(R.string.subagent_detail_resume)) }
             },
             dismissButton = {
                 TextButton(onClick = { resumeConfirm = false }) {
@@ -492,12 +498,10 @@ fun SubagentDetailScreen(
     if (retryConfirm && run != null) {
         AlertDialog(
             onDismissRequest = { retryConfirm = false },
-            title = { Text("Run again from scratch?") },
+            title = { Text(stringResource(R.string.subagent_detail_retry_title)) },
             text = {
                 Text(
-                    "Spawns a NEW detached run of the same task. It starts a fresh workspace " +
-                        "and does NOT reuse anything this run wrote — use it when the previous " +
-                        "attempt went down a wrong path.",
+                    stringResource(R.string.subagent_detail_retry_hint),
                     fontSize = 13.sp,
                 )
             },
@@ -507,7 +511,7 @@ fun SubagentDetailScreen(
                         retryConfirm = false
                         ChatSubagentRunsHolder.retryRun?.invoke(run.id)?.let(::toast)
                     },
-                ) { Text("Retry") }
+                ) { Text(stringResource(R.string.subagent_detail_retry)) }
             },
             dismissButton = {
                 TextButton(onClick = { retryConfirm = false }) {
@@ -649,7 +653,7 @@ private fun SubagentToolOutputSheet(
                         },
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
-                        color = ChatColors.tertiaryText,
+                        color = ChatColors.secondaryText,
                     )
                 }
                 Text(
@@ -675,7 +679,7 @@ private fun SubagentToolOutputSheet(
                             stringResource(R.string.subagent_output_empty)
                         },
                         fontSize = 13.sp,
-                        color = ChatColors.tertiaryText,
+                        color = ChatColors.secondaryText,
                     )
                 }
             } else {
@@ -769,7 +773,7 @@ private fun SubagentColoredOutput(
         if (!expanded && showLineHint && lineCount > previewLines) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                "⋯ $lineCount lines — tap to expand",
+                stringResource(R.string.subagent_detail_expand_lines, lineCount),
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
                 // Fixed gray tuned for the black card (both themes) — the
@@ -794,7 +798,7 @@ private fun SteerComposerBar(
     runId: String,
     onSend: (String) -> String,
 ) {
-    var text by remember(runId) { mutableStateOf("") }
+    var text by rememberSaveable(runId) { mutableStateOf("") }
     val context = androidx.compose.ui.platform.LocalContext.current
     fun send() {
         val body = text.trim()
@@ -819,7 +823,7 @@ private fun SteerComposerBar(
             value = text,
             onValueChange = { text = it.take(2000) },
             modifier = androidx.compose.ui.Modifier.weight(1f),
-            placeholder = { Text("Steer this run — read at the next turn", fontSize = 13.sp) },
+            placeholder = { Text(stringResource(R.string.subagent_detail_steer_placeholder), fontSize = 13.sp) },
             maxLines = 3,
             textStyle = androidx.compose.ui.text.TextStyle(
                 fontSize = 14.sp,
@@ -829,7 +833,7 @@ private fun SteerComposerBar(
         IconButton(onClick = { send() }, enabled = text.isNotBlank()) {
             Icon(
                 Icons.Filled.Send,
-                contentDescription = "Send course correction",
+                contentDescription = stringResource(R.string.subagent_detail_send),
                 tint = if (text.isNotBlank()) ChatColors.primaryText else ChatColors.secondaryText,
             )
         }

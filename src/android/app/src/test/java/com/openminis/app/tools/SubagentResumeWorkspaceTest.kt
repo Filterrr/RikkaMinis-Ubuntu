@@ -201,8 +201,10 @@ class SubagentResumeWorkspaceTest {
             runner.contains("workspaceDir = s.workspaceDir.ifBlank { SubagentSkill.artifactsDirFor(s.id) }"),
         )
         assertTrue(
-            "the archive FILE must land beside the actual artifacts",
-            runner.contains("resumeArchiveFile(runId, s.workspaceDir)"),
+            "the archive FILE must use the independent identity store, not the shared workspace",
+            runner.contains("store.write(") &&
+                runner.contains("SubagentResumeArchiveStore(it)") &&
+                !runner.contains("resumeArchiveFile(runId, s.workspaceDir)"),
         )
     }
 

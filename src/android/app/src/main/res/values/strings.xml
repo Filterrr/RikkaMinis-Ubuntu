@@ -2294,4 +2294,69 @@
          strings only describe it (no picker of its own any more). -->
     <string name="webdav_scope_all">All categories</string>
     <string name="webdav_scope_count">%1$d of %2$d categories</string>
+
+    <!-- Sub-agent usability: explicit controls and portable roles. -->
+    <string name="subagent_detail_actions">Task actions</string>
+    <string name="subagent_detail_steer">Course correction</string>
+    <string name="subagent_detail_extend">Add 5 minutes</string>
+    <string name="subagent_detail_resume">Continue with existing files</string>
+    <string name="subagent_detail_retry">Retry from scratch</string>
+    <string name="subagent_detail_stop">Stop this sub-agent</string>
+    <string name="subagent_detail_unavailable">This task is no longer in the live task list.</string>
+    <string name="subagent_detail_steer_hint">The sub-agent reads this at its next turn boundary. A tool call already running is not interrupted.</string>
+    <string name="subagent_detail_steer_question">What should change?</string>
+    <string name="subagent_detail_send">Send correction</string>
+    <string name="subagent_detail_resume_title">Continue with existing work?</string>
+    <string name="subagent_detail_resume_hint">Starts a detached continuation with a new budget. It reuses the workspace and artifacts, and should verify existing work instead of repeating it. This can incur model usage charges.</string>
+    <string name="subagent_detail_retry_title">Run again from scratch?</string>
+    <string name="subagent_detail_retry_hint">Starts a new detached run in a fresh workspace with the same task. It does not reuse existing artifacts. This can incur model usage charges.</string>
+    <string name="subagent_detail_expand_lines">⋯ %1$d lines — tap to expand</string>
+    <string name="subagent_detail_steer_placeholder">Correct this task — read next turn</string>
+    <string name="subagent_detail_turns">turn %1$d/%2$d</string>
+    <string name="subagent_detail_minutes_left">~%1$d min left</string>
+    <string name="subagent_detail_under_minute">&lt;1 min left</string>
+    <string name="subagent_detail_running">Running</string>
+    <string name="subagent_detail_finished">Finished</string>
+    <string name="subagent_export_copy">Copy result snapshot</string>
+    <string name="subagent_export_save">Save result as Markdown</string>
+    <string name="subagent_export_title">Sub-agent task snapshot</string>
+    <string name="subagent_export_task">Task</string>
+    <string name="subagent_export_status">Runtime status</string>
+    <string name="subagent_export_result">Current result</string>
+    <string name="subagent_export_empty">No result text is available in this snapshot.</string>
+    <string name="subagent_export_active">This is a live snapshot, not a final completion report.</string>
+    <string name="subagent_export_artifacts">Recorded artifact paths (files are not attached)</string>
+    <string name="subagent_export_journal">Journal path</string>
+    <string name="subagent_export_error">Error / interruption</string>
+    <string name="subagent_export_model">Model</string>
+    <string name="subagent_export_usage">Reported tokens (input → output)</string>
+    <string name="subagent_export_unknown">unknown</string>
+    <string name="subagent_export_copied">Result snapshot copied. Review it before sharing.</string>
+    <string name="subagent_export_saved">Result snapshot saved</string>
+    <string name="subagent_export_failed">Could not copy or save the result snapshot</string>
+    <string name="sub_agent_role_template_title">Start with a template</string>
+    <string name="sub_agent_role_template_blank">Blank</string>
+    <string name="sub_agent_role_template_research">Research</string>
+    <string name="sub_agent_role_template_coding">Coding implementation</string>
+    <string name="sub_agent_role_template_review">Read-only review (files and web search only)</string>
+    <string name="sub_agent_role_template_data">Data analysis</string>
+    <string name="sub_agent_role_duplicate">Duplicate as a draft</string>
+    <string name="sub_agent_role_export">Export role JSON</string>
+    <string name="sub_agent_role_import">Import role JSON as a draft</string>
+    <string name="sub_agent_role_export_success">Role exported. Identity and built-in status are not included.</string>
+    <string name="sub_agent_role_import_group_reset">The imported model group is unavailable on this device. Model selection was reset to Auto. Review the draft before saving.</string>
+    <string name="sub_agent_role_transfer_too_large">The role file exceeds the 64 KiB limit.</string>
+    <string name="sub_agent_role_transfer_version">This role file version is not supported.</string>
+    <string name="sub_agent_role_transfer_invalid">Invalid role file or format. No roles were changed.</string>
+    <string name="sub_agent_role_transfer_io_error">Unable to open, read, or write the role document. Check access and try again.</string>
+    <string name="sub_agent_roster_limit_reached">The roster is full (10 roles including the built-in role). Remove a custom role before saving a new one.</string>
+    <string name="sub_agent_role_delete_title">Delete this role?</string>
+    <string name="sub_agent_role_delete_message">This removes the configured role from your roster. Existing run history is not deleted.</string>
+    <string name="sub_agent_role_allowed_tools">Allowed tools (optional)</string>
+    <string name="sub_agent_role_allowed_tools_hint">Comma-separated exact tool names. Empty means runtime defaults, NOT read-only. Denials below always win; switches cannot widen this list.</string>
+    <string name="sub_agent_role_denied_tools_label">Denied tools</string>
+    <string name="sub_agent_role_denied_tools_hint">Comma-separated exact tool names. Denials override the allowlist. At most 64 names per list; use letters, digits, underscore, dot, colon or hyphen.</string>
+
+    <!-- Sub-agent usability: explicit controls and portable roles. -->
+    <string name="sub_agent_role_actions">Role actions</string>
 </resources>

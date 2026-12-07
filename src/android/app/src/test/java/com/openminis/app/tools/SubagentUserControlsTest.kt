@@ -91,7 +91,11 @@ class SubagentUserControlsTest {
 
     @Test
     fun `steer dialog is honest about turn-boundary delivery`() {
-        assertTrue(detail.contains("next turn boundary"))
-        assertTrue(detail.contains("is not interrupted"))
+        val cleanDetail = SubagentSourceText.stripComments(detail)
+        assertTrue(cleanDetail.contains("R.string.subagent_detail_steer_hint"))
+        val resources = ProductionSources.mainRoot()!!.parentFile.parentFile.parentFile.parentFile
+            .resolve("res/values/strings.xml").readText()
+        assertTrue(resources.contains("next turn boundary"))
+        assertTrue(resources.contains("is not interrupted"))
     }
 }

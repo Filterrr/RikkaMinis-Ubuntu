@@ -85,6 +85,11 @@ for f in \
   tools/SubagentBudgetGuard.kt \
   tools/SubagentResume.kt \
   tools/SubagentResumeArchive.kt \
+  tools/SubagentResumeArchiveStore.kt \
+  tools/SubagentRoleTransfer.kt \
+  tools/SubagentRunExport.kt \
+  ui/subagent/SubagentDocumentOperation.kt \
+  data/model/SubAgentTemplates.kt \
   tools/SubagentBudgetCalibration.kt \
   tools/SubagentHistoryBudget.kt \
   tools/SubagentHistoryRepair.kt \

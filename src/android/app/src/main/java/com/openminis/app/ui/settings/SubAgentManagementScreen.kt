@@ -1,5 +1,22 @@
 package com.openminis.app.ui.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.openminis.app.ui.subagent.SubagentDocumentOperation
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.Box
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
+import com.openminis.app.data.model.SubAgentTemplates
+import com.openminis.app.tools.SubagentRoleTransfer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -96,8 +112,69 @@ fun SubAgentManagementScreen(
      */
     availableSkillNames: () -> Set<String> = { emptySet() },
 ) {
-    var editing by remember { mutableStateOf<SubAgentDefinition?>(null) }
-    var creating by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val documents: SubagentRoleDocumentsViewModel = viewModel()
+    val documentState by documents.state.collectAsState()
+    val currentDefinitions by rememberUpdatedState(definitions)
+    val currentGroups by rememberUpdatedState(modelGroups)
+    var editingJson by rememberSaveable { mutableStateOf("") }
+    val editing = remember(editingJson) {
+        editingJson.takeIf { it.isNotEmpty() }?.let { Json.decodeFromString<SubAgentDefinition>(it) }
+    }
+    var isNewDraft by rememberSaveable { mutableStateOf(false) }
+    var choosingTemplate by rememberSaveable { mutableStateOf(false) }
+    var deletingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var exportJson by rememberSaveable { mutableStateOf("") }
+    var messageRes by rememberSaveable { mutableStateOf<Int?>(null) }
+    var importPicking by rememberSaveable { mutableStateOf(false) }
+    val busy = documentState.busy || documentState.completion != null
+    val hasRoom = definitions.size < SubAgentLimits.MAX_COUNT
+    fun openDraft(def: SubAgentDefinition, isNew: Boolean) {
+        isNewDraft = isNew
+        editingJson = Json.encodeToString(if (isNew && def.name.isNotBlank()) SubAgentTemplates.editorDraft(def, currentDefinitions) else def)
+    }
+    fun failureMessage(error: Throwable): Int = when ((error as? SubagentRoleTransfer.TransferException)?.reason) {
+        SubagentRoleTransfer.Failure.TOO_LARGE -> R.string.sub_agent_role_transfer_too_large
+        SubagentRoleTransfer.Failure.UNSUPPORTED_VERSION -> R.string.sub_agent_role_transfer_version
+        SubagentRoleTransfer.Failure.ROSTER_FULL -> R.string.sub_agent_roster_limit_reached
+        SubagentRoleTransfer.Failure.INVALID_ROLE,
+        SubagentRoleTransfer.Failure.INVALID_FORMAT -> R.string.sub_agent_role_transfer_invalid
+        else -> if (error is java.nio.charset.CharacterCodingException) R.string.sub_agent_role_transfer_invalid
+            else R.string.sub_agent_role_transfer_io_error
+    }
+    // Consume only after moving feedback/draft into saveable UI state. This effect contains no
+    // suspension points, so configuration teardown cannot interrupt the delivery/acknowledgement.
+    LaunchedEffect(documents, documentState.completion?.id) {
+        val completion = documentState.completion ?: return@LaunchedEffect
+        when (val outcome = completion.outcome) {
+            is SubagentDocumentOperation.Outcome.Success -> when (val result = outcome.value) {
+                SubagentRoleDocumentsViewModel.Result.Exported -> messageRes = R.string.sub_agent_role_export_success
+                is SubagentRoleDocumentsViewModel.Result.Imported -> {
+                    openDraft(result.result.definition, true)
+                    if (result.result.modelGroupReset) messageRes = R.string.sub_agent_role_import_group_reset
+                }
+            }
+            is SubagentDocumentOperation.Outcome.Failure -> messageRes = failureMessage(outcome.error)
+            SubagentDocumentOperation.Outcome.Cancelled -> Unit
+        }
+        exportJson = ""
+        documents.consume(completion.id)
+    }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null && exportJson.isNotEmpty()) {
+            documents.exportRole(uri, exportJson)
+        } else if (uri == null) {
+            exportJson = ""
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        importPicking = false
+        if (uri != null) {
+            documents.importRole(uri, currentDefinitions, currentGroups.map { it.id }.toSet())
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -120,6 +197,8 @@ fun SubAgentManagementScreen(
         }
 
         items(definitions, key = { it.id }) { def ->
+            var moreOpen by remember(def.id) { mutableStateOf(false) }
+            val actionsEnabled = !busy && !importPicking && exportJson.isEmpty()
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(
@@ -128,12 +207,12 @@ fun SubAgentManagementScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = def.name,
+                                text = def.displayName(context),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = def.description.ifBlank {
+                                text = def.displayDescription(context).ifBlank {
                                     stringResource(R.string.sub_agent_roster_no_description)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
@@ -151,15 +230,40 @@ fun SubAgentManagementScreen(
                                 },
                             )
                         }
-                        IconButton(onClick = { editing = def }) {
+                        IconButton(enabled = !busy && !importPicking && exportJson.isEmpty(), onClick = { openDraft(def, false) }) {
                             Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.common_edit))
                         }
-                        if (def.id != SubAgentDefinition.BUILT_IN_ID) {
-                            IconButton(onClick = { onDelete(def.id) }) {
-                                Icon(
-                                    Icons.Outlined.Delete,
-                                    contentDescription = stringResource(R.string.common_delete),
+                        Box {
+                            IconButton(enabled = actionsEnabled, onClick = { moreOpen = true }) {
+                                Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.sub_agent_role_actions))
+                            }
+                            DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.sub_agent_role_duplicate)) },
+                                    enabled = hasRoom && actionsEnabled,
+                                    onClick = {
+                                        moreOpen = false
+                                        try { openDraft(SubagentRoleTransfer.duplicate(def, currentDefinitions), true) }
+                                        catch (error: Exception) { messageRes = failureMessage(error) }
+                                    },
                                 )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.sub_agent_role_export)) },
+                                    enabled = actionsEnabled,
+                                    onClick = {
+                                        moreOpen = false
+                                        exportJson = Json.encodeToString(def)
+                                        try { exportLauncher.launch("subagent-role.json") }
+                                        catch (error: Exception) { exportJson = ""; messageRes = failureMessage(error) }
+                                    },
+                                )
+                                if (!def.isBuiltIn && def.id != SubAgentDefinition.BUILT_IN_ID) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.common_delete)) },
+                                        enabled = actionsEnabled,
+                                        onClick = { moreOpen = false; deletingId = def.id },
+                                    )
+                                }
                             }
                         }
                     }
@@ -169,8 +273,8 @@ fun SubAgentManagementScreen(
 
         item {
             Button(
-                onClick = { creating = true },
-                enabled = definitions.size < SubAgentLimits.MAX_COUNT,
+                onClick = { choosingTemplate = true },
+                enabled = hasRoom && !busy && !importPicking && exportJson.isEmpty(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Outlined.Add, contentDescription = null)
@@ -181,6 +285,16 @@ fun SubAgentManagementScreen(
             }
         }
 
+        item {
+            TextButton(
+                enabled = hasRoom && !busy && !importPicking && exportJson.isEmpty(),
+                onClick = {
+                    try { importPicking = true; importLauncher.launch(arrayOf("application/json", "text/*")) }
+                    catch (error: Exception) { importPicking = false; messageRes = failureMessage(error) }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.sub_agent_role_import)) }
+        }
         if (definitions.size >= SubAgentLimits.MAX_COUNT) {
             item {
                 Text(
@@ -192,21 +306,80 @@ fun SubAgentManagementScreen(
         }
     }
 
-    if (creating || editing != null) {
-        SubAgentEditorDialog(
-            initial = editing,
-            definitions = definitions,
-            modelGroups = modelGroups,
-            availableSkillNames = availableSkillNames,
-            thinkingLevels = thinkingLevels,
-            onDismiss = { creating = false; editing = null },
-            onSave = { def ->
-                onUpsert(def)
-                creating = false
-                editing = null
+    if (choosingTemplate) {
+        AlertDialog(
+            onDismissRequest = { choosingTemplate = false },
+            title = { Text(stringResource(R.string.sub_agent_role_template_title)) },
+            text = {
+                Column {
+                    SubAgentTemplates.Kind.entries.forEach { kind ->
+                        TextButton(enabled = hasRoom && !busy, onClick = {
+                            if (currentDefinitions.size >= SubAgentLimits.MAX_COUNT) {
+                                messageRes = R.string.sub_agent_roster_limit_reached
+                            } else {
+                                choosingTemplate = false
+                                openDraft(SubAgentTemplates.draft(kind), true)
+                            }
+                        }) {
+                            Text(stringResource(when (kind) {
+                                SubAgentTemplates.Kind.BLANK -> R.string.sub_agent_role_template_blank
+                                SubAgentTemplates.Kind.RESEARCH -> R.string.sub_agent_role_template_research
+                                SubAgentTemplates.Kind.CODING -> R.string.sub_agent_role_template_coding
+                                SubAgentTemplates.Kind.READ_ONLY_REVIEW -> R.string.sub_agent_role_template_review
+                                SubAgentTemplates.Kind.DATA_ANALYSIS -> R.string.sub_agent_role_template_data
+                            }))
+                        }
+                    }
+                }
             },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { choosingTemplate = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
+    if (editing != null) {
+        androidx.compose.runtime.key(editing.id) {
+            SubAgentEditorDialog(
+                initial = editing,
+                isNewDraft = isNewDraft,
+                definitions = definitions,
+                modelGroups = modelGroups,
+                availableSkillNames = availableSkillNames,
+                thinkingLevels = thinkingLevels,
+                onDismiss = { editingJson = "" },
+                onSave = { def ->
+                    if (isNewDraft && currentDefinitions.size >= SubAgentLimits.MAX_COUNT) {
+                        messageRes = R.string.sub_agent_roster_limit_reached
+                    } else if (!def.isBuiltIn && SubAgentRoster.nameConflict(def.name, currentDefinitions, def.id)) {
+                        messageRes = R.string.sub_agent_roster_name_duplicate
+                    } else {
+                        onUpsert(def)
+                        editingJson = ""
+                    }
+                },
+            )
+        }
+    }
+    if (deletingId != null) {
+        AlertDialog(
+            onDismissRequest = { deletingId = null },
+            title = { Text(stringResource(R.string.sub_agent_role_delete_title)) },
+            text = { Text(stringResource(R.string.sub_agent_role_delete_message)) },
+            confirmButton = { TextButton(onClick = {
+                currentDefinitions.firstOrNull { it.id == deletingId && !it.isBuiltIn && it.id != SubAgentDefinition.BUILT_IN_ID }
+                    ?.let { onDelete(it.id) }
+                deletingId = null
+            }) { Text(stringResource(R.string.common_delete)) } },
+            dismissButton = { TextButton(onClick = { deletingId = null }) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
+    messageRes?.let { resource ->
+        AlertDialog(
+            onDismissRequest = { messageRes = null },
+            text = { Text(stringResource(resource)) },
+            confirmButton = { TextButton(onClick = { messageRes = null }) { Text(stringResource(R.string.common_close)) } },
+        )
+    }
+
 }
 
 /**
@@ -218,6 +391,7 @@ fun SubAgentManagementScreen(
 @Composable
 private fun SubAgentEditorDialog(
     initial: SubAgentDefinition?,
+    isNewDraft: Boolean,
     definitions: List<SubAgentDefinition>,
     modelGroups: List<ModelGroup>,
     thinkingLevels: List<ThinkingLevel>,
@@ -225,11 +399,11 @@ private fun SubAgentEditorDialog(
     onDismiss: () -> Unit,
     onSave: (SubAgentDefinition) -> Unit,
 ) {
-    var name by remember { mutableStateOf(initial?.name.orEmpty()) }
-    var description by remember { mutableStateOf(initial?.description.orEmpty()) }
-    var instructions by remember { mutableStateOf(initial?.instructions.orEmpty()) }
-    var modelGroupId by remember { mutableStateOf(initial?.modelGroupId) }
-    var thinkingLevel by remember { mutableStateOf(initial?.thinkingLevelOverride) }
+    var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
+    var description by rememberSaveable { mutableStateOf(initial?.description.orEmpty()) }
+    var instructions by rememberSaveable { mutableStateOf(initial?.instructions.orEmpty()) }
+    var modelGroupId by rememberSaveable { mutableStateOf(initial?.modelGroupId) }
+    var thinkingLevel by rememberSaveable { mutableStateOf(initial?.thinkingLevelOverride) }
     var groupExpanded by remember { mutableStateOf(false) }
     var thinkingExpanded by remember { mutableStateOf(false) }
     // [batch3-role-diagnostics] Pre-spawn explanation of what this role
@@ -242,28 +416,20 @@ private fun SubAgentEditorDialog(
     // with the skill's own and always wins, so what the user sees here is a
     // boundary that cannot be widened by a SKILL.md edit, a sync, or a model
     // that "needs" shell. Denials this dialog does not manage are preserved.
-    val managedTools = remember {
-        setOf("shell_execute", "browser_use", "web_search", "file_write", "file_edit", "apply_patch")
+    var deniedToolsText by rememberSaveable { mutableStateOf(initial?.disallowedTools.orEmpty().joinToString(",")) }
+    val deniedTools = deniedToolsText.split(',', '\n').map { it.trim() }.filter { it.isNotBlank() }.distinct()
+    val allowShell = "shell_execute" !in deniedTools
+    val allowBrowser = "browser_use" !in deniedTools && "web_search" !in deniedTools
+    val allowWrites = listOf("file_write", "file_edit", "apply_patch").none { it in deniedTools }
+    fun setDenied(tools: List<String>, allow: Boolean) {
+        deniedToolsText = (deniedTools.filterNot { it in tools } + if (allow) emptyList() else tools).distinct().joinToString(",")
     }
-    val unmanagedDenials = remember(initial?.id) {
-        initial?.disallowedTools.orEmpty().filterNot { it in managedTools }
-    }
-    var allowShell by remember(initial?.id) {
-        mutableStateOf(initial?.disallowedTools?.contains("shell_execute") != true)
-    }
-    var allowBrowser by remember(initial?.id) {
-        mutableStateOf(
-            initial?.disallowedTools?.contains("browser_use") != true &&
-                initial?.disallowedTools?.contains("web_search") != true,
-        )
-    }
-    var allowWrites by remember(initial?.id) {
-        mutableStateOf(initial?.disallowedTools?.contains("file_write") != true)
-    }
-    var maxMinutesText by remember(initial?.id) {
+    var allowedToolsText by rememberSaveable { mutableStateOf(initial?.allowedTools.orEmpty().joinToString(",")) }
+    val allowedTools = allowedToolsText.split(',', '\n').map { it.trim() }.filter { it.isNotBlank() }.distinct()
+    var maxMinutesText by rememberSaveable {
         mutableStateOf((initial?.maxMinutes ?: 0).takeIf { it > 0 }?.toString().orEmpty())
     }
-    var maxTokensText by remember(initial?.id) {
+    var maxTokensText by rememberSaveable {
         mutableStateOf((initial?.maxTokens ?: 0L).takeIf { it > 0 }?.toString().orEmpty())
     }
 
@@ -313,7 +479,12 @@ private fun SubAgentEditorDialog(
     } else {
         null
     }
-    val canSave = nameError == null && name.isNotBlank() && (locked || descriptionError == null)
+    val capacityAvailable = !isNewDraft || definitions.size < SubAgentLimits.MAX_COUNT
+    val toolIdentifier = remember { Regex("[A-Za-z_][A-Za-z0-9_.:-]{0,255}") }
+    val validTools = allowedTools.size <= SubAgentLimits.ROLE_MAX_TOOLS &&
+        deniedTools.size <= SubAgentLimits.ROLE_MAX_TOOLS &&
+        (allowedTools + deniedTools).all { toolIdentifier.matches(it) }
+    val canSave = nameError == null && name.isNotBlank() && (locked || descriptionError == null) && capacityAvailable && validTools
 
     // [T-subagent-description-editable] Typed explicitly: `supportingText`
     // takes a `@Composable (() -> Unit)?`, and a bare `when` returning
@@ -338,7 +509,7 @@ private fun SubAgentEditorDialog(
         title = {
             Text(
                 stringResource(
-                    if (initial == null) R.string.sub_agent_roster_add
+                    if (isNewDraft) R.string.sub_agent_roster_add
                     else R.string.sub_agent_roster_edit,
                 ),
             )
@@ -474,6 +645,21 @@ private fun SubAgentEditorDialog(
                         }
                     }
                 }
+                if (!capacityAvailable) Text(stringResource(R.string.sub_agent_roster_limit_reached), color = MaterialTheme.colorScheme.error)
+                OutlinedTextField(
+                    value = deniedToolsText,
+                    onValueChange = { if (it.length <= 8192) deniedToolsText = it },
+                    label = { Text(stringResource(R.string.sub_agent_role_denied_tools_label)) },
+                    supportingText = { Text(stringResource(R.string.sub_agent_role_denied_tools_hint)) },
+                    isError = deniedTools.size > SubAgentLimits.ROLE_MAX_TOOLS,
+                )
+                OutlinedTextField(
+                    value = allowedToolsText,
+                    onValueChange = { if (it.length <= 8192) allowedToolsText = it },
+                    label = { Text(stringResource(R.string.sub_agent_role_allowed_tools)) },
+                    supportingText = { Text(stringResource(R.string.sub_agent_role_allowed_tools_hint)) },
+                    isError = allowedTools.size > SubAgentLimits.ROLE_MAX_TOOLS,
+                )
                 // [feat/subagent-role-limits] What this agent may TOUCH, and
                 // how much it may spend.
                 //
@@ -494,7 +680,7 @@ private fun SubAgentEditorDialog(
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Switch(checked = allowShell, onCheckedChange = { allowShell = it })
+                    Switch(checked = allowShell, onCheckedChange = { setDenied(listOf("shell_execute"), it) })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -502,7 +688,7 @@ private fun SubAgentEditorDialog(
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Switch(checked = allowBrowser, onCheckedChange = { allowBrowser = it })
+                    Switch(checked = allowBrowser, onCheckedChange = { setDenied(listOf("browser_use", "web_search"), it) })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -510,7 +696,7 @@ private fun SubAgentEditorDialog(
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Switch(checked = allowWrites, onCheckedChange = { allowWrites = it })
+                    Switch(checked = allowWrites, onCheckedChange = { setDenied(listOf("file_write", "file_edit", "apply_patch"), it) })
                 }
                 Text(
                     text = stringResource(R.string.sub_agent_role_limits_hint),
@@ -552,19 +738,6 @@ private fun SubAgentEditorDialog(
                         name = name.trim(),
                         description = description.trim(),
                     )
-                    val denied = buildList {
-                        addAll(unmanagedDenials)
-                        if (!allowShell) add("shell_execute")
-                        if (!allowBrowser) {
-                            add("browser_use")
-                            add("web_search")
-                        }
-                        if (!allowWrites) {
-                            add("file_write")
-                            add("file_edit")
-                            add("apply_patch")
-                        }
-                    }.distinct()
                     onSave(
                         base.copy(
                             name = name.trim(),
@@ -573,7 +746,8 @@ private fun SubAgentEditorDialog(
                             modelGroupId = modelGroupId,
                             thinkingLevelOverride = thinkingLevel,
                             // [feat/subagent-role-limits] Narrow-only limits.
-                            disallowedTools = denied,
+                            disallowedTools = deniedTools,
+                            allowedTools = allowedTools.takeIf { it.isNotEmpty() },
                             maxMinutes = maxMinutesText.toIntOrNull()
                                 ?.coerceIn(0, SubAgentLimits.ROLE_MAX_MINUTES) ?: 0,
                             maxTokens = maxTokensText.toLongOrNull()

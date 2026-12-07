@@ -1875,80 +1875,20 @@ class SubagentRunner(
         return ResumeResolution.Found(source)
     }
 
-    /**
-     * [feat/subagent-resume-durability] The archive file inside a run's dir.
-     * [batch2] [workspaceDir] overrides the run-id-derived directory: a
-     * continuation writes into the INHERITED directory, so its archive must
-     * land there too — resume.json always sits beside the artifacts it
-     * describes. Blank falls back to the run's own directory (legacy runs).
-     */
-    private fun resumeArchiveFile(runId: String, workspaceDir: String = ""): java.io.File? =
+    /** Archives use identity directories; workspaceDir in the snapshot remains the artifact location. */
+    private fun resumeArchiveStore(): SubagentResumeArchiveStore? =
         PRootKernel.resolveSessionHostPath(
             deps.activeSessionId(),
-            workspaceDir.ifBlank { SubagentSkill.artifactsDirFor(runId) },
-            context,
-        )?.let { java.io.File(it, SubagentResumeArchive.FILE_NAME) }
-
-    /**
-     * Read a continuation archive, or null when there is none / it is
-     * unreadable. A corrupt archive must look ABSENT, not like a run with no
-     * evidence — see [SubagentResumeArchive.parse].
-     */
-    private fun loadResumeArchive(runId: String): SubagentResumeArchive.Snapshot? = runCatching {
-        val own = resumeArchiveFile(runId)
-        // [batch2] A continuation's archive lives beside its ACTUAL
-        // artifacts — which may be an inherited directory, not this run's
-        // own. Scan the artifacts root for an archive claiming this runId
-        // when the own-directory file is absent; own file wins when both
-        // exist (it is the newest terminal write for this id).
-        val file = when {
-            own != null && own.isFile -> own
-            else -> findArchivedResumeFile(runId) ?: own ?: return@runCatching null
-        }
-        if (!file.isFile) return@runCatching null
-        SubagentResumeArchive.parse(file.readText(Charsets.UTF_8))
-    }.getOrNull()
-
-    /**
-     * [batch2] Locate resume.json for [runId] outside its own directory —
-     * the case of a continuation that archived into the INHERITED workspace.
-     * Bounded scan of the artifacts root; corrupt files parse to null and
-     * are skipped, never surfaced as evidence.
-     */
-    private fun findArchivedResumeFile(runId: String): java.io.File? = runCatching {
-        val root = PRootKernel.resolveSessionHostPath(
-            deps.activeSessionId(),
             SubagentSkill.ARTIFACTS_DIR,
             context,
-        ) ?: return@runCatching null
-        root.listFiles()
-            ?.mapNotNull { dir ->
-                val f = java.io.File(dir, SubagentResumeArchive.FILE_NAME)
-                if (f.isFile) f else null
-            }
-            ?.sortedByDescending { it.lastModified() }
-            ?.firstOrNull { f ->
-                runCatching { SubagentResumeArchive.parse(f.readText(Charsets.UTF_8)) }
-                    .getOrNull()?.runId == runId
-            }
-    }.getOrNull()
+        )?.let { SubagentResumeArchiveStore(it) }
 
-    /** Newest archived run ids, for the "not a run" error message. */
+    private fun loadResumeArchive(runId: String): SubagentResumeArchive.Snapshot? =
+        resumeArchiveStore()?.load(runId)
+
+    /** Newest validated archived run ids, excluding aliases, corrupt files and mismatched payloads. */
     private fun recentResumeRunIds(limit: Int): List<String> = runCatching {
-        val root = PRootKernel.resolveSessionHostPath(
-            deps.activeSessionId(),
-            SubagentSkill.ARTIFACTS_DIR,
-            context,
-        ) ?: return@runCatching emptyList()
-        root.listFiles()
-            ?.mapNotNull { dir ->
-                val f = java.io.File(dir, SubagentResumeArchive.FILE_NAME)
-                if (f.isFile) dir.name to f.lastModified() else null
-            }
-            ?.sortedByDescending { it.second }
-            ?.take(limit)
-            ?.map { it.first }
-            ?: emptyList()
+        resumeArchiveStore()?.recentIds(limit).orEmpty()
     }.getOrDefault(emptyList())
 
     /**
@@ -1971,79 +1911,39 @@ class SubagentRunner(
             kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO,
         ) {
             runCatching {
-                // [batch2] The archive goes beside the ACTUAL artifacts —
-                // for a continuation that is the inherited directory, and
-                // resume.json there records the real workspaceDir so the
-                // NEXT continuation keeps writing in the same place.
-                val file = resumeArchiveFile(runId, s.workspaceDir) ?: return@runCatching
-                file.parentFile?.mkdirs()
-                file.writeText(
-                    SubagentResumeArchive.toJson(
-                        SubagentResumeArchive.Snapshot(
-                            runId = s.id,
-                            skillId = s.skillId,
-                            skillName = s.skillName,
-                            status = SubagentStatus.stateLabel(s),
-                            error = s.error.orEmpty(),
-                            turns = s.turn,
-                            maxTurns = s.maxTurns,
-                            report = s.resultText,
-                            artifacts = s.artifacts,
-                            // [T-subagent-audit] 一起落盘：进程重启后，
-                            // 这四个字段是唯一还能说明"那次跑的是什么"的证据。
-                            agentKind = s.agentKind,
-                            toolsHash = s.toolsHash,
-                            profileVersion = s.profileVersion,
-                            roleSummary = s.roleSummary,
-                            // [batch2] 实际写入目录一起落盘：连续 resume
-                            // （A→B→C）时 C 必须拿到 B 真正用的目录，而不是
-                            // 按 B 的 runId 重推出来的空目录。空值（旧快照/
-                            // 测试）回退按 runId 推导，行为与旧版一致。
-                            workspaceDir = s.workspaceDir.ifBlank { SubagentSkill.artifactsDirFor(s.id) },
-                        ),
+                val store = resumeArchiveStore() ?: return@runCatching
+                check(runId == s.id) { "Resume archive identity mismatch" }
+                store.write(
+                    SubagentResumeArchive.Snapshot(
+                        runId = s.id,
+                        skillId = s.skillId,
+                        skillName = s.skillName,
+                        status = SubagentStatus.stateLabel(s),
+                        error = s.error.orEmpty(),
+                        turns = s.turn,
+                        maxTurns = s.maxTurns,
+                        report = s.resultText,
+                        artifacts = s.artifacts,
+                        // [T-subagent-audit] 一起落盘：进程重启后，
+                        // 这四个字段是唯一还能说明"那次跑的是什么"的证据。
+                        agentKind = s.agentKind,
+                        toolsHash = s.toolsHash,
+                        profileVersion = s.profileVersion,
+                        roleSummary = s.roleSummary,
+                        // [batch2] 实际写入目录一起落盘：连续 resume
+                        // （A→B→C）时 C 必须拿到 B 真正用的目录，而不是
+                        // 按 B 的 runId 重推出来的空目录。空值（旧快照/
+                        // 测试）回退按 runId 推导，行为与旧版一致。
+                        workspaceDir = s.workspaceDir.ifBlank { SubagentSkill.artifactsDirFor(s.id) },
                     ),
-                    Charsets.UTF_8,
                 )
             }.onFailure {
                 AppLogger.warning(TAG, "[Subagent] could not archive resume state for $runId: ${it.message}")
             }
             // [feat/subagent-budget-hardening] Bound the archive directory:
             // every run wrote one and nothing ever removed them.
-            runCatching { pruneResumeArchives(SubagentResumeArchive.MAX_ARCHIVES) }
+            runCatching { resumeArchiveStore()?.prune(keep = SubagentResumeArchive.MAX_ARCHIVES) }
         }
-    }
-
-    /**
-     * [feat/subagent-budget-hardening] Keep the newest [keep] resume archives
-     * and delete the rest. Only the archive FILE is deleted — the run's
-     * artifacts and directory stay untouched, because they may be the only
-     * copy of a deliverable.
-     */
-    private fun pruneResumeArchives(keep: Int) {
-        if (keep <= 0) return
-        val root = PRootKernel.resolveSessionHostPath(
-            deps.activeSessionId(),
-            SubagentSkill.ARTIFACTS_DIR,
-            context,
-        ) ?: return
-        val archives = root.listFiles()
-            ?.mapNotNull { dir ->
-                val f = java.io.File(dir, SubagentResumeArchive.FILE_NAME)
-                if (f.isFile) f to f.lastModified() else null
-            }
-            ?: return
-        if (archives.size <= keep) return
-        archives.sortedByDescending { it.second }
-            .drop(keep)
-            .forEach { (file, _) ->
-                runCatching { file.delete() }
-                    .onFailure {
-                        AppLogger.warning(
-                            TAG,
-                            "[Subagent] could not prune resume archive ${file.name}: ${it.message}",
-                        )
-                    }
-            }
     }
 
     /**
@@ -4537,8 +4437,10 @@ class SubagentRunner(
 
         return when (name) {
             SubagentOrchestrationTools.JOIN_NAME -> {
-                val timeoutMs = (args.optLong("timeout_sec", 0L)
-                    .takeIf { it > 0 } ?: SubagentOrchestration.DEFAULT_JOIN_TIMEOUT_MS) * 1000L
+                val timeoutMs = SubagentOrchestration.timeoutMillis(
+                    args.optLong("timeout_sec", 0L),
+                    SubagentOrchestration.DEFAULT_JOIN_TIMEOUT_MS,
+                )
                 val target = SubagentOrchestration.resolveJoinTargets(orchestration, runIds, groupId)
                     ?: return ToolExecutionResult(
                         "No matching sub-agent runs found" +
@@ -4557,8 +4459,10 @@ class SubagentRunner(
                 buildJoinPrompt(group, jobs, outcomes, timedOut = outcomes.any { !it.success && it.error?.contains("join timed out") == true })
             }
             SubagentOrchestrationTools.WAIT_ANY_NAME -> {
-                val timeoutMs = (args.optLong("timeout_sec", 0L)
-                    .takeIf { it > 0 } ?: SubagentOrchestration.DEFAULT_WAIT_ANY_TIMEOUT_MS) * 1000L
+                val timeoutMs = SubagentOrchestration.timeoutMillis(
+                    args.optLong("timeout_sec", 0L),
+                    SubagentOrchestration.DEFAULT_WAIT_ANY_TIMEOUT_MS,
+                )
                 val successOnly = args.optBoolean("success_only", true)
                 val target = SubagentOrchestration.resolveJoinTargets(orchestration, runIds, groupId)
                     ?: return ToolExecutionResult(
@@ -4568,69 +4472,25 @@ class SubagentRunner(
                         false, toolTitle = toolTitle,
                     )
                 val (group, jobs) = target
-                // [T-subagent-delivery] Bracket the race with the WHOLE batch,
-                // losers included. Tempting to mark only the eventual winner,
-                // but the race blocks until SOMEONE completes — meanwhile a
-                // loser finishing would push a wake-up into a parent that is
-                // synchronously parked here. Foregoing a loser's push is
-                // strictly safer, and the result below enumerates the
-                // still-running ids so the parent can join them explicitly.
-                // The counter releases on return, so a loser that finishes
-                // AFTER the race is still pushed.
-                val winner = SubagentOrchestration.awaiting(jobs) {
-                    SubagentOrchestration.waitAny(jobs, timeoutMs, successOnly)
+                // Collect terminal members INSIDE the whole-batch awaiting guard:
+                // skipped failures may have partial reports and their push was suppressed.
+                val race = SubagentOrchestration.awaiting(jobs) {
+                    SubagentOrchestration.waitAnyResults(jobs, timeoutMs, successOnly)
                 }
-                if (winner == null) {
-                    ToolExecutionResult(
-                        "wait_any timed out after ${timeoutMs / 1000}s — no member of group ${group.id} " +
-                            "completed" + (if (successOnly) " successfully" else "") + " yet. " +
-                            "The runs keep going; call wait_any or join_subagents again later.",
-                        false, toolTitle = toolTitle,
-                    )
-                } else {
-                    val losers = jobs.filter { it.runId != winner.runId }
-                    // [fix/subagent-verdict-consistency-v3] The winner line
-                    // and the success flag both read the binary `success`
-                    // field, which flattens every non-COMPLETED verdict
-                    // into "FAILED" — the parent could not tell an
-                    // UNSTARTED run from a crashed one, and (worse) a
-                    // success_only race would treat a DEGRADED digest as a
-                    // usable winner. Use the verdict.
-                    val winnerDelivered = winner.delivered
-                    ToolExecutionResult(
-                        buildString {
-                            // [feat/subagent-result-envelope] The winner
-                            // renders through the ONE envelope — the same
-                            // renderer the join, wake and inline paths use.
-                            // The verdict label rides in the framing line,
-                            // so the parent still sees the outcome in the
-                            // first line.
-                            append(
-                                SubagentResultEnvelope.render(
-                                    // [fix/subagent-envelope-facts] Hand the
-                                    // registry snapshot along as well: the
-                                    // outcome already carries the numbers,
-                                    // but the snapshot is the fallback for a
-                                    // run whose outcome was built before the
-                                    // facts were stored.
-                                    facts = envelopeFacts(winner, registry.runs.value.firstOrNull { it.id == winner.runId }),
-                                    framing = SubagentResultEnvelope.Framing.WAIT_ANY,
-                                    bodyMaxChars = JOIN_REPORT_MAX_CHARS,
-                                ),
-                            )
-                            append("\n\n---\nStill running (NOT waited on): ")
-                            append(losers.joinToString(", ") { it.runId }.ifEmpty { "(none)" })
-                            append(". Reap losers with cancel_subagents when you no longer need them.")
-                        },
-                        // success_only=true promises "the first one that
-                        // SUCCEEDS". A DEGRADED digest, a PARTIAL report or
-                        // an UNSTARTED run is not a success — the race must
-                        // keep going for a run that actually delivered.
-                        success = !winner.cancelled && (winnerDelivered || !successOnly),
-                        toolTitle = toolTitle,
-                    )
-                }
+                val winner = race.winner
+                ToolExecutionResult(
+                    SubagentOrchestration.renderWaitAnyResult(race, group.id, timeoutMs) { terminal ->
+                        SubagentResultEnvelope.render(
+                            facts = envelopeFacts(terminal, registry.runs.value.firstOrNull { it.id == terminal.runId }),
+                            framing = SubagentResultEnvelope.Framing.WAIT_ANY,
+                            bodyMaxChars = JOIN_REPORT_MAX_CHARS,
+                        )
+                    },
+                    success = winner != null && !winner.cancelled && (winner.delivered || !successOnly),
+                    toolTitle = toolTitle,
+                )
             }
+
             // [port/upstream-subagent-status] Read-only snapshot. Never awaits:
             // a status call that blocked would be a second join, and the point
             // of this tool is to decide what to join.
