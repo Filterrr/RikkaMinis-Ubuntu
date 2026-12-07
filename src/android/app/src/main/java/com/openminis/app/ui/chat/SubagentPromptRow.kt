@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -69,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -83,6 +85,38 @@ import com.openminis.app.ui.subagent.formatSubagentDuration
 import com.openminis.app.ui.subagent.rememberRunElapsedMs
 import com.openminis.app.ui.subagent.runStatusColor
 import com.openminis.app.ui.theme.ChatColors
+import com.openminis.app.ui.theme.LocalPorcelainStyle
+
+// Presentation-only tokens: the default material keeps its original violet / green / red.
+private val stackCornerRadius
+    @Composable get() = if (LocalPorcelainStyle.current) 14.dp else 11.dp
+
+private val stackAccent: Color
+    @Composable get() = if (LocalPorcelainStyle.current) ChatColors.thinking else SubagentAccent
+
+private val stackSuccess: Color
+    @Composable get() = if (LocalPorcelainStyle.current) ChatColors.success else ToolCheckColor
+
+private val stackError: Color
+    @Composable get() = if (LocalPorcelainStyle.current) ChatColors.error else ToolErrorColor
+
+private val stackErrorText: Color
+    @Composable get() = if (LocalPorcelainStyle.current) {
+        // Small failure text needs ink by day and a little moonlight by night,
+        // including headers that also contain running or queued counters.
+        ChatColors.primaryText.copy(alpha = if (ChatColors.isDark) 0.12f else 0.08f).compositeOver(ChatColors.error)
+    } else {
+        stackError
+    }
+
+private val stackSuccessText: Color
+    @Composable get() = if (LocalPorcelainStyle.current && !ChatColors.isDark) {
+        // #2E7A5E passes on paper, but not every tinted header. Keep the green
+        // semantic while adding ink for small text (also when failure and success coexist).
+        ChatColors.primaryText.copy(alpha = 0.12f).compositeOver(ChatColors.success)
+    } else {
+        stackSuccess
+    }
 
 /**
  * The stack row.
@@ -158,9 +192,9 @@ fun SubagentPromptRow(
                     )
                     .background(
                         ChatColors.toolCapsuleBg.copy(alpha = if (ChatColors.isDark) 1f else 0.6f),
-                        RoundedCornerShape(bottomStart = 11.dp, bottomEnd = 11.dp),
+                        RoundedCornerShape(bottomStart = stackCornerRadius, bottomEnd = stackCornerRadius),
                     )
-                    .border(0.5.dp, ChatColors.toolBorder, RoundedCornerShape(bottomStart = 11.dp, bottomEnd = 11.dp))
+                    .border(0.5.dp, ChatColors.toolBorder, RoundedCornerShape(bottomStart = stackCornerRadius, bottomEnd = stackCornerRadius))
                     .verticalScroll(rememberScrollState()),
             ) {
                 var rendered = 0
@@ -221,7 +255,7 @@ private fun SectionHeader(kind: SubagentStackSummary.SectionKind, count: Int) {
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (kind == SubagentStackSummary.SectionKind.ACTIVE) {
-                SubagentAccent
+                stackAccent
             } else {
                 ChatColors.tertiaryText
             },
@@ -256,23 +290,23 @@ private fun StackHeader(
     onToggle: () -> Unit,
 ) {
     val shape = if (expanded) {
-        RoundedCornerShape(topStart = 11.dp, topEnd = 11.dp)
+        RoundedCornerShape(topStart = stackCornerRadius, topEnd = stackCornerRadius)
     } else {
-        RoundedCornerShape(11.dp)
+        RoundedCornerShape(stackCornerRadius)
     }
-    val accent = SubagentAccent
+    val accent = stackAccent
     // A finished batch is not "live work" — drop the violet wash so a chat
     // full of completed rows does not look busy. A failure keeps a red edge
     // instead: the collapsed line is the ONLY place a failure can be seen
     // when the stack is closed, so it must be loud.
     val bg = when {
-        counts.anyFailed -> ToolErrorColor.copy(alpha = if (ChatColors.isDark) 0.10f else 0.05f)
+        counts.anyFailed -> stackError.copy(alpha = if (ChatColors.isDark) 0.10f else 0.05f)
         counts.active > 0 -> accent.copy(alpha = if (ChatColors.isDark) 0.10f else 0.06f)
         else -> ChatColors.inputBg
     }
     val borderColor = when {
-        counts.anyFailed -> ToolErrorColor.copy(alpha = 0.35f)
-        counts.allClean -> ToolCheckColor.copy(alpha = 0.30f)
+        counts.anyFailed -> stackError.copy(alpha = 0.35f)
+        counts.allClean -> stackSuccess.copy(alpha = 0.30f)
         else -> ChatColors.toolBorder
     }
 
@@ -297,7 +331,7 @@ private fun StackHeader(
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (counts.allClean) ToolCheckColor else ChatColors.primaryText,
+                color = if (counts.allClean) stackSuccessText else ChatColors.primaryText,
                 maxLines = 1,
             )
             // Counters: zero-omitted by the pure layer. Wrapped in a Row with
@@ -372,7 +406,18 @@ private fun StackRunRow(
     run: SubagentRunRegistry.Run,
     onOpenRun: (String) -> Unit,
 ) {
-    val status = runStatusColor(run)
+    val status = if (LocalPorcelainStyle.current) {
+        when {
+            run.isQueued -> ChatColors.tertiaryText
+            run.isExecuting -> stackAccent
+            run.status == SubagentRunRegistry.RunStatus.SUCCESS -> stackSuccess
+            run.status == SubagentRunRegistry.RunStatus.FAILED -> stackError
+            run.status == SubagentRunRegistry.RunStatus.TIMED_OUT -> stackError
+            else -> runStatusColor(run)
+        }
+    } else {
+        runStatusColor(run)
+    }
     val elapsedMs = rememberRunElapsedMs(run)
     val activity = SubagentStackSummary.activity(run)
     val turnLabel = SubagentStackSummary.turnLabel(run)
@@ -391,21 +436,25 @@ private fun StackRunRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        // Left rail: 3dp wide, filled by the run's own turn progress.
-        Box(
-            modifier = Modifier
-                .width(3.dp)
-                .height(26.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(ChatColors.toolBorder.copy(alpha = 0.35f)),
-        ) {
+        if (LocalPorcelainStyle.current) {
+            StackStatusDot(tint = status, running = run.isExecuting)
+        } else {
+            // Default material: retain the original 3dp progress rail.
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .fillMaxHeight(progress ?: if (run.isActive) 0.08f else 1f)
-                    .background(status.copy(alpha = if (run.isActive) 1f else 0.75f)),
-            )
+                    .width(3.dp)
+                    .height(26.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(ChatColors.toolBorder.copy(alpha = 0.35f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .fillMaxHeight(progress ?: if (run.isActive) 0.08f else 1f)
+                        .background(status.copy(alpha = if (run.isActive) 1f else 0.75f)),
+                )
+            }
         }
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -492,11 +541,37 @@ private fun StackRunRow(
     }
 }
 
-/** Collapsed-line leading glyph: spinner while anything is queued, radar while running. */
+/** A solid 6dp core with a 3dp outer halo; only executing runs animate. */
+@Composable
+private fun StackStatusDot(tint: Color, running: Boolean) {
+    Box(modifier = Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+        if (running) {
+            val halo = rememberInfiniteTransition(label = "porcelainStackHalo").animateFloat(
+                initialValue = 0.14f,
+                targetValue = 0.28f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(1200, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "porcelainStackHaloAlpha",
+            )
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .background(tint.copy(alpha = halo.value), CircleShape),
+            )
+        }
+        Box(modifier = Modifier.size(6.dp).background(tint, CircleShape))
+    }
+}
+
+/** Collapsed-line leading glyph: queued hourglass, running material-specific indicator. */
 @Composable
 private fun StackStateGlyph(counts: SubagentStackSummary.Counts, tint: Color) {
     when {
-        counts.running > 0 -> {
+        counts.running > 0 -> if (LocalPorcelainStyle.current) {
+            StackStatusDot(tint = tint, running = true)
+        } else {
             val pulse = rememberInfiniteTransition(label = "stackPulse").animateFloat(
                 initialValue = 0.55f,
                 targetValue = 1f,
@@ -540,17 +615,18 @@ private fun StackStateGlyph(counts: SubagentStackSummary.Counts, tint: Color) {
 
 @Composable
 private fun headerTint(counts: SubagentStackSummary.Counts): Color = when {
-    counts.anyFailed -> ToolErrorColor
-    counts.active > 0 -> SubagentAccent
-    else -> ToolCheckColor
+    counts.anyFailed -> stackError
+    counts.active > 0 -> stackAccent
+    else -> stackSuccess
 }
 
 @Composable
 private fun bucketColor(bucket: SubagentStackSummary.Bucket): Color = when (bucket) {
-    SubagentStackSummary.Bucket.RUNNING -> SubagentAccent
-    SubagentStackSummary.Bucket.QUEUED -> ChatColors.secondaryText
-    SubagentStackSummary.Bucket.COMPLETED -> ToolCheckColor
-    SubagentStackSummary.Bucket.FAILED -> ToolErrorColor
+    SubagentStackSummary.Bucket.RUNNING -> stackAccent
+    SubagentStackSummary.Bucket.QUEUED ->
+        if (LocalPorcelainStyle.current) ChatColors.tertiaryText else ChatColors.secondaryText
+    SubagentStackSummary.Bucket.COMPLETED -> stackSuccessText
+    SubagentStackSummary.Bucket.FAILED -> stackErrorText
 }
 
 @Composable
@@ -587,8 +663,9 @@ private fun activityText(activity: SubagentStackSummary.Activity): String = when
 
 @Composable
 private fun activityColor(activity: SubagentStackSummary.Activity, status: Color): Color = when (activity) {
-    is SubagentStackSummary.Activity.Failed -> ToolErrorColor
-    is SubagentStackSummary.Activity.Done -> ChatColors.secondaryText
+    is SubagentStackSummary.Activity.Failed -> stackErrorText
+    is SubagentStackSummary.Activity.Done ->
+        if (LocalPorcelainStyle.current) stackSuccessText else ChatColors.secondaryText
     SubagentStackSummary.Activity.Cancelled -> ChatColors.tertiaryText
     is SubagentStackSummary.Activity.Queued -> ChatColors.tertiaryText
     else -> status

@@ -1,5 +1,6 @@
 package com.openminis.app.ui.theme
 
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -138,13 +139,12 @@ private val MinisShapes = Shapes(
 fun MinisTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     fontScale: Float = 1f,
-    // [porcelain-ui] 材质轴。null = 跟随系统 / 默认（青绿 + iOS 灰），
-    // "porcelain" = 瓷羽。跟明暗轴正交，所以「瓷羽 + 夜间」和「默认 + 夜间」
-    // 是四种不同组合，用户可以在外观页分别选。
-    surfaceStyle: String? = null,
+    // 缺省走瓷羽；显式"default"仍指经典材质，别动老偏好。
+    // 明暗另算，瓷羽日夜和经典日夜四种组合照常存在。
+    surfaceStyle: String? = PorcelainStyle.FALLBACK,
     content: @Composable () -> Unit,
 ) {
-    val porcelain = surfaceStyle == PorcelainStyle.PORCELAIN
+    val porcelain = PorcelainStyle.resolve(surfaceStyle) == PorcelainStyle.PORCELAIN
     val colorScheme = when {
         porcelain -> porcelainColorScheme(darkTheme)
         darkTheme -> DarkColorScheme
@@ -158,12 +158,29 @@ fun MinisTheme(
         else -> LightChatPalette
     }
 
+    // Material identity is explicit: interpolated colours cannot identify a skin.
+    // One transition drives every token and starts at its target on cold launch.
+    val transition = updateTransition(SurfaceThemeTarget(porcelain, darkTheme), label = "surfaceTheme")
+    val animatedScheme = animatedMaterialScheme(transition) { target ->
+        when {
+            target.porcelain -> porcelainColorScheme(target.dark)
+            target.dark -> DarkColorScheme
+            else -> LightColorScheme
+        }
+    }
+    val animatedPalette = animatedChatPalette(transition)
+    // Keep the default material's old immediate dark/light switch exactly intact.
+    val porcelainTransition = transition.currentState.porcelain || transition.targetState.porcelain
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = if (porcelainTransition) animatedScheme else colorScheme,
         shapes = MinisShapes,
         typography = typography,
     ) {
-        CompositionLocalProvider(LocalChatPalette provides chatPalette, content = content)
+        CompositionLocalProvider(
+            LocalPorcelainStyle provides porcelain,
+            LocalChatPalette provides if (porcelainTransition) animatedPalette else chatPalette,
+            content = content,
+        )
     }
 }
 

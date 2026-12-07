@@ -272,7 +272,7 @@ import com.openminis.app.data.repository.MemoryRepository
 import com.openminis.app.data.repository.ProviderRepository
 import com.openminis.app.ui.browser.BrowserSheet
 import com.openminis.app.ui.theme.ChatColors
-import com.openminis.app.ui.theme.LocalChatPalette
+import com.openminis.app.ui.theme.LocalPorcelainStyle
 import com.openminis.app.ui.theme.PorcelainColors
 import com.openminis.app.ui.components.MinisTextButton
 
@@ -309,8 +309,7 @@ internal fun UserMessageBubble(
     // [porcelain-ui] 气泡形状 / 内边距 / 消息间距的瓷羽微调。只是把直角收得更
     // 圆、留白放大一档，不改结构；排队中的虚线气泡保持原样（它的描边半径是
     // 写死 18dp 的，跟 16/4 的形状对不上会看起来歪）。
-    val porcelain = LocalChatPalette.current.background == PorcelainColors.bone ||
-        LocalChatPalette.current.background == PorcelainColors.night
+    val porcelain = LocalPorcelainStyle.current
 
     BoxWithConstraints(
         modifier = Modifier
@@ -335,7 +334,7 @@ internal fun UserMessageBubble(
         // Cap the bubble at 80% of the LazyColumn's available width (mirrors iOS
         // proportional sizing; prevents single-line messages from spanning the
         // full row and losing their "trailing bubble" shape).
-        val bubbleMaxWidth = this.maxWidth * 0.8f
+        val bubbleMaxWidth = this.maxWidth * if (porcelain) 0.74f else 0.8f
     Row(
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -447,6 +446,13 @@ internal fun UserMessageBubble(
                                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.5.sp * LocalMarkdownFontScale.current),
                                     modifier = bubbleModifier
                                         .background(bubbleBg, shape)
+                                        .then(
+                                            if (porcelain && !isQueued) Modifier.border(
+                                                0.5.dp,
+                                                if (ChatColors.isDark) PorcelainColors.nightUserLine else PorcelainColors.celadonLine,
+                                                shape,
+                                            ) else Modifier,
+                                        )
                                         .clip(shape)
                                         .then(dashedStroke)
                                         .padding(

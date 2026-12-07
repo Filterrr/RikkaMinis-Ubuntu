@@ -270,7 +270,7 @@ import com.openminis.app.data.repository.MemoryRepository
 import com.openminis.app.data.repository.ProviderRepository
 import com.openminis.app.ui.browser.BrowserSheet
 import com.openminis.app.ui.theme.ChatColors
-import com.openminis.app.ui.components.MinisTextButton
+import com.openminis.app.ui.theme.TerminalOutputTextColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -544,7 +544,7 @@ internal fun ToolDetailSheet(
                                                 text = linkified,
                                                 fontSize = 13.sp,
                                                 fontFamily = FontFamily.Monospace,
-                                                color = ChatColors.success,  // iOS .green
+                                                color = TerminalOutputTextColor,  // fixed black terminal surface
                                                 lineHeight = 18.sp,
                                             )
                                         }
@@ -576,7 +576,7 @@ internal fun ToolDetailSheet(
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Medium,
                                             fontFamily = FontFamily.Monospace,
-                                            color = ChatColors.success,  // iOS .green
+                                            color = TerminalOutputTextColor,  // fixed black terminal surface
                                         )
                                         Text(
                                             // compact: shows only this process's PSS (e.g. "MEM 0.2G").
@@ -588,7 +588,7 @@ internal fun ToolDetailSheet(
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Medium,
                                             fontFamily = FontFamily.Monospace,
-                                            color = ChatColors.success,
+                                            color = TerminalOutputTextColor,
                                         )
                                     }
                                 }

@@ -103,6 +103,7 @@ import coil.request.ImageRequest
 import com.openminis.app.ui.DisplayBitmapLimits.limitDisplaySize
 import com.openminis.app.sandbox.PRootKernel
 import com.openminis.app.ui.theme.ChatColors
+import com.openminis.app.ui.theme.LocalPorcelainStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -257,10 +258,10 @@ private val BaseFontSizeDefault = 16.sp
 private val BaseLineHeightDefault = 24.sp
 
 private val BaseFontSize: TextUnit
-    @Composable get() = BaseFontSizeDefault * LocalMarkdownFontScale.current
+    @Composable get() = (if (LocalPorcelainStyle.current) 13.sp else BaseFontSizeDefault) * LocalMarkdownFontScale.current
 
 private val BaseLineHeight: TextUnit
-    @Composable get() = BaseLineHeightDefault * LocalMarkdownFontScale.current
+    @Composable get() = (if (LocalPorcelainStyle.current) 22.75.sp else BaseLineHeightDefault) * LocalMarkdownFontScale.current
 
 private val InlineCodeCornerRadius = 6.dp
 

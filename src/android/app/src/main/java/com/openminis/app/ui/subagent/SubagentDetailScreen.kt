@@ -92,6 +92,7 @@ import com.openminis.app.tools.SubagentRunRegistry
 import com.openminis.app.ui.chat.ToolCancelColor
 import com.openminis.app.ui.chat.toolAccentColor
 import com.openminis.app.ui.theme.ChatColors
+import com.openminis.app.ui.theme.TerminalOutputTextColor
 
 /**
  * Full-screen sub-agent run detail. [runs] is collected from the chat's
@@ -732,7 +733,7 @@ private fun SubagentColoredOutput(
     // — model prose, not tool output) keeps the theme-colored rendering.
     val cardBg = if (terminalCard) Color.Black else ChatColors.codeBlockBg
     val baseColor = baseOverride
-        ?: if (terminalCard) ChatColors.success else ChatColors.secondaryText
+        ?: if (terminalCard) TerminalOutputTextColor else ChatColors.secondaryText
     // Parse once per output change — NOT per style lookup — and reuse the
     // spans for both the expanded and collapsed (tail-sliced) rendering.
     val spans = remember(rawOutput) { SubagentAnsiText.parse(rawOutput) }

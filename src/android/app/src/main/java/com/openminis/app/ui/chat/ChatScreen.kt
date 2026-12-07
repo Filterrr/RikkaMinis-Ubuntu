@@ -32,6 +32,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -63,6 +64,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -296,7 +298,7 @@ import com.openminis.app.ui.subagent.ChatSubagentRunsHolder
 import com.openminis.app.ui.subagent.SubagentApprovalDialog
 import com.openminis.app.ui.settings.ScheduledTaskEditorDialog
 import com.openminis.app.ui.theme.ChatColors
-import com.openminis.app.ui.theme.LocalChatPalette
+import com.openminis.app.ui.theme.LocalPorcelainStyle
 import com.openminis.app.ui.theme.PorcelainColors
 import com.openminis.app.ui.theme.PorcelainWatermark
 import com.openminis.app.ui.components.MinisTextButton
@@ -2092,13 +2094,12 @@ fun ChatScreen(
             // scope so a title/model change recomposes only this lambda, not
             // the whole message list below.
             val topBarSessionTitle by viewModel.sessionTitle.collectAsState()
-            // [porcelain-ui] 材质跟随：瓷羽只影响字号 / 字族这类识别元素，
-            // 不改布局层级。用底色判定而不是单例身份 —— palette 将来可能是
-            // copy() 出来的（比如跟随系统强调色），=== 会失效；底色是瓷羽的
-            // 定义性特征，比对象引用稳。
-            val porcelain = LocalChatPalette.current.background == PorcelainColors.bone ||
-                LocalChatPalette.current.background == PorcelainColors.night
+            // Explicit identity survives colour interpolation during the theme fade.
+            val porcelain = LocalPorcelainStyle.current
             TopAppBar(
+                expandedHeight = if (porcelain) {
+                    84.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                } else 68.dp,
                 title = {
                     // RikkaHub-style LEFT-aligned nav title, sitting directly
                     // beside the hamburger instead of floating in the centre.
@@ -2157,6 +2158,20 @@ fun ChatScreen(
                                     && topBarSessionTitle.isNotBlank()
                                     && topBarSessionTitle != "New Chat" -> topBarSessionTitle
                                 else -> stringResource(R.string.app_name)
+                            }
+                            if (porcelain) {
+                                Text(
+                                    text = stringResource(R.string.porcelain_conversation_eyebrow),
+                                    style = noFontPad.copy(
+                                        fontSize = 9.sp,
+                                        lineHeight = 11.sp,
+                                        letterSpacing = 1.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = ChatColors.secondaryText,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp),
+                                )
                             }
                             Text(
                                 text = displayTitle,
@@ -2899,20 +2914,6 @@ fun ChatScreen(
                     containerColor = ChatColors.background.copy(alpha = 0.92f),
                     scrolledContainerColor = ChatColors.background.copy(alpha = 0.92f),
                 ),
-                // [T-android-topbar-shrink] 76dp → 68dp. The earlier
-                // T-topbar-model-row-clip fix bumped 60dp → 76dp to give the
-                // 3-row title (14sp/lh17 + 12sp/lh14 + 11sp/lh13 ≈ 44sp text
-                // + 4dp+2dp+1dp vertical padding ≈ 51dp on mdpi, mid-60s on
-                // xxhdpi) room to breathe — but overshot, leaving visible
-                // dead-space below the model row. This trim pairs with the
-                // outer Column's vertical-padding drop (4dp→2dp above):
-                // budget is now ~44sp text + 2dp+2dp+1dp ≈ 49dp typical,
-                // ~58-62dp at xxhdpi 2.625× rounding. 68dp keeps a 6-10dp
-                // safety margin so the model name still fits at any
-                // user-configured font scale on xhdpi/xxhdpi without
-                // re-clipping (T-topbar-model-row-clip regression check).
-                // Font sizes + lineHeights stay untouched per spec.
-                expandedHeight = 68.dp,
             )
         },
         // [T-error-no-permanent-scars] SnackbarHost is NOT registered here —
@@ -5347,6 +5348,8 @@ private fun ChatInputArea(
     inputFocusRequester: androidx.compose.ui.focus.FocusRequester,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val porcelain = LocalPorcelainStyle.current
+    val composerBorder = ChatColors.inputBorder
     val inputText by viewModel.inputText.collectAsState()
     val attachments by viewModel.attachments.collectAsState()
     var showMoveSheet by remember { mutableStateOf(false) }
@@ -6062,6 +6065,13 @@ private fun ChatInputArea(
                             shadowPaint,
                         )
                     }
+                    .then(
+                        if (porcelain) Modifier.border(
+                            width = 0.5.dp,
+                            color = composerBorder,
+                            shape = RoundedCornerShape(20.dp),
+                        ) else Modifier,
+                    )
                     // [ui-polish-C] Top inset is skipped when the status band
                     // renders, so the band sits flush against the card's top
                     // edge instead of floating below a strip of card colour.
@@ -6965,28 +6975,43 @@ private fun ChatInputArea(
                         // Streaming with content → Send-into-queue; Idle with content → Send.
                         // Idle without text or attachments → disabled.
                         val canActivate = hasContent
+                        val sendInteraction = remember { MutableInteractionSource() }
+                        val sendPressed by sendInteraction.collectIsPressedAsState()
+                        val sendPressScale by animateFloatAsState(
+                            targetValue = if (porcelain && canActivate && sendPressed) 0.94f else 1f,
+                            animationSpec = tween(120),
+                            label = "porcelainSendPress",
+                        )
+                        val sendAction: () -> Unit = {
+                            // Same send/enqueue path. This animation does not own queue state.
+                            performSendOrEnqueue(inputText)
+                        }
+                        val sendClickModifier = if (porcelain) {
+                            Modifier.clickable(
+                                interactionSource = sendInteraction,
+                                indication = androidx.compose.foundation.LocalIndication.current,
+                                enabled = canActivate,
+                                onClick = sendAction,
+                            )
+                        } else {
+                            Modifier.clickable(enabled = canActivate, onClick = sendAction)
+                        }
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
+                                .then(
+                                    if (porcelain) Modifier.graphicsLayer {
+                                        scaleX = sendPressScale
+                                        scaleY = sendPressScale
+                                    } else Modifier,
+                                )
                                 .background(
                                     if (canActivate) ChatColors.sendButtonFill
                                     else ChatColors.sendButtonDisabled,
                                     CircleShape,
                                 )
                                 .clip(CircleShape)
-                                .clickable(enabled = canActivate) {
-                                    // T-drag-send-queue: route through the
-                                    // shared send-or-enqueue handler. Same
-                                    // semantics as before: slash short-
-                                    // circuit, snapshot text, clear input
-                                    // + focus, then sendMessage (which
-                                    // routes to enqueuePrompt when
-                                    // _isStreaming is true), then re-pin
-                                    // the list to index 0 with a 100ms
-                                    // re-pin to catch the late-mounting
-                                    // "thinking" indicator.
-                                    performSendOrEnqueue(inputText)
-                                },
+                                .then(sendClickModifier),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(

@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import kotlin.math.roundToInt
 import com.openminis.app.ui.theme.ChatColors
+import com.openminis.app.ui.theme.LocalChatPalette
 import com.openminis.app.ui.theme.PorcelainColors
 import com.openminis.app.ui.theme.PorcelainStyle
 
@@ -173,13 +174,9 @@ fun AppearanceScreen(
     val prefs = remember { getAppearancePrefs(context) }
 
     var themeMode by remember { mutableIntStateOf(prefs.getInt(KEY_THEME_MODE, 0)) }
-    // [porcelain-ui] 材质开关。读的时候就把脏值归一成 default，避免手工改
-    // prefs 或备份恢复了未来版本的值之后，界面出现一个谁也不认识的选项。
+    // 没选过或读到脏值就用瓷羽；有效的经典选择别覆盖。
     var surfaceStyle by remember {
-        mutableStateOf(
-            prefs.getString(KEY_SURFACE_STYLE, PorcelainStyle.DEFAULT)
-                ?.takeIf { PorcelainStyle.isValid(it) } ?: PorcelainStyle.DEFAULT,
-        )
+        mutableStateOf(PorcelainStyle.resolve(prefs.getString(KEY_SURFACE_STYLE, null)))
     }
     var launchSession by remember { mutableIntStateOf(prefs.getInt(KEY_LAUNCH_SESSION, 0)) }
     var returnKeyBehavior by remember { mutableIntStateOf(prefs.getInt(KEY_RETURN_KEY_BEHAVIOR, 0)) }
@@ -205,8 +202,9 @@ fun AppearanceScreen(
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
                 KEY_THEME_MODE -> themeMode = prefs.getInt(key, 0)
-                KEY_SURFACE_STYLE -> surfaceStyle = prefs.getString(key, PorcelainStyle.DEFAULT)
-                    ?.takeIf { PorcelainStyle.isValid(it) } ?: PorcelainStyle.DEFAULT
+                KEY_SURFACE_STYLE -> surfaceStyle = PorcelainStyle.resolve(
+                    prefs.getString(KEY_SURFACE_STYLE, null),
+                )
                 KEY_LAUNCH_SESSION -> launchSession = prefs.getInt(key, 0)
                 KEY_RETURN_KEY_BEHAVIOR -> returnKeyBehavior = prefs.getInt(key, 0)
                 KEY_KEEP_SCREEN_AWAKE -> keepScreenAwake = prefs.getBoolean(key, false)
@@ -284,16 +282,16 @@ fun AppearanceScreen(
             data class SurfaceRow(val label: String, val sub: String?, val value: String, val tint: Color)
             val surfaceRows = listOf(
                 SurfaceRow(
+                    stringResource(R.string.appearance_surface_porcelain),
+                    stringResource(R.string.appearance_surface_porcelain_sub),
+                    PorcelainStyle.PORCELAIN,
+                    if (LocalChatPalette.current.isDark) PorcelainColors.tide else PorcelainColors.teal,
+                ),
+                SurfaceRow(
                     stringResource(R.string.appearance_surface_default),
                     stringResource(R.string.appearance_surface_default_sub),
                     PorcelainStyle.DEFAULT,
                     tileTeal,
-                ),
-                SurfaceRow(
-                    stringResource(R.string.appearance_surface_porcelain),
-                    stringResource(R.string.appearance_surface_porcelain_sub),
-                    PorcelainStyle.PORCELAIN,
-                    PorcelainColors.teal,
                 ),
             )
             surfaceRows.forEachIndexed { idx, row ->

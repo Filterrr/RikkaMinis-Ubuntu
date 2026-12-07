@@ -361,13 +361,9 @@ class MainActivity : ComponentActivity() {
             val prefs = remember { getAppearancePrefs(this) }
             var themeMode by remember { mutableIntStateOf(prefs.getInt(KEY_THEME_MODE, 0)) }
             var appBaseLevel by remember { mutableIntStateOf(prefs.getInt(KEY_FONT_APP_BASE, 0)) }
-            // [porcelain-ui] 材质轴独立于 themeMode。默认 default，老用户升级后
-            // 观感完全不变 —— 只有在外观页主动选「瓷羽」才会换掉整套色板。
+            // 材质跟明暗分开。没保存过选择才默认瓷羽，显式选经典的照旧保留。
             var surfaceStyle by remember {
-                mutableStateOf(
-                    prefs.getString(KEY_SURFACE_STYLE, PorcelainStyle.DEFAULT)
-                        .takeIf { PorcelainStyle.isValid(it) } ?: PorcelainStyle.DEFAULT,
-                )
+                mutableStateOf(PorcelainStyle.resolve(prefs.getString(KEY_SURFACE_STYLE, null)))
             }
 
             DisposableEffect(prefs) {
@@ -375,9 +371,9 @@ class MainActivity : ComponentActivity() {
                     when (key) {
                         KEY_THEME_MODE -> themeMode = sp.getInt(KEY_THEME_MODE, 0)
                         KEY_FONT_APP_BASE -> appBaseLevel = sp.getInt(KEY_FONT_APP_BASE, 0)
-                        KEY_SURFACE_STYLE -> surfaceStyle = sp.getString(
-                            KEY_SURFACE_STYLE, PorcelainStyle.DEFAULT,
-                        ).takeIf { PorcelainStyle.isValid(it) } ?: PorcelainStyle.DEFAULT
+                        KEY_SURFACE_STYLE -> surfaceStyle = PorcelainStyle.resolve(
+                            sp.getString(KEY_SURFACE_STYLE, null),
+                        )
                         KEY_KEEP_SCREEN_AWAKE -> applyKeepScreenAwakeFlag(
                             SessionActivityTracker.activeSessions.value.isNotEmpty()
                         )
