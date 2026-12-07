@@ -501,6 +501,8 @@ private fun SettingsItem(
                 }
             }
 
+            if (porcelain) Spacer(Modifier.width(8.dp))
+
             // Chevron
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,

@@ -206,6 +206,8 @@ thinking = PorcelainColors.tide
 8. `SubagentPromptRow.kt`：瓷羽14dp圆角、6dp点与3dp外光晕、运行完整2.4秒往返；排队不呼吸，完成绿/失败红，默认11dp/紫色/状态轨与雷达保留。小字使用少量 primaryText source-over 成功/错误色，排队计数用tertiaryText，覆盖日夜染色头栏；不是把Oklab `Color.lerp` 当sRGB合成。展开状态、滚动、详情入口及计数逻辑不改。
 9. `ChatScreen.kt` / `ChatHistoryDrawer.kt`：瓷羽发送按压0.94/120ms，抽屉选中底色120ms；默认按钮保持原clickable，默认抽屉直接绘制目标背景。抽屉12sp预览用实色secondaryText，消除选中背景上原.85 alpha低对比。
 
+10. 截图反馈补丁：`SettingsScreen.kt` 的瓷羽设置项文本列与箭头之间保留8dp；`ChatColors.kt` 的纯resolver和composable访问器为瓷羽固定深色终端提供`#5FC79F`。`ChatToolDetailUI.kt` 的13sp输出、CPU/MEM 11sp HUD及`SubagentDetailScreen.kt`终端默认前景接入；默认材质仍用原success，不改全局成功色、白色命令、蓝色链接、baseOverride或显式ANSI前景优先级。非终端摘要保持原色，不声称任意ANSI色均合格。
+
 原设计里的统计三联条是示例对话内容而非固定 UI，不硬编码样例单测/守卫/资源数量。
 本节说明源码中实际接线，不声明所有设计动效、间距或默认主题均已逐像素验证。
 
@@ -221,16 +223,17 @@ thinking = PorcelainColors.tide
 
 ### 验证状态
 
-- 当前 **13 项色板 + 10 项布局接线 + 6 项抽屉呈现 + 6 项消息呈现 + 7 项堆栈呈现 = 42 项**。
+- 当前 **13 项色板 + 11 项布局接线 + 6 项抽屉呈现 + 6 项消息呈现 + 7 项堆栈呈现 + 8 项终端配色 = 51 项**。
   包括静态色板、真实思考/抽屉叠色、旧透明度失败反证、M3配对、默认快照、注释处理、
-  所有新增组件/动效接线及日夜堆栈状态文字（含内置徽章双层alpha背景）。
-- 本地验证为 **Compose 桩环境及源码检查**，不是真实 Android/Compose 编译，
-  不等于实际布局测量、触控/焦点交互测试或截图验收，不将42项覆盖描述成完整界面验收。
+  组件/动效接线、日夜堆栈文字（含徽章双层alpha）、设置项8dp留白，以及终端/HUD
+  真实resolver四主题对比度、默认颜色保持和ANSI覆盖顺序。
+- 本地色值桩与官方 Compose 1.9.1 Color 两套均 **51/51**；Runtime/M3 仍为最小桩，
+  不是真实 Android/Compose 编译或渲染，不等于布局测量、触控/焦点交互或截图验收。
 - 本轮 CI 必须核对 run 的 `head_sha` 等于最终待合并提交；旧分支、首笔源码提交
   `6bc7b5ef` 或任何早期 run 的结果都不能代替最终 head 验证。本文件不预写远端结论。
-  本地瓷羽42/42、现有子智能体回归1207/1207、静态扫描5/5；真实Gradle因缺少
-  Android SDK 在依赖确定阶段终止，不声明 Android 编译、instrumented 测试、APK
-  构建或签名校验已通过。
+  本地瓷羽/终端51/51、现有子智能体回归1207/1207、静态扫描5/5；缺少Android SDK，
+  本地不能运行真实Gradle Android构建，不以这些结果宣称Android编译、instrumented
+  测试、APK构建或签名校验已通过。
 - 仍需真实 Android 构建、运行时与截图/真机核对：字号缩放、截断、48dp 触控区、
   搜索/清除焦点行为、水印视觉占位与长对话干扰、夜间功能图标观感和 260ms 过渡。
   不再使用「全部完成」「剩余布局项清空」等验收承诺。

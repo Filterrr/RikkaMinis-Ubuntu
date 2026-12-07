@@ -189,6 +189,20 @@ val DarkChatPalette = ChatPalette(
     terminalThumbBg = Color(0xFF1A1A1E),
 )
 
+/**
+ * 固定黑底终端/HUD 别再套浅底成功色；默认材质原来的绿保持不动。
+ */
+fun resolveTerminalOutputTextColor(porcelain: Boolean, success: Color): Color =
+    if (porcelain) Color(0xFF5FC79F) else success
+
+val TerminalOutputTextColor: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = resolveTerminalOutputTextColor(
+        porcelain = LocalPorcelainStyle.current,
+        success = ChatColors.success,
+    )
+
 val LocalChatPalette = compositionLocalOf { LightChatPalette }
 
 // Short accessor: ChatColors.primaryText instead of LocalChatPalette.current.primaryText

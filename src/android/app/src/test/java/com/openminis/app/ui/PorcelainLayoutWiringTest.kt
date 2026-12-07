@@ -156,6 +156,15 @@ class PorcelainLayoutWiringTest {
         assertFalse(send.contains("onLongClick"))
     }
 
+    @Test fun `porcelain settings subtitle keeps an eight dp gutter before chevron`() {
+        val settings = source("ui/settings/SettingsScreen.kt").substringAfter("private fun SettingsItem(")
+            .substringBefore("private fun TokenBudgetSetting(")
+            .replace(Regex("\\s+"), " ")
+        assertTrue(settings.contains("Column( modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp), )"))
+        assertTrue(settings.contains("if (porcelain) Spacer(Modifier.width(8.dp)) Icon("))
+        assertTrue(settings.contains("modifier = Modifier.size(20.dp)"))
+    }
+
     @Test fun `every chat colour is mapped into the same 260ms transition`() {
         val palette = source("ui/theme/ChatColors.kt").substringBefore("val LightChatPalette")
         val fields = Regex("val (\\w+): Color").findAll(palette).map { it.groupValues[1] }.toSet()

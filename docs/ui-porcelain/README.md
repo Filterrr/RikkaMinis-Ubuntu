@@ -67,16 +67,16 @@ B1「帆影」）。**只改呈现层**：导航结构、数据层、子智能�
 
 ## 测试与验证边界
 
-当前测试为 **13 项色板测试 + 10 项布局接线 + 6 项抽屉呈现 + 6 项消息呈现 +
-7 项堆栈呈现 = 42 项**：
+当前测试为 **13 项色板测试 + 11 项布局接线 + 6 项抽屉呈现 + 6 项消息呈现 +
+7 项堆栈呈现 + 8 项终端配色 = 51 项**：
 
 - `PorcelainPaletteTest`：WCAG 线性 sRGB 与 alpha 算法校准、日夜活跃文字在常用承载面
   的对比度、M3 文字/容器配对、明暗标记、夜间卡面层级、日间深墨、发送色槽分离、
   浅底、材质合法值、M3 强调色映射，以及相对 `befbb7dc` 的完整默认色板快照。
 - `PorcelainLayoutWiringTest`：注释剥离器、显式材质身份、主设置页与通用设置组件、
   聊天微标/气泡宽度/输入框描边、抽屉真实数据/水印/选中态、紧凑搜索、PNG 旋转、
-  所有 ChatPalette 颜色接入同一 260ms 过渡，以及发送按压真实交互源、0.94/120ms
-  与默认发送入口保留。
+  所有 ChatPalette 颜色接入同一 260ms 过渡，以及发送按压真实交互源、0.94/120ms、
+  默认发送入口保留，以及仅瓷羽设置项在副标题与箭头间保留 8dp。
 - `PorcelainDrawerPresentationTest`：12sp 预览实色、120ms 选中底色、默认绕过该行
   动画、选中描边/点位保留。
 - `PorcelainMessagePresentationTest`：Soul 自定义名字与菜单、瓷羽助手微标、默认标头、
@@ -84,18 +84,22 @@ B1「帆影」）。**只改呈现层**：导航结构、数据层、子智能�
 - `PorcelainStackPresentationTest`：14dp 圆角、6dp 状态点与 3dp 光晕、完整 2.4 秒周期、
   排队不呼吸、默认状态轨/雷达保留；从生产色板读取颜色校验日夜叠色承载面，
   并约束生产文字色采用 sRGB `compositeOver`，不把 Oklab `lerp` 冒充同一算法。
+- `TerminalOutputColorsTest`：四主题 resolver 在黑底与 `#1F1F1F` HUD 的 AA 对比度、
+  默认材质精确保留原 success、显式瓷羽身份、旧浅色 success 失败反证，以及 Shell
+  正文/CPU/MEM 三处和子智能体 ANSI/baseOverride/非终端 fallback 的接线约束。
 
-本地验证使用 **Compose 桩环境**及源码检查，不是真实 Android/Compose 编译，
-源码守卫也不是布局测量、运行时交互或截图验收。42 项的覆盖范围不代表界面已全面验收。
+本地两套验证均为 **51/51**：一套使用 Compose 色值桩，一套实际链接官方
+Compose 1.9.1 Color；Runtime/M3 仍用最小桩，均不是真实 Android/Compose 渲染。
+源码守卫也不是布局测量、运行时交互或截图验收，51 项覆盖不代表界面已全面验收。
 
 ## CI
 
 本轮 `fix/porcelain-ui-completion` 基于 `befbb7dc`，首笔源码修复为 `6bc7b5ef`。
 每次验收须核对 CI run 的 `head_sha` 与最终待合并提交一致；早期提交或旧分支的
-历史成功记录、APK 体积不能代替最终 head 验收。本地环境因缺少 Android SDK，
-真实 Gradle 测试在依赖确定阶段报 `SDK location not found`；本文件不预写远端构建结论。
+历史成功记录、APK 体积不能代替最终 head 验收。本地环境缺少 Android SDK，
+不能运行真实 Gradle Android 构建；本文件不预写远端构建结论。
 
-本轮本地记录：瓷羽 42/42、现有子智能体回归 1207/1207、静态扫描 5/5；
+本轮本地记录：瓷羽/终端 51/51、现有子智能体回归 1207/1207、静态扫描 5/5；
 原始前景 alpha 裁切与水印 PNG 逐像素一致，中英文字符串 XML 解析通过。
 这些记录不等于真实 Android 编译、instrumented 测试、APK 构建或签名校验通过。
 
@@ -127,6 +131,11 @@ B1「帆影」）。**只改呈现层**：导航结构、数据层、子智能�
 - **设置区**：主设置页与通用组件均接入衬线标题、分组微标/横线、16dp 卡片及
   0.5dp 描边；主设置页增加 PREFERENCES。29dp / 9dp 圆角功能图标块按原图标色相
   映射瓷青、石板、藕紫、砂金的日夜专用色，不再统一按原色 13% 透明度计算。
+  设置项的文本列与箭头之间仅瓷羽增加 8dp 留白，避免长副标题紧贴图标。
+- **固定深色终端**：Shell 正文与 CPU/MEM HUD、子智能体无显式 ANSI 前景的终端
+  fallback 仅瓷羽使用 `#5FC79F`（黑底约 10.16:1，HUD `#1F1F1F` 约 7.97:1）。
+  默认材质继续使用原 success；全局成功色、白色命令、蓝色 URL、baseOverride、
+  显式 ANSI 前景优先级与非终端摘要配色均不改，不承诺任意 ANSI 色都满足 AA。
 
 所有瓷羽专属分支使用 **`LocalPorcelainStyle.current`**，由 `MinisTheme` 显式提供；
 不再以背景色等于 bone/night 判断材质，避免色板插值时样式丢失。
