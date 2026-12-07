@@ -39,6 +39,7 @@ import com.openminis.app.data.BPETokenizer
 import com.openminis.app.data.ContextOffload
 import com.openminis.app.data.ContextPolicy
 import com.openminis.app.conversation.ContextCompactor
+import com.openminis.app.conversation.WorkingMemory
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.data.FileMentionIndex
 import com.openminis.app.data.db.CompactMarkerEntity
@@ -3272,7 +3273,7 @@ class ChatViewModel(
                 // joined transcript exceeds the model's context window, halve
                 // the message list and summarize each half independently, then
                 // merge. depth cap=3 prevents pathological recursion.
-                val summary = generateCompactSummaryWithSplitting(
+                var summary = generateCompactSummaryWithSplitting(
                     messages = toCompact,
                     previousSummary = existing,
                     depth = 0,
@@ -3282,6 +3283,18 @@ class ChatViewModel(
                         appendSystemInfo(context.getString(R.string.sysmsg_compact_empty_summary), "compact")
                     }
                     return@launch
+                }
+
+                // [T-main-working-memory] LLM 摘要会漏、会漂、会被二次摘要。
+                // 这里再拼一块由 WorkingMemory 确定性提取的工作记忆：用户约束、
+                // 失败路线、路径锚点、未完成项。它不做总结、只回引原文，所以
+                // 即便模型把某条约束写丢了，这条通道也能把它捞回来。
+                //
+                // 顺序很关键：工作记忆放在 LLM 摘要之后。前缀缓存命中的是
+                // 前半段静态摘要，尾部这块每次压缩才变，代价最小。
+                val memoryBlock = WorkingMemory.render(WorkingMemory.extract(toCompact))
+                if (memoryBlock.isNotBlank()) {
+                    summary = summary.trimEnd() + "\n\n---\n\n" + memoryBlock
                 }
 
                 val sid = realSessionId.ifEmpty { sessionId }
@@ -4130,7 +4143,7 @@ class ChatViewModel(
         }
         val model = currentModel
         val contextWindow = model?.contextWindow ?: 128_000
-        val estimatedInput = userMessage.length / 4
+        val estimatedInput = TokenEstimator.estimateCompat(userMessage, ESTIMATE_CHARS_PER_TOKEN.toDouble())
         val maxOut = maxOf(1024, minOf(8192, contextWindow - estimatedInput))
         val provider = currentProvider
             ?: throw IllegalStateException("No LLM provider available for compaction")
