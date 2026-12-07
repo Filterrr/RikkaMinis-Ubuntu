@@ -207,6 +207,31 @@ class PorcelainPaletteTest {
         assertTrue(!PorcelainStyle.isValid(null))
     }
 
+    @Test
+    fun `missing and invalid surface style falls back to porcelain`() {
+        assertEquals(PorcelainStyle.PORCELAIN, PorcelainStyle.FALLBACK)
+        for (stored in listOf<String?>(null, "", " ", "bone", "PORCELAIN", "future-style")) {
+            assertEquals("stored=$stored", PorcelainStyle.PORCELAIN, PorcelainStyle.resolve(stored))
+        }
+    }
+
+    @Test
+    fun `explicit saved styles retain their stable storage identities`() {
+        assertEquals("default", PorcelainStyle.DEFAULT)
+        assertEquals("porcelain", PorcelainStyle.PORCELAIN)
+        assertEquals("default", PorcelainStyle.resolve("default"))
+        assertEquals("porcelain", PorcelainStyle.resolve("porcelain"))
+    }
+
+    @Test
+    fun `surface resolution is valid and idempotent`() {
+        for (stored in listOf<String?>(null, "", "default", "porcelain", "unknown")) {
+            val resolved = PorcelainStyle.resolve(stored)
+            assertTrue(PorcelainStyle.isValid(resolved))
+            assertEquals(resolved, PorcelainStyle.resolve(resolved))
+        }
+    }
+
     /** M3 映射两个入口都要产出色板，主色必须是瓷羽强调色。 */
     @Test
     fun `color scheme mapping uses porcelain accents`() {

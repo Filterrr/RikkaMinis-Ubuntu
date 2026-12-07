@@ -233,11 +233,11 @@
     <string name="appearance_section_theme">主题</string>
     <string name="appearance_theme_footer">覆盖此应用的系统外观设置。</string>
     <string name="appearance_section_surface">材质</string>
-    <string name="appearance_surface_footer">材质与明暗相互独立：瓷羽也分日夜，上面选的明暗照样生效。</string>
-    <string name="appearance_surface_default">默认</string>
+    <string name="appearance_surface_footer">未选择材质时默认瓷羽，已保存的选择保持不变；材质与明暗独立，瓷羽同样支持日夜。</string>
+    <string name="appearance_surface_default">经典</string>
     <string name="appearance_surface_default_sub">青绿主色 · 系统灰底</string>
-    <string name="appearance_surface_porcelain">瓷羽</string>
-    <string name="appearance_surface_porcelain_sub">骨瓷白 · 海鸥墨蓝（选中后于图标同款）</string>
+    <string name="appearance_surface_porcelain">瓷羽（默认）</string>
+    <string name="appearance_surface_porcelain_sub">骨瓷白 · 海鸥墨蓝，与应用图标同款</string>
     <string name="appearance_theme_system">跟随系统</string>
     <string name="appearance_theme_light">浅色</string>
     <string name="appearance_theme_dark">深色</string>

@@ -180,9 +180,14 @@ thinking = PorcelainColors.tide
 ```
 
 ### 6.2 主题枚举
-`AppearanceScreen` 已提供独立的材质选择（瓷羽显示名「瓷羽」），跟浅/深/跟随系统正交：
+`AppearanceScreen` 提供独立的材质选择（瓷羽显示名「瓷羽（默认）」、旧项改名「经典」），跟浅/深/跟随系统正交：
 - 材质轴：`default / porcelain`（`surface_style`）
 - 明暗轴：`Light / Dark / Follow system`（`theme_mode`）
+
+缺失、null或非法`surface_style`由`PorcelainStyle.resolve()`统一回退到`FALLBACK=PORCELAIN`；
+显式`"default"`仍是经典，显式`"porcelain"`仍是瓷羽，不覆盖已保存选择。
+启动/外观页冷读及偏好监听、`MinisTheme`缺省参数与内部解析全部遵循此规则。
+`LocalPorcelainStyle`在主题之外保留中性的false缺省；应用内由`MinisTheme`提供实际身份。
 
 `PorcelainStyle` 检查合法取值；`Theme.kt` 显式提供 `LocalPorcelainStyle`，所有瓷羽
 布局分支读取此标识，不再靠背景色与 bone/night 相等判定，避免 260ms 插值期间身份丢失。
@@ -223,15 +228,16 @@ thinking = PorcelainColors.tide
 
 ### 验证状态
 
-- 当前 **13 项色板 + 11 项布局接线 + 6 项抽屉呈现 + 6 项消息呈现 + 7 项堆栈呈现 + 8 项终端配色 = 51 项**。
+- 当前 **16 项色板 + 13 项布局接线 + 6 项抽屉呈现 + 6 项消息呈现 + 7 项堆栈呈现 + 8 项终端配色 = 56 项**。
+  新增缺省/非法值瓷羽回退、经典存储值兼容、解析幂等性和所有冷读/监听/主题兜底接线验证。
   包括静态色板、真实思考/抽屉叠色、旧透明度失败反证、M3配对、默认快照、注释处理、
   组件/动效接线、日夜堆栈文字（含徽章双层alpha）、设置项8dp留白，以及终端/HUD
   真实resolver四主题对比度、默认颜色保持和ANSI覆盖顺序。
-- 本地色值桩与官方 Compose 1.9.1 Color 两套均 **51/51**；Runtime/M3 仍为最小桩，
+- 本地色值桩与官方 Compose 1.9.1 Color 两套均 **56/56**；Runtime/M3 仍为最小桩，
   不是真实 Android/Compose 编译或渲染，不等于布局测量、触控/焦点交互或截图验收。
 - 本轮 CI 必须核对 run 的 `head_sha` 等于最终待合并提交；旧分支、首笔源码提交
   `6bc7b5ef` 或任何早期 run 的结果都不能代替最终 head 验证。本文件不预写远端结论。
-  本地瓷羽/终端51/51、现有子智能体回归1207/1207、静态扫描5/5；缺少Android SDK，
+  本地瓷羽/终端56/56、现有子智能体回归1207/1207、静态扫描5/5；缺少Android SDK，
   本地不能运行真实Gradle Android构建，不以这些结果宣称Android编译、instrumented
   测试、APK构建或签名校验已通过。
 - 仍需真实 Android 构建、运行时与截图/真机核对：字号缩放、截断、48dp 触控区、

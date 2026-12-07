@@ -165,6 +165,35 @@ class PorcelainLayoutWiringTest {
         assertTrue(settings.contains("modifier = Modifier.size(20.dp)"))
     }
 
+    @Test fun `surface preference startup and listeners share the porcelain resolver`() {
+        val activity = source("MainActivity.kt").replace(Regex("\\s+"), " ")
+        val appearance = source("ui/settings/AppearanceScreen.kt").replace(Regex("\\s+"), " ")
+        for ((name, text) in listOf("activity" to activity, "appearance" to appearance)) {
+            assertTrue(name, text.contains("mutableStateOf(PorcelainStyle.resolve(prefs.getString(KEY_SURFACE_STYLE, null)))"))
+            assertTrue(name, text.contains("KEY_SURFACE_STYLE -> surfaceStyle = PorcelainStyle.resolve("))
+            org.junit.Assert.assertEquals(name, 2, Regex("PorcelainStyle\\.resolve\\(").findAll(text).count())
+            assertFalse(name, text.contains("?: PorcelainStyle.DEFAULT"))
+            assertFalse(name, text.contains("getString(KEY_SURFACE_STYLE, PorcelainStyle.DEFAULT)"))
+        }
+        assertTrue(activity.contains("sp.getString(KEY_SURFACE_STYLE, null),"))
+        assertTrue(appearance.contains("prefs.getString(KEY_SURFACE_STYLE, null),"))
+        assertTrue(activity.contains("MinisTheme(darkTheme = darkTheme, fontScale = fontScale, surfaceStyle = surfaceStyle)"))
+        assertTrue(activity.contains("1 -> false 2 -> true else -> isSystemInDarkTheme()"))
+        assertTrue(appearance.contains("prefs.edit().putString(KEY_SURFACE_STYLE, row.value).apply()"))
+    }
+
+    @Test fun `theme fallback and surface picker expose porcelain without removing classic`() {
+        val theme = source("ui/theme/Theme.kt").replace(Regex("\\s+"), " ")
+        assertTrue(theme.contains("surfaceStyle: String? = PorcelainStyle.FALLBACK,"))
+        assertTrue(theme.contains("val porcelain = PorcelainStyle.resolve(surfaceStyle) == PorcelainStyle.PORCELAIN"))
+        assertTrue(theme.contains("LocalPorcelainStyle provides porcelain"))
+        val rows = source("ui/settings/AppearanceScreen.kt")
+            .substringAfter("val surfaceRows = listOf(").substringBefore("surfaceRows.forEachIndexed")
+        val porcelainIndex = rows.indexOf("PorcelainStyle.PORCELAIN")
+        val classicIndex = rows.indexOf("PorcelainStyle.DEFAULT")
+        assertTrue("porcelain is first and classic remains", porcelainIndex >= 0 && classicIndex > porcelainIndex)
+    }
+
     @Test fun `every chat colour is mapped into the same 260ms transition`() {
         val palette = source("ui/theme/ChatColors.kt").substringBefore("val LightChatPalette")
         val fields = Regex("val (\\w+): Color").findAll(palette).map { it.groupValues[1] }.toSet()
