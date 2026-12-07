@@ -17,7 +17,7 @@ object FileEditTool {
             "path" to AgentToolParam("string", "Absolute Linux path to the file to edit (e.g. /root/script.py)"),
             "old_string" to AgentToolParam("string", "The exact text to find in the file. Must match precisely including whitespace and indentation. Must be unique in the file unless replace_all is true."),
             "new_string" to AgentToolParam("string", "The replacement text. Use empty string to delete old_string."),
-            "expected_hash" to AgentToolParam("string", "Optional SHA-256 of complete original bytes from file_read; mismatch rejects editing."),
+            "expected_hash" to AgentToolParam("string", FileHashArgument.DESCRIPTION),
             "replace_all" to AgentToolParam("boolean", "If true, replace ALL occurrences of old_string (default: false)"),
         ),
         required = listOf("tool_title", "path", "old_string", "new_string"),
@@ -58,7 +58,7 @@ object FileEditTool {
             FileTransactions.withLocks(listOf(file)) { locked ->
                 val target = locked.single()
                 val original = FileTransactions.readExisting(target) ?: throw IllegalArgumentException("File not found: $path")
-                FileTransactions.checkHash(target, original, if (args.has("expected_hash")) args.getString("expected_hash") else null)
+                FileTransactions.checkHash(target, original, FileHashArgument.parseOptional(args))
                 val content = original.toString(Charsets.UTF_8)
 
                 // Count occurrences

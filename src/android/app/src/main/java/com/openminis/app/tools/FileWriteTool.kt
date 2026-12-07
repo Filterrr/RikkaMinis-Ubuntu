@@ -16,7 +16,7 @@ object FileWriteTool {
             "tool_title" to AgentToolParam("string", "A concise 5-10 word summary of what this tool call does, shown to the user (e.g. 'Create Python statistics script', 'Write configuration file'). Use the same language as the user."),
             "path" to AgentToolParam("string", "Absolute Linux path to write (e.g. /root/test.txt)"),
             "content" to AgentToolParam("string", "The text content to write to the file"),
-            "expected_hash" to AgentToolParam("string", "Optional SHA-256 from file_read of the complete original bytes; mismatch or missing file rejects the write."),
+            "expected_hash" to AgentToolParam("string", FileHashArgument.DESCRIPTION),
             "append" to AgentToolParam("boolean", "If true, append to existing file instead of overwriting (default: false)"),
             "create_dirs" to AgentToolParam("boolean", "If true, create parent directories if they don't exist (default: false)"),
         ),
@@ -63,7 +63,7 @@ object FileWriteTool {
                 val target = locked.single()
                 // All reads, hash checks, guard checks and append construction share this lock.
                 val original = FileTransactions.readExisting(target)
-                FileTransactions.checkHash(target, original, if (args.has("expected_hash")) args.getString("expected_hash") else null)
+                FileTransactions.checkHash(target, original, FileHashArgument.parseOptional(args))
                 val bytes = content.toByteArray(Charsets.UTF_8)
                 val next = if (append && original != null) original + bytes else bytes
                 for (guardPath in listOf(path, target.path)) {
