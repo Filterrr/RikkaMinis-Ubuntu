@@ -145,10 +145,11 @@ on-color / color 与 container 配对，并检查 primary、tertiary 在 surface
 
 ## 5. 动效（保持克制）
 
-- 主题切换：当前涉及瓷羽的任一端切换由同一 transition 插值 ChatPalette 与 M3 色槽，260ms，`FastOutSlowInEasing`；默认材质自身明暗切换 `snap()`，冷启动直接目标色。以下其余动效是设计意图，本文不声称本轮均已实现或验收。
-- 会话行点击：背景淡入 120ms
-- 堆栈运行点：呼吸光晕 2.4s 循环，`opacity 0.14 → 0.28`
-- 发送键按下：缩放 0.94，120ms
+- 主题切换：当前涉及瓷羽的任一端切换由同一 transition 插值 ChatPalette 与 M3 色槽，260ms，`FastOutSlowInEasing`；默认材质自身明暗切换 `snap()`，冷启动直接目标色。
+- 会话行点击：已接入瓷羽选中背景淡入 120ms；默认材质直接绘制目标色，不保留该行瓷羽动画。
+- 堆栈运行点：已接入 6dp 状态点 + 3dp 光晕，完整往返 2.4s，`opacity 0.14 → 0.28`；仅运行态呼吸，排队静止。默认材质保留雷达。
+- 发送键按下：已接真实按压源，缩放 0.94、120ms；保留原点击、禁用、发送/入队和停止路径。
+- 以上是源码规格，不代表短按、中断、帧率、TalkBack 或真机观感已通过验收。
 - **不加**页面级转场动画、不加卡片浮起、不加海鸥扇翅
 
 ---
@@ -201,6 +202,10 @@ thinking = PorcelainColors.tide
 5. `SettingsScreen.kt` 与 `SettingsComponents.kt`：主设置页 PREFERENCES、衬线标题，通用设置标题同样接入；分组微标/0.5dp 横线，16dp 卡片与 0.5dp 描边；29dp / 9dp 圆角图标块按原色相映射瓷青/石板/藕紫/砂金专用日夜色，不再统一原色 13% alpha。夜间图标实际石板 `#ADC2C5`、藕紫 `#C2A0B8`、砂金 `#D2A06A`，与 §1 原稿图标配色需区分。
 6. `PorcelainWatermark.kt`：`Image` 读取 `drawable-nodpi/porcelain_gull_watermark.png` 原 P2 前景裁切像素，非 Canvas/矢量重绘；按主文字色 tint、`contentDescription = null`、旋转 -7°。默认宽 128dp、宽高比 865:741；聊天日 0.04 / 夜 0.048。抽屉当前也显式传入 **128dp**，日 0.07 / 夜 0.05。原设计 128×108dp 是示意，当前按像素原比例得到约 109.7dp 高。
 
+7. `ChatAssistantMessageUI.kt` / `StreamingMarkdownText.kt`：助手标头为 10sp、1.5sp 字距的微标，保留 Soul 自定义名、回退名和消息菜单；原稿固定 RIKKAMINIS 仅为示例身份，不硬编码覆盖用户。基础正文 13sp/22.75sp（1.75）并乘用户字号倍率，默认材质仍16sp/24sp；代码块等派生元素沿原渲染规则，不自动识别首段为14.5sp强调段。思考计数用实色 thinking，正文与截断提示用实色 primaryText，不再对瓷羽文字叠加 .6/.45/.35。
+8. `SubagentPromptRow.kt`：瓷羽14dp圆角、6dp点与3dp外光晕、运行完整2.4秒往返；排队不呼吸，完成绿/失败红，默认11dp/紫色/状态轨与雷达保留。小字使用少量 primaryText source-over 成功/错误色，排队计数用tertiaryText，覆盖日夜染色头栏；不是把Oklab `Color.lerp` 当sRGB合成。展开状态、滚动、详情入口及计数逻辑不改。
+9. `ChatScreen.kt` / `ChatHistoryDrawer.kt`：瓷羽发送按压0.94/120ms，抽屉选中底色120ms；默认按钮保持原clickable，默认抽屉直接绘制目标背景。抽屉12sp预览用实色secondaryText，消除选中背景上原.85 alpha低对比。
+
 原设计里的统计三联条是示例对话内容而非固定 UI，不硬编码样例单测/守卫/资源数量。
 本节说明源码中实际接线，不声明所有设计动效、间距或默认主题均已逐像素验证。
 
@@ -216,14 +221,14 @@ thinking = PorcelainColors.tide
 
 ### 验证状态
 
-- 当前 **11 项 `PorcelainPaletteTest` + 8 项 `PorcelainLayoutWiringTest` = 19 项**。
-  前者验证静态色板算法、承载面、M3 配对及默认全字段快照等；后者是注释处理与源码接线守卫，
-  覆盖显式材质、聊天/设置/抽屉、搜索触控区、PNG 水印及 260ms 色槽映射。
+- 当前 **13 项色板 + 10 项布局接线 + 6 项抽屉呈现 + 6 项消息呈现 + 7 项堆栈呈现 = 42 项**。
+  包括静态色板、真实思考/抽屉叠色、旧透明度失败反证、M3配对、默认快照、注释处理、
+  所有新增组件/动效接线及日夜堆栈状态文字（含内置徽章双层alpha背景）。
 - 本地验证为 **Compose 桩环境及源码检查**，不是真实 Android/Compose 编译，
-  不等于实际布局测量、触控/焦点交互测试或截图验收，不将 19 项覆盖描述成完整界面验收。
+  不等于实际布局测量、触控/焦点交互测试或截图验收，不将42项覆盖描述成完整界面验收。
 - 本轮 CI 必须核对 run 的 `head_sha` 等于最终待合并提交；旧分支、首笔源码提交
   `6bc7b5ef` 或任何早期 run 的结果都不能代替最终 head 验证。本文件不预写远端结论。
-  本地瓷羽 19/19、现有子智能体回归 1207/1207、静态扫描 5/5；真实 Gradle 因缺少
+  本地瓷羽42/42、现有子智能体回归1207/1207、静态扫描5/5；真实Gradle因缺少
   Android SDK 在依赖确定阶段终止，不声明 Android 编译、instrumented 测试、APK
   构建或签名校验已通过。
 - 仍需真实 Android 构建、运行时与截图/真机核对：字号缩放、截断、48dp 触控区、

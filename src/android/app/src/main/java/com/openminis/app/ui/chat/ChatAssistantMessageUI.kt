@@ -280,6 +280,7 @@ import com.openminis.app.data.repository.MemoryRepository
 import com.openminis.app.data.repository.ProviderRepository
 import com.openminis.app.ui.browser.BrowserSheet
 import com.openminis.app.ui.theme.ChatColors
+import com.openminis.app.ui.theme.LocalPorcelainStyle
 import com.openminis.app.ui.components.MinisTextButton
 
 /**
@@ -312,6 +313,7 @@ internal fun AssistantHeader(actions: AssistantMessageActions? = null) {
     // `name` field is user-customizable — defaults to the app name
     // ("RikkaMinis", see SoulMetadata.DEFAULT.name) when
     // SOUL.md is missing the field or set to the default value.
+    val porcelain = LocalPorcelainStyle.current
     val soulMeta by com.openminis.app.agent.SoulStore.cachedMetadata.collectAsState()
     val displayName = soulMeta.name.ifBlank { com.openminis.app.agent.SoulMetadata.DEFAULT.name }
     var menuOpen by remember { mutableStateOf(false) }
@@ -325,28 +327,38 @@ internal fun AssistantHeader(actions: AssistantMessageActions? = null) {
             // inside the turn is unaffected (that's this row's bottom=2).
             .padding(top = 10.dp, bottom = 2.dp),
     ) {
-        val sparkleGradient = Brush.linearGradient(
-            colors = listOf(SparkleColor1, SparkleColor2),
-        )
-        Icon(
-            imageVector = Icons.Filled.AutoAwesome,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier
-                .size(18.dp)
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(brush = sparkleGradient, blendMode = BlendMode.SrcIn)
-                },
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = displayName,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        if (porcelain) {
+            Text(
+                text = displayName,
+                fontSize = 10.sp,
+                letterSpacing = 1.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = ChatColors.secondaryText,
+            )
+        } else {
+            val sparkleGradient = Brush.linearGradient(
+                colors = listOf(SparkleColor1, SparkleColor2),
+            )
+            Icon(
+                imageVector = Icons.Filled.AutoAwesome,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier
+                    .size(18.dp)
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(brush = sparkleGradient, blendMode = BlendMode.SrcIn)
+                    },
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = displayName,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
         if (actions != null) {
             IconButton(
                 onClick = { menuOpen = true },
@@ -1454,6 +1466,7 @@ internal fun ThinkingBlock(block: AssistantBlock, isStreaming: Boolean, isLast: 
         // if the user hasn't taken control of its state yet.
         if (!isStreaming && !userTouched) expanded = false
     }
+    val porcelain = LocalPorcelainStyle.current
     val thinkingBlue = ChatColors.thinking
     val charCount = block.content.length
     val charLabel = when {
@@ -1531,7 +1544,7 @@ internal fun ThinkingBlock(block: AssistantBlock, isStreaming: Boolean, isLast: 
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = FontFamily.Monospace,
-                    color = thinkingBlue.copy(alpha = 0.6f),
+                    color = if (porcelain) thinkingBlue else thinkingBlue.copy(alpha = 0.6f),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
             }
@@ -1651,14 +1664,14 @@ internal fun ThinkingBlock(block: AssistantBlock, isStreaming: Boolean, isLast: 
                             charCount / 1000,
                         ),
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
+                        color = if (porcelain) ChatColors.primaryText else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     )
                 }
                 Text(
                     text = displayContent,
                     fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                    color = if (porcelain) ChatColors.primaryText else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
                     lineHeight = 19.sp,
                 )
             }

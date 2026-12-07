@@ -32,6 +32,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -63,6 +64,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -6973,28 +6975,43 @@ private fun ChatInputArea(
                         // Streaming with content → Send-into-queue; Idle with content → Send.
                         // Idle without text or attachments → disabled.
                         val canActivate = hasContent
+                        val sendInteraction = remember { MutableInteractionSource() }
+                        val sendPressed by sendInteraction.collectIsPressedAsState()
+                        val sendPressScale by animateFloatAsState(
+                            targetValue = if (porcelain && canActivate && sendPressed) 0.94f else 1f,
+                            animationSpec = tween(120),
+                            label = "porcelainSendPress",
+                        )
+                        val sendAction: () -> Unit = {
+                            // Same send/enqueue path. This animation does not own queue state.
+                            performSendOrEnqueue(inputText)
+                        }
+                        val sendClickModifier = if (porcelain) {
+                            Modifier.clickable(
+                                interactionSource = sendInteraction,
+                                indication = androidx.compose.foundation.LocalIndication.current,
+                                enabled = canActivate,
+                                onClick = sendAction,
+                            )
+                        } else {
+                            Modifier.clickable(enabled = canActivate, onClick = sendAction)
+                        }
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
+                                .then(
+                                    if (porcelain) Modifier.graphicsLayer {
+                                        scaleX = sendPressScale
+                                        scaleY = sendPressScale
+                                    } else Modifier,
+                                )
                                 .background(
                                     if (canActivate) ChatColors.sendButtonFill
                                     else ChatColors.sendButtonDisabled,
                                     CircleShape,
                                 )
                                 .clip(CircleShape)
-                                .clickable(enabled = canActivate) {
-                                    // T-drag-send-queue: route through the
-                                    // shared send-or-enqueue handler. Same
-                                    // semantics as before: slash short-
-                                    // circuit, snapshot text, clear input
-                                    // + focus, then sendMessage (which
-                                    // routes to enqueuePrompt when
-                                    // _isStreaming is true), then re-pin
-                                    // the list to index 0 with a 100ms
-                                    // re-pin to catch the late-mounting
-                                    // "thinking" indicator.
-                                    performSendOrEnqueue(inputText)
-                                },
+                                .then(sendClickModifier),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(

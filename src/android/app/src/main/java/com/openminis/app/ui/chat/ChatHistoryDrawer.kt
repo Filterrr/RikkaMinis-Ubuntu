@@ -1,5 +1,8 @@
 package com.openminis.app.ui.chat
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -810,19 +813,24 @@ private fun DrawerSessionRow(
     val porcelain = LocalPorcelainStyle.current
     val palette = LocalChatPalette.current
     val selectedShape = RoundedCornerShape(12.dp)
+    val targetBackground = when {
+        selected && porcelain -> palette.secondaryBg
+        selected -> MaterialTheme.colorScheme.secondaryContainer
+        else -> androidx.compose.ui.graphics.Color.Transparent
+    }
+    val animatedBackground by animateColorAsState(
+        targetValue = targetBackground,
+        animationSpec = if (porcelain) tween(durationMillis = 120) else snap(),
+        label = "drawerSelectionBackground",
+    )
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .clip(selectedShape)
-            .background(
-                when {
-                    selected && porcelain -> palette.secondaryBg
-                    selected -> MaterialTheme.colorScheme.secondaryContainer
-                    else -> androidx.compose.ui.graphics.Color.Transparent
-                },
-            )
+            // Bypass even a pending porcelain animation when returning to default.
+            .background(if (porcelain) animatedBackground else targetBackground)
             .then(
                 if (selected && porcelain) {
                     Modifier.border(0.5.dp, palette.inputBorder, selectedShape)
@@ -889,13 +897,12 @@ private fun DrawerSessionRow(
                 Text(
                     text = preview,
                     fontSize = 12.sp,
-                    // [ui-polish-B] Was onSurfaceVariant at full opacity, i.e.
-                    // the same colour as the title's supporting text everywhere
-                    // else — the preview competed with the title instead of
-                    // sitting behind it. 0.85 keeps the hierarchy while staying
-                    // above 4.5:1 on both the plain card (6.07) and the
-                    // selected-row tint (4.99).
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                    // Porcelain's 12sp preview needs opaque secondary text on
+                    // both the drawer and selected secondaryBg in day/night.
+                    // Default retains its existing 0.85 alpha hierarchy; its
+                    // earlier contrast measurements do not apply to porcelain.
+                    color = if (porcelain) palette.secondaryText
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

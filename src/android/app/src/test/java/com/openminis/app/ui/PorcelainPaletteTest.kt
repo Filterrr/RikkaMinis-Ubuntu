@@ -103,6 +103,31 @@ class PorcelainPaletteTest {
     }
 
     @Test
+    fun `actual thinking card and drawer preview text meet AA after compositing`() {
+        listOf(PorcelainLightPalette, PorcelainDarkPalette).forEach { p ->
+            val tint = p.thinking.copy(alpha = 0.06f)
+            assertReadable("thinking count dark=${p.isDark}", p.thinking, p.background, p.background)
+            assertReadable("thinking body dark=${p.isDark}", p.primaryText, tint, p.background)
+            assertReadable("thinking hint dark=${p.isDark}", p.primaryText, tint, p.background)
+            for (bg in listOf(p.background, p.secondaryBg)) {
+                assertReadable("drawer preview dark=${p.isDark}", p.secondaryText, bg, p.background)
+            }
+        }
+    }
+
+    @Test
+    fun `old component alpha regressions are demonstrably unreadable`() {
+        listOf(PorcelainLightPalette, PorcelainDarkPalette).forEach { p ->
+            val tint = p.thinking.copy(alpha = 0.06f)
+            val scheme = porcelainColorScheme(p.isDark)
+            assertTrue(contrast(p.thinking.copy(alpha = 0.6f), p.background, p.background) < 4.5)
+            assertTrue(contrast(scheme.onSurface.copy(alpha = 0.45f), tint, p.background) < 4.5)
+            assertTrue(contrast(scheme.onSurface.copy(alpha = 0.35f), tint, p.background) < 4.5)
+            assertTrue(contrast(scheme.onSurfaceVariant.copy(alpha = 0.85f), p.secondaryBg, p.background) < 4.5)
+        }
+    }
+
+    @Test
     fun `Material text and container pairs meet AA in both modes`() {
         listOf(false, true).forEach { dark ->
             val scheme = porcelainColorScheme(dark)

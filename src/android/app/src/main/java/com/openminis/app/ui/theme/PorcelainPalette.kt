@@ -182,9 +182,10 @@ val PorcelainDarkPalette = ChatPalette(
 /**
  * 瓷羽对 Material3 [androidx.compose.material3.ColorScheme] 的映射。
  *
- * 只覆盖真正会被设置页 / 弹窗 / 菜单读到的槽位。没列出的项由
+ * 只显式映射本轮已配对核验的瓷羽槽位。其余槽位仍由
  * [androidx.compose.material3.lightColorScheme] / [darkColorScheme] 的默认值
- * 兜底——那些槽位在本 App 里没有引用的地方，硬填反而会造出没人验过的组合。
+ * 兜底；保存提示的 inverseSurface、备份删除的 errorContainer 等确有消费者，
+ * 不能把「未自定义」说成「无人使用」，也不据此宣称那些界面已经视觉验收。
  */
 fun porcelainColorScheme(dark: Boolean) = if (dark) {
     androidx.compose.material3.darkColorScheme(

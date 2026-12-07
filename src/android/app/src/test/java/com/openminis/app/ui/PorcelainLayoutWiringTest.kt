@@ -134,6 +134,28 @@ class PorcelainLayoutWiringTest {
         assertFalse(watermark.contains("PathParser"))
     }
 
+    @Test fun `send press observes real interactions and scales only active porcelain buttons`() {
+        val chat = source("ui/chat/ChatScreen.kt")
+        val send = chat.substringAfter("val canActivate = hasContent")
+        assertTrue(send.contains("val sendInteraction = remember { MutableInteractionSource() }"))
+        assertTrue(send.contains("val sendPressed by sendInteraction.collectIsPressedAsState()"))
+        assertTrue(send.contains("targetValue = if (porcelain && canActivate && sendPressed) 0.94f else 1f"))
+        assertTrue(send.contains("animationSpec = tween(120)"))
+        assertTrue(send.contains("if (porcelain) Modifier.graphicsLayer {"))
+        assertTrue(send.contains("scaleX = sendPressScale"))
+        assertTrue(send.contains("scaleY = sendPressScale"))
+        assertTrue(send.contains("} else Modifier,"))
+    }
+
+    @Test fun `send click keeps enabled gate legacy indication and original dispatch`() {
+        val send = source("ui/chat/ChatScreen.kt").substringAfter("val canActivate = hasContent")
+            .replace(Regex("\\s+"), " ")
+        assertTrue(send.contains("val sendAction: () -> Unit = { performSendOrEnqueue(inputText) }"))
+        assertTrue(send.contains("val sendClickModifier = if (porcelain) { Modifier.clickable( interactionSource = sendInteraction, indication = androidx.compose.foundation.LocalIndication.current, enabled = canActivate, onClick = sendAction, ) } else { Modifier.clickable(enabled = canActivate, onClick = sendAction) }"))
+        assertTrue(send.contains(".clip(CircleShape) .then(sendClickModifier)"))
+        assertFalse(send.contains("onLongClick"))
+    }
+
     @Test fun `every chat colour is mapped into the same 260ms transition`() {
         val palette = source("ui/theme/ChatColors.kt").substringBefore("val LightChatPalette")
         val fields = Regex("val (\\w+): Color").findAll(palette).map { it.groupValues[1] }.toSet()
