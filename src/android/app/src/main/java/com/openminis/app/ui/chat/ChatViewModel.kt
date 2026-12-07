@@ -21,6 +21,7 @@ import com.openminis.app.agent.runtime.AgentTerminalReason
 import com.openminis.app.agent.runtime.BudgetDecision
 import com.openminis.app.agent.runtime.BudgetExhaustedReason
 import com.openminis.app.agent.runtime.BudgetSnapshot
+import com.openminis.app.agent.runtime.BudgetWarningPolicy
 import com.openminis.app.agent.runtime.ProviderAttemptOutcome
 import com.openminis.app.agent.Level
 import com.openminis.app.agent.ToolLoopDetector
@@ -34,10 +35,12 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Extension
+import com.openminis.app.data.TokenEstimator
 import com.openminis.app.data.BPETokenizer
 import com.openminis.app.data.ContextOffload
 import com.openminis.app.data.ContextPolicy
 import com.openminis.app.conversation.ContextCompactor
+import com.openminis.app.conversation.WorkingMemory
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.data.FileMentionIndex
 import com.openminis.app.data.db.CompactMarkerEntity
@@ -392,6 +395,9 @@ class ChatViewModel(
         /// `COMPACT_KEEP_RECENT_USER_TURNS` philosophy (current task stays warm)
         /// while trimming much more greedily than compact's 3-turn lookback.
         private const val MIN_CONTEXT_TURNS_TO_KEEP = 6
+        /// 非 CJK 文本的估算密度（字符/token）。中文不再套这个数——见
+        /// [com.openminis.app.data.TokenEstimator]：CJK 按字计 1.5 token。
+        private const val ESTIMATE_CHARS_PER_TOKEN = 3.5
         /// Max per-tool-call retained `accumulated` JSON snapshots from
         /// `ToolInputDelta`. Drained on preflight failure for diagnosis.
         private const val TOOL_INPUT_CHUNK_RING_MAX = 10
@@ -2116,6 +2122,15 @@ class ChatViewModel(
     private var activeRunBudget: AgentExecutionBudget? = null
 
     /**
+     * [budget-warning] 本轮 run 已经发过的预算预警档位（[BudgetWarningPolicy.key]）。
+     * 每档只提示一次 —— 否则在最后几分钟会每轮往历史里塞同一条提醒，
+     * 既浪费 token，也会让模型把「收口」当成噪音忽略掉。
+     *
+     * 在 [runAgentLoop] 入口处 clear：这是 run 级状态，不是会话级。
+     */
+    private val warnedBudgetLevels = mutableSetOf<String>()
+
+    /**
      * T7-C: 本轮 run 因预算耗尽（deadline / 计数上限）而中断的原因。
      * 由调用点（turn/provider/tool/shell 循环）在 Denied 时设置，
      * runAgentLoop 出口据此选择显式终态（BudgetExhausted 不是静默失败）。
@@ -3268,7 +3283,7 @@ class ChatViewModel(
                 // joined transcript exceeds the model's context window, halve
                 // the message list and summarize each half independently, then
                 // merge. depth cap=3 prevents pathological recursion.
-                val summary = generateCompactSummaryWithSplitting(
+                var summary = generateCompactSummaryWithSplitting(
                     messages = toCompact,
                     previousSummary = existing,
                     depth = 0,
@@ -3278,6 +3293,18 @@ class ChatViewModel(
                         appendSystemInfo(context.getString(R.string.sysmsg_compact_empty_summary), "compact")
                     }
                     return@launch
+                }
+
+                // [T-main-working-memory] LLM 摘要会漏、会漂、会被二次摘要。
+                // 这里再拼一块由 WorkingMemory 确定性提取的工作记忆：用户约束、
+                // 失败路线、路径锚点、未完成项。它不做总结、只回引原文，所以
+                // 即便模型把某条约束写丢了，这条通道也能把它捞回来。
+                //
+                // 顺序很关键：工作记忆放在 LLM 摘要之后。前缀缓存命中的是
+                // 前半段静态摘要，尾部这块每次压缩才变，代价最小。
+                val memoryBlock = WorkingMemory.render(WorkingMemory.extract(toCompact))
+                if (memoryBlock.isNotBlank()) {
+                    summary = summary.trimEnd() + "\n\n---\n\n" + memoryBlock
                 }
 
                 val sid = realSessionId.ifEmpty { sessionId }
@@ -4126,7 +4153,7 @@ class ChatViewModel(
         }
         val model = currentModel
         val contextWindow = model?.contextWindow ?: 128_000
-        val estimatedInput = userMessage.length / 4
+        val estimatedInput = TokenEstimator.estimateCompat(userMessage, ESTIMATE_CHARS_PER_TOKEN.toDouble())
         val maxOut = maxOf(1024, minOf(8192, contextWindow - estimatedInput))
         val provider = currentProvider
             ?: throw IllegalStateException("No LLM provider available for compaction")
@@ -7929,15 +7956,15 @@ class ChatViewModel(
      * for the candidate ranking.
      */
     private fun estimateContextTokens(): Int {
-        var totalChars = 0
+        var counts = TokenEstimator.Counts()
         var imageTokens = 0
         for (msg in agentHistory) {
             for (part in msg.contentParts) {
                 when (part) {
-                    is AgentContentPart.Text -> totalChars += part.text.length
-                    is AgentContentPart.ToolUse -> totalChars += part.input.toString().length
+                    is AgentContentPart.Text -> counts += TokenEstimator.count(part.text)
+                    is AgentContentPart.ToolUse -> counts += TokenEstimator.count(part.input.toString())
                     is AgentContentPart.ToolResult -> {
-                        totalChars += part.content.length
+                        counts += TokenEstimator.count(part.content)
                         part.imageData?.let { imageTokens += BPETokenizer.countImageTokens(it) }
                     }
                     is AgentContentPart.ImageData -> {
@@ -7946,7 +7973,8 @@ class ChatViewModel(
                 }
             }
         }
-        return (totalChars / 3.5).toInt() + imageTokens
+        // CJK 按字计费，非 CJK 仍是旧密度（3.5 字符/token）。
+        return TokenEstimator.fromCountsCompat(counts, ESTIMATE_CHARS_PER_TOKEN) + imageTokens
     }
 
     /**
@@ -8483,6 +8511,8 @@ class ChatViewModel(
             monotonicClock = { SystemClock.elapsedRealtime() },
         )
         activeRunBudget = observeBudget
+        // run 级状态：换一轮 run 就要重置已提示的预警档位。
+        warnedBudgetLevels.clear()
         traceRunFile = newTraceFile()
         activeTraceTurn = -1
         agentTraceRecorder.beginRun(
@@ -8714,6 +8744,32 @@ class ChatViewModel(
                 // T7-D: 旁路验证 —— deadline 到达
                 t7Reduce(AgentRunEvent.DeadlineReached())
                 break
+            }
+            // [budget-warning] 触顶之前的收敛窗口。
+            //
+            // 原本只有「耗尽即中断」：8 小时的任务在第 7 小时 59 分仍全速干活，
+            // 然后毫无预兆地被切断，交出半成品。这里按剩余比例分档，在真正
+            // 触顶之前给模型一次收口机会。
+            //
+            // 只提示、不改任何上限；每档只发一次（warnedLevels 去重），
+            // 避免在最后几分钟每轮都刷同一条。
+            activeRunBudget?.let { budget ->
+                val snap = budget.snapshot()
+                val rem = budget.remaining()
+                val lvl = BudgetWarningPolicy.level(
+                    remaining = rem,
+                    totalMillis = T7_OBSERVE_DEADLINE_MS,
+                    totalTurns = rem.turnsRemaining + snap.turnsUsed,
+                )
+                if (lvl != BudgetWarningPolicy.Level.NONE && warnedBudgetLevels.add(BudgetWarningPolicy.key(lvl))) {
+                    BudgetWarningPolicy.message(lvl, rem, T7_OBSERVE_DEADLINE_MS)?.let { note ->
+                        AppLogger.info(TAG_STREAM, "budget warning injected: $lvl")
+                        agentHistory += LLMMessage(
+                            role = LLMMessage.Role.USER,
+                            content = note,
+                        )
+                    }
+                }
             }
             // Sanitize history before each API call (mirrors iOS pre-API validation)
             sanitizeAgentHistory()

@@ -1,6 +1,7 @@
 package com.openminis.app.conversation
 
 import com.openminis.app.data.ContextPolicy
+import com.openminis.app.data.TokenEstimator
 import com.openminis.app.data.model.AgentContentPart
 import com.openminis.app.data.model.LLMMessage
 
@@ -36,8 +37,21 @@ object ContextCompactor {
      */
     const val DEFAULT_AUTO_COMPACT_MIN_TAIL_TOKENS = 8_000L
 
-    /** 简易 token 估算（chars/4），与 generateCompactSummary 的估算口径对齐。 */
+    /** 简易 token 估算：每 [CHARS_PER_TOKEN] 字符 ≈ 1 token（仅对非 CJK 成立）。 */
     const val CHARS_PER_TOKEN = 4
+
+    /**
+     * 中文不再是「4 字符 1 token」。
+     *
+     * 本对象的决策（该不该压缩、尾部够不够大）全靠 [estimateMessageTokens]
+     * 与 [estimateTailTokens]。旧口径对中文低估 2.5~4 倍，会让「尾部还小、
+     * 先不压」的判断在长中文会话里长期误判，最后撞 provider 硬上限。
+     *
+     * 纯 ASCII 文本仍走 [CHARS_PER_TOKEN] 的整数截断语义，既有单测不受影响；
+     * 出现 CJK 时才叠加按字计费。详见 [TokenEstimator]。
+     */
+    fun estimateTokens(text: String): Long =
+        TokenEstimator.estimateCompat(text, CHARS_PER_TOKEN.toDouble()).toLong()
 
     /** 发送协程等待自动压缩完成时的轮询间隔。 */
     const val AUTO_COMPACT_POLL_MS = 200L
@@ -118,25 +132,24 @@ object ContextCompactor {
         return Decision.AUTO_COMPACT
     }
 
-    /** 简易 token 估算：每 [CHARS_PER_TOKEN] 字符 ≈ 1 token。 */
-    fun estimateTokens(text: String): Long = (text.length / CHARS_PER_TOKEN).toLong()
-
     /**
      * 估算一条消息完整贡献的 token 数：content 文本 + contentParts 里的
      * Text / ToolResult.content / ToolUse.input。工具结果在 agent 会话里通常
      * 占大头，必须计入，否则尾部估算严重低估 → 刚压缩过又压缩。
      */
     fun estimateMessageTokens(message: LLMMessage): Long {
-        var total = estimateTokens(message.content)
+        // 先把整条消息的字符构成统计在一起再折算一次，避免逐段 ceil 的累积误差
+        // （一段 10 字中文按段算会被抬成 15，十段就多算 50）。
+        var counts = TokenEstimator.count(message.content)
         message.contentParts.forEach { part ->
-            when (part) {
-                is AgentContentPart.Text -> total += estimateTokens(part.text)
-                is AgentContentPart.ToolResult -> total += estimateTokens(part.content)
-                is AgentContentPart.ToolUse -> total += estimateTokens(part.input.toString())
-                is AgentContentPart.ImageData -> Unit // 字节数据不计入文本 token 估算
+            counts += when (part) {
+                is AgentContentPart.Text -> TokenEstimator.count(part.text)
+                is AgentContentPart.ToolResult -> TokenEstimator.count(part.content)
+                is AgentContentPart.ToolUse -> TokenEstimator.count(part.input.toString())
+                is AgentContentPart.ImageData -> TokenEstimator.Counts() // 字节数据不计入文本估算
             }
         }
-        return total
+        return TokenEstimator.fromCountsCompat(counts, CHARS_PER_TOKEN.toDouble()).toLong()
     }
 
     /**
