@@ -1,0 +1,123 @@
+{
+  "capture_date": "2026-12-07",
+  "kind": "historical Android captures",
+  "notice": "Cropped by the original capture; opaque redactions added. Not a latest-build verification.",
+  "images": [
+    {
+      "file": "chat-tasks.jpg",
+      "source_sha256": "56452c72864c8975ea1a72dca6220906c8b22980cbefc19573c498c4708bf732",
+      "size": [
+        720,
+        1584
+      ],
+      "opaque_redactions_source_px": [
+        [
+          250,
+          235,
+          850,
+          335
+        ],
+        [
+          250,
+          350,
+          850,
+          470
+        ],
+        [
+          220,
+          1000,
+          805,
+          1120
+        ],
+        [
+          220,
+          1170,
+          980,
+          1305
+        ],
+        [
+          160,
+          1510,
+          1020,
+          1640
+        ],
+        [
+          160,
+          2110,
+          1260,
+          2205
+        ],
+        [
+          160,
+          2370,
+          1260,
+          2475
+        ],
+        [
+          150,
+          2550,
+          1360,
+          2670
+        ],
+        [
+          220,
+          2700,
+          1320,
+          2830
+        ]
+      ],
+      "sha256": "74f47bc1842e3b6eb29de5a0c427eb88df19720bd829e4f2b091b49927a7ab53"
+    },
+    {
+      "file": "conversations.jpg",
+      "source_sha256": "28f4ed0cfdd09522ff59567d98c1c6dc2dec9c83b47ce8bdaa3a764c27ed80e0",
+      "size": [
+        720,
+        1584
+      ],
+      "opaque_redactions_source_px": [
+        [
+          1190,
+          0,
+          1440,
+          3168
+        ],
+        [
+          70,
+          455,
+          1110,
+          525
+        ],
+        [
+          285,
+          1300,
+          1000,
+          1495
+        ],
+        [
+          285,
+          1760,
+          1000,
+          1975
+        ],
+        [
+          65,
+          2630,
+          945,
+          2840
+        ]
+      ],
+      "sha256": "32feb58a9669d026fd82c17720afa533ef07b3147d6e93045a068f1bf6d37f2d"
+    },
+    {
+      "file": "settings.jpg",
+      "source_sha256": "a612fe13eacb38796eed1fa9a8ec658c02680dea365f8ea0025948a6b9992e50",
+      "size": [
+        720,
+        1584
+      ],
+      "opaque_redactions_source_px": [],
+      "sha256": "91939e896accf59525a278acb76db3276ef563d554d8932483c203b119dd9b15"
+    }
+  ]
+}

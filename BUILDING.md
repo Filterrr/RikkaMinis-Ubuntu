@@ -1,54 +1,128 @@
 # Building
 
-This fork is deliberately easy to build: **no NDK, no submodules, no rootfs
-preparation.** The native sandbox binaries are committed to the repository, so a
-build is a plain Gradle run.
+This fork builds an **arm64-v8a Android APK** using Gradle plus source-built
+native components. A complete build needs the PRoot submodule, Android NDK,
+and Go/gomobile; a plain Gradle invocation on a fresh clone is not sufficient.
+The commands below follow [.github/workflows/build-apk.yml](.github/workflows/build-apk.yml).
 
 ```sh
-git clone https://github.com/logicflow-GYW/RikkaMinis.git
-cd RikkaMinis/src/android
-./gradlew assembleRelease
+git clone --recurse-submodules https://github.com/Filterrr/RikkaMinis-Ubuntu.git
+cd RikkaMinis-Ubuntu
 ```
 
-The APK lands in `src/android/app/build/outputs/apk/release/app-release.apk`.
+For an existing checkout, initialize its pinned submodules with
+`git submodule update --init --recursive`. Run the preparation commands from
+the repository root unless stated otherwise.
 
-If you only want to *install* the app, you do not need any of this — grab the
-[latest APK](https://github.com/logicflow-GYW/RikkaMinis/releases/tag/android-latest).
+If you only want to *install* the app, use the
+[latest APK](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest).
+See the signing and upgrade notes below before replacing an existing install.
 
 ---
 
 ## Requirements
 
-| Tool | Version |
+| Tool | Version / purpose |
 |---|---|
+| Host | Linux x86_64 (CI uses Ubuntu); scripts also select the macOS NDK toolchain. Linux ARM64 / on-device builds are not supported by these scripts. |
 | JDK | **17** (Temurin recommended) |
-| Android SDK | **compileSdk 36**, targetSdk 35, minSdk 26 |
-| Gradle | 8.11.1 — provided by the wrapper, do not install separately |
+| Android SDK | Command-line tools (`sdkmanager`), platform-tools, **platform 36**, Android build-tools; compileSdk 36, targetSdk 35, minSdk 26 |
+| Android NDK | **r28, `28.0.12433566`**, matching CI |
+| Go | **1.26**, matching CI and the current gomobile requirement |
+| gomobile | `golang.org/x/mobile/cmd/gomobile@latest`, as installed by CI |
+| Gradle | **8.11.1**, provided by the wrapper; do not install separately |
+| Host tools | Git, Bash, make, a host C/C++ build toolchain, curl, tar, unzip, Python 3, and standard Unix tools (including awk, sed, patch and file) |
 
-Android Studio bundles a suitable JDK and SDK; opening `src/android` as a
-project works out of the box. From the command line, `ANDROID_HOME` (or
-`ANDROID_SDK_ROOT`) must point at your SDK.
+Install host dependencies through your OS package manager (for example,
+`build-essential` on Ubuntu supplies make and the host compiler). Android
+Studio can manage the SDK, but does not replace the native/Go preparation.
+Set `JAVA_HOME` to JDK 17 and `ANDROID_HOME` to the SDK; if you use
+`ANDROID_SDK_ROOT`, keep it consistent with `ANDROID_HOME`. Put the SDK's
+command-line tools and platform-tools on `PATH`.
 
-**You do not need the NDK or CMake.** Native compilation is disabled — see
-below.
+### Prepare native dependencies and build
+
+With `sdkmanager`, Go 1.26 and the host tools available:
+
+```sh
+# Review and accept the SDK licenses interactively.
+sdkmanager --licenses
+sdkmanager "platform-tools" "platforms;android-36" "ndk;28.0.12433566"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.0.12433566"
+# AGP installs its required SDK build-tools when needed; allow network access.
+
+# Run from the repository root, in the same order as CI.
+sh scripts/scan/scan.sh
+./deps/build_proot.sh clean
+
+export PATH="$PATH:$(go env GOPATH)/bin"
+command -v gomobile >/dev/null || go install golang.org/x/mobile/cmd/gomobile@latest
+gomobile init
+./deps/build_rclone_android.sh
+mkdir -p src/android/app/libs
+cp deps/build/rclone/rclone.aar src/android/app/libs/rclone.aar
+
+./deps/build_crash_handler.sh
+
+# The public tree lacks this private debug-skill input directory.
+mkdir -p .claude/skills/debug-server
+```
+
+Before testing, configure `app/provider-customization.properties` as described
+under **Build-time customization**. The full unit suite needs a non-empty
+OAuth identifier prompt; an API-key-only APK can be assembled without it.
+Do not treat CI's test placeholder as working production OAuth configuration.
+
+```sh
+cd src/android
+./gradlew testReleaseUnitTest --stacktrace
+./gradlew compileDebugAndroidTestKotlin --stacktrace
+./gradlew clean --stacktrace
+# Before distributing: remove test-only OAuth customization or supply real values.
+./gradlew assembleRelease --stacktrace
+```
+
+`compileDebugAndroidTestKotlin` is a **compilation gate**, not an on-device test
+run. The APK lands in
+`src/android/app/build/outputs/apk/release/app-release.apk` (repository-relative).
+The bundled rootfs and offline packages are already in the tree; no separate
+rootfs generation is required for this path.
 
 ---
 
 ## Debug vs release
 
+After the dependency preparation above, run from `src/android`:
+
 ```sh
-./gradlew assembleDebug      # ~39 MB, no code shrinking
-./gradlew assembleRelease    # ~14 MB, R8-minified — what CI publishes
+./gradlew assembleDebug      # no R8 code shrinking; development build
+./gradlew assembleRelease    # R8-minified; the variant CI publishes
 ```
 
-Prefer `assembleRelease` unless you are actively debugging. A debug APK is
-roughly three times larger because R8 does not run, and it also embeds a local
-JSON-RPC debug server on `127.0.0.1:5321` that release builds compile out.
+Prefer `assembleRelease` unless you are actively debugging. Debug builds also
+include a local JSON-RPC debug server on `127.0.0.1:5321`; release builds compile
+it out. APK size depends on bundled assets and dependencies; measure the actual
+artifact rather than relying on a fixed estimate.
 
-Both variants are signed with the `debug` signing config — i.e. your
-`~/.android/debug.keystore`, generated automatically on first use. This means a
-locally built APK will **not** install over one downloaded from Releases: the
-signing keys differ. Uninstall first, or install the same keystore CI uses.
+Both variants currently use the **`debug` signing config**. Local builds use
+AGP's default debug keystore unless `MINIS_KEYSTORE_PATH` points to another
+compatible keystore. CI restores a fixed keystore separately; a locally generated
+key will generally differ from it.
+
+An in-place upgrade that preserves app data requires the **same applicationId,
+a compatible signing identity, and a versionCode accepted by Android** (not a
+downgrade). The default applicationId is `com.rikkaminis.app`;
+`MINIS_APP_ID_OVERRIDE` changes it and creates a separate install, not a data
+migration. Local versionCode defaults to `22`; CI uses
+`220000000 + GITHUB_RUN_NUMBER` and adds a `-beta.<run>` versionName suffix.
+Use `MINIS_VERSION_CODE` / `MINIS_VERSION_NAME_SUFFIX` when appropriate for
+local upgrades. VersionName alone does not control upgrade acceptance.
+
+Back up/export data before changing installation identity or signing keys.
+Do **not** uninstall as a routine upgrade fix: uninstalling deletes app-private
+data. A dedicated, privately managed release signing key is recommended for
+production, but **is not implemented in the current release configuration**;
+changing keys requires a deliberate migration plan.
 
 ---
 
@@ -69,7 +143,7 @@ pipeline as upstream's private builds:
 ```
 deps/proot/          OpenMinis' PRoot fork (git submodule, patches included)
 deps/talloc/         vendored talloc sources
-deps/build_proot.sh  NDK r28 build script (verbatim from upstream's repo)
+deps/build_proot.sh  NDK r28 build script used by this fork
 ```
 
 CI runs `./deps/build_proot.sh clean` before Gradle on every build, producing
@@ -79,9 +153,8 @@ CI runs `./deps/build_proot.sh clean` before Gradle on every build, producing
 
 Three settings in `app/build.gradle.kts` protect the setup:
 
-- `externalNativeBuild` is **removed**. Left enabled, AGP would compile
-  `src/main/cpp/` and overwrite `libpty_bridge.so`, `libjieba_jni.so` and
-  `libminis_crash_handler.so` with locally built copies.
+- `externalNativeBuild` is **disabled**. Enabling the generic AGP CMake path
+  would also overwrite native helpers outside the supported script pipeline.
 - `packaging { jniLibs { keepDebugSymbols += "**/*.so" } }` stops AGP running
   the NDK's `strip` over the proot build products.
 - `useLegacyPackaging = true` keeps the libraries extracted to
@@ -89,10 +162,13 @@ Three settings in `app/build.gradle.kts` protect the setup:
   executes `libproot.so` as a **binary** from that directory, and that is
   precisely the mechanism that sidesteps W^X.
 
-**Consequence:** changes under `src/android/app/src/main/cpp/` are not
-compiled. To work on native code, restore the `externalNativeBuild` block
-(the removed configuration is documented inline in `build.gradle.kts`) and
-install NDK r28+.
+**Consequence:** Gradle does not automatically compile `src/main/cpp/`.
+However, CI **does rebuild `crash_handler.cpp`** using
+`./deps/build_crash_handler.sh` before Gradle, producing
+`libminis_crash_handler.so`. Re-run that script after changing its source.
+Other helper changes need their own compatible rebuild/sync process; do not
+re-enable the generic CMake path as a shortcut for the supported PRoot build.
+CMake is not required by the script-based build above.
 
 ---
 
@@ -115,35 +191,62 @@ script changes, mirror it into `deps/build_proot.sh` as well.
 
 ## Refreshing the vendored helper libraries
 
-PRoot is the only sandbox binary built from source. A handful of other native
-libraries — `libpty_bridge.so`, `libminis_crash_handler.so`, `libjieba_jni.so`
-and their C++ runtime dependencies — are still committed to the repository,
-extracted verbatim from an official upstream release APK:
+PRoot, the rclone AAR and the crash handler are built from source in CI.
+Other helper libraries, including `libpty_bridge.so`, `libjieba_jni.so` and
+runtime dependencies, are vendored from an official upstream release APK.
+Refresh them from the repository root:
 
 ```sh
 ./scripts/sync_official_binaries.sh              # newest upstream Android release
-./scripts/sync_official_binaries.sh 0.22-preview # a specific tag
+./scripts/sync_official_binaries.sh 0.22-preview # a specific compatible tag
+./deps/build_crash_handler.sh                   # restore the source-built handler
 ```
 
-The script downloads the official APK, replaces those `.so` files, prints
-sha256s, and aligns `versionName` / `versionCode`. It deliberately does **not**
-touch `libproot.so` — that comes from `deps/build_proot.sh`. Run it after every
-rebase onto upstream; see [docs/SYNCING_UPSTREAM.md](docs/SYNCING_UPSTREAM.md)
-for why that is mandatory.
+The sync script requires curl, unzip and Python 3. It updates the helper `.so`
+files **including the crash handler**, plus `assets/ubuntu-base.tar.gz`, and
+prints their hashes. It leaves `versionName` / `versionCode` unchanged and
+does **not** touch PRoot or its loaders. Rebuilding the crash handler after a
+sync matches CI and ensures local source changes are not replaced by the
+extracted upstream binary.
+
+After rebasing onto upstream, keep Kotlin/JNI signatures and vendored helpers
+in sync; see [docs/SYNCING_UPSTREAM.md](docs/SYNCING_UPSTREAM.md). Choose an
+upstream release compatible with the source revision rather than assuming the
+newest APK always matches.
 
 ---
 
 ## Build-time customization
 
-`app/provider-customization.properties.example` is a template for values that
-are not shipped in the public tree. Copy it to
-`app/provider-customization.properties` and fill in what you need:
+Paths here are relative to `src/android`. For production Claude OAuth, copy
+`app/provider-customization.properties.example` to
+`app/provider-customization.properties` and supply the real private value:
 
-- `ANTHROPIC_OAUTH_IDENTIFIER_PROMPT` — only required to sign in with Claude
-  **OAuth** credentials. API keys do not need it.
+- `ANTHROPIC_OAUTH_IDENTIFIER_PROMPT` — required for Claude **OAuth** credentials,
+  not for API-key authentication.
 
-A build with empty values compiles fine and fails at runtime the first time a
-missing value is actually required.
+The public tree does not provide that private value. **API-key builds are
+supported** without it: leaving it empty does not prevent APK assembly or
+API-key use, but the OAuth path fails when the missing value is required.
+
+The workflow creates a non-empty deterministic placeholder to satisfy unit
+tests. That placeholder is **test-only, not valid production OAuth setup**;
+passing tests or assembling a release with it does not establish OAuth support.
+For a local full-suite run without the private input, you can write a test-only
+properties file from an explicitly supplied non-empty variable:
+
+```sh
+# From src/android; set this variable privately before invoking the command.
+# This overwrites the local customization file: do not use over real values.
+: "${MINIS_TEST_OAUTH_IDENTIFIER_PROMPT:?Set a non-empty test-only value}"
+printf 'ANTHROPIC_OAUTH_IDENTIFIER_PROMPT=%s\n' \
+  "$MINIS_TEST_OAUTH_IDENTIFIER_PROMPT" > app/provider-customization.properties
+```
+
+Use only a single-line, properties-safe test value. Remove the test-only file
+before assembling a distributable API-key-only APK, or replace its contents
+with authorized production configuration for OAuth. Do not commit private
+customization values, keystores or credentials, or print them in build logs.
 
 ---
 
@@ -153,12 +256,23 @@ missing value is actually required.
 `src/android/`, `src/shared/`, `deps/` or the workflow itself, and can be
 triggered manually from the Actions tab. It:
 
-1. Restores the signing keystore from the `DEBUG_KEYSTORE_B64` secret
-2. Installs NDK r28 and builds PRoot from source via `./deps/build_proot.sh clean`
-3. Verifies the build products (`libproot.so`, `libproot-loader.so`) exist
-4. Runs the full unit-test suite (`testReleaseUnitTest`) — red means red
-5. Runs `assembleRelease`
-6. Publishes the APK to the `android-latest` release
+1. Checks out recursive submodules and runs `sh scripts/scan/scan.sh`.
+2. Sets up JDK 17, the Android SDK and NDK `28.0.12433566`, then runs
+   `./deps/build_proot.sh clean`.
+3. Sets up Go 1.26 and gomobile, builds rclone and copies its AAR to
+   `src/android/app/libs/rclone.aar`.
+4. Rebuilds the crash handler with `./deps/build_crash_handler.sh`.
+5. Creates the missing private debug-skill directory and a **unit-test-only**
+   OAuth identifier placeholder (not production OAuth configuration).
+6. Restores the fixed CI signing keystore, verifies native binaries, rootfs
+   and offline assets, and injects the CI version.
+7. Runs `testReleaseUnitTest` (full suite), surfaces the report-only perf
+   verdict, and runs `compileDebugAndroidTestKotlin` (compile-only gate).
+8. Runs Gradle `clean`, then `assembleRelease`.
+9. Verifies the APK signing certificate against the restored keystore and
+   checks that packaged PRoot matches the source-built binary.
+10. Uploads the APK artifact. Only a run on `main` publishes to the rolling
+    `android-latest` release; manual feature-branch runs do not replace it.
 
 ### Signing in CI
 
@@ -180,23 +294,19 @@ existing one with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. This bit us once; the
 compares the certificate embedded in the built APK against the keystore, using
 `scripts/apk_cert_sha256.py`.
 
-Losing it means losing upgrade continuity: a new key produces APKs that will not
-install over existing ones, and every user has to uninstall and reinstall. Back
-it up somewhere durable.
+Losing the key breaks upgrade continuity for existing installations. Back it
+up securely; do not rotate it casually or tell users to uninstall as a default
+workaround. Before any migration, export a backup and confirm how it will be
+restored. A new applicationId can coexist with the old app, but does not inherit
+its private data.
 
-To rotate or recreate it:
-
-```sh
-keytool -genkeypair -v -keystore debug.keystore \
-  -storepass android -keypass android \
-  -alias androiddebugkey -keyalg RSA -keysize 2048 \
-  -validity 10950 -dname "CN=Android Debug,O=Android,C=US"
-
-base64 -w0 debug.keystore   # paste into the repo secret
-```
-
-The storepass, keypass and alias above are the Android defaults and must stay
-as-is — Gradle's `debug` signing config looks for exactly those.
+The current Gradle configuration expects the Android debug alias/password
+conventions when `MINIS_KEYSTORE_PATH` is set. Supplying a dedicated release
+key therefore needs **both** secure provisioning and a change to the signing
+configuration; it is a recommended follow-up, not an existing feature. Default
+debug conventions do not by themselves reveal the private key, but the present
+debug-signing setup should not be presented as hardened production signing.
+Keep the actual key material and secret values out of source control and logs.
 
 ---
 
@@ -205,12 +315,32 @@ as-is — Gradle's `debug` signing config looks for exactly those.
 **`SDK location not found`** — set `ANDROID_HOME`, or create
 `src/android/local.properties` containing `sdk.dir=/path/to/Android/sdk`.
 
-**`Failed to install ... INSTALL_FAILED_UPDATE_INCOMPATIBLE`** — the installed
-app was signed with a different key (e.g. the official build, or your local
-debug key vs. CI's). Uninstall it first.
+**`Failed to install ... INSTALL_FAILED_UPDATE_INCOMPATIBLE`** — compare the
+installed app's signing certificate with the new APK and confirm the
+applicationId. Rebuild with the original compatible signing key if authorized;
+changing versionCode cannot fix a certificate mismatch. Preserve the existing
+installation and export a backup before any migration. Uninstalling deletes
+app-private data and is not the default fix.
 
-**`INSTALL_FAILED_VERSION_DOWNGRADE`** — the APK's `versionCode` is lower than
-what is installed. Uninstall, or bump `versionCode` in `build.gradle.kts`.
+**`INSTALL_FAILED_VERSION_DOWNGRADE`** — use the same applicationId and signing
+identity, with a versionCode Android accepts (normally higher for a new release).
+A local default of `22` is below CI's version range; set `MINIS_VERSION_CODE`
+appropriately before rebuilding. Do not uninstall merely to bypass this check.
+
+**NDK/toolchain not found, or unsupported host** — check `ANDROID_NDK_HOME`
+points to SDK `ndk/28.0.12433566`, and that its LLVM prebuilt directory contains
+executable compiler tools for your host. The PRoot script accepts Linux x86_64
+or macOS, not Linux ARM64. Use a supported host rather than substituting an
+unpatched generic CMake build.
+
+**`gomobile` missing or rclone classes unresolved** — use Go 1.26, add
+`$(go env GOPATH)/bin` to `PATH`, install and initialize gomobile, rerun
+`./deps/build_rclone_android.sh`, then copy its AAR into `src/android/app/libs/`.
+A failed rclone build must be fixed, not silently omitted.
+
+**Unit tests fail on the OAuth identifier prompt** — provide the private value
+or a deliberately test-only non-empty value as described above. This does not
+make a test placeholder suitable for production OAuth.
 
 **Terminal opens then immediately reports `Permission denied`** — the proot
 build products are missing or incomplete, usually because the build ran
