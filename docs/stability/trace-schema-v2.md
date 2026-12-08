@@ -241,6 +241,17 @@
 
 `terminal_reason` 枚举：`completed_normally` / `all_fallbacks_exhausted` / `user_cancelled` / `deadline_reached` / `process_interrupted` / `persistence_failed` / `budget_exhausted` / `internal_error`
 
+> [fix/trace-terminal-reason] 这一个是**分类契约**，不是名词装饰：
+> - `all_fallbacks_exhausted` 只表示"组内所有 provider 都试过且都失败了"。
+> - `budget_exhausted` 表示某个 run 预算（turn / provider attempt / tool 计数）到顶，
+>   与 provider 健康无关。`trace_end.error` 里带具体维度，如
+>   `budget_exhausted(provider_attempt_limit)`。
+> - `internal_error` 表示本地未预期异常。
+>
+> 这三个以前全部挤在 `all_fallbacks_exhausted` 里，导致一个跑了 60 轮、
+> 1184 个事件的长任务被 attempt 上限掐死时，trace 显示"所有模型都失败"。
+> 读 trace 时**必须先看 `trace_end.error`**：`terminal_reason` 只是粗桶。
+
 ## 4. 兼容性规则
 
 1. 解析时先读 `trace_schema_version`。无此字段 → 视为 `"1.0"`。

@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.openminis.app.R
@@ -138,10 +139,30 @@ private fun VerdictCard(run: TraceRun) {
         )
         if (run.terminalReason.isNotBlank()) {
             Text(
-                text = run.terminalReason,
+                text = traceReasonLabel(run.terminalReason),
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.onSurface,
             )
+        }
+        // [fix/trace-terminal-reason] The footer's own `error` string — the raw
+        // reason the run stopped (budget dimension, MAX_AGENT_TURNS, or the
+        // exception). It is shown here, in the verdict card, because it is the
+        // one field that tells the reader what to change; `terminal_reason`
+        // alone is a coarse enum bucket and used to be the only thing visible.
+        if (run.traceError.isNotBlank()) {
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    text = stringResource(R.string.trace_stop_reason) + ": ",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.onSurfaceVariant,
+                )
+                Text(
+                    text = run.traceError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.error,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
         }
         Text(
             text = buildList {

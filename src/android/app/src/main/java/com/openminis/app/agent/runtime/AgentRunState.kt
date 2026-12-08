@@ -104,8 +104,23 @@ enum class AgentTerminalReason {
     /** 正常完成。 */
     COMPLETED,
 
-    /** 执行失败（provider 全灭、致命错误等）。 */
+    /**
+     * 执行失败且**确实是组内所有 provider 都失败了**。
+     *
+     * [fix/trace-terminal-reason] 以前这个枚举是失败桶里的万能标签：预算耗尽、
+     * 撞轮数上限、内部异常统统映射到它，于是 trace 里永远只写一句
+     * `all_fallbacks_exhausted` —— 一个跑了 60 轮、18 分钟、1184 个事件的长任务
+     * 被预算掐死时，用户看到的是"所有 fallback 都失败了"，而真凶
+     * （`budget_exhausted(provider_attempt_limit)`）躺在没人渲染的 error 字段里。
+     * 现在它只表示"provider 全灭"这一件事。
+     */
     EXECUTION_FAILED,
+
+    /** 撞到某个 run 预算上限（turn/attempt/tool 计数），不是 provider 的错。 */
+    BUDGET_EXHAUSTED,
+
+    /** 本地内部错误（未预期的异常、循环异常退出），与 provider 无关。 */
+    INTERNAL_ERROR,
 
     /** 用户主动取消。 */
     USER_CANCELLED,

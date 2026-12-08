@@ -50,6 +50,18 @@ data class TraceRun(
      * ground truth, the footer was only ever a summary of them.
      */
     val turns: Int,
+    /**
+     * The `error` string written by `trace_end`, or "" when the footer carried none.
+     *
+     * [fix/trace-terminal-reason] This is the single most valuable field in the
+     * whole file and it used to be dropped on the floor: the recorder wrote
+     * `budget_exhausted(provider_attempt_limit)` / `MAX_AGENT_TURNS` /
+     * `FallbackExhaustedError: …` into it, `fromRaw` never parsed it, and no
+     * screen rendered it. The viewer therefore showed a run that died from a
+     * turn-budget cap as "all_fallbacks_exhausted" — the one sentence that said
+     * what to fix was the one sentence nobody saw.
+     */
+    val traceError: String,
     /** Every event, in file order. Drives the drill-down list. */
     val events: List<JSONObject>,
 ) {
@@ -128,10 +140,32 @@ data class TraceRun(
                     ?: events.count { it.optString("type") == AgentTraceRecorder.TYPE_TURN_START }
                         .takeIf { it > 0 }
                     ?: -1,
+                // [fix/trace-terminal-reason] trace_end 的 error 是"为什么停"的唯一
+                // 一手证词，绝不能丢。
+                traceError = end?.optString("error").orEmpty(),
                 events = events,
             )
         }
     }
+}
+
+/**
+ * [fix/trace-terminal-reason] `terminal_reason` 是给机器看的枚举桶，直接甩给用户
+ * 等于什么都没说（"all_fallbacks_exhausted" 在一轮明明没碰过 fallback 的 run 上
+ * 是彻头彻尾的假话）。这里把它翻成人话。
+ *
+ * 未知值原样返回 —— 新加一种终态必须看起来是新的，不许被就近归类。
+ */
+internal fun traceReasonLabel(reason: String): String = when (reason) {
+    "completed_normally" -> "completed normally"
+    "all_fallbacks_exhausted" -> "every model in the group failed"
+    "budget_exhausted" -> "stopped at a run budget limit"
+    "internal_error" -> "stopped by an internal error"
+    "user_cancelled" -> "cancelled by you"
+    "deadline_reached" -> "reached the 8-hour safety limit"
+    "process_interrupted" -> "interrupted (process ended / outcome unknown)"
+    "persistence_failed" -> "persistence failure"
+    else -> reason
 }
 
 /** One-line summary of an event, used by the drill-down list. */

@@ -53,7 +53,22 @@ class AgentExecutionBudget(
     private val lock = Any()
 
     private var turnsUsed = 0
+    /**
+     * provider attempt 的**总**次数，只增不减，纯粹给 trace/telemetry 用
+     * （`total_provider_attempts`、`provider_attempts_consumed`）。
+     *
+     * [fix/trace-terminal-reason] 它**不再是闸门**。以前 [consumeProviderAttempt]
+     * 用它直接和上限比较，等于给整个 run 设了"总请求数上限"：一个正常的
+     * 60 轮长任务每轮至少吃 1 次，第 60 轮就撞上 64 的上限被掐死——
+     * 而这 60 次里绝大多数是成功的。上限想表达的从来是"连续失败多少次就放弃"，
+     * 所以闸门换成了 [consecutiveProviderFailures]。
+     */
     private var providerAttemptsUsed = 0
+    /**
+     * 自上次成功以来连续失败的 provider attempt 数 —— 真正的闸门。
+     * 任意一次成功（[recordProviderAttemptSuccess]）即归零。
+     */
+    private var consecutiveProviderFailures = 0
     private var toolCallsUsed = 0
     private var shellCommandsUsed = 0
     private var compactionCallsUsed = 0
@@ -72,14 +87,37 @@ class AgentExecutionBudget(
         BudgetDecision.Allowed
     }
 
-    /** 消耗一次 provider attempt（retry / fallback 共用同一计数）。 */
+    /**
+     * 消耗一次 provider attempt（retry / fallback 共用同一计数）。
+     *
+     * [fix/trace-terminal-reason] 闸门是**连续失败数**，不是总请求数。
+     * 每次进入 provider 调用前先 consume（记账），失败时由调用方
+     * [recordProviderAttemptFailure]，成功时 [recordProviderAttemptSuccess]
+     * 归零。这样一个 300 轮的长任务只要每轮都成功就不会被这点上限掐死，
+     * 而一个坏掉的 provider 仍然在 N 次连续失败后停手。
+     */
     fun consumeProviderAttempt(): BudgetDecision = synchronized(lock) {
         if (isExpiredLocked()) return BudgetDecision.Denied(BudgetExhaustedReason.DEADLINE_EXPIRED)
-        if (providerAttemptsUsed >= maxProviderAttempts) {
+        if (consecutiveProviderFailures >= maxProviderAttempts) {
             return BudgetDecision.Denied(BudgetExhaustedReason.PROVIDER_ATTEMPT_LIMIT)
         }
         providerAttemptsUsed++
         BudgetDecision.Allowed
+    }
+
+    /**
+     * 记录一次成功的 provider 交互，把连续失败计数清零。
+     *
+     * 这是 [consumeProviderAttempt] 闸门唯一的"放行"来源 —— 没有它，
+     * 计数器就退化回"总请求数上限"，长任务必死。
+     */
+    fun recordProviderAttemptSuccess() = synchronized(lock) {
+        consecutiveProviderFailures = 0
+    }
+
+    /** 记录一次失败的 provider attempt，累加连续失败计数。 */
+    fun recordProviderAttemptFailure() = synchronized(lock) {
+        consecutiveProviderFailures++
     }
 
     /** 消耗一次 tool call（总计数，不可回退；并发槽位见 [tryAcquireToolSlot]）。 */
@@ -214,6 +252,7 @@ class AgentExecutionBudget(
             estimatedTokensUsed = estimatedTokensUsed,
             reservedChildTokens = reservedChildTokens,
             isExpired = isExpiredLocked(),
+            consecutiveProviderFailures = consecutiveProviderFailures,
         )
     }
 
@@ -222,7 +261,10 @@ class AgentExecutionBudget(
         val now = monotonicClock()
         RemainingBudget(
             turnsRemaining = maxOf(0, maxTurns - turnsUsed),
-            providerAttemptsRemaining = maxOf(0, maxProviderAttempts - providerAttemptsUsed),
+            // [fix/trace-terminal-reason] 闸门是连续失败数，剩余量必须跟着闸门走 ——
+            // 以前这里减的是总请求数，于是长任务的"剩余"看着一路归零，
+            // 实际闸门根本没动。
+            providerAttemptsRemaining = maxOf(0, maxProviderAttempts - consecutiveProviderFailures),
             toolCallsRemaining = maxOf(0, maxToolCalls - toolCallsUsed),
             shellCommandsRemaining = maxOf(0, maxShellCommands - shellCommandsUsed),
             compactionCallsRemaining = maxOf(0, maxCompactionCalls - compactionCallsUsed),
@@ -285,6 +327,14 @@ data class BudgetSnapshot(
     val estimatedTokensUsed: Long?,
     val reservedChildTokens: Long,
     val isExpired: Boolean,
+    /**
+     * 自上次成功以来连续失败的 provider attempt 数 —— provider 闸门的真实输入。
+     *
+     * [fix/trace-terminal-reason] 默认 0 是为了不破坏既有构造点：加上它以后，
+     * 只看 [providerAttemptsUsed] 的读者（trace 的 total_provider_attempts、
+     * Harness 契约快照）语义不变，而想判断"还能不能再发请求"的读者有据可依。
+     */
+    val consecutiveProviderFailures: Int = 0,
 )
 
 /** 剩余维度视图。estimatedTokensRemaining == null 表示 token 预算未启用。 */
