@@ -266,13 +266,30 @@ class ToolOverlayController(private val context: Context) {
             return
         }
         isShown = true
-        shape = if (OverlayGeometry.shouldCollapse(
+        // [T-overlay-bead-first-paint] Decide the opening shape BEFORE the
+        // view is measured. The previous version assigned `shape` but never
+        // applied it, so a bead whose saved position sat inside the snap
+        // threshold still painted as the full 186dp pill until the user
+        // dragged and released it. Applying the shape here means the window
+        // is attached at its real size and no resize flash is visible.
+        val openShape = if (OverlayGeometry.shouldCollapse(
                 params.x,
                 params.width,
                 context.resources.displayMetrics.widthPixels,
                 context.resources.displayMetrics.density,
             )
         ) Shape.BUBBLE else Shape.PILL
+        if (openShape == Shape.BUBBLE) {
+            params.width = dp(OverlayGeometry.PILL_HEIGHT_DP)
+            params.height = dp(OverlayGeometry.PILL_HEIGHT_DP)
+            params.x = OverlayGeometry.bubbleX(
+                context.resources.displayMetrics.widthPixels,
+                params.width,
+                anchor,
+                context.resources.displayMetrics.density,
+            )
+        }
+        applyShape(openShape)
         renderContent()
     }
 
@@ -302,7 +319,7 @@ class ToolOverlayController(private val context: Context) {
         badgeStack.addView(badge, FrameLayout.LayoutParams(-1, -1))
 
         val glyph = ImageView(context).apply {
-            setImageResource(R.mipmap.ic_launcher_foreground)
+            setImageResource(R.drawable.overlay_gull)
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
         badgeGlyph = glyph
@@ -392,7 +409,7 @@ class ToolOverlayController(private val context: Context) {
         bubble.addView(badge, FrameLayout.LayoutParams(-1, -1))
 
         val glyph = ImageView(context).apply {
-            setImageResource(R.mipmap.ic_launcher_foreground)
+            setImageResource(R.drawable.overlay_gull)
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
         bubbleGlyph = glyph
@@ -513,6 +530,18 @@ class ToolOverlayController(private val context: Context) {
         pillTitle?.visibility = if (label.isBlank()) View.GONE else View.VISIBLE
         pillStatus?.text = statusLine
         pillStatus?.visibility = if (statusLine.isBlank()) View.GONE else View.VISIBLE
+
+        // Night: the launcher gull is dark ink and would disappear on the
+        // dark badge, so tint it to a soft porcelain white. Day: clear the
+        // filter to keep the original two-tone gull.
+        if (isNight) {
+            val tint = Color.parseColor("#DCE7E5")
+            badgeGlyph?.setColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_IN)
+            bubbleGlyph?.setColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_IN)
+        } else {
+            badgeGlyph?.clearColorFilter()
+            bubbleGlyph?.clearColorFilter()
+        }
 
         ringView?.ringColor = stateColor
         ringView?.visibility = if (running) View.VISIBLE else View.GONE

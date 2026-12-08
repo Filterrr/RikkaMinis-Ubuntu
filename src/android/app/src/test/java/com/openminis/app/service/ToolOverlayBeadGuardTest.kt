@@ -146,6 +146,50 @@ class ToolOverlayBeadGuardTest {
     }
 
     @Test
+    fun `first paint applies the collapsed shape instead of only recording it`() {
+        val src = controllerSource()
+        // Regression: attach() used to set `shape = BUBBLE` and stop there,
+        // leaving the window at the 186dp pill size until the user dragged
+        // and released. The fix must apply the shape (and resize the window)
+        // before renderContent().
+        assertTrue(
+            "attach() must call applyShape(openShape) on first paint",
+            src.contains("applyShape(openShape)"),
+        )
+        val attachBody = src.substringAfter("private fun attach()").substringBefore("private fun buildPill")
+        val applyIdx = attachBody.indexOf("applyShape(openShape)")
+        val renderIdx = attachBody.indexOf("renderContent()")
+        assertTrue("applyShape must happen before renderContent", applyIdx in 0 until renderIdx)
+        assertTrue(
+            "collapsed first paint must shrink the window to the bubble size",
+            attachBody.contains("params.width = dp(OverlayGeometry.PILL_HEIGHT_DP)"),
+        )
+    }
+
+    @Test
+    fun `badge ships a trimmed gull asset that stays visible at night`() {
+        val src = controllerSource()
+        assertTrue(
+            "glyph must use the trimmed overlay_gull asset, not the padded launcher foreground",
+            src.contains("R.drawable.overlay_gull"),
+        )
+        assertFalse(
+            "raw launcher foreground wastes ~60% of the badge on transparent padding",
+            src.contains("R.mipmap.ic_launcher_foreground"),
+        )
+        assertTrue(
+            "night mode tints the dark ink gull so it does not vanish on the dark badge",
+            src.contains("PorterDuff.Mode.SRC_IN"),
+        )
+        val asset = File(
+            repoRoot,
+            "src/android/app/src/main/res/drawable-nodpi/overlay_gull.png",
+        )
+        assertTrue("trimmed gull asset must be committed", asset.isFile)
+        assertTrue("gull asset must be a real png", asset.length() > 1000)
+    }
+
+    @Test
     fun `touch targets clear the accessibility floor`() {
         val src = controllerSource()
         assertTrue(src.contains("OverlayGeometry.MIN_TOUCH_TARGET_DP"))
