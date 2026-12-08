@@ -61,6 +61,16 @@ class BackgroundSettingsRepository(context: Context) {
      */
     fun getOverlayX(): Int = prefs.getInt(KEY_BG_OVERLAY_X, -1)
     fun getOverlayY(): Int = prefs.getInt(KEY_BG_OVERLAY_Y, -1)
+
+    /**
+     * T-overlay-bead: which screen edge the collapsed bubble parks on.
+     * Persisted so the bead comes back on the same side after a process
+     * restart instead of always defaulting to the left.
+     */
+    fun getOverlayEdge(): String = prefs.getString(KEY_BG_OVERLAY_EDGE, EDGE_LEFT) ?: EDGE_LEFT
+    fun setOverlayEdge(edge: String) {
+        prefs.edit().putString(KEY_BG_OVERLAY_EDGE, edge).apply()
+    }
     fun setOverlayPosition(x: Int, y: Int) {
         prefs.edit().putInt(KEY_BG_OVERLAY_X, x).putInt(KEY_BG_OVERLAY_Y, y).apply()
     }
@@ -72,5 +82,8 @@ class BackgroundSettingsRepository(context: Context) {
         private const val KEY_BG_OVERLAY_ENABLED = "backgroundOverlayEnabled"
         private const val KEY_BG_OVERLAY_X = "backgroundOverlayX"
         private const val KEY_BG_OVERLAY_Y = "backgroundOverlayY"
+        private const val KEY_BG_OVERLAY_EDGE = "backgroundOverlayEdge"
+        const val EDGE_LEFT = "left"
+        const val EDGE_RIGHT = "right"
     }
 }

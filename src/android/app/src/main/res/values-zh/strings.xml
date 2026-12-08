@@ -85,6 +85,16 @@
     <string name="overlay_completion_cancelled">已取消</string>
     <!-- [T-dedup-neutral-status] same-turn deduplicated tool pill content -->
     <string name="tool_dedup_skipped">已跳过 — 相同调用已执行过</string>
+    <!-- T-overlay-bead — 小巧悬浮胶囊／圆珠 -->
+    <string name="overlay_state_running">执行中</string>
+    <string name="overlay_label_default">RikkaMinis</string>
+    <string name="overlay_tool_shell">终端</string>
+    <string name="overlay_tool_files">文件</string>
+    <string name="overlay_tool_browser">浏览器</string>
+    <string name="overlay_tool_image">图像</string>
+    <string name="overlay_tool_memory">记忆</string>
+    <string name="overlay_tool_search">搜索</string>
+    <string name="overlay_card_open">打开会话</string>
     <string name="overlay_completion_timeout">已超时</string>
     <string name="bg_service_notification_title">RikkaMinis Agent 运行中</string>
     <string name="bg_service_notification_text">%1$s | %2$s | %3$s</string>

@@ -1,6 +1,7 @@
 package com.openminis.app.service
 
-import android.animation.ObjectAnimator
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
@@ -24,85 +25,67 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.openminis.app.MinisApp
 import com.openminis.app.R
+import com.openminis.app.data.repository.BackgroundSettingsRepository
 import kotlin.math.abs
 
 /**
- * T-bg-overlay phase 2: floating tool-status overlay.
+ * T-overlay-bead: floating task overlay, redesigned as a compact pill
+ * that collapses into a round bubble when it is dragged near an edge.
  *
- * Adds a small draggable capsule via [WindowManager] using
- * TYPE_APPLICATION_OVERLAY (requires SYSTEM_ALERT_WINDOW). The capsule
- * shows the Minis launcher logo, the running tool's label, and a short
- * status — same data the FGS notification reads
- * (`SessionActivityTracker.currentToolName` / `currentToolStatus`).
+ * Three visual states share one window:
  *
- * T-bg-overlay-polish: the per-tool icon was replaced with the Minis
- * launcher icon clipped to a circle, a thin stroke ring rotates around
- * the logo while a tool is running, and a small success/error glyph
- * sits next to the tool label once a tool finishes.
+ *  - PILL    186 x 44 dp — badge + title + status + close glyph
+ *  - BUBBLE   44 dp round — badge + status ring only, parked 6 dp from
+ *                          whichever edge it snapped to
+ *  - CARD    264 dp wide  — title, status, reply excerpt, Open / Dismiss
  *
- * Owned by [AgentForegroundService]; created on service start, destroyed
- * on service stop. Visibility is driven by the service's collector:
+ * Transitions are width/height animations on the same [WindowManager]
+ * window, so there is no extra window and no re-attach flicker. The
+ * decisions (which edge, does it collapse, where does the card go) live
+ * in [OverlayGeometry] and are unit-tested on the JVM; this file only
+ * paints them.
  *
- *   - Minis foreground OR no tool running OR user toggle OFF OR no perm → hidden
- *   - otherwise → shown, content updated on each tool-status change
- *
- * Position persists in [com.openminis.app.data.repository.BackgroundSettingsRepository]
- * across process restarts; first run defaults to the bottom-left corner
- * (10 dp from each edge). Tap dismisses to bring Minis back to the
- * foreground; drag moves the capsule.
+ * Visibility/semantics are unchanged from the previous controller:
+ * owned by [AgentForegroundService], shown only while a tool is running
+ * or a completion is pending, tap opens the tracked session, drag moves
+ * it, and the position (plus parked edge) persists across restarts.
  */
 class ToolOverlayController(private val context: Context) {
 
     companion object {
         private const val TAG = "ToolOverlayController"
-        private const val DRAG_SLOP_DP = 8f
-        private const val LOGO_SIZE_DP = 26
-        // [T-android-overlay-ring-tight] Ring view matches the logo
-        // box exactly (inset = 0) so the rotating stroke hugs the
-        // logo's visible edge. Earlier inset of 2dp produced a visible
-        // gap between the ring and the launcher disc on small overlay
-        // sizes; sitting at the edge eliminates that gap while still
-        // keeping the stroke inside the logo bounding box (stroke is
-        // centered, so half of it sits inside the box edge).
-        private const val RING_INSET_DP = 0
-        private const val RING_STROKE_DP = 1
-        private const val STATUS_ICON_SIZE_DP = 12
-        private const val EDGE_PADDING_DP = 10
-        // [T-android-overlay-dimensions-stable] Pin capsule height so
-        // it doesn't jitter across states (spinner / completed / reply
-        // / error). 56dp comfortably covers the 26dp logo + 6dp top/bot
-        // padding + a two-row text column (12sp label + 10sp status or
-        // reply, both single-line). Reply excerpt is single-line w/
-        // ellipsize so it never grows the row.
-        private const val CAPSULE_HEIGHT_DP = 44
-        // [T-android-overlay-fixed-half-width] User-facing requirement:
-        // the capsule must be a fixed half-screen-wide pill — no jitter
-        // as content cycles through spinner / completed / reply / error.
-        // 0.50 of displayMetrics.widthPixels, floored at
-        // CAPSULE_WIDTH_FLOOR_DP for tiny screens. Applied to the
-        // WindowManager.LayoutParams.width AND to the text-row maxWidth
-        // so labels ellipsize within the same envelope instead of
-        // pushing the box outward.
-        private const val CAPSULE_WIDTH_FRACTION = 0.50f
-        private const val CAPSULE_WIDTH_FLOOR_DP = 180
-        // [T-android-overlay-landscape-width-rotation-drift] Upper bound on
-        // the capsule width. In landscape `widthPixels` is large, so the
-        // 0.50 fraction alone produced a pill that visually spanned most of
-        // the screen. Cap at min(screenWidth*0.70, 400dp): the 400dp ceiling
-        // keeps the pill compact on wide/landscape displays, while the 0.70
-        // factor still lets very narrow screens use a sensible share.
-        private const val CAPSULE_WIDTH_CAP_FRACTION = 0.70f
-        private const val CAPSULE_WIDTH_CAP_DP = 400
-        private val RING_COLOR = Color.argb(230, 120, 200, 255)
-        private val SUCCESS_COLOR = Color.parseColor("#4CAF50")
-        private val FAILURE_COLOR = Color.parseColor("#E53935")
+
+        // Porcelain Feather palette (day). Night uses the same hues with
+        // the night surface behind them — see [applyPalette].
+        private val DAY_PILL_BG = Color.argb(242, 251, 250, 246)
+        private val DAY_PILL_STROKE = Color.argb(255, 233, 229, 217)
+        private val DAY_INK = Color.parseColor("#16343F")
+        private val DAY_INK_SOFT = Color.parseColor("#55686D")
+        private val DAY_BADGE_BG = Color.parseColor("#F5F3EC")
+        private val DAY_CARD_BG = Color.argb(248, 251, 250, 246)
+        private val DAY_CARD_ACTION_BG = Color.parseColor("#E7EFEC")
+        private val DAY_CARD_ACTION_INK = Color.parseColor("#24606B")
+
+        private val NIGHT_PILL_BG = Color.argb(240, 24, 33, 36)
+        private val NIGHT_PILL_STROKE = Color.argb(255, 52, 67, 71)
+        private val NIGHT_INK = Color.parseColor("#E8EFEE")
+        private val NIGHT_INK_SOFT = Color.parseColor("#93A8AC")
+        private val NIGHT_BADGE_BG = Color.parseColor("#1B2528")
+        private val NIGHT_CARD_BG = Color.argb(250, 22, 30, 33)
+        private val NIGHT_CARD_ACTION_BG = Color.parseColor("#173336")
+        private val NIGHT_CARD_ACTION_INK = Color.parseColor("#8ED9DB")
+
+        private const val SHADOW_ELEVATION_DP = 10f
     }
+
+    private enum class Shape { PILL, BUBBLE, CARD }
 
     private val windowManager =
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -110,29 +93,43 @@ class ToolOverlayController(private val context: Context) {
     private val backgroundRepo =
         (context.applicationContext as MinisApp).backgroundSettingsRepository
 
-    private var view: View? = null
-    private var logoView: ImageView? = null
+    private var container: FrameLayout? = null
+    private var pillView: LinearLayout? = null
+    private var bubbleView: FrameLayout? = null
+    private var cardView: LinearLayout? = null
+
+    private var badgeBg: View? = null
+    private var badgeGlyph: ImageView? = null
+    private var bubbleBadgeBg: View? = null
+    private var bubbleGlyph: ImageView? = null
+    private var pillTitle: TextView? = null
+    private var pillStatus: TextView? = null
+    private var cardTitle: TextView? = null
+    private var cardStatus: TextView? = null
+    private var cardBody: TextView? = null
+    private var cardOpen: TextView? = null
+    private var cardDismiss: TextView? = null
+
     private var ringView: RotatingRingView? = null
-    private var ringAnimator: ObjectAnimator? = null
-    private var labelView: TextView? = null
-    private var statusView: TextView? = null
-    private var replyView: TextView? = null
-    private var statusIconView: StatusGlyphView? = null
-    private var closeView: View? = null
+    private var bubbleRing: RotatingRingView? = null
+    private var ringAnimator: ValueAnimator? = null
+    private var bubbleRingAnimator: ValueAnimator? = null
+
     private var layoutParams: WindowManager.LayoutParams? = null
-    // [T-android-overlay-reply-status-34599] Session ID associated with
-    // the current overlay capsule. The whole-capsule tap builds a
-    // `minis://session/<id>` deep-link to land back in the right chat;
-    // null falls through to "just bring MainActivity forward" so we
-    // never strand the user when no session id was published.
+    private var shape = Shape.PILL
+    private var anchor = OverlayGeometry.Edge.LEFT
+    private var sizeAnimator: ValueAnimator? = null
+
     private var pendingSessionId: String? = null
-    /**
-     * [T-android-overlay-reply-status-34599] Called when the user
-     * dismisses the overlay (X button or tap-to-open). Lets the
-     * service-level observer wipe the lingered completion state so the
-     * AND-gate flips `shouldShow` to false on the next emission. Wired
-     * by [AgentForegroundService] right after construction.
-     */
+    private var longPressRunnable: Runnable? = null
+    private var longPressFired = false
+    private var lastToolName: String? = null
+    private var lastToolTitle: String? = null
+    private var lastStatusText: String = ""
+    private var lastOutcome: ToolOutcome = ToolOutcome.Unknown
+    private var lastReplyExcerpt: String? = null
+    private var lastRunning = false
+
     var onDismissByUser: (() -> Unit)? = null
 
     @Volatile
@@ -142,22 +139,6 @@ class ToolOverlayController(private val context: Context) {
     fun hasOverlayPermission(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
 
-    /**
-     * Show or update the overlay. Safe to call repeatedly — content
-     * updates if already shown, no-ops on permission denial.
-     *
-     * @param isRunning true while the tool is actively executing
-     *        (drives the rotating ring + hides the success/error glyph).
-     * @param outcome typed outcome of the most recently finished tool.
-     *        Only consulted when [isRunning] = false:
-     *          - Success → green ✓
-     *          - Error / Timeout → red ✗
-     *          - Cancelled / Unknown → glyph hidden (we don't have a
-     *            confident signal to render).
-     *        [T-overlay-glyph-typed-outcome] Replaces the previous
-     *        [looksLikeFailure] text heuristic which always rendered
-     *        green because it scanned the stale "Running: foo" status.
-     */
     fun show(
         toolName: String?,
         statusText: String,
@@ -167,13 +148,6 @@ class ToolOverlayController(private val context: Context) {
         targetSessionId: String? = null,
         toolTitle: String? = null,
     ) {
-        Log.d(
-            TAG,
-            "show() toolName=$toolName toolTitle=${toolTitle?.take(40)} " +
-                "status=${statusText.take(40)} " +
-                "running=$isRunning outcome=$outcome reply=${replyExcerpt?.take(20)} " +
-                "session=$targetSessionId perm=${hasOverlayPermission()}",
-        )
         if (!hasOverlayPermission()) {
             if (isShown) hide()
             return
@@ -181,11 +155,14 @@ class ToolOverlayController(private val context: Context) {
         mainHandler.post {
             try {
                 pendingSessionId = targetSessionId
-                if (view == null) {
-                    Log.d(TAG, "show() attach() — view was null")
-                    attach()
-                }
-                updateContent(toolName, statusText, isRunning, outcome, replyExcerpt, toolTitle)
+                lastToolName = toolName
+                lastToolTitle = toolTitle
+                lastStatusText = statusText
+                lastRunning = isRunning
+                lastOutcome = outcome
+                lastReplyExcerpt = replyExcerpt
+                if (container == null) attach()
+                renderContent()
             } catch (e: Throwable) {
                 Log.w(TAG, "show failed: ${e.message}", e)
             }
@@ -194,29 +171,58 @@ class ToolOverlayController(private val context: Context) {
 
     fun hide() {
         mainHandler.post {
-            val v = view ?: return@post
+            val v = container ?: return@post
+            stopRingAnimation()
+            sizeAnimator?.cancel()
+            sizeAnimator = null
             try {
-                ringAnimator?.cancel()
-                ringAnimator = null
                 windowManager.removeView(v)
             } catch (e: Throwable) {
                 Log.w(TAG, "removeView failed: ${e.message}")
             }
-            view = null
-            logoView = null
+            container = null
+            pillView = null
+            bubbleView = null
+            cardView = null
+            badgeBg = null
+            badgeGlyph = null
+            bubbleBadgeBg = null
+            bubbleGlyph = null
+            pillTitle = null
+            pillStatus = null
+            cardTitle = null
+            cardStatus = null
+            cardBody = null
+            cardOpen = null
+            cardDismiss = null
             ringView = null
-            labelView = null
-            statusView = null
-            replyView = null
-            statusIconView = null
-            closeView = null
+            bubbleRing = null
             layoutParams = null
             isShown = false
         }
     }
 
+    // ---------------------------------------------------------------- attach
+
     private fun attach() {
-        val container = buildView()
+        anchor = if (backgroundRepo.getOverlayEdge() == BackgroundSettingsRepository.EDGE_RIGHT) {
+            OverlayGeometry.Edge.RIGHT
+        } else {
+            OverlayGeometry.Edge.LEFT
+        }
+
+        val root = FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        val pill = buildPill()
+        root.addView(pill, FrameLayout.LayoutParams(-1, -1))
+        val bubble = buildBubble()
+        root.addView(bubble, FrameLayout.LayoutParams(-1, -1))
+        val card = buildCard()
+        root.addView(card, FrameLayout.LayoutParams(-1, -2))
+        container = root
+
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -224,17 +230,8 @@ class ToolOverlayController(private val context: Context) {
             WindowManager.LayoutParams.TYPE_PHONE
         }
         val params = WindowManager.LayoutParams(
-            // [T-android-overlay-fixed-half-width] Pin width to half the
-            // screen (floored on tiny screens) so the capsule no longer
-            // expands/shrinks with content. Previously WRAP_CONTENT,
-            // which let the box jitter as labels swapped between
-            // states. Text rows inside ellipsize within this envelope —
-            // see updateContent maxWidth assignment.
-            fixedCapsuleWidthPx(),
-            // [T-android-overlay-dimensions-stable] Fixed height so the
-            // capsule doesn't jitter as content cycles through spinner /
-            // completed / reply / error states.
-            dpToPx(CAPSULE_HEIGHT_DP),
+            dp(OverlayGeometry.PILL_WIDTH_DP),
+            dp(OverlayGeometry.PILL_HEIGHT_DP),
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -248,357 +245,499 @@ class ToolOverlayController(private val context: Context) {
                 x = savedX
                 y = savedY
             } else {
-                // [T-bg-overlay-polish] First-paint default: bottom-left,
-                // 10 dp from the left edge and 10 dp above the nav-bar
-                // region. We don't have an accurate nav-bar height before
-                // attach, so use displayMetrics.heightPixels and trust
-                // FLAG_LAYOUT_NO_LIMITS to keep us on-screen.
                 val metrics = context.resources.displayMetrics
-                val padding = dpToPx(EDGE_PADDING_DP)
-                val approxOverlayHeight = dpToPx(LOGO_SIZE_DP + 16)
-                val approxNavBar = dpToPx(48)
-                x = padding
-                y = metrics.heightPixels - approxOverlayHeight - approxNavBar - padding
+                val bubble = dp(OverlayGeometry.PILL_HEIGHT_DP)
+                x = OverlayGeometry.bubbleX(
+                    metrics.widthPixels,
+                    bubble,
+                    anchor,
+                    metrics.density,
+                )
+                y = metrics.heightPixels - bubble - dp(96)
             }
         }
         layoutParams = params
-        attachTouchListener(container, params)
-        windowManager.addView(container, params)
-        view = container
+        attachInteraction(root, params)
+        try {
+            windowManager.addView(root, params)
+        } catch (e: Throwable) {
+            Log.w(TAG, "addView failed: ${e.message}", e)
+            container = null
+            return
+        }
         isShown = true
+        shape = if (OverlayGeometry.shouldCollapse(
+                params.x,
+                params.width,
+                context.resources.displayMetrics.widthPixels,
+                context.resources.displayMetrics.density,
+            )
+        ) Shape.BUBBLE else Shape.PILL
+        renderContent()
     }
 
-    private fun buildView(): View {
-        val density = context.resources.displayMetrics.density
-        val container = LinearLayout(context).apply {
+    private fun buildPill(): View {
+        val pill = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            // Right padding is larger than the symmetric 6dp baseline so
-            // the trailing X close button clears the pill's rounded corner.
-            // With CAPSULE_HEIGHT_DP=44 the corner radius is 22dp; a 6dp
-            // right inset put the X glyph's top/bottom corners behind the
-            // curve. ~14dp gives the 14dp glyph full clearance.
-            setPadding(dpToPx(6), dpToPx(6), dpToPx(14), dpToPx(6))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                // [T-android-overlay-pill-shape] Corner radius tracks
-                // half the capsule height so the shape stays a true pill
-                // regardless of CAPSULE_HEIGHT_DP tuning.
-                cornerRadius = (CAPSULE_HEIGHT_DP / 2f) * density
-                setColor(Color.argb(230, 28, 28, 30))
-                setStroke(dpToPx(1), Color.argb(40, 255, 255, 255))
-            }
-            elevation = 8f * density
             gravity = Gravity.CENTER_VERTICAL
-            // [T-android-overlay-fixed-half-width] The capsule width is
-            // now pinned at the WindowManager layer (see attach() →
-            // params.width = fixedCapsuleWidthPx), so this LinearLayout
-            // measures against the parent's fixed-size envelope rather
-            // than its own intrinsic content. Keeping a small
-            // minimumWidth as a defensive floor in case a future
-            // refactor returns the WM container to WRAP_CONTENT.
-            minimumWidth = dpToPx(120)
+            setPadding(dp(7), 0, dp(4), 0)
+            elevation = SHADOW_ELEVATION_DP * context.resources.displayMetrics.density
+            background = pillBackground()
         }
+        pillView = pill
 
-        // [T-bg-overlay-polish] Logo + rotating ring stacked in a
-        // FrameLayout. The logo is clipped to a circle via
-        // ViewOutlineProvider; the ring is a custom View drawing a thin
-        // arc that we rotate with an ObjectAnimator.
-        val logoSize = dpToPx(LOGO_SIZE_DP)
-        val ringInset = dpToPx(RING_INSET_DP)
-        // Ring view matches the logo box; with a centered stroke this
-        // puts the ring perimeter right at the logo's visible edge so
-        // the spinner appears to hug the icon rather than float inside.
-        val ringTotal = (logoSize - ringInset * 2).coerceAtLeast(dpToPx(8))
-        val logoStack = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(logoSize, logoSize).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                rightMargin = dpToPx(6)
+        val badgeStack = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                dp(OverlayGeometry.BADGE_SIZE_DP),
+                dp(OverlayGeometry.BADGE_SIZE_DP),
+            )
+        }
+        val badge = View(context).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(DAY_BADGE_BG)
             }
         }
+        badgeBg = badge
+        badgeStack.addView(badge, FrameLayout.LayoutParams(-1, -1))
 
-        val logo = ImageView(context).apply {
-            layoutParams = FrameLayout.LayoutParams(logoSize, logoSize).apply {
-                gravity = Gravity.CENTER
-            }
-            setImageResource(R.mipmap.ic_launcher)
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            // Clip to a circle. `clipToOutline = true` + a circular
-            // outline provider is the standard API-21+ recipe and avoids
-            // having to allocate a BitmapShader for the launcher.
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(v: View, outline: Outline) {
-                    outline.setOval(0, 0, v.width, v.height)
-                }
-            }
-            clipToOutline = true
+        val glyph = ImageView(context).apply {
+            setImageResource(R.mipmap.ic_launcher_foreground)
+            scaleType = ImageView.ScaleType.FIT_CENTER
         }
-        logoView = logo
-        logoStack.addView(logo)
+        badgeGlyph = glyph
+        val glyphSize = dp(OverlayGeometry.GULL_SIZE_DP)
+        badgeStack.addView(glyph, FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER))
 
         val ring = RotatingRingView(
             context,
-            strokeWidthPx = dpToPx(RING_STROKE_DP).toFloat(),
-            ringColor = RING_COLOR,
+            strokeWidthPx = dpFloat(1.2f),
+            ringColor = OverlayGeometry.stateColorArgb(true, ToolOutcome.Unknown),
         ).apply {
-            layoutParams = FrameLayout.LayoutParams(ringTotal, ringTotal).apply {
-                gravity = Gravity.CENTER
-            }
             visibility = View.GONE
         }
         ringView = ring
-        logoStack.addView(ring)
+        badgeStack.addView(
+            ring,
+            FrameLayout.LayoutParams(dp(OverlayGeometry.BADGE_SIZE_DP), dp(OverlayGeometry.BADGE_SIZE_DP), Gravity.CENTER),
+        )
 
-        container.addView(logoStack)
+        pill.addView(badgeStack)
 
         val textCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            // weight=1 + width=0 makes this column eat all horizontal
-            // space between the logo and the trailing X button. Without
-            // this, short labels (e.g. "Done") let the column shrink
-            // and the X is dragged inward; weight pins X to the right
-            // edge regardless of text length.
-            layoutParams = LinearLayout.LayoutParams(
-                0,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                1f,
-            ).apply { gravity = Gravity.CENTER_VERTICAL }
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                leftMargin = dp(8)
+            }
         }
-
-        val labelRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        val label = TextView(context).apply {
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            text = ""
+        val title = TextView(context).apply {
+            setTextColor(DAY_INK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        labelView = label
-        labelRow.addView(label)
-
-        val statusIcon = StatusGlyphView(context).apply {
-            val s = dpToPx(STATUS_ICON_SIZE_DP)
-            layoutParams = LinearLayout.LayoutParams(s, s).apply {
-                leftMargin = dpToPx(4)
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            visibility = View.GONE
-        }
-        statusIconView = statusIcon
-        labelRow.addView(statusIcon)
-
-        textCol.addView(labelRow)
+        pillTitle = title
+        textCol.addView(title)
 
         val status = TextView(context).apply {
-            setTextColor(Color.argb(200, 220, 220, 220))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            text = ""
+            setTextColor(DAY_INK_SOFT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        statusView = status
+        pillStatus = status
         textCol.addView(status)
+        pill.addView(textCol)
 
-        // [T-android-overlay-reply-status-34599] Third row: the last
-        // assistant reply excerpt. Hidden by default — only made
-        // visible when the agent loop has completed and we have a
-        // non-blank excerpt to show. Color is a touch softer than the
-        // status row so the two rows are visually distinguishable.
-        val reply = TextView(context).apply {
-            setTextColor(Color.argb(235, 200, 220, 255))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            text = ""
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            visibility = View.GONE
-        }
-        replyView = reply
-        textCol.addView(reply)
-
-        container.addView(textCol)
-
-        // [T-android-overlay-reply-status-34599] Trailing X button to
-        // let the user dismiss the overlay without having to wait for
-        // a foreground transition. Sized small so it doesn't dominate
-        // the capsule; tap area widened by padding. Lives outside the
-        // drag listener (separate setOnClickListener) so tapping it
-        // doesn't initiate a drag.
-        val closeBtn = CloseGlyphView(context).apply {
-            val s = dpToPx(14)
-            layoutParams = LinearLayout.LayoutParams(s, s).apply {
-                leftMargin = dpToPx(10)
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            setOnClickListener { onUserDismiss() }
+        // Close glyph: 14 dp visual, hit area padded out to the 44 dp
+        // minimum touch target via an invisible wrapper.
+        val closeWrap = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                dp(OverlayGeometry.MIN_TOUCH_TARGET_DP),
+                dp(OverlayGeometry.MIN_TOUCH_TARGET_DP),
+            )
             contentDescription = context.getString(R.string.overlay_dismiss)
+            setOnClickListener { onUserDismiss() }
         }
-        closeView = closeBtn
-        container.addView(closeBtn)
+        val close = CloseGlyphView(context)
+        closeWrap.addView(
+            close,
+            FrameLayout.LayoutParams(dp(OverlayGeometry.CLOSE_GLYPH_DP), dp(OverlayGeometry.CLOSE_GLYPH_DP), Gravity.CENTER),
+        )
+        pill.addView(closeWrap)
 
-        return container
+        return pill
     }
 
-    private fun updateContent(
-        toolName: String?,
-        statusText: String,
-        isRunning: Boolean,
-        outcome: ToolOutcome,
-        replyExcerpt: String?,
-        toolTitle: String?,
-    ) {
-        // [T-android-overlay-tool-title] Prefer model-supplied tool_title
-        // (e.g. "Open Baidu home page", "Take screenshot of current page") over the
-        // static per-tool label ("Browser"/"Shell"). Falls back to the
-        // per-tool label when title is null/blank — preserves prior look
-        // when the model didn't supply a title.
-        // [T-android-overlay-no-idle] After a tool completes, SessionActivityTracker
-        // resets currentToolStatus to "Idle" and toolName to null — flowing that
-        // through verbatim would render a noisy "Minis / Idle" capsule that
-        // tells the user nothing. When not running and we have neither a
-        // toolTitle nor a real toolName, hide both the label and the status
-        // row so only the reply excerpt (if any) plus glyph remain.
-        val hasLabelText = !toolTitle.isNullOrBlank() || toolName != null
-        val showStatusRow = isRunning || (hasLabelText && !statusText.equals("Idle", ignoreCase = true))
+    private fun buildBubble(): View {
+        val bubble = FrameLayout(context).apply {
+            visibility = View.GONE
+            elevation = SHADOW_ELEVATION_DP * context.resources.displayMetrics.density
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(DAY_PILL_BG)
+                setStroke(dp(1), DAY_PILL_STROKE)
+            }
+        }
+        bubbleView = bubble
 
-        // [T-android-overlay-finalize item 3] Post-completion fallback so
-        // the capsule is never just a bare status glyph. Precedence (when
-        // !isRunning):
-        //   1. reply excerpt available → handled in the reply row below;
-        //      label still shows toolTitle/toolName for context.
-        //   2. toolTitle present, no reply → label "$toolTitle <outcome>"
-        //   3. nothing → label shows generic localized outcome word.
-        val hasReplyExcerpt = !isRunning && !replyExcerpt.isNullOrBlank()
-        val completionWord: String? = if (!isRunning) when (outcome) {
+        val badge = View(context).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(DAY_BADGE_BG)
+            }
+        }
+        bubbleBadgeBg = badge
+        bubble.addView(badge, FrameLayout.LayoutParams(-1, -1))
+
+        val glyph = ImageView(context).apply {
+            setImageResource(R.mipmap.ic_launcher_foreground)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        bubbleGlyph = glyph
+        val glyphSize = dp(OverlayGeometry.GULL_SIZE_DP)
+        bubble.addView(glyph, FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER))
+
+        val ring = RotatingRingView(
+            context,
+            strokeWidthPx = dpFloat(1.6f),
+            ringColor = OverlayGeometry.stateColorArgb(true, ToolOutcome.Unknown),
+        ).apply {
+            visibility = View.GONE
+        }
+        bubbleRing = ring
+        bubble.addView(
+            ring,
+            FrameLayout.LayoutParams(
+                dp(OverlayGeometry.PILL_HEIGHT_DP - 6),
+                dp(OverlayGeometry.PILL_HEIGHT_DP - 6),
+                Gravity.CENTER,
+            ),
+        )
+        return bubble
+    }
+
+    private fun buildCard(): View {
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(dp(16), dp(14), dp(16), dp(12))
+            elevation = SHADOW_ELEVATION_DP * context.resources.displayMetrics.density
+            background = GradientDrawable().apply {
+                cornerRadius = dpFloat(OverlayGeometry.CARD_CORNER_DP.toFloat())
+                setColor(DAY_CARD_BG)
+                setStroke(dp(1), DAY_PILL_STROKE)
+            }
+        }
+        cardView = card
+
+        val title = TextView(context).apply {
+            setTextColor(DAY_INK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        cardTitle = title
+        card.addView(title)
+
+        val status = TextView(context).apply {
+            setTextColor(DAY_INK_SOFT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, dp(3), 0, 0)
+        }
+        cardStatus = status
+        card.addView(status)
+
+        val body = TextView(context).apply {
+            setTextColor(DAY_INK_SOFT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, dp(8), 0, 0)
+        }
+        cardBody = body
+        card.addView(body)
+
+        val actions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(12), 0, 0)
+        }
+        val open = TextView(context).apply {
+            setText(context.getString(R.string.overlay_card_open))
+            setTextColor(DAY_CARD_ACTION_INK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dpFloat(15f)
+                setColor(DAY_CARD_ACTION_BG)
+            }
+            setOnClickListener { onTap() }
+        }
+        cardOpen = open
+        actions.addView(open)
+
+        val dismiss = TextView(context).apply {
+            setText(context.getString(R.string.overlay_dismiss))
+            setTextColor(DAY_INK_SOFT)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setOnClickListener { onUserDismiss() }
+        }
+        cardDismiss = dismiss
+        actions.addView(dismiss)
+        card.addView(actions)
+
+        return card
+    }
+
+    // --------------------------------------------------------------- render
+
+    private fun renderContent() {
+        val running = lastRunning
+        val outcome = lastOutcome
+        val stateColor = OverlayGeometry.stateColorArgb(running, outcome)
+        val isNight = isNightMode()
+        applyPalette(isNight)
+
+        val label = displayLabel()
+        val statusLine = statusLine(running, outcome)
+        val reply = lastReplyExcerpt?.takeIf { !running && it.isNotBlank() }
+
+        pillTitle?.text = label
+        pillTitle?.visibility = if (label.isBlank()) View.GONE else View.VISIBLE
+        pillStatus?.text = statusLine
+        pillStatus?.visibility = if (statusLine.isBlank()) View.GONE else View.VISIBLE
+
+        ringView?.ringColor = stateColor
+        ringView?.visibility = if (running) View.VISIBLE else View.GONE
+        bubbleRing?.ringColor = stateColor
+        bubbleRing?.visibility = if (running) View.VISIBLE else View.GONE
+        if (running) startRingAnimation() else stopRingAnimation()
+
+        badgeBg?.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (isNight) NIGHT_BADGE_BG else DAY_BADGE_BG)
+        }
+        bubbleBadgeBg?.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (isNight) NIGHT_BADGE_BG else DAY_BADGE_BG)
+        }
+
+        cardTitle?.text = label
+        cardStatus?.text = statusLine
+        cardBody?.text = reply ?: ""
+        cardBody?.visibility = if (reply.isNullOrBlank()) View.GONE else View.VISIBLE
+
+        // Collapsed bubble keeps no text at all — the icon plus the ring
+        // colour is the whole state signal.
+        bubbleView?.contentDescription = buildString {
+            append(label)
+            if (statusLine.isNotBlank()) {
+                append(" · ")
+                append(statusLine)
+            }
+        }
+
+        // Auto-collapse once a completion is parked: the users' complaint
+        // is that the old capsule kept half the screen while backgrounded.
+        if (!running && shape == Shape.PILL && shouldAutoPark()) {
+            transitionTo(Shape.BUBBLE, persistPosition = false)
+        }
+    }
+
+    private fun displayLabel(): String =
+        lastToolTitle?.takeIf { it.isNotBlank() } ?: toolDisplayLabel(lastToolName)
+
+    private fun statusLine(running: Boolean, outcome: ToolOutcome): String {
+        if (running) {
+            return lastStatusText.takeIf {
+                it.isNotBlank() && !it.equals("Idle", ignoreCase = true)
+            } ?: context.getString(R.string.overlay_state_running)
+        }
+        return when (outcome) {
             ToolOutcome.Success -> context.getString(R.string.overlay_completion_completed)
             ToolOutcome.Error -> context.getString(R.string.overlay_completion_failed)
             ToolOutcome.Timeout -> context.getString(R.string.overlay_completion_timeout)
             ToolOutcome.Cancelled -> context.getString(R.string.overlay_completion_cancelled)
-            ToolOutcome.Unknown -> null
-        } else null
-
-        labelView?.let { lv ->
-            val labelText: String? = when {
-                hasLabelText && isRunning ->
-                    if (!toolTitle.isNullOrBlank()) toolTitle else toolDisplayLabel(toolName)
-                hasLabelText && hasReplyExcerpt ->
-                    if (!toolTitle.isNullOrBlank()) toolTitle else toolDisplayLabel(toolName)
-                hasLabelText && completionWord != null -> {
-                    val head = if (!toolTitle.isNullOrBlank()) toolTitle else toolDisplayLabel(toolName)
-                    "$head — $completionWord"
-                }
-                hasLabelText -> if (!toolTitle.isNullOrBlank()) toolTitle else toolDisplayLabel(toolName)
-                // No label-source AND no reply → still show *something* text-shaped.
-                !hasReplyExcerpt && completionWord != null -> completionWord
-                else -> null
-            }
-            if (labelText != null) {
-                lv.text = labelText
-                lv.visibility = View.VISIBLE
-            } else {
-                lv.text = ""
-                lv.visibility = View.GONE
-            }
-        }
-        statusView?.let { sv ->
-            if (showStatusRow) {
-                sv.text = statusText
-                sv.visibility = View.VISIBLE
-            } else {
-                sv.text = ""
-                sv.visibility = View.GONE
-            }
-        }
-        // [T-android-overlay-fixed-half-width] maxWidth tracks the same
-        // fixed half-screen envelope as the WM container, minus the
-        // logo + paddings + trailing close button so text ellipsizes
-        // before it can push the (now-fixed-width) box. Approx subtract:
-        // 6+26+6 (left pad + logo + logo-right-margin) + 14+10 (close +
-        // close-left-margin) + 14 (right pad clearing the pill corner) ≈ 76dp.
-        val maxW = (fixedCapsuleWidthPx() - dpToPx(76)).coerceAtLeast(dpToPx(80))
-        labelView?.maxWidth = maxW
-        statusView?.maxWidth = maxW
-        replyView?.maxWidth = maxW
-
-        // [T-android-overlay-reply-status-34599] Reply excerpt visible
-        // only when the run is no longer streaming AND we have non-blank
-        // text. While `isRunning=true` the row stays hidden so the
-        // capsule isn't taller than necessary during an active tool.
-        val replyTv = replyView
-        if (replyTv != null) {
-            if (!isRunning && !replyExcerpt.isNullOrBlank()) {
-                replyTv.text = replyExcerpt
-                replyTv.visibility = View.VISIBLE
-            } else {
-                replyTv.visibility = View.GONE
-            }
-        }
-
-        // [T-android-overlay-reply-status-34599] The X close button is
-        // useful only once the user has something to dismiss — while a
-        // tool is mid-stream the overlay self-tears-down when the tool
-        // finishes (no completion state yet to linger on), and the X
-        // shouldn't double as a "cancel the run" affordance.
-        closeView?.visibility = if (isRunning) View.GONE else View.VISIBLE
-
-        val ring = ringView
-        if (ring != null) {
-            if (isRunning) {
-                if (ring.visibility != View.VISIBLE) ring.visibility = View.VISIBLE
-                if (ringAnimator?.isStarted != true) startRingAnimation(ring)
-            } else {
-                if (ring.visibility != View.GONE) ring.visibility = View.GONE
-                ringAnimator?.cancel()
-                ringAnimator = null
-            }
-        }
-
-        val glyph = statusIconView
-        if (glyph != null) {
-            // [T-overlay-glyph-typed-outcome] Render the glyph from the
-            // typed outcome rather than scanning the (stale) status
-            // string. Cancelled / Unknown hide the glyph entirely so we
-            // don't render a guess.
-            if (isRunning) {
-                glyph.visibility = View.GONE
-            } else {
-                when (outcome) {
-                    ToolOutcome.Success -> {
-                        glyph.setState(StatusGlyphView.State.Success, SUCCESS_COLOR)
-                        glyph.visibility = View.VISIBLE
-                    }
-                    ToolOutcome.Error, ToolOutcome.Timeout -> {
-                        glyph.setState(StatusGlyphView.State.Error, FAILURE_COLOR)
-                        glyph.visibility = View.VISIBLE
-                    }
-                    ToolOutcome.Cancelled, ToolOutcome.Unknown -> {
-                        glyph.visibility = View.GONE
-                    }
-                }
-            }
+            ToolOutcome.Unknown -> ""
         }
     }
 
-    private fun startRingAnimation(target: View) {
-        ringAnimator?.cancel()
-        ringAnimator = ObjectAnimator.ofFloat(target, View.ROTATION, 0f, 360f).apply {
-            duration = 1100L
-            repeatCount = ValueAnimator.INFINITE
-            repeatMode = ValueAnimator.RESTART
-            interpolator = android.view.animation.LinearInterpolator()
+    private fun shouldAutoPark(): Boolean {
+        val dm = context.resources.displayMetrics
+        val params = layoutParams ?: return false
+        return OverlayGeometry.shouldCollapse(params.x, params.width, dm.widthPixels, dm.density)
+    }
+
+    private fun applyPalette(night: Boolean) {
+        val pillBg = if (night) NIGHT_PILL_BG else DAY_PILL_BG
+        val stroke = if (night) NIGHT_PILL_STROKE else DAY_PILL_STROKE
+        val ink = if (night) NIGHT_INK else DAY_INK
+        val inkSoft = if (night) NIGHT_INK_SOFT else DAY_INK_SOFT
+        val cardBg = if (night) NIGHT_CARD_BG else DAY_CARD_BG
+        val actionBg = if (night) NIGHT_CARD_ACTION_BG else DAY_CARD_ACTION_BG
+        val actionInk = if (night) NIGHT_CARD_ACTION_INK else DAY_CARD_ACTION_INK
+
+        pillView?.background = pillBackground()
+        bubbleView?.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(pillBg)
+            setStroke(dp(1), stroke)
+        }
+        pillTitle?.setTextColor(ink)
+        pillStatus?.setTextColor(inkSoft)
+        cardTitle?.setTextColor(ink)
+        cardStatus?.setTextColor(inkSoft)
+        cardBody?.setTextColor(inkSoft)
+        cardView?.background = GradientDrawable().apply {
+            cornerRadius = dpFloat(OverlayGeometry.CARD_CORNER_DP.toFloat())
+            setColor(cardBg)
+            setStroke(dp(1), stroke)
+        }
+        cardOpen?.setTextColor(actionInk)
+        cardOpen?.background = GradientDrawable().apply {
+            cornerRadius = dpFloat(15f)
+            setColor(actionBg)
+        }
+        cardDismiss?.setTextColor(inkSoft)
+    }
+
+    private fun pillBackground(): GradientDrawable = GradientDrawable().apply {
+        cornerRadius = dpFloat(OverlayGeometry.PILL_HEIGHT_DP / 2f)
+        setColor(if (isNightMode()) NIGHT_PILL_BG else DAY_PILL_BG)
+        setStroke(dp(1), if (isNightMode()) NIGHT_PILL_STROKE else DAY_PILL_STROKE)
+    }
+
+    private fun isNightMode(): Boolean {
+        val mode = context.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        return mode == android.content.res.Configuration.UI_MODE_NIGHT_YES
+    }
+
+    // ---------------------------------------------------------- transitions
+
+    private fun transitionTo(target: Shape, persistPosition: Boolean) {
+        if (shape == target) return
+        val root = container ?: return
+        val params = layoutParams ?: return
+        val dm = context.resources.displayMetrics
+
+        val fromW = params.width
+        val fromH = params.height
+        val toW = when (target) {
+            Shape.PILL -> dp(OverlayGeometry.PILL_WIDTH_DP)
+            Shape.BUBBLE -> dp(OverlayGeometry.PILL_HEIGHT_DP)
+            Shape.CARD -> dp(OverlayGeometry.CARD_WIDTH_DP)
+        }
+        val toH = when (target) {
+            Shape.PILL, Shape.BUBBLE -> dp(OverlayGeometry.PILL_HEIGHT_DP)
+            Shape.CARD -> {
+                // Measure the card at its final width so the height
+                // animation lands exactly on the real content height.
+                cardView?.measure(
+                    View.MeasureSpec.makeMeasureSpec(toW, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                )
+                cardView?.measuredHeight?.coerceAtLeast(dp(72)) ?: dp(120)
+            }
+        }
+
+        val fromX = params.x
+        val toX = when (target) {
+            Shape.BUBBLE -> OverlayGeometry.bubbleX(dm.widthPixels, toW, anchor, dm.density)
+            Shape.PILL -> if (anchor == OverlayGeometry.Edge.LEFT) {
+                dp(OverlayGeometry.BUBBLE_EDGE_GAP_DP)
+            } else {
+                dm.widthPixels - toW - dp(OverlayGeometry.BUBBLE_EDGE_GAP_DP)
+            }
+            Shape.CARD -> OverlayGeometry.cardX(anchor, dm.widthPixels, toW, dm.density)
+        }
+
+        sizeAnimator?.cancel()
+        sizeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = OverlayGeometry.SNAP_DURATION_MS
+            interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener { anim ->
+                val t = anim.animatedFraction
+                params.width = (fromW + (toW - fromW) * t).toInt().coerceAtLeast(1)
+                params.height = (fromH + (toH - fromH) * t).toInt().coerceAtLeast(1)
+                params.x = (fromX + (toX - fromX) * t).toInt()
+                try {
+                    windowManager.updateViewLayout(root, params)
+                } catch (e: Throwable) {
+                    Log.w(TAG, "transition updateViewLayout failed: ${e.message}")
+                }
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    params.width = toW
+                    params.height = toH
+                    params.x = toX
+                    try {
+                        windowManager.updateViewLayout(root, params)
+                    } catch (e: Throwable) {
+                        Log.w(TAG, "transition final layout failed: ${e.message}")
+                    }
+                    applyShape(target)
+                    if (persistPosition) backgroundRepo.setOverlayPosition(params.x, params.y)
+                }
+            })
             start()
         }
     }
 
-    private fun attachTouchListener(target: View, params: WindowManager.LayoutParams) {
-        val slopPx = (DRAG_SLOP_DP * context.resources.displayMetrics.density).toInt()
+    private fun applyShape(target: Shape) {
+        shape = target
+        when (target) {
+            Shape.PILL -> {
+                pillView?.visibility = View.VISIBLE
+                bubbleView?.visibility = View.GONE
+                cardView?.visibility = View.GONE
+            }
+            Shape.BUBBLE -> {
+                pillView?.visibility = View.GONE
+                bubbleView?.visibility = View.VISIBLE
+                cardView?.visibility = View.GONE
+            }
+            Shape.CARD -> {
+                pillView?.visibility = View.GONE
+                bubbleView?.visibility = View.GONE
+                cardView?.visibility = View.VISIBLE
+                rebindCard()
+            }
+        }
+        container?.requestLayout()
+    }
+
+    private fun rebindCard() {
+        val dm = context.resources.displayMetrics
+        val params = layoutParams ?: return
+        if (!OverlayGeometry.cardFitsScreen(params.width, dm.widthPixels, dm.density)) {
+            params.width = (dm.widthPixels - dp(OverlayGeometry.BUBBLE_EDGE_GAP_DP) * 2).coerceAtLeast(dp(160))
+        }
+        cardTitle?.text = displayLabel()
+        cardStatus?.text = statusLine(lastRunning, lastOutcome)
+        val reply = lastReplyExcerpt?.takeIf { !lastRunning && it.isNotBlank() }
+        cardBody?.text = reply ?: ""
+        cardBody?.visibility = if (reply.isNullOrBlank()) View.GONE else View.VISIBLE
+    }
+
+    // ----------------------------------------------------------- interaction
+
+    private fun attachInteraction(target: View, params: WindowManager.LayoutParams) {
+        val slopPx = dpFloat(OverlayGeometry.DRAG_SLOP_DP.toFloat())
         var downX = 0f
         var downY = 0f
         var startParamX = 0
         var startParamY = 0
         var dragging = false
+
         target.setOnTouchListener { _, ev ->
             when (ev.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -607,32 +746,56 @@ class ToolOverlayController(private val context: Context) {
                     startParamX = params.x
                     startParamY = params.y
                     dragging = false
+                    longPressFired = false
+                    // Long-press skips the peek states and opens the chat
+                    // straight away — the mock's tap flow is bubble →
+                    // pill → card, this is the one-gesture shortcut.
+                    val runnable = Runnable {
+                        if (!dragging) {
+                            longPressFired = true
+                            openSession()
+                        }
+                    }
+                    longPressRunnable = runnable
+                    mainHandler.postDelayed(runnable, 450L)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = (ev.rawX - downX).toInt()
-                    val dy = (ev.rawY - downY).toInt()
+                    if (!dragging) cancelLongPress()
+                    val dx = ev.rawX - downX
+                    val dy = ev.rawY - downY
                     if (!dragging && (abs(dx) > slopPx || abs(dy) > slopPx)) dragging = true
                     if (dragging) {
-                        params.x = startParamX + dx
-                        params.y = startParamY + dy
+                        val dm = context.resources.displayMetrics
+                        params.x = OverlayGeometry.clampX(
+                            startParamX + dx.toInt(),
+                            params.width,
+                            dm.widthPixels,
+                        )
+                        params.y = OverlayGeometry.clampY(
+                            startParamY + dy.toInt(),
+                            params.height,
+                            dm.heightPixels,
+                        )
                         try {
                             windowManager.updateViewLayout(target, params)
                         } catch (e: Throwable) {
-                            Log.w(TAG, "updateViewLayout failed: ${e.message}")
+                            Log.w(TAG, "drag updateViewLayout failed: ${e.message}")
                         }
                     }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
+                    cancelLongPress()
                     if (dragging) {
-                        backgroundRepo.setOverlayPosition(params.x, params.y)
-                    } else {
+                        settleAfterDrag(params)
+                    } else if (!longPressFired) {
                         onTap()
                     }
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    cancelLongPress()
                     dragging = false
                     true
                 }
@@ -641,22 +804,86 @@ class ToolOverlayController(private val context: Context) {
         }
     }
 
+    /** Snap + collapse decision applied when the finger lifts after a drag. */
+    private fun settleAfterDrag(params: WindowManager.LayoutParams) {
+        val dm = context.resources.displayMetrics
+        anchor = OverlayGeometry.snapEdge(params.x, params.width, dm.widthPixels, dm.density)
+        backgroundRepo.setOverlayEdge(
+            if (anchor == OverlayGeometry.Edge.RIGHT) {
+                BackgroundSettingsRepository.EDGE_RIGHT
+            } else {
+                BackgroundSettingsRepository.EDGE_LEFT
+            },
+        )
+        val collapse = OverlayGeometry.shouldCollapse(
+            params.x,
+            params.width,
+            dm.widthPixels,
+            dm.density,
+        )
+        val target = when {
+            collapse -> Shape.BUBBLE
+            shape == Shape.CARD -> Shape.CARD
+            else -> Shape.PILL
+        }
+        if (target == shape) {
+            // Already the right shape: just glide to the parked x.
+            val toX = when (shape) {
+                Shape.BUBBLE -> OverlayGeometry.bubbleX(dm.widthPixels, params.width, anchor, dm.density)
+                Shape.PILL -> if (anchor == OverlayGeometry.Edge.LEFT) {
+                    dp(OverlayGeometry.BUBBLE_EDGE_GAP_DP)
+                } else {
+                    dm.widthPixels - params.width - dp(OverlayGeometry.BUBBLE_EDGE_GAP_DP)
+                }
+                Shape.CARD -> OverlayGeometry.cardX(anchor, dm.widthPixels, params.width, dm.density)
+            }
+            animateXTo(params, toX)
+            backgroundRepo.setOverlayPosition(params.x, params.y)
+        } else {
+            transitionTo(target, persistPosition = true)
+        }
+    }
+
+    private fun animateXTo(params: WindowManager.LayoutParams, toX: Int) {
+        val root = container ?: return
+        val fromX = params.x
+        if (fromX == toX) return
+        sizeAnimator?.cancel()
+        sizeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = OverlayGeometry.SNAP_DURATION_MS
+            interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener { anim ->
+                val t = anim.animatedFraction
+                params.x = (fromX + (toX - fromX) * t).toInt()
+                try {
+                    windowManager.updateViewLayout(root, params)
+                } catch (_: Throwable) {
+                }
+            }
+            start()
+        }
+    }
+
     private fun onTap() {
+        when (shape) {
+            Shape.BUBBLE -> {
+                transitionTo(Shape.PILL, persistPosition = false)
+                return
+            }
+            Shape.PILL -> {
+                transitionTo(Shape.CARD, persistPosition = false)
+                return
+            }
+            Shape.CARD -> Unit
+        }
+        openSession()
+    }
+
+    private fun openSession() {
         try {
             val sid = pendingSessionId
-            val launchIntent = Intent(
-                context,
-                Class.forName("com.openminis.app.MainActivity"),
-            ).apply {
-                // [T-android-overlay-reply-status-34599] When we have a
-                // tracked session, route the tap through the existing
-                // `minis://session/<id>` deep-link so MainActivity's
-                // DeepLinkHandler navigates to that chat. When sid is
-                // null (e.g. completion observed before any session was
-                // pushed), fall back to plain "bring to front".
-                if (!sid.isNullOrBlank()) {
-                    data = Uri.parse("minis://session/$sid")
-                }
+            val launchIntent = Intent(context, Class.forName("com.openminis.app.MainActivity")).apply {
+                if (!sid.isNullOrBlank()) data = Uri.parse("minis://session/$sid")
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -668,111 +895,115 @@ class ToolOverlayController(private val context: Context) {
         onUserDismiss()
     }
 
-    /**
-     * [T-android-overlay-reply-status-34599] Shared dismissal path used
-     * by both the X button and the tap-to-open-chat tap. Tears down
-     * the window immediately for snappy feedback, then nudges the
-     * service-level observer to clear lingered completion state so
-     * `shouldShow` flips to false on the next emission and we don't
-     * accidentally re-show during a future tool turn that has the
-     * same outcome.
-     */
+    private fun cancelLongPress() {
+        longPressRunnable?.let { mainHandler.removeCallbacks(it) }
+        longPressRunnable = null
+    }
+
     private fun onUserDismiss() {
-        try { onDismissByUser?.invoke() } catch (_: Throwable) {}
+        try {
+            onDismissByUser?.invoke()
+        } catch (_: Throwable) {
+        }
         hide()
     }
 
-    /**
-     * [T-android-overlay-fixed-half-width] Resolve the fixed capsule
-     * width: half of the current display width, floored at
-     * CAPSULE_WIDTH_FLOOR_DP. Read live each time so a config change
-     * (orientation, multi-window resize) picks up the new metrics on
-     * the next attach. Existing attached views keep their original
-     * width — orientation change recreates the overlay anyway.
-     */
-    private fun fixedCapsuleWidthPx(): Int {
-        val dm = context.resources.displayMetrics
-        // [T-android-overlay-landscape-width-rotation-drift] Cap the width at
-        // min(screenWidth*0.70, 400dp) so landscape no longer stretches the
-        // pill across the screen, then floor for tiny screens.
-        val cap = minOf(
-            (dm.widthPixels * CAPSULE_WIDTH_CAP_FRACTION).toInt(),
-            dpToPx(CAPSULE_WIDTH_CAP_DP),
-        )
-        return (dm.widthPixels * CAPSULE_WIDTH_FRACTION).toInt()
-            .coerceAtMost(cap)
-            .coerceAtLeast(dpToPx(CAPSULE_WIDTH_FLOOR_DP))
-    }
+    // ------------------------------------------------------------ lifecycle
 
-    /**
-     * [T-android-overlay-landscape-width-rotation-drift] Re-clamp the
-     * attached capsule into the current screen bounds after a
-     * configuration change (orientation flip, multi-window resize). The
-     * overlay is a WindowManager view — it is NOT recreated on rotation —
-     * so a position saved while in landscape can land off-screen (or fully
-     * out of view) once the device returns to portrait. Recompute the
-     * width for the new metrics, clamp x/y so the capsule stays fully
-     * on-screen, push the new layout, and persist the corrected position.
-     *
-     * No-op when nothing is attached. Owned by [AgentForegroundService],
-     * which forwards its own onConfigurationChanged here.
-     */
     fun onConfigurationChanged() {
         mainHandler.post {
-            val v = view ?: return@post
+            val root = container ?: return@post
             val params = layoutParams ?: return@post
             val dm = context.resources.displayMetrics
-            val width = fixedCapsuleWidthPx()
-            val height = dpToPx(CAPSULE_HEIGHT_DP)
-            val maxX = (dm.widthPixels - width).coerceAtLeast(0)
-            val maxY = (dm.heightPixels - height).coerceAtLeast(0)
-            val clampedX = params.x.coerceIn(0, maxX)
-            val clampedY = params.y.coerceIn(0, maxY)
-            if (params.width == width && params.x == clampedX && params.y == clampedY) return@post
-            params.width = width
-            params.x = clampedX
-            params.y = clampedY
+            if (shape != Shape.CARD) {
+                val w = if (shape == Shape.BUBBLE) {
+                    dp(OverlayGeometry.PILL_HEIGHT_DP)
+                } else {
+                    dp(OverlayGeometry.PILL_WIDTH_DP)
+                }
+                params.width = w
+            }
+            params.height = if (shape == Shape.CARD) {
+                WindowManager.LayoutParams.WRAP_CONTENT
+            } else {
+                dp(OverlayGeometry.PILL_HEIGHT_DP)
+            }
+            params.x = when (shape) {
+                Shape.BUBBLE -> OverlayGeometry.bubbleX(dm.widthPixels, params.width, anchor, dm.density)
+                Shape.PILL -> OverlayGeometry.clampX(params.x, params.width, dm.widthPixels)
+                Shape.CARD -> OverlayGeometry.cardX(anchor, dm.widthPixels, params.width, dm.density)
+            }
+            params.y = OverlayGeometry.clampY(params.y, params.height.coerceAtLeast(dp(1)), dm.heightPixels)
             try {
-                windowManager.updateViewLayout(v, params)
-                backgroundRepo.setOverlayPosition(clampedX, clampedY)
+                windowManager.updateViewLayout(root, params)
+                backgroundRepo.setOverlayPosition(params.x, params.y)
             } catch (e: Throwable) {
-                Log.w(TAG, "onConfigurationChanged relayout failed: ${e.message}")
+                Log.w(TAG, "onConfigurationChanged failed: ${e.message}")
             }
         }
     }
 
-    private fun dpToPx(dp: Int): Int =
-        (dp * context.resources.displayMetrics.density + 0.5f).toInt()
+    private fun startRingAnimation() {
+        val pillRing = ringView
+        val bubble = bubbleRing
+        if (ringAnimator == null) {
+            ringAnimator = ValueAnimator.ofFloat(0f, 360f).apply {
+                duration = 1100L
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = android.view.animation.LinearInterpolator()
+                addUpdateListener { anim ->
+                    val deg = anim.animatedValue as Float
+                    ringView?.rotation = deg
+                    bubbleRing?.rotation = deg
+                }
+                start()
+            }
+        }
+        pillRing?.visibility = View.VISIBLE
+        bubble?.visibility = View.VISIBLE
+    }
 
-    /**
-     * Mirrors [AgentForegroundService.toolDisplayLabel] but trims the
-     * "Minis is using " prefix — the overlay capsule is tight, so we just
-     * show the tool kind ("Shell", "Browser", …).
-     */
+    private fun stopRingAnimation() {
+        ringAnimator?.cancel()
+        ringAnimator = null
+        ringView?.visibility = View.GONE
+        bubbleRing?.visibility = View.GONE
+    }
+
+    // ---------------------------------------------------------------- utils
+
+    private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun dpFloat(value: Float): Float = value * context.resources.displayMetrics.density
+
     private fun toolDisplayLabel(toolName: String?): String = when (toolName) {
-        null -> "RikkaMinis"
-        "shell_execute" -> "Shell"
-        "file_read" -> "File"
-        "file_write" -> "Editor"
-        "file_edit" -> "Edit"
-        "browser_use" -> "Browser"
-        "read_image" -> "Image"
-        "memory_write", "memory_get" -> "Memory"
-        "web_search" -> "Search"
+        null -> context.getString(R.string.overlay_label_default)
+        "shell_execute" -> context.getString(R.string.overlay_tool_shell)
+        "file_read", "file_write", "file_edit", "apply_patch" ->
+            context.getString(R.string.overlay_tool_files)
+        "browser_use" -> context.getString(R.string.overlay_tool_browser)
+        "read_image" -> context.getString(R.string.overlay_tool_image)
+        "memory_write", "memory_get" -> context.getString(R.string.overlay_tool_memory)
+        "web_search", "net_find" -> context.getString(R.string.overlay_tool_search)
         else -> toolName
     }
 
     /**
-     * Custom view drawing a single thin arc segment that spans ~180° of
-     * the ring (a half circle). Rotating the view itself (via
-     * ObjectAnimator on View.ROTATION) gives the spinning effect without
-     * per-frame invalidation.
+     * Thin ring segment used both inside the pill badge and around the
+     * collapsed bubble. Drawing a 180° arc and rotating the View keeps
+     * the animation off the CPU (no per-frame path rebuild).
      */
     private class RotatingRingView(
         context: Context,
         private val strokeWidthPx: Float,
         ringColor: Int,
     ) : View(context) {
+        var ringColor: Int = ringColor
+            set(value) {
+                field = value
+                paint.color = value
+                invalidate()
+            }
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
@@ -784,84 +1015,39 @@ class ToolOverlayController(private val context: Context) {
         override fun onDraw(canvas: Canvas) {
             val inset = strokeWidthPx / 2f
             rect.set(inset, inset, width - inset, height - inset)
-            // Draw a 180° arc (half circle) starting at the top. The
-            // 180° gap is what makes the spinning visually obvious.
-            canvas.drawArc(rect, -90f, 180f, false, paint)
+            canvas.drawArc(rect, -90f, 200f, false, paint)
         }
     }
 
-    /**
-     * [T-android-overlay-reply-status-34599] Tiny close-X glyph used
-     * as the manual-dismiss button at the right edge of the capsule.
-     * Drawn via Path for parity with [StatusGlyphView] (no new vector
-     * drawable resource needed) and uses a lighter color so the user
-     * reads it as a chrome control rather than a status indicator.
-     */
     private class CloseGlyphView(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
-            color = Color.argb(220, 200, 200, 200)
         }
         private val path = Path()
-        override fun onDraw(canvas: Canvas) {
-            val w = width.toFloat()
-            val h = height.toFloat()
-            if (w <= 0f || h <= 0f) return
-            paint.strokeWidth = (w * 0.14f).coerceAtLeast(2f)
-            path.reset()
-            path.moveTo(w * 0.25f, h * 0.25f)
-            path.lineTo(w * 0.75f, h * 0.75f)
-            path.moveTo(w * 0.75f, h * 0.25f)
-            path.lineTo(w * 0.25f, h * 0.75f)
-            canvas.drawPath(path, paint)
-        }
-    }
-
-    /**
-     * Lightweight ✓ / ✗ glyph rendered via Path so we don't need to
-     * ship a new vector drawable resource. Color is provided by
-     * [setState] so callers can swap success/failure tinting.
-     */
-    private class StatusGlyphView(context: Context) : View(context) {
-
-        enum class State { Success, Error }
-
-        private var state: State = State.Success
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            color = Color.parseColor("#4CAF50")
-        }
-        private val path = Path()
-
-        fun setState(newState: State, color: Int) {
-            state = newState
-            paint.color = color
-            invalidate()
-        }
 
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
             paint.strokeWidth = (w * 0.16f).coerceAtLeast(2f)
-            path.reset()
-            when (state) {
-                State.Success -> {
-                    path.moveTo(w * 0.18f, h * 0.52f)
-                    path.lineTo(w * 0.42f, h * 0.74f)
-                    path.lineTo(w * 0.82f, h * 0.30f)
-                }
-                State.Error -> {
-                    path.moveTo(w * 0.22f, h * 0.22f)
-                    path.lineTo(w * 0.78f, h * 0.78f)
-                    path.moveTo(w * 0.78f, h * 0.22f)
-                    path.lineTo(w * 0.22f, h * 0.78f)
-                }
+            paint.color = if (isNightCompat()) {
+                Color.argb(190, 147, 168, 172)
+            } else {
+                Color.argb(170, 85, 104, 109)
             }
+            path.reset()
+            path.moveTo(w * 0.2f, h * 0.2f)
+            path.lineTo(w * 0.8f, h * 0.8f)
+            path.moveTo(w * 0.8f, h * 0.2f)
+            path.lineTo(w * 0.2f, h * 0.8f)
             canvas.drawPath(path, paint)
+        }
+
+        private fun isNightCompat(): Boolean {
+            val mode = resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK
+            return mode == android.content.res.Configuration.UI_MODE_NIGHT_YES
         }
     }
 }

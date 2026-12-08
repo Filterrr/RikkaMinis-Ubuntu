@@ -106,6 +106,16 @@
     <string name="overlay_completion_cancelled">Cancelled</string>
     <!-- [T-dedup-neutral-status] same-turn deduplicated tool pill content -->
     <string name="tool_dedup_skipped">Skipped — identical call already ran</string>
+    <!-- T-overlay-bead — compact floating pill / bubble -->
+    <string name="overlay_state_running">Running</string>
+    <string name="overlay_label_default">RikkaMinis</string>
+    <string name="overlay_tool_shell">Terminal</string>
+    <string name="overlay_tool_files">Files</string>
+    <string name="overlay_tool_browser">Browser</string>
+    <string name="overlay_tool_image">Image</string>
+    <string name="overlay_tool_memory">Memory</string>
+    <string name="overlay_tool_search">Search</string>
+    <string name="overlay_card_open">Open chat</string>
     <string name="overlay_completion_timeout">Timed out</string>
     <string name="bg_service_notification_title">RikkaMinis Agent Active</string>
     <string name="bg_service_notification_text">%1$s | %2$s | %3$s</string>
