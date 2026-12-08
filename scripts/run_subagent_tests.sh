@@ -66,6 +66,8 @@ for f in \
   tools/SkillWriteGuard.kt \
   tools/AgentCapabilities.kt \
   agent/SoulStore.kt \
+  agent/SystemPromptBuilder.kt \
+  agent/SystemPromptAssembler.kt \
   tools/SubagentAllowedTools.kt \
   tools/SubagentModelResolver.kt \
   tools/SubagentModelArg.kt \
