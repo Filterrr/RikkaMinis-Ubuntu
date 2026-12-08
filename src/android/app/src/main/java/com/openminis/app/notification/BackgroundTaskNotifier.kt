@@ -390,9 +390,16 @@ class BackgroundTaskNotifier(
         // so leaving them behind shows up as duplicate "Task Completion" rows in
         // system notification settings. [T-notif-cue-silence] v2 is retired too:
         // it shipped with the platform default ringtone and no way for the user
-        // to escape it (see below), so it is replaced rather than mutated —
-        // mutating it in place would be ignored for anyone who had already
-        // overridden its sound.
+        // to escape it (see below), so the fix MUST move to a fresh channel id
+        // (v3) rather than mutate v2 in place — mutating it would be ignored for
+        // anyone who had already overridden its sound.
+        //
+        // ⚠️ The ids deleted here must NEVER include [CHANNEL_ID]. Deleting the
+        // channel this file then recreates turns the "create only when missing"
+        // guard below into a no-op and resets the user's per-channel settings on
+        // every cold start — strictly worse than the bug being fixed. That exact
+        // mistake was made once already; scripts/scan/notification_channel_check.py
+        // now fails the build on it.
         manager.deleteNotificationChannel("minis_task_completed")
         manager.deleteNotificationChannel("minis_task_completed_v2")
 
@@ -427,7 +434,10 @@ class BackgroundTaskNotifier(
 
     companion object {
         private const val TAG = "TaskNotifier"
-        const val CHANNEL_ID = "minis_task_completed_v2"
+        // [T-notif-cue-silence] v3，不是 v2。必须换 id：v2 已经发到用户手上，
+        // 改它的声音/重要性对它不起作用（用户可覆盖胜过 app 的更新），而且下面
+        // 那段「删掉废弃渠道」里就有 v2 —— 用 v2 当新 id 会自删自建。v1/v2 只删。
+        const val CHANNEL_ID = "minis_task_completed_v3"
 
         // Distinct salts so session-completion and generic-work notifications
         // land in disjoint id buckets — neither can post with tag=null, so a
