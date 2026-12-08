@@ -8,14 +8,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * T180-bg-notif: persistence for background-related toggles. Currently
- * only "Task Notifications" lives here; iOS exposes the same toggle in
- * `EnhancedBackgroundSettingsView` bound to
- * `BackgroundKeepAliveManager.backgroundNotificationsEnabled`.
+ * T180-bg-notif: persistence for background-related toggles.
  *
- * Default value is `true` to match iOS, where the toggle ships ON so
- * Live Activity and task-completion notifications work out-of-the-box
- * on first install. The user can opt out from Settings.
+ * [T-notif-default-off] 「任务通知」默认 **关闭**。它以前是 true（对齐 iOS 的开关
+ * 默认开），但代价是装上就被通知追着响，用户抱怨的正是这个。现在的新装机器默认安静，
+ * 想要的人在设置里自己打开。
+ *
+ * 注意：这个开关只管「任务完成」那类可有可无的提示。审批通知（配置确认 / 子 agent
+ * 派发）刻意 **不** 受它约束 —— 那些是唯一能让用户知道有东西在等批的手段，静默掉会
+ * 让写入和子 agent 无声失败（见 ConfigConfirmNotifier / SpawnApprovalNotifier 的
+ * [T-notif-approval-decoupled] 注释）。
  */
 class BackgroundSettingsRepository(context: Context) {
 
@@ -98,7 +100,9 @@ class BackgroundSettingsRepository(context: Context) {
     companion object {
         private const val PREFS_NAME = "background_settings"
         private const val KEY_TASK_NOTIFICATIONS = "taskNotificationsEnabled"
-        private const val DEFAULT_TASK_NOTIFICATIONS = true
+        // [T-notif-default-off] 默认关闭。见类文档：只影响「任务完成」类提示，
+        // 审批通知不受它约束。
+        private const val DEFAULT_TASK_NOTIFICATIONS = false
         private const val KEY_BG_OVERLAY_ENABLED = "backgroundOverlayEnabled"
         // [T-notif-cue-silence] 存的是 NotificationCuePolicy.CueMode 的 name 字符串。
         // 读取端一律走 parseStored（带兜底），别裸 valueOf —— 加档位不能让旧数据崩。

@@ -12,7 +12,6 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.openminis.app.MainActivity
 import com.openminis.app.R
-import com.openminis.app.data.repository.BackgroundSettingsRepository
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.tools.SpawnDecision
 import com.openminis.app.tools.SpawnApprovalRequest
@@ -45,10 +44,15 @@ import com.openminis.app.tools.SpawnApprovalRequest
  * "Always allow" is deliberately NOT offered as a notification button: it is
  * a durable grant that should be a deliberate act in the app, not a stray tap
  * on a lock screen.
+ *
+ * [T-notif-approval-decoupled] NOT gated by the "Task Notifications" switch —
+ * that switch now defaults to OFF. A missed spawn approval is not a missed
+ * hint: `SpawnApprovalQueue.remove()` deliberately leaves the deferred
+ * uncompleted on waiter timeout, so a silent park means the sub-agent simply
+ * never runs with no explanation. The notice must survive the toggle.
  */
 class SpawnApprovalNotifier(
     private val context: Context,
-    private val backgroundSettings: BackgroundSettingsRepository,
     private val isAppForeground: () -> Boolean,
 ) {
 
@@ -67,10 +71,11 @@ class SpawnApprovalNotifier(
      */
     fun notifyIfBackgrounded(request: SpawnApprovalRequest, sessionId: String): Boolean {
         if (isAppForeground()) return false
-        if (!backgroundSettings.taskNotificationsEnabled.value) {
-            AppLogger.info(TAG, "spawn-notify skipped id=${request.id} — taskNotificationsEnabled=false")
-            return false
-        }
+        // [T-notif-approval-decoupled] 同 ConfigConfirmNotifier：不再看
+        // taskNotificationsEnabled。spawn 审批超时后 SpawnApprovalQueue.remove() 刻意
+        // 不 complete deferred（迟到的点击不该误判），调用方 re-check isOutstanding 后
+        // 只能当作「没批」—— 也就是说开关一关，子 agent 会**无声地跑不起来**。
+        // 审批通知必须独立于这个默认关闭的开关。
 
         val nm = NotificationManagerCompat.from(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !nm.areNotificationsEnabled()) {

@@ -72,6 +72,10 @@ EXTRA_TEST_NAMES = {
     "PlanModeWiringTest",
     "PlanModeRosterParityTest",
     "PlanModeNewSessionResetTest",
+    # [T-notif-cue-silence] 通知提示音策略 + 「任务通知默认关闭」的接线守卫。
+    # 都不是 Subagent 命名的，但是同一套纯 JVM 编译链能跑的。
+    "NotificationCuePolicyTest",
+    "NotificationDefaultOffTest",
 }
 
 

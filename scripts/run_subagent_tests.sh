@@ -151,6 +151,7 @@ for f in \
   tools/SubagentDelegation.kt \
   tools/SubagentPartialRecovery.kt \
   notification/NotificationDecisionRouter.kt \
+  notification/NotificationCuePolicy.kt \
   ; do
   if [ -f "$SRC/$f" ]; then PROD="$PROD $SRC/$f"; fi
 done
