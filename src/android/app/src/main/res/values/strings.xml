@@ -1360,6 +1360,10 @@
     <string name="trace_meta_schema">schema</string>
     <string name="trace_meta_size">size</string>
     <string name="trace_meta_file">file</string>
+    <!-- [fix/trace-terminal-reason] trace_end.error —— 这一轮到底为什么停。
+         之前这个字段被 fromRaw 丢掉、界面上也没有位置，用户看到的永远只有
+         terminal_reason，而那条路径会把"预算耗尽"谎报成"所有模型都失败"。 -->
+    <string name="trace_stop_reason">why it stopped</string>
 
     <!-- T-selection-add-to-input — long-press text selection menu action -->
     <string name="selection_add_to_chat_input">Add to Chat Input</string>

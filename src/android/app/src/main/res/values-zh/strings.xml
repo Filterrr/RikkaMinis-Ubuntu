@@ -1197,6 +1197,7 @@
     <string name="trace_meta_schema">schema</string>
     <string name="trace_meta_size">大小</string>
     <string name="trace_meta_file">文件</string>
+    <string name="trace_stop_reason">停止原因</string>
     <!-- T-selection-add-to-input — 长按选择菜单"添加到输入框"动作 -->
     <string name="selection_add_to_chat_input">添加到输入框</string>
     <string name="selection_quote">引用</string>

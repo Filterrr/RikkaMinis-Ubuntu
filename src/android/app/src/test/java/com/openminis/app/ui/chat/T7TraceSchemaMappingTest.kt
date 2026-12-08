@@ -81,6 +81,11 @@ class T7TraceSchemaMappingTest {
         val expected = mapOf(
             AgentTerminalReason.COMPLETED to "completed_normally",
             AgentTerminalReason.EXECUTION_FAILED to "all_fallbacks_exhausted",
+            // [fix/trace-terminal-reason] schema 文档里早就有这两个枚举，只是没人用
+            // —— 所有的失败都挤进了 all_fallbacks_exhausted，包括根本不是 provider
+            // 的错（预算掐断、内部异常）。现在它们各归各位。
+            AgentTerminalReason.BUDGET_EXHAUSTED to "budget_exhausted",
+            AgentTerminalReason.INTERNAL_ERROR to "internal_error",
             AgentTerminalReason.USER_CANCELLED to "user_cancelled",
             AgentTerminalReason.DEADLINE_EXCEEDED to "deadline_reached",
             AgentTerminalReason.PROCESS_INTERRUPTED to "process_interrupted",

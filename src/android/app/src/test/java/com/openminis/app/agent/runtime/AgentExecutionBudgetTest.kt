@@ -57,8 +57,12 @@ class AgentExecutionBudgetTest {
         assertEquals(BudgetDecision.Allowed, b.consumeTurn())
         assertEquals(BudgetDecision.Denied(BudgetExhaustedReason.TURN_LIMIT), b.consumeTurn())
 
+        // [fix/trace-terminal-reason] attempt 闸门是连续失败数，所以"消耗到上限"
+        // 必须伴随失败记录，否则每次成功都会清零。
         assertEquals(BudgetDecision.Allowed, b.consumeProviderAttempt())
+        b.recordProviderAttemptFailure()
         assertEquals(BudgetDecision.Allowed, b.consumeProviderAttempt())
+        b.recordProviderAttemptFailure()
         assertEquals(BudgetDecision.Denied(BudgetExhaustedReason.PROVIDER_ATTEMPT_LIMIT), b.consumeProviderAttempt())
 
         assertEquals(BudgetDecision.Allowed, b.consumeToolCall())
@@ -91,6 +95,7 @@ class AgentExecutionBudgetTest {
         repeat(50) {
             b.consumeTurn()
             b.consumeProviderAttempt()
+            b.recordProviderAttemptFailure()  // 闸门看连续失败，见 fix/trace-terminal-reason
             b.consumeToolCall()
             b.consumeShellCommand()
             b.consumeCompaction()
@@ -256,12 +261,66 @@ class AgentExecutionBudgetTest {
     @Test
     fun `retries and fallbacks consume the same provider-attempt counter`() {
         val b = budget(maxProviderAttempts = 3)
-        // 首次尝试 + 1 次 retry + 2 次 fallback 尝试 = 4 次，第 4 次被拒
+        // 首次尝试 + 1 次 retry + 2 次 fallback 尝试 = 4 次，第 4 次被拒。
+        // [fix/trace-terminal-reason] 闸门现在是**连续失败**数：这 4 次全部失败，
+        // 所以第 4 次才被拒。这条语义没变 —— 变的是成功会把它清零。
         assertEquals(BudgetDecision.Allowed, b.consumeProviderAttempt()) // 首次
+        b.recordProviderAttemptFailure()
         assertEquals(BudgetDecision.Allowed, b.consumeProviderAttempt()) // retry
+        b.recordProviderAttemptFailure()
         assertEquals(BudgetDecision.Allowed, b.consumeProviderAttempt()) // fallback 1
+        b.recordProviderAttemptFailure()
         assertEquals(BudgetDecision.Denied(BudgetExhaustedReason.PROVIDER_ATTEMPT_LIMIT), b.consumeProviderAttempt()) // fallback 2
         assertEquals(3, b.snapshot().providerAttemptsUsed)
+    }
+
+    // ─── 8b. [fix/trace-terminal-reason] 闸门是连续失败，不是总请求数 ─────
+
+    /**
+     * 这条是那个 bug 的回归守卫：一个 60 轮、每轮都成功的长任务，
+     * 以前在第 64 次请求时被"attempt 上限"掐死，trace 还谎报成
+     * "all_fallbacks_exhausted"。现在成功一次就清零，跑 500 轮也不该被拒。
+     */
+    @Test
+    fun `a long healthy run is never blocked by the attempt cap`() {
+        val b = budget(maxProviderAttempts = 4)
+        repeat(500) {
+            assertEquals("turn $it must be allowed", BudgetDecision.Allowed, b.consumeProviderAttempt())
+            b.recordProviderAttemptSuccess()
+        }
+        // 总次数照实记录（给 trace 用），但闸门始终没动。
+        assertEquals(500, b.snapshot().providerAttemptsUsed)
+        assertEquals(0, b.snapshot().consecutiveProviderFailures)
+        assertEquals(4, b.remaining().providerAttemptsRemaining)
+    }
+
+    @Test
+    fun `a success in the middle of a failure streak resets the gate`() {
+        val b = budget(maxProviderAttempts = 3)
+        b.consumeProviderAttempt(); b.recordProviderAttemptFailure()
+        b.consumeProviderAttempt(); b.recordProviderAttemptFailure()
+        // 差一次就死 —— 但这次成功了
+        b.consumeProviderAttempt(); b.recordProviderAttemptSuccess()
+        assertEquals(0, b.snapshot().consecutiveProviderFailures)
+        // 连续失败重新从 0 开始算：还能再来 3 次
+        repeat(3) {
+            assertEquals(BudgetDecision.Allowed, b.consumeProviderAttempt())
+            b.recordProviderAttemptFailure()
+        }
+        assertEquals(BudgetDecision.Denied(BudgetExhaustedReason.PROVIDER_ATTEMPT_LIMIT), b.consumeProviderAttempt())
+    }
+
+    @Test
+    fun `remaining attempts track the failure streak not lifetime usage`() {
+        val b = budget(maxProviderAttempts = 5)
+        repeat(10) { b.consumeProviderAttempt(); b.recordProviderAttemptSuccess() }
+        assertEquals(
+            "lifetime usage must not shrink the remaining window",
+            5,
+            b.remaining().providerAttemptsRemaining,
+        )
+        b.recordProviderAttemptFailure()
+        assertEquals(4, b.remaining().providerAttemptsRemaining)
     }
 
     @Test

@@ -256,12 +256,35 @@ class ChatViewModel(
             null -> null
             AgentTerminalReason.COMPLETED -> "completed_normally"
             AgentTerminalReason.EXECUTION_FAILED -> "all_fallbacks_exhausted"
+            AgentTerminalReason.BUDGET_EXHAUSTED -> "budget_exhausted"
+            AgentTerminalReason.INTERNAL_ERROR -> "internal_error"
             AgentTerminalReason.USER_CANCELLED -> "user_cancelled"
             AgentTerminalReason.DEADLINE_EXCEEDED -> "deadline_reached"
             AgentTerminalReason.PROCESS_INTERRUPTED -> "process_interrupted"
             AgentTerminalReason.PERSISTENCE_FAILED -> "persistence_failed"
             // schema 无 outcome_unknown 枚举；结果未知最接近"执行未确认完成"语义
             AgentTerminalReason.OUTCOME_UNKNOWN -> "process_interrupted"
+        }
+
+        /**
+         * [fix/trace-terminal-reason] turn 循环退出后，把真实死因翻译成终态原因。
+         *
+         * 抽成纯函数是为了能单测——之前这段 `when` 内联在 [t7EndRun] 调用点上，
+         * 所有失败分支都落到 EXECUTION_FAILED，等于没分类。
+         *
+         * @param budgetStop 非 null 表示是预算掐断的（见 [t7BudgetStopReason] 的取值）
+         * @param exitedNormally 循环是否走到"模型不再调工具"的正常出口
+         */
+        internal fun t7TerminalReasonFor(
+            budgetStop: String?,
+            exitedNormally: Boolean,
+        ): AgentTerminalReason = when {
+            budgetStop == "deadline_reached" -> AgentTerminalReason.DEADLINE_EXCEEDED
+            // 计数类预算（turn/attempt/tool）不是 provider 的错，别报成 provider 全灭
+            budgetStop != null -> AgentTerminalReason.BUDGET_EXHAUSTED
+            exitedNormally -> AgentTerminalReason.COMPLETED
+            // 既没被预算掐断、也没正常退出 —— 循环异常结束，是本地内部问题
+            else -> AgentTerminalReason.INTERNAL_ERROR
         }
 
         /**
@@ -9281,6 +9304,11 @@ class ChatViewModel(
                     lastOtherToolInputMs = 0L
                     collectDone = true
                     // T7-A: 观察 —— provider 尝试成功（T5 ProviderAttemptFinished(SUCCESS)）
+                    // [fix/trace-terminal-reason] 顺手把连续失败计数归零：成功是唯一
+                    // 能让 attempt 闸门放行的信号。没有这一句，闸门就退化成"总请求
+                    // 数上限"，60 轮左右的长任务必然被掐死（用户看到的
+                    // "all fallbacks exhausted" 就是这条路径）。
+                    runCatching { activeRunBudget?.recordProviderAttemptSuccess() }
                     t7State(t7PhaseSchema(AgentRunPhase.CALLING_MODEL), t7PhaseSchema(AgentRunPhase.EXECUTING_TOOLS), "ProviderAttemptFinished(SUCCESS)")
                     // T7-D: 旁路验证 —— provider 成功
                     t7Reduce(AgentRunEvent.ProviderAttemptFinished(ProviderAttemptOutcome.SUCCESS))
@@ -9292,6 +9320,10 @@ class ChatViewModel(
                 } catch (e: Exception) {
                     if (e is CancellationException && e.cause == null) throw e  // real job cancellation
                     val actual = unwrapFlowException(e)
+                    // [fix/trace-terminal-reason] 每次失败都记进连续失败计数 ——
+                    // 这是 attempt 闸门的输入。retry/fallback 会重新 consume，
+                    // 而成功路径会把它清零。
+                    runCatching { activeRunBudget?.recordProviderAttemptFailure() }
                     val isRateLimit = actual is com.openminis.app.data.model.LLMError.RateLimited
                     // [T-provider-verbatim-errors] Server-fault detection reads
                     // the structured status, NOT digits scraped out of the
@@ -10879,8 +10911,12 @@ class ChatViewModel(
         // T9: close the trace for this run
         // T7-A: 2.0 终态收尾 —— 正常退出 / 达到轮数上限都走这里
         // T7-C: 预算中断 → deadline 走 Interrupted(DEADLINE_EXCEEDED)，
-        //       计数耗尽走 Failed(EXECUTION_FAILED) + error 标注具体维度
+        //       计数耗尽走 Failed(BUDGET_EXHAUSTED) + error 标注具体维度
+        // [fix/trace-terminal-reason] 以前计数耗尽和内部异常都报 EXECUTION_FAILED
+        // （schema: all_fallbacks_exhausted），长任务被 attempt 上限掐死时用户看到的
+        // 是"provider 全灭"，完全误导。现在按真实死因分类。
         val budgetStop = t7BudgetStopReason
+        val terminalReasonForRun = t7TerminalReasonFor(budgetStop, loopExitedNormally)
         t7EndRun(
             terminal = when {
                 budgetStop == "deadline_reached" -> AgentTerminal.INTERRUPTED
@@ -10888,12 +10924,7 @@ class ChatViewModel(
                 loopExitedNormally -> AgentTerminal.SUCCEEDED
                 else -> AgentTerminal.FAILED
             },
-            reason = when {
-                budgetStop == "deadline_reached" -> AgentTerminalReason.DEADLINE_EXCEEDED
-                budgetStop != null -> AgentTerminalReason.EXECUTION_FAILED
-                loopExitedNormally -> AgentTerminalReason.COMPLETED
-                else -> AgentTerminalReason.EXECUTION_FAILED
-            },
+            reason = terminalReasonForRun,
             durationMs = System.currentTimeMillis() - traceStartMs,
             error = when {
                 budgetStop != null -> "budget_exhausted($budgetStop)"
@@ -10925,9 +10956,19 @@ class ChatViewModel(
             runCatching {
                 agentTraceRecorder.error(turn = activeTraceTurn, phase = "exception", message = "${e.javaClass.simpleName}: ${e.message}")
                 // T7-A: 2.0 终态 —— 执行失败
+                // [fix/trace-terminal-reason] 这里捕获两类东西，必须分开：
+                //  - FallbackExhaustedError：上面 fallback 循环真的跑完全部成员后抛的，
+                //    属于 EXECUTION_FAILED（provider 全灭），语义正确。
+                //  - 其它 Exception：本地未预期异常，不是 provider 的问题。以前它也报
+                //    EXECUTION_FAILED，让用户跑去查 API key，而真正的错误是本地代码抛的。
+                val failedByProviders = e is com.openminis.app.data.model.FallbackExhaustedError
                 t7EndRun(
                     terminal = AgentTerminal.FAILED,
-                    reason = AgentTerminalReason.EXECUTION_FAILED,
+                    reason = if (failedByProviders) {
+                        AgentTerminalReason.EXECUTION_FAILED
+                    } else {
+                        AgentTerminalReason.INTERNAL_ERROR
+                    },
                     durationMs = System.currentTimeMillis() - traceStartMs,
                     error = "${e.javaClass.simpleName}: ${e.message}",
                 )
@@ -10968,7 +11009,7 @@ class ChatViewModel(
                 "the messages and tool output so far are kept. Tap Resume to keep going, " +
                 "or send a new message to narrow the task."
         "provider_attempt_limit" ->
-            "Stopped: too many failed model requests in a row. Check the provider " +
+            "Stopped: too many consecutive failed model requests. Check the provider " +
                 "(key, quota, network), then tap Resume."
         "turn_limit" ->
             "Stopped after $MAX_AGENT_TURNS agent turns. Tap Resume to continue."
@@ -11373,7 +11414,10 @@ class ChatViewModel(
 
     private fun t7Remaining(dimension: String, snap: BudgetSnapshot): Int = when (dimension) {
         AgentTraceRecorder.DIMENSION_TURNS -> snap.turnsUsed.let { T7_OBSERVE_MAX_TURNS - it }
-        AgentTraceRecorder.DIMENSION_PROVIDER_ATTEMPTS -> T7_OBSERVE_MAX_PROVIDER_ATTEMPTS - snap.providerAttemptsUsed
+        // [fix/trace-terminal-reason] 和闸门同一口径：剩余量看连续失败，
+        // 不是累计请求数 —— 否则 trace 里会写着"剩余 0"而 run 还在正常跑。
+        AgentTraceRecorder.DIMENSION_PROVIDER_ATTEMPTS ->
+            maxOf(0, T7_OBSERVE_MAX_PROVIDER_ATTEMPTS - snap.consecutiveProviderFailures)
         AgentTraceRecorder.DIMENSION_TOOL_CALLS -> T7_OBSERVE_MAX_TOOL_CALLS - snap.toolCallsUsed
         AgentTraceRecorder.DIMENSION_SHELL_COMMANDS -> T7_OBSERVE_MAX_SHELL_COMMANDS - snap.shellCommandsUsed
         AgentTraceRecorder.DIMENSION_COMPACTION_CALLS -> T7_OBSERVE_MAX_COMPACTION_CALLS - snap.compactionCallsUsed

@@ -244,4 +244,43 @@ class TraceRunTest {
         val lines = TraceTimeline.lines(run(raw))
         assertEquals(-1L, lines.single().offsetMs)
     }
+
+    // ─── [fix/trace-terminal-reason] 停止原因必须能从 trace 里读出来 ─────
+
+    @Test
+    fun `trace error from the footer is projected onto the run`() {
+        // 这是那个 bug 的另一半：recorder 一直把"为什么停"写在 trace_end.error 里，
+        // 而 fromRaw 从来没解析过它 —— 于是详情页只能显示粗粒度的
+        // terminal_reason，把预算掐断谎报成"所有模型都失败"。
+        val raw = roundTrip { r ->
+            r.beginRun("run-err", "sess-err", "P", "prompt")
+            r.endRun(
+                terminalState = "Failed",
+                terminalReason = "budget_exhausted",
+                durationMs = 1_080_000,
+                error = "budget_exhausted(provider_attempt_limit)",
+            )
+        }
+        val projected = run(raw)
+        assertEquals("budget_exhausted", projected.terminalReason)
+        assertEquals("budget_exhausted(provider_attempt_limit)", projected.traceError)
+    }
+
+    @Test
+    fun `a run with no footer error projects an empty string not a placeholder`() {
+        // 正常退出没有 error —— 不许编一个出来。
+        val raw = roundTrip { r ->
+            r.beginRun("run-ok", "sess-ok", "P", "prompt")
+            r.endRun(terminalState = "Succeeded", terminalReason = "completed_normally", durationMs = 10)
+        }
+        assertEquals("", run(raw).traceError)
+    }
+
+    @Test
+    fun `terminal reasons render as human sentences and unknown ones stay verbatim`() {
+        assertEquals("every model in the group failed", traceReasonLabel("all_fallbacks_exhausted"))
+        assertEquals("stopped at a run budget limit", traceReasonLabel("budget_exhausted"))
+        // 新终态必须看起来是新的，不允许被就近归类。
+        assertEquals("some_future_reason", traceReasonLabel("some_future_reason"))
+    }
 }

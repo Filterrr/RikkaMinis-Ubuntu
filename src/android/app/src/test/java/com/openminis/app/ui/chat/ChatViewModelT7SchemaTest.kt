@@ -5,6 +5,7 @@ import com.openminis.app.agent.runtime.AgentTerminal
 import com.openminis.app.agent.runtime.AgentTerminalReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -102,6 +103,15 @@ class ChatViewModelT7SchemaTest {
         assertEquals("all_fallbacks_exhausted", ChatViewModel.t7TerminalReasonSchema(AgentTerminalReason.EXECUTION_FAILED))
     }
 
+    // [fix/trace-terminal-reason] 这两个以前是死 429 报的"所有模型都失败"。
+    @Test fun `reason BUDGET_EXHAUSTED maps to budget_exhausted`() {
+        assertEquals("budget_exhausted", ChatViewModel.t7TerminalReasonSchema(AgentTerminalReason.BUDGET_EXHAUSTED))
+    }
+
+    @Test fun `reason INTERNAL_ERROR maps to internal_error`() {
+        assertEquals("internal_error", ChatViewModel.t7TerminalReasonSchema(AgentTerminalReason.INTERNAL_ERROR))
+    }
+
     @Test fun `reason USER_CANCELLED maps to user_cancelled`() {
         assertEquals("user_cancelled", ChatViewModel.t7TerminalReasonSchema(AgentTerminalReason.USER_CANCELLED))
     }
@@ -122,5 +132,57 @@ class ChatViewModelT7SchemaTest {
         // OUTCOME_UNKNOWN has no direct schema equivalent, so it maps to
         // process_interrupted as the closest semantic match.
         assertEquals("process_interrupted", ChatViewModel.t7TerminalReasonSchema(AgentTerminalReason.OUTCOME_UNKNOWN))
+    }
+
+    // ─── [fix/trace-terminal-reason] 真实死因分类 ──────────────────────
+
+    /**
+     * 这组测试钉死那个 bug 本身：一个跑了 60 轮、18 分钟的长任务被 attempt 上限
+     * 掐死时，trace 里必须写 budget_exhausted，绝不能写 all_fallbacks_exhausted
+     * —— 那一轮里根本没有任何 provider 失败。
+     */
+    @Test fun `budget stop is classified as budget exhausted not provider failure`() {
+        for (stop in listOf("provider_attempt_limit", "turn_limit", "tool_call_limit")) {
+            assertEquals(
+                "budgetStop=$stop must not masquerade as provider failure",
+                AgentTerminalReason.BUDGET_EXHAUSTED,
+                ChatViewModel.t7TerminalReasonFor(stop, exitedNormally = false),
+            )
+        }
+    }
+
+    @Test fun `deadline is still its own reason`() {
+        assertEquals(
+            AgentTerminalReason.DEADLINE_EXCEEDED,
+            ChatViewModel.t7TerminalReasonFor("deadline_reached", exitedNormally = false),
+        )
+    }
+
+    @Test fun `normal exit is completed`() {
+        assertEquals(
+            AgentTerminalReason.COMPLETED,
+            ChatViewModel.t7TerminalReasonFor(budgetStop = null, exitedNormally = true),
+        )
+    }
+
+    @Test fun `anomalous exit with no budget stop is internal error`() {
+        // 既没被预算掐断也没正常退出 —— 循环异常结束，不能报成 provider 全灭。
+        assertEquals(
+            AgentTerminalReason.INTERNAL_ERROR,
+            ChatViewModel.t7TerminalReasonFor(budgetStop = null, exitedNormally = false),
+        )
+    }
+
+    @Test fun `every terminal reason maps to a real schema enum from the doc`() {
+        // docs/stability/trace-schema-v2.md §3 的完整枚举，一字不差。
+        val schemaEnums = setOf(
+            "completed_normally", "all_fallbacks_exhausted", "user_cancelled",
+            "deadline_reached", "process_interrupted", "persistence_failed",
+            "budget_exhausted", "internal_error",
+        )
+        AgentTerminalReason.entries.forEach { reason ->
+            val mapped = ChatViewModel.t7TerminalReasonSchema(reason)!!
+            assertTrue("$reason mapped to '$mapped' which is not in the schema doc", mapped in schemaEnums)
+        }
     }
 }
