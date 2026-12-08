@@ -15,11 +15,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WebAppShortcutEntity::class,
         FolderEntity::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun chatDao(): ChatDao
+
+    /** [T-session-search-fts] FTS 索引与待索引队列。 */
+    abstract fun messageSearchDao(): MessageSearchDao
     abstract fun webAppShortcutDao(): WebAppShortcutDao
 
     companion object {
@@ -353,6 +356,94 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+
+        /**
+         * [T-session-search-fts] Full-text search index for messages.
+         *
+         * 原搜索是 `parts_json LIKE '%kw%'`：每次按键全表扫 + 每条命中行在
+         * Kotlin 侧重新解析 JSON。这里换成 FTS4 倒排索引。
+         *
+         * 为什么是 FTS4 不是 FTS5：minSdk 26 对应 SQLite 3.18，FTS5 从
+         * 3.20 才随系统分发，早期 Android 8.x 设备没有。FTS4 从 3.7.4 起
+         * 就有，全设备可用。
+         *
+         * 为什么 `body` 存的是切好的词流而 `plain` 存原文：unicode61 对 CJK
+         * 按连续字块切词，「上下文压缩」是一个 token，搜「压缩」永远 0 命中
+         * （实测）。索引侧必须把每个汉字拆成独立 token，查询侧再用短语
+         * `"压 缩"` 还原子串语义。`plain` 只用于回表取不到正文时的兜底，
+         * 声明成 notindexed，不占倒排表。
+         *
+         * 触发器而不是代码写索引：`messages` 有 4 个写入点（appendMessage、
+         * 批量恢复、ConfigBackup、BackupImporter）。靠调用方自觉，漏一处
+         * 就是搜索结果静默缺条。触发器在数据库层，谁写都逃不掉。
+         */
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE VIRTUAL TABLE IF NOT EXISTS message_search USING fts4(
+                        body,
+                        plain,
+                        session_id,
+                        message_id,
+                        role,
+                        created_at,
+                        notindexed=plain,
+                        notindexed=session_id,
+                        notindexed=message_id,
+                        notindexed=role,
+                        notindexed=created_at,
+                        tokenize=unicode61
+                    )
+                    """.trimIndent()
+                )
+                // 待索引队列。enqueued_at 为 0 表示「立刻可排空」，不做时间
+                // 排序依赖；保留这一列是为了将来看是否要做增量/优先级。
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS message_search_pending (
+                        message_id TEXT NOT NULL PRIMARY KEY,
+                        enqueued_at INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_message_search_pending_enqueued " +
+                        "ON message_search_pending(enqueued_at)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS message_search_ai
+                    AFTER INSERT ON messages BEGIN
+                        INSERT OR IGNORE INTO message_search_pending(message_id, enqueued_at)
+                        VALUES(new.id, 0);
+                    END
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS message_search_au
+                    AFTER UPDATE OF parts_json ON messages BEGIN
+                        INSERT OR IGNORE INTO message_search_pending(message_id, enqueued_at)
+                        VALUES(new.id, 0);
+                    END
+                    """.trimIndent()
+                )
+                // 删除走 rowid 清理。注意 ORDER：外键级联删除 messages 时
+                // AFTER DELETE 触发器仍会执行（实测 SQLite 3.45 + FK ON），
+                // 所以会话删除不需要额外清理路径。
+                db.execSQL(
+                    """
+                    CREATE TRIGGER IF NOT EXISTS message_search_ad
+                    AFTER DELETE ON messages BEGIN
+                        DELETE FROM message_search WHERE rowid = old.rowid;
+                        DELETE FROM message_search_pending WHERE message_id = old.id;
+                    END
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -360,7 +451,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "minis.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
                     .build()
                     .also { INSTANCE = it }
             }

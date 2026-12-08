@@ -375,6 +375,12 @@ dependencies {
     // XmlPullParser implementation for JVM unit tests only; on Android the
     // framework provides org.xmlpull.v1 via android.util.Xml.
     testImplementation("net.sf.kxml:kxml2:2.3.0")
+    // [T-session-search-fts] 真实的 SQLite 引擎，用来验证 FTS4 的索引/查询
+    // 语义。Android 单元测试里 android.database 只有桩实现，起不了真库；
+    // 搜索索引的正确性（尤其 CJK 分词和 MATCH 语法）只能在真引擎上验。
+    // testImplementation 作用域，不会进 APK。
+    testImplementation("org.xerial:sqlite-jdbc:3.45.1.0")
+    testImplementation("org.slf4j:slf4j-nop:2.0.13")
 
     // Testing — Instrumented (on-device) tests
     androidTestImplementation("androidx.test:runner:1.6.2")
