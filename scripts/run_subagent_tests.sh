@@ -32,7 +32,16 @@ if [ ! -x "$KOTLINC" ]; then
   exit 1
 fi
 
-jar1() { rg --files -uuu /root/.gradle/caches -g "$1" 2>/dev/null | head -1; }
+# Searched in the Gradle cache first, then /tmp/jars — the sandbox's
+# pre-seeded copy used by other harnesses. A cleaned Gradle cache must not
+# turn a logic test into "unresolved reference: Test" noise.
+jar1() {
+  found=$(rg --files -uuu /root/.gradle/caches -g "$1" 2>/dev/null | head -1)
+  if [ -z "$found" ] && [ -d /tmp/jars ]; then
+    found=$(find /tmp/jars -maxdepth 1 -name "$1" 2>/dev/null | head -1)
+  fi
+  printf '%s' "$found"
+}
 
 JSON=$(jar1 'json-20231013.jar')
 COR=$(jar1 'kotlinx-coroutines-core-jvm-1.9.0.jar')
@@ -55,6 +64,7 @@ mkdir -p "$OUT"
 # covered by CI, not by this script.
 PROD=""
 for f in \
+  data/TokenEstimator.kt \
   data/model/AgentToolDefinition.kt \
   data/model/ThinkingLevel.kt \
   data/model/LLMUsage.kt \
@@ -68,6 +78,7 @@ for f in \
   agent/SoulStore.kt \
   agent/SystemPromptBuilder.kt \
   agent/SystemPromptAssembler.kt \
+  agent/PlanModeGate.kt \
   tools/SubagentAllowedTools.kt \
   tools/SubagentModelResolver.kt \
   tools/SubagentModelArg.kt \

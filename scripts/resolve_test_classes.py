@@ -67,6 +67,9 @@ EXTRA_TEST_NAMES = {
     # is compiled by the same harness (no android.jar needed).
     "SystemPromptAssemblerTest",
     "SystemPromptAssemblerWiringTest",
+    # [feat/main-agent-plan-mode] Plan gate is the MAIN agent's, pure JVM.
+    "PlanModeGateTest",
+    "PlanModeWiringTest",
 }
 
 
