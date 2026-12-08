@@ -38,20 +38,18 @@ RikkaMinis Ubuntu 是一个面向 **Android 的个人 AI 智能体工作台**：
     <td align="center" width="33%"><b>设置与工具入口</b></td>
   </tr>
   <tr>
-    <td><img src="assets/readme/chat-tasks.jpg" alt="Android 瓷羽聊天与子任务堆栈，个人内容已遮盖" width="100%"></td>
-    <td><img src="assets/readme/conversations.jpg" alt="Android 会话抽屉，私人标题、摘要与统计已遮盖" width="100%"></td>
+    <td><img src="assets/readme/chat-tasks.jpg" alt="Android 瓷羽聊天与子任务堆栈" width="100%"></td>
+    <td><img src="assets/readme/conversations.jpg" alt="Android 会话抽屉，私人标题、摘要与统计" width="100%"></td>
     <td><img src="assets/readme/settings.jpg" alt="Android 设置首页：服务商、模型分组、用量、外观和子智能体" width="100%"></td>
   </tr>
 </table>
 
-<sub>Android 真实界面截图，采集于 2026-12-07；个人会话、提供方别名等已用不透明色块遮盖，图片元数据已移除。历史截图不代表最新版逐项验收，界面细节以当前安装版本为准。</sub>
+<sub>Android 真实界面截图，采集于 2026-12-07。历史截图不代表最新版逐项验收，界面细节以当前安装版本为准。</sub>
 
 <details>
 <summary><b>查看瓷羽夜间设计预览</b></summary>
 
-![瓷羽夜间界面设计预览，非实机截图](assets/readme/porcelain-night-design.jpg)
-
-上图为项目已有 HTML 设计稿的渲染预览，**不是 Android 实机截图**。用于展示日夜视觉方向，不保证与当前版本逐像素一致。设计源见 [瓷羽设计文档](docs/ui-porcelain/README.md)。
+![瓷羽夜间界面设计预览](assets/readme/porcelain-night-design.jpg)
 
 </details>
 
@@ -120,7 +118,7 @@ python3 scripts/apk_cert_sha256.py RikkaMinis-arm64-v8a.apk
 
 ## 为什么是 Ubuntu 版
 
-工具环境采用 **Ubuntu Base 24.04 + PRoot**，与 Android 应用分开管理。它是用户态 Linux 环境，不是虚拟机，也不提供完整系统启动或宿主 root 权限。
+工具环境采用 **Ubuntu Base 24.04 + PRoot**，与 Android 应用分开管理。它是用户 Linux 环境，不是虚拟机，也不提供完整系统启动或宿主 root 权限。
 
 - **熟悉的包管理**：使用 `apt` / `dpkg` 和常见 glibc 工具链。
 - **镜像自愈**：内置 `minis-mirror`，支持镜像探测、切换及失败回退。
@@ -130,7 +128,7 @@ python3 scripts/apk_cert_sha256.py RikkaMinis-arm64-v8a.apk
 
 ## 隐私、权限与备份
 
-**对话内容会发送给你选用的模型服务；网页、MCP 和平台工具也会连接对应服务。** “本地工具环境”不代表所有数据都不出设备。运行脚本、访问外部文件夹和设备自动化前，请确认任务范围与授权。
+**对话内容会发送给你选用的模型服务；网页、MCP 和平台工具也会连接对应服务。** 运行脚本、访问外部文件夹和设备自动化前，请确认任务范围与授权。
 
 > **备份请当作密码文件保管。** 当前备份流程会携带 API 密钥、环境变量及可导出的 OAuth 等凭据，口令加密默认未开启。导出或上传前建议启用加密，不要把未加密备份提交到公开仓库或分享给他人。
 
@@ -179,7 +177,7 @@ scripts/           验证、扫描和开发辅助工具
 
 </details>
 
-这是以自用为主的个人 fork，欢迎反馈可复现问题或提交改进，不承诺固定维护周期。请将本 fork 的问题提交到 **[本仓库 Issues](https://github.com/Filterrr/RikkaMinis-Ubuntu/issues)**；反馈前请移除日志中的敏感信息。
+这是个人 fork，欢迎反馈可复现问题或提交改进，不承诺固定维护周期。请将本 fork 的问题提交到 **[本仓库 Issues](https://github.com/Filterrr/RikkaMinis-Ubuntu/issues)**；反馈前请移除日志中的敏感信息。
 
 ## 致谢与许可证
 
