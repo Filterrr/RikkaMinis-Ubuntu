@@ -42,7 +42,7 @@ Transitive packages (pinned in `Package.resolved`), all **Apache-2.0**, maintain
 | Shizuku API + provider (dev.rikka.shizuku) | 13.1.5 | **MIT** |
 | Termux terminal-view (com.termux.termux-app:terminal-view, via JitPack) | 0.118.0 | **Apache-2.0** (the `terminal-view` library; the Termux app project itself is GPLv3) |
 
-Test-only dependencies: JUnit 4.13.2 (**EPL-1.0**), MockWebServer 4.12.0 (**Apache-2.0**), kotlinx-coroutines-test 1.9.0 (**Apache-2.0**), org.json 20231013 (**Public Domain / JSON License**).
+Test-only dependencies: JUnit 4.13.2 (**EPL-1.0**), MockWebServer 4.12.0 (**Apache-2.0**), kotlinx-coroutines-test 1.9.0 (**Apache-2.0**), org.json 20231013 (**Public Domain / JSON License**), sqlite-jdbc 3.45.1.0 (**Apache-2.0**), slf4j-nop 2.0.13 (**MIT**).
 
 ## Bundled web/UI assets
 

@@ -5,6 +5,9 @@ import android.database.sqlite.SQLiteConstraintException
 import androidx.room.withTransaction
 import com.openminis.app.data.db.AppDatabase
 import com.openminis.app.data.db.ChatDao
+import com.openminis.app.data.db.MessageSearchDao
+import com.openminis.app.data.search.MessageSearchIndex
+import com.openminis.app.data.search.MessageSearchIndexer
 import com.openminis.app.data.db.ChatSessionEntity
 import com.openminis.app.data.db.CompactMarkerEntity
 import com.openminis.app.data.db.MessageEntity
@@ -29,7 +32,26 @@ class ChatRepository(
     // (forkFromMessage). Null only in legacy unit-test constructions; MinisApp
     // injects the real instance.
     private val database: AppDatabase? = null,
+    // [T-session-search-fts] FTS 索引 DAO。Null 时搜索自动退回旧的 LIKE
+    // 实现——legacy 单测和只构造 ChatDao 的调用方不需要改。
+    private val searchDao: MessageSearchDao? = null,
 ) {
+
+    /**
+     * [T-session-search-fts] 索引排空器。和 [searchDao] 同生共死。
+     * 抽文本用同一套 `extractTextForOffload`，保证搜索索引、CLI 搜索、
+     * 抽屉预览三处看到的是同一份"用户可见正文"。
+     */
+    private val searchIndexer: MessageSearchIndexer? = searchDao?.let {
+        MessageSearchIndexer(it, ::extractTextForOffload)
+    }
+
+    /** 供 MinisApp 在冷启动后触发一次后台补索引。 */
+    suspend fun drainSearchIndex(maxBatches: Int = MessageSearchIndexer.DEFAULT_MAX_BATCHES): Int =
+        searchIndexer?.drain(maxBatches) ?: 0
+
+    /** 索引是否可用（迁移后新装/升级都应为 true）。 */
+    val hasSearchIndex: Boolean get() = searchIndexer != null
 
     /**
      * [port/upstream-subagent-child-session] ROOT sessions only.
@@ -317,8 +339,22 @@ class ChatRepository(
         return dao.deleteEmptySessions(guarded, staleBefore)
     }
 
-    suspend fun searchSessions(query: String): List<ChatSessionEntity> =
-        dao.searchSessions("%$query%")
+    suspend fun searchSessions(query: String): List<ChatSessionEntity> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        val search = searchDao
+        if (search == null) return dao.searchSessions("%$q%")
+        // 先排空队列：触发器把新写入排进队列，这里花一次批量索引的代价，
+        // 换来「刚发的消息立刻能搜到」。队列空时只是一次极轻的查询。
+        runCatching { searchIndexer?.drain(maxBatches = 4) }
+        val expr = MessageSearchIndex.buildMatchExpression(listOf(q))
+            ?: return dao.searchSessions("%$q%")
+        val hits = runCatching { search.searchSessions("%$q%", expr) }.getOrNull()
+        // 索引尚未建好（升级后首启、队列未排空）时结果可能为空，但不能
+        // 因此让用户觉得「搜不到」——只在这时才回退旧的 LIKE 实现。
+        if (hits.isNullOrEmpty()) return dao.searchSessions("%$q%")
+        return hits
+    }
 
     fun observeMessages(sessionId: String): Flow<List<MessageEntity>> =
         dao.observeMessages(sessionId)
@@ -412,8 +448,14 @@ class ChatRepository(
      * boundary cut to trim the kept assistant row to the parts before the
      * target tool_use. Mirrors iOS ChatStore.updateMessageParts.
      */
-    suspend fun updateMessageParts(id: String, partsJson: String) =
+    suspend fun updateMessageParts(id: String, partsJson: String) {
         dao.updateMessageParts(id, partsJson)
+        // 编辑后旧关键词必须失效。触发器已经排了队，这里同步补一次让
+        // 「编辑完立刻搜」也正确，不依赖后台排空的时机。
+        searchIndexer?.let { idx ->
+            runCatching { idx.indexMessage(id, partsJson) }
+        }
+    }
 
     /** [T-error-persist-android] Set/clear the error sticker on a row by id. */
     suspend fun updateMessageErrorInfo(messageId: String, errorInfo: String?) =
@@ -495,6 +537,12 @@ class ChatRepository(
         android.util.Log.i("ChatRepository", "appendMessage: updateLastMessage enter")
         dao.updateLastMessage(sessionId, preview, now)
         android.util.Log.i("ChatRepository", "appendMessage: updateLastMessage done (${System.currentTimeMillis() - t0}ms)")
+        // [T-session-search-fts] 让新消息立刻可搜。失败不能影响主写入路径：
+        // 索引是派生数据，触发器已经把 id 排进队列，后台排空会补上。
+        searchIndexer?.let { idx ->
+            runCatching { idx.indexMessage(persisted.id, capped) }
+                .onFailure { android.util.Log.w("ChatRepository", "search index failed: ${it.message}") }
+        }
         return persisted
     }
 
@@ -687,13 +735,35 @@ class ChatRepository(
             args += endMs
         }
         if (!keywords.isNullOrEmpty()) {
-            for (kw in keywords) {
-                val pat = "%$kw%"
-                conditions +=
-                    "(s.title LIKE ? OR EXISTS (SELECT 1 FROM messages m " +
-                    "WHERE m.session_id = s.id AND m.parts_json LIKE ?))"
-                args += pat
-                args += pat
+            val search = searchDao
+            // 索引可用且每个关键词都能编译成 MATCH 表达式时，正文走倒排表；
+            // 否则（升级后首启、索引为空、或关键词全是标点）才退回 LIKE。
+            // 注意这里**不能**按"结果为空"回退：会话列表是分页的，某一页
+            // 为空不代表全库没有，回退会让每次翻页都跑一遍全表扫。
+            val exprs = if (search != null) {
+                runCatching { searchIndexer?.drain(maxBatches = 4) }
+                keywords.map { MessageSearchIndex.buildMatchExpression(listOf(it)) }
+            } else {
+                emptyList()
+            }
+            if (search != null && exprs.all { it != null } && exprs.isNotEmpty()) {
+                exprs.forEachIndexed { i, expr ->
+                    conditions +=
+                        "(s.title LIKE ? OR EXISTS (SELECT 1 FROM message_search " +
+                        "WHERE message_search.session_id = s.id " +
+                        "AND message_search MATCH ?))"
+                    args += "%${keywords[i]}%"
+                    args += expr!!
+                }
+            } else {
+                for (kw in keywords) {
+                    val pat = "%$kw%"
+                    conditions +=
+                        "(s.title LIKE ? OR EXISTS (SELECT 1 FROM messages m " +
+                        "WHERE m.session_id = s.id AND m.parts_json LIKE ?))"
+                    args += pat
+                    args += pat
+                }
             }
         }
         val where = if (conditions.isEmpty()) "" else "WHERE " + conditions.joinToString(" AND ")
@@ -747,6 +817,37 @@ class ChatRepository(
         endMs: Long?,
     ): List<MessageSearchMatch> {
         if (keywords.isEmpty()) return emptyList()
+        // [T-session-search-fts] 有索引就先用它。正文抽取、snippet 裁剪仍
+        // 在 Kotlin 侧做，和旧实现共用同一套"用户可见文本"口径。
+        val search = searchDao
+        if (search != null) {
+            runCatching { searchIndexer?.drain(maxBatches = 4) }
+            val expr = MessageSearchIndex.buildMatchExpression(keywords)
+            if (expr != null) {
+                val hits = runCatching {
+                    // 多取 3 倍：FTS 命中后仍需过滤掉抽不出正文的行。
+                    search.searchMessages(expr, (limit * 3).coerceAtLeast(limit))
+                }.getOrNull()
+                if (!hits.isNullOrEmpty()) {
+                    val out = mutableListOf<MessageSearchMatch>()
+                    for (h in hits) {
+                        if (!sessionIds.isNullOrEmpty() && h.sessionId !in sessionIds) continue
+                        if (startMs != null && h.createdAt < startMs) continue
+                        if (endMs != null && h.createdAt > endMs) continue
+                        val full = search.messagePartsById(h.messageId) ?: continue
+                        val text = extractTextForOffload(full)
+                        if (text.isBlank()) continue
+                        val snip = keywordSnippet(text, keywords, SNIPPET_MAX)
+                        if (snip.isBlank()) continue
+                        out += MessageSearchMatch(h.sessionId, h.messageId, h.role, h.createdAt, snip)
+                        if (out.size >= limit) break
+                    }
+                    // 索引命中但全部是空文本（纯 tool_use）也走回退，否则
+                    // 用户会看到「明明存在却搜不到」。
+                    if (out.isNotEmpty()) return out
+                }
+            }
+        }
         val conditions = mutableListOf<String>()
         val args = mutableListOf<Any>()
 

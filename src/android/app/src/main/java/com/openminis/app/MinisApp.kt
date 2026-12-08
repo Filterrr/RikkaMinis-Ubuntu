@@ -453,6 +453,10 @@ class MinisApp : Application(), ImageLoaderFactory {
             database.chatDao(),
             com.openminis.app.data.storage.SessionFileStore(this),
             database = database,
+            // [T-session-search-fts] 搜索索引。迁移到 16 时触发器已把历史
+            // 消息排进队列，这里在后台排空一次，让升级后的第一次搜索就是
+            // 全量的（不必等用户逐条触发写入）。
+            searchDao = database.messageSearchDao(),
         )
         providerRepository = ProviderRepository(this)
         envVarRepository = EnvVarRepository(this)
@@ -469,6 +473,29 @@ class MinisApp : Application(), ImageLoaderFactory {
         memoryRepository = MemoryRepository(java.io.File(filesDir, "minis-global/memory"))
 
         webAppShortcutRepository = WebAppShortcutRepository(database.webAppShortcutDao())
+
+        // [T-session-search-fts] 首次升级到 v16 时，历史消息一条都没进过
+        // FTS 索引（触发器只对之后的写入生效）。迁移本身没法调 Kotlin 的
+        // parts_json 解析器，所以把补索引放在启动后台做：先一次性把现有
+        // messages 全排进队列，再排空。之后每次冷启动只处理残留，几乎零成本。
+        applicationScope.launch {
+            try {
+                val search = database.messageSearchDao()
+                // 只在「搜索索引是空的、但库里有消息」时全量回填。正常升级
+                // 到 v16 的第一跳命中这个条件；之后的冷启动直接跳过。
+                val messageCount = database.chatDao().totalMessageCount()
+                if (search.indexedRowCount() == 0 && messageCount > 0) {
+                    search.enqueueAllMessages()
+                    val indexed = chatRepository.drainSearchIndex(maxBatches = 500)
+                    android.util.Log.i("MinisApp", "search index backfill: $indexed messages")
+                } else {
+                    // 索引已存在：只需要把上次进程被杀时残留的队列排掉。
+                    chatRepository.drainSearchIndex(maxBatches = 20)
+                }
+            } catch (t: Throwable) {
+                android.util.Log.w("MinisApp", "search index backfill failed: ${t.message}")
+            }
+        }
 
         // [T-soul-md] Seed SOUL.md with the default content on first launch
         // so the Soul settings page and chat bubble identity have a real
