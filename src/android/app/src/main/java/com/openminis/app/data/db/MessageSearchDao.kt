@@ -145,9 +145,6 @@ interface MessageSearchDao {
     @Query("SELECT COUNT(*) FROM message_search")
     suspend fun indexedRowCount(): Int
 
-    /** 待索引队列是否还有残留。 */
-    suspend fun hasPending(): Boolean = pendingCount() > 0
-
     /**
      * 单条消息同步索引：写索引行 + 出队，放在同一事务里。
      * 未命中消息（已被删除）时 upsert 的 SELECT 不产生行，天然 no-op。
