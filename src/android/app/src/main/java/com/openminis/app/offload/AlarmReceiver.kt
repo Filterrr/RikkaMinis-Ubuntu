@@ -66,7 +66,9 @@ class AlarmReceiver : BroadcastReceiver() {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .setGroup(NOTIFICATION_GROUP)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            // [T-notif-cue-silence] DEFAULT_ALL 不能留：它会把默认通知音显式写进通知
+            // 负载，直接盖过渠道自己的声音设置 —— 用户把渠道调成静音也照样响，就是
+            // 「关了之后还有」的第二个来源。渠道该不该响由渠道配置决定。
             .apply { if (contentPi != null) setContentIntent(contentPi) }
             .build()
 

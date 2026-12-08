@@ -999,7 +999,14 @@
          EnhancedBackgroundSettingsView + BackgroundKeepAliveManager. -->
     <string name="settings_section_notifications">通知</string>
     <string name="settings_task_notifications">任务通知</string>
-    <string name="settings_task_notifications_footer">应用进入后台时，agent 任务完成会通过通知中心和锁屏提醒你。</string>
+    <string name="settings_task_notifications_footer">后台 agent 任务结束时发一条可点击查看结果的通知。默认关闭；需要你批准的审批仍然会通知你。</string>
+    <!-- [T-notif-cue-silence] 任务完成提示方式三档，见 NotificationCuePolicy。 -->
+    <string name="settings_task_cue_title">完成提示</string>
+    <string name="settings_task_cue_footer">agent 任务结束时用什么方式提醒你。选「静默」仍会发通知，只是不出声、不振动。</string>
+    <string name="settings_task_cue_sound_and_vibrate">提示音 + 振动</string>
+    <string name="settings_task_cue_vibrate_only">仅振动</string>
+    <string name="settings_task_cue_mute">静默</string>
+    <string name="settings_notif_system_hint">「任务完成」这条通知渠道本身不带铃声也不带振动，所以在系统设置里关掉它能正常生效，不会再被应用覆盖回去。</string>
     <string name="notif_one_task_running">1 个任务执行中</string>
     <string name="notif_n_tasks_running">%1$d 个任务执行中</string>
     <string name="notif_in_session">会话中</string>

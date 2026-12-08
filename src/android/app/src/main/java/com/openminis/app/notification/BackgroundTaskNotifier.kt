@@ -5,9 +5,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.SoundPool
+import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -47,6 +48,13 @@ import kotlinx.coroutines.launch
  * - Tap on the notification deep-links into the originating chat via
  *   `minis://session/<sessionId>` (existing
  *   `DeepLinkHandler.OpenSession` path).
+ *
+ * [T-notif-cue-silence] 上面那套「前台照振、后台照响」的旧行为之下，提示音有两条
+ * 互不知情的路径：渠道自带系统铃声 + 这里 SoundPool 满幅播放；而渠道在每一次进程
+ * 启动时被无条件重建，用户亲手在系统设置里静音掉的渠道下一次冷启动就被覆盖回来，
+ * 加上振动是绕过系统音量直接驱动 Vibrator 的 —— 这三条合起来就是「关掉铃声反而
+ * 更响、关了还有、静音了还在振，只能整机静音」。现在出不出声/振不振统一由
+ * [NotificationCuePolicy.decide] 说了算，渠道不再自带声音，也不再覆盖用户设置。
  *
  * On Android the absence of `responseSummary` from the spec is
  * intentional: extracting plain text from a `parts_json` blob is
@@ -95,33 +103,28 @@ class BackgroundTaskNotifier(
 
         scope.launch {
             try {
-                // Foreground: surface completion even when notifications
-                // are disabled — a chime + direct hardware buzz as a
-                // "task done" cue while the user watches the chat. Not
-                // gated on taskNotificationsEnabled (that switch governs
-                // the background tray notification only), so the user
-                // always gets the haptic/sound feedback they asked for.
-                if (foreground) {
-                    // [feat-completion-sound] Foreground: play a short
-                    // chime alongside vibration so the user notices
-                    // completion even when the phone is on a desk or
-                    // they're wearing headphones. SoundPool +
-                    // USAGE_NOTIFICATION respects system DND/silent
-                    // mode automatically.
-                    playCompletionSound()
-                    // [feat-vibrate-task-complete] Direct haptic on
-                    // completion. Driving the hardware vibrator directly
-                    // with VibrationEffect is NOT subject to MIUI
-                    // notification-channel suppression on Xiaomi ROMs.
-                    // [fix-vibrate-debounce] Cooldown-gated so session
-                    // activity flicker can't machine-gun the vibrator.
-                    vibrateCompletion(sessionId)
-                    return@launch
-                }
+                // [T-notif-cue-silence] 唯一的判定入口。静音/勿扰由系统 ringer mode
+                // 兜住 —— 槽位 ON 时 app 自己的提示音和直接驱动的振动都会跟着系统静音
+                // 一起停，这就是「手机静音了却还在响/在振」那条 bug 的封堵点。
+                val decision = NotificationCuePolicy.decide(
+                    mode = backgroundSettings.cueMode.value,
+                    foreground = foreground,
+                    notificationsEnabled = backgroundSettings.taskNotificationsEnabled.value,
+                    ringerMode = currentRingerMode(),
+                )
 
-                // Background: respect the task-notifications switch before
-                // posting the tray notification.
-                if (!backgroundSettings.taskNotificationsEnabled.value) return@launch
+                // 1) 任务完成的提示音 + 触感，前台后台都要给 —— 前台不出抽屉条目，
+                //    但不该因此就没声没振。
+                if (decision.playSound) playCompletionSound(NotificationCuePolicy.soundGain(backgroundSettings.cueMode.value))
+                // [feat-vibrate-task-complete] 直接驱动硬件的振动：绕开 MIUI 在
+                // VibratorManager 那一层对通知渠道振动的压制。
+                // [fix-vibrate-debounce] 节流阀防「会话活跃度抖动」把马达打成连发。
+                // [T-notif-cue-silence] 但是整机静音时不再硬振 —— 播不播放由
+                //    policy 决定，这里只负责按决定执行。
+                if (decision.vibrate) vibrateCompletion(sessionId, debounce = foreground)
+
+                // 2) 抽屉条目：只在后台 + 总开关打开时发。
+                if (!decision.postTrayNotification) return@launch
 
                 val session = chatRepository.getSession(sessionId)
                 val rawTitle = session?.title?.takeIf { it.isNotBlank() }
@@ -133,9 +136,6 @@ class BackgroundTaskNotifier(
                     context.getString(R.string.notif_task_completed_body)
                 }
                 postNotification(sessionId, title, body)
-                // Background tray path: one buzz per real, user-visible
-                // completion (no debounce — see [fix-vibrate-debounce]).
-                vibrateCompletion(sessionId, debounce = false)
             } catch (t: Throwable) {
                 AppLogger.warning(TAG, "notifyTaskCompleted failed: ${t.message}")
             }
@@ -201,7 +201,9 @@ class BackgroundTaskNotifier(
                     .setAutoCancel(true)
                     .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                     .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-                    .setDefaults(NotificationCompat.DEFAULT_ALL)
+                    // [T-notif-cue-silence] DEFAULT_ALL 会在渠道已有的铃声之上再叠一套
+                    // 默认声音/振动，且它写进通知负载后用户完全无感 —— 「关了还有」的
+                    // 第二个来源。渠道已静音、提示音由 policy 统一管，这里必须去掉。
                     .build()
 
                 nm.notify(id, notification)
@@ -228,22 +230,33 @@ class BackgroundTaskNotifier(
     }
 
     /**
-     * [feat-completion-sound] Play a short completion chime via
-     * SoundPool. Deliberately uses USAGE_NOTIFICATION so the system
-     * DND/silent-mode gating applies automatically — the user won't
-     * hear a ding during a meeting if their phone is on silent.
-     * Errors are swallowed; sound is a nice-to-have, never blocks
-     * the completion path. No-op when the sound hasn't loaded yet
-     * (completionSoundId == 0).
+     * [feat-completion-sound] 通过 SoundPool 播一声短提示音。
+     * 刻意用 USAGE_NOTIFICATION，让系统 DND / 静音档的判定自动生效。
+     *
+     * [T-notif-cue-silence] 增益由调用方从 [NotificationCuePolicy] 取，不再硬编码满幅。
+     * 修复前是 `play(id, 1f, 1f, 1, 0, 1f)` —— 线性 1.0 就是满幅，用户原话「特别大」。
+     * 增益为 0 时直接不播（SoundPool 在 volume=0 下也只是空转，省一次调用）。
+     * 异常一律吞掉：提示音是锦上添花，永远不能挡住完成路径。
      */
-    private fun playCompletionSound() {
+    private fun playCompletionSound(gain: Float) {
         if (completionSoundId == 0) return
+        if (gain <= 0f) return
         try {
-            soundPool?.play(completionSoundId, 1f, 1f, 1, 0, 1f)
+            soundPool?.play(completionSoundId, gain, gain, 1, 0, 1f)
         } catch (t: Throwable) {
             AppLogger.warning(TAG, "playCompletionSound failed: ${t.message}")
         }
     }
+
+    /**
+     * [T-notif-cue-silence] 当前铃声模式（静音 / 振动 / 正常）。
+     * 取不到 AudioManager 时保守地按「正常」处理 —— 宁可多响一次，也不要因为一次
+     * 系统调用异常把用户从此静音掉。
+     */
+    private fun currentRingerMode(): Int = runCatching {
+        val am = ContextCompat.getSystemService(context, AudioManager::class.java)
+        am?.ringerMode ?: NotificationCuePolicy.RINGER_NORMAL
+    }.getOrDefault(NotificationCuePolicy.RINGER_NORMAL)
 
     /**
      * [feat-vibrate-task-complete] Drive the hardware vibrator directly with a
@@ -328,7 +341,7 @@ class BackgroundTaskNotifier(
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            // [T-notif-cue-silence] 同上：DEFAULT_ALL 是绕过渠道静音的第二条声音路径。
             .build()
 
         try {
@@ -373,37 +386,58 @@ class BackgroundTaskNotifier(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = ContextCompat.getSystemService(context, NotificationManager::class.java)
             ?: return
-        // Remove the old channel from before feat/completion-sound, which
-        // switched from "minis_task_completed" to "minis_task_completed_v2".
-        // Android never auto-deletes channels, so the old one lingers as a
-        // duplicate "Task Completion" entry in system notification settings.
+        // Remove the two retired channels. Android never auto-deletes channels,
+        // so leaving them behind shows up as duplicate "Task Completion" rows in
+        // system notification settings. [T-notif-cue-silence] v2 is retired too:
+        // it shipped with the platform default ringtone and no way for the user
+        // to escape it (see below), so the fix MUST move to a fresh channel id
+        // (v3) rather than mutate v2 in place — mutating it would be ignored for
+        // anyone who had already overridden its sound.
+        //
+        // ⚠️ The ids deleted here must NEVER include [CHANNEL_ID]. Deleting the
+        // channel this file then recreates turns the "create only when missing"
+        // guard below into a no-op and resets the user's per-channel settings on
+        // every cold start — strictly worse than the bug being fixed. That exact
+        // mistake was made once already; scripts/scan/notification_channel_check.py
+        // now fails the build on it.
         manager.deleteNotificationChannel("minis_task_completed")
+        manager.deleteNotificationChannel("minis_task_completed_v2")
+
+        // [T-notif-cue-silence] THIS IS THE "关了之后还有" FIX — two parts:
+        //
+        // 1) `setSound(null, null)` + `enableVibration(false)`: 渠道自己不带任何提示音。
+        //    修复前这条渠道是 IMPORTANCE_DEFAULT 且从未 setSound，于是每次 notify()
+        //    都喊一遍系统默认通知铃声 —— 音量归「通知」流管，跟 app 里的开关一点关系
+        //    都没有，用户听到的就是「特别大」且关不掉的那一声。提示音现在统一走
+        //    SoundPool + NotificationCuePolicy 的增益，渠道保持静默。
+        //
+        // 2) 只在渠道不存在时创建（getNotificationChannel != null 就 return）。
+        //    修复前无条件 createNotificationChannel —— 用户在系统设置里把这条渠道调成
+        //    静音/无声音之后，**下一次冷启动就被这里的默认值覆盖回去**，所以「关了之后
+        //    还有」。Android 的既定语义是 app 的 createNotificationChannel 会覆盖旧配置，
+        //    但绝不能覆盖用户亲手改过的设置；只在缺失时创建才符合这条语义，也让系统渠道
+        //    开关成为真正生效的兜底手段。
+        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+
         val channel = NotificationChannel(
             CHANNEL_ID,
             context.getString(R.string.notif_task_completed_channel_name),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
             description = context.getString(R.string.notif_task_completed_channel_description)
-            // [feat-vibrate-task-complete] Enable a short double-buzz on the
-            // task-completion channel so a user who is screen-off / wearing
-            // headphones / away still feels when the agent loop finishes. The
-            // vibration pattern rides the channel's own notification sound so
-            // headphones hear an audio cue too. Toggled independently from
-            // sound by the system Settings → Notifications ui (per-channel).
-            enableVibration(true)
-            setVibrationPattern(longArrayOf(0L, 120L, 90L, 160L))
+            setSound(null, null)
+            enableVibration(false)
             setShowBadge(true)
         }
-        // Always re-create the channel so vibration settings are applied even
-        // when the channel already existed from a prior version — Android
-        // respects the app's update unless the user has manually overridden
-        // sound/vibration for this channel in system settings.
         manager.createNotificationChannel(channel)
     }
 
     companion object {
         private const val TAG = "TaskNotifier"
-        const val CHANNEL_ID = "minis_task_completed_v2"
+        // [T-notif-cue-silence] v3，不是 v2。必须换 id：v2 已经发到用户手上，
+        // 改它的声音/重要性对它不起作用（用户可覆盖胜过 app 的更新），而且下面
+        // 那段「删掉废弃渠道」里就有 v2 —— 用 v2 当新 id 会自删自建。v1/v2 只删。
+        const val CHANNEL_ID = "minis_task_completed_v3"
 
         // Distinct salts so session-completion and generic-work notifications
         // land in disjoint id buckets — neither can post with tag=null, so a

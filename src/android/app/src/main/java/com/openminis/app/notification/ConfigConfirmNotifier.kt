@@ -12,7 +12,6 @@ import androidx.core.content.ContextCompat
 import com.openminis.app.MainActivity
 import com.openminis.app.R
 import com.openminis.app.config.confirm.PendingConfigChange
-import com.openminis.app.data.repository.BackgroundSettingsRepository
 import com.openminis.app.logging.AppLogger
 
 /**
@@ -25,14 +24,16 @@ import com.openminis.app.logging.AppLogger
  * ConfigConfirmationGate.pending), so tapping the notification only needs to
  * FOREGROUND the app — the still-pending dialog is then simply visible again.
  *
- * Gated by the same "Task Notifications" background setting the task-completion
- * notifier uses ([BackgroundSettingsRepository.taskNotificationsEnabled]) and
- * suppressed while the app is in foreground (the user can already see the
+ * [T-notif-approval-decoupled] NOT gated by the "Task Notifications" switch —
+ * that switch now defaults to OFF and governs discretionary hints, whereas an
+ * approval notice is the only way a backgrounded user learns that a change is
+ * waiting. Reading it here would turn a disabled toggle into silent write
+ * failures (the gate times out at 120s and the write never applies).
+ * Suppressed while the app is in foreground (the user can already see the
  * dialog). The gate itself guards against sending twice per change id.
  */
 class ConfigConfirmNotifier(
     private val context: Context,
-    private val backgroundSettings: BackgroundSettingsRepository,
     private val isAppForeground: () -> Boolean,
 ) {
 
@@ -56,10 +57,12 @@ class ConfigConfirmNotifier(
      */
     fun notifyIfBackgrounded(change: PendingConfigChange): Boolean {
         if (isAppForeground()) return false
-        if (!backgroundSettings.taskNotificationsEnabled.value) {
-            AppLogger.info(TAG, "bg-notify skipped id=${change.id} — taskNotificationsEnabled=false")
-            return false
-        }
+        // [T-notif-approval-decoupled] 刻意不再看 taskNotificationsEnabled。这个开关
+        // 现在默认关闭（用户要的「别再响了」），但它管的是「任务完成」那类可有可无的
+        // 提示；审批不是提示，是**唯一能让用户知道有东西在等批**的手段。配置审批门
+        // 120 秒后判 TimedOut，写入直接不生效，而用户全程没被告知过 —— 这种静默失败
+        // 比多响一声糟糕得多。所以审批通知独立于总开关，只受系统通知权限约束。
+        // 改动契约由 NotificationCuePolicyTest.approval notices do not depend on the task switch 钉住。
 
         val nm = NotificationManagerCompat.from(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !nm.areNotificationsEnabled()) {

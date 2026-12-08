@@ -237,6 +237,9 @@ class ModelStreamForegroundService : Service() {
 
     private fun createChannel() {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        // [T-notif-cue-silence] 缺失才创建，别每次起服务都重建一遍 —— 重建会把用户
+        // 在系统设置里对这条渠道的任何改动顶回去。
+        if (nm.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.model_stream_fgs_channel),

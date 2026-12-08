@@ -673,29 +673,40 @@ class AgentForegroundService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.bg_service_channel_name),
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = getString(R.string.bg_service_channel_description)
-                setShowBadge(false)
+            val manager = getSystemService(NotificationManager::class.java) ?: return
+
+            // [T-notif-cue-silence] 只在缺失时创建。修复前每建一次 FG 服务就把两条渠道
+            // 无条件重建一遍 —— 尤其 nudgeChannel 是 IMPORTANCE_DEFAULT，会真的发出提示音；
+            // 用户在系统设置里把「Overlay permission nudge」静音之后，只要服务重启一次就
+            // 被顶回有声状态。这是「关了之后还有」在后台服务这条路径上的同一个根因。
+            // scripts/scan/notification_channel_check.py 会拦住裸 createNotificationChannel。
+            if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    getString(R.string.bg_service_channel_name),
+                    NotificationManager.IMPORTANCE_LOW,
+                ).apply {
+                    description = getString(R.string.bg_service_channel_description)
+                    setShowBadge(false)
+                }
+                manager.createNotificationChannel(channel)
             }
+
             // [T-bg-overlay phase 2 fix] Higher-importance channel for the
             // SYSTEM_ALERT_WINDOW permission nudge. IMPORTANCE_DEFAULT
             // gets a heads-up surface so the user actually sees that the
             // overlay they enabled needs one more grant.
-            val nudgeChannel = NotificationChannel(
-                OVERLAY_NUDGE_CHANNEL_ID,
-                getString(R.string.bg_overlay_nudge_channel_name),
-                NotificationManager.IMPORTANCE_DEFAULT,
-            ).apply {
-                description = getString(R.string.bg_overlay_nudge_channel_description)
-                setShowBadge(true)
+            if (manager.getNotificationChannel(OVERLAY_NUDGE_CHANNEL_ID) == null) {
+                val nudgeChannel = NotificationChannel(
+                    OVERLAY_NUDGE_CHANNEL_ID,
+                    getString(R.string.bg_overlay_nudge_channel_name),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    description = getString(R.string.bg_overlay_nudge_channel_description)
+                    setShowBadge(true)
+                }
+                manager.createNotificationChannel(nudgeChannel)
             }
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
-            manager.createNotificationChannel(nudgeChannel)
         }
     }
 

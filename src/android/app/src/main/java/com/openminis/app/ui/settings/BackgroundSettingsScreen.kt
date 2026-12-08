@@ -24,6 +24,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.BatteryFull
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -56,6 +58,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.openminis.app.MinisApp
 import com.openminis.app.R
+import com.openminis.app.notification.NotificationCuePolicy
 import com.openminis.app.power.PowerOptimizationManager
 import com.openminis.app.ui.theme.ChatColors
 
@@ -89,6 +92,8 @@ fun BackgroundSettingsScreen(onBack: () -> Unit) {
     val app = context.applicationContext as MinisApp
     val backgroundRepo = app.backgroundSettingsRepository
     val taskNotificationsEnabled by backgroundRepo.taskNotificationsEnabled.collectAsState()
+    // [T-notif-cue-silence] 提示方式三档，见 NotificationCuePolicy。
+    val cueMode by backgroundRepo.cueMode.collectAsState()
     val backgroundOverlayEnabled by backgroundRepo.backgroundOverlayEnabled.collectAsState()
 
     var ignoringOptimizations by remember {
@@ -151,6 +156,23 @@ fun BackgroundSettingsScreen(onBack: () -> Unit) {
                 onCheckedChange = { backgroundRepo.setTaskNotificationsEnabled(it) },
             )
             BgFooter(stringResource(R.string.settings_task_notifications_footer))
+
+            // [T-notif-cue-silence] 提示方式三档。放在「任务通知」正下方是因为它和
+            // 上面那个开关是一对：上面管抽屉条目，这个管出不出声/振不振。修复前这两件
+            // 事分别由「渠道自带系统铃声」和「SoundPool 满幅播放」实现，都没有入口可关。
+            Spacer(Modifier.size(12.dp))
+            BgSectionTitle(stringResource(R.string.settings_task_cue_title))
+            NotificationCuePolicy.CueMode.entries.forEach { mode ->
+                BgCueOptionRow(
+                    title = stringResource(cueModeLabelRes(mode)),
+                    selected = cueMode == mode,
+                    onClick = { backgroundRepo.setCueMode(mode) },
+                )
+            }
+            BgFooter(stringResource(R.string.settings_task_cue_footer))
+            // 说清系统渠道现在是「真正有效」的兜底手段 —— 这条以前不成立（渠道每次冷启动
+            // 被重建，用户静音 < 下一次冷启动），所以值得明写在界面上。
+            BgFooter(stringResource(R.string.settings_notif_system_hint))
 
             // T-bg-overlay phase 2: floating tool-status overlay toggle.
             // Tapping ON without SYSTEM_ALERT_WINDOW deep-links the user to
@@ -357,4 +379,48 @@ private fun BgRow(
             }
         }
     }
+}
+
+/**
+ * [T-notif-cue-silence] 单选行：完成提示的三档（提示音+振动 / 仅振动 / 静默）。
+ * 用 RadioButton 而不是开关，因为这里是互斥的多选一，不是开关。
+ */
+@Composable
+private fun BgCueOptionRow(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = onClick,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = ChatColors.link,
+            ),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = title,
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/** 档位 → 字符串资源。故意用 when 穷举，加档位时编译器会逼着补文案。 */
+@Composable
+private fun cueModeLabelRes(mode: NotificationCuePolicy.CueMode): Int = when (mode) {
+    NotificationCuePolicy.CueMode.SOUND_AND_VIBRATE -> R.string.settings_task_cue_sound_and_vibrate
+    NotificationCuePolicy.CueMode.VIBRATE_ONLY -> R.string.settings_task_cue_vibrate_only
+    NotificationCuePolicy.CueMode.MUTE -> R.string.settings_task_cue_mute
 }

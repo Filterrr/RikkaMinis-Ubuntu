@@ -1191,7 +1191,16 @@
          EnhancedBackgroundSettingsView + BackgroundKeepAliveManager. -->
     <string name="settings_section_notifications">Notifications</string>
     <string name="settings_task_notifications">Task Notifications</string>
-    <string name="settings_task_notifications_footer">Notify when an agent task finishes while the app is in the background. Shows progress in the notification shade and on the lock screen.</string>
+    <string name="settings_task_notifications_footer">When an agent task finishes in the background, post a notification you can tap to open the result. Off by default — approvals that need your decision still notify you either way.</string>
+    <!-- [T-notif-cue-silence] 任务完成的提示方式三档。修复前提示音有两个不可控来源
+         （渠道自带系统铃声 + SoundPool 满幅播放），且渠道会在每次冷启动时把用户手改的
+         静音覆盖回去，用户只能整机静音。这三档把提示音收成一个开关。 -->
+    <string name="settings_task_cue_title">Completion cue</string>
+    <string name="settings_task_cue_footer">How RikkaMinis tells you an agent task finished. Silent still posts the notification, it just makes no sound or vibration.</string>
+    <string name="settings_task_cue_sound_and_vibrate">Sound and vibration</string>
+    <string name="settings_task_cue_vibrate_only">Vibration only</string>
+    <string name="settings_task_cue_mute">Silent</string>
+    <string name="settings_notif_system_hint">The "Task Completion" channel carries no sound and no vibration of its own, so turning it off in system settings works as expected and is never overwritten.</string>
     <string name="notif_one_task_running">1 task running</string>
     <string name="notif_n_tasks_running">%1$d tasks running</string>
     <string name="notif_in_session">In session</string>

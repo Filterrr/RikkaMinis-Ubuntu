@@ -17,7 +17,7 @@ echo "╚═══════════════════════�
 echo ""
 
 # --- 1. Four-way sync check ---
-echo "━━━ [1/5] Four-way sync check ━━━"
+echo "━━━ [1/6] Four-way sync check ━━━"
 if python3 scripts/scan/four_way_sync_check.py "$ROOT"; then
     PASS=$((PASS + 1))
     echo ""
@@ -30,7 +30,7 @@ fi
 # --- 2. i18n consistency ---
 #   - Orphan keys (in code but not in strings.xml) = HARD FAIL
 #   - Missing translations = WARNING only (known legacy from upstream)
-echo "━━━ [2/5] i18n consistency check ━━━"
+echo "━━━ [2/6] i18n consistency check ━━━"
 python3 -c "
 import re, os, sys
 root = '$ROOT'
@@ -72,7 +72,7 @@ fi
 echo ""
 
 # --- 3. Bare valueOf check (persisted enum safety) ---
-echo "━━━ [3/4] Enum parse safety check ━━━"
+echo "━━━ [3/6] Enum parse safety check ━━━"
 if python3 scripts/scan/enum_parse_safety_check.py "$ROOT"; then
     PASS=$((PASS + 1))
     echo ""
@@ -82,10 +82,25 @@ else
     echo ""
 fi
 
-# --- 4. Provider process-boundary guard (TF-E) ---
+# --- 4. Notification channel guard ---
+#   Two previously-shipped bugs are structurally detectable here:
+#   (a) 删除自己正在创建的渠道 id —— 让「缺失才建」失效，每次冷启动重置用户设置;
+#   (b) 裸 createNotificationChannel 无存在性判断 —— 顶回用户的静音/铃声设置.
+#   这是「关掉铃声之后还有、只能整机静音」的根因，编译器看不出来。
+echo "━━━ [4/6] Notification channel check ━━━"
+if python3 scripts/scan/notification_channel_check.py "$ROOT"; then
+    PASS=$((PASS + 1))
+    echo ""
+else
+    RC=1
+    FAIL=$((FAIL + 1))
+    echo ""
+fi
+
+# --- 5. Provider process-boundary guard (TF-E) ---
 # Mechanical constraint: the app process must never call a provider network
 # entry point directly — only :modelservice (ModelExecutionService) owns them.
-echo "━━━ [4/4] Provider process-boundary guard ━━━"
+echo "━━━ [5/6] Provider process-boundary guard ━━━"
 if python3 scripts/scan/provider_boundary_guard.py "$ROOT"; then
     PASS=$((PASS + 1))
     echo ""
@@ -98,7 +113,7 @@ fi
 # --- 5. Kotlin const val placement (compile-error gate) ---
 # `const val` inside a plain class body is a compile error that previously
 # slipped through when a PR's check ran only the scan jobs (no compile).
-echo "━━━ [5/5] Kotlin const val placement ━━━"
+echo "━━━ [6/6] Kotlin const val placement ━━━"
 if python3 scripts/scan/kotlin_const_val_check.py "$ROOT"; then
     PASS=$((PASS + 1))
     echo ""

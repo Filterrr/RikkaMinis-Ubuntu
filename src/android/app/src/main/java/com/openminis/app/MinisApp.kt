@@ -715,7 +715,8 @@ class MinisApp : Application(), ImageLoaderFactory {
         // 120s timeout. Mirrors iOS ConfigConfirmationGate.notifyIfBackgrounded.
         val configConfirmNotifier = com.openminis.app.notification.ConfigConfirmNotifier(
             context = this,
-            backgroundSettings = backgroundSettingsRepository,
+            // [T-notif-approval-decoupled] 不再传 backgroundSettings：审批通知不受
+            // 「任务通知」开关约束（那个开关现在默认关闭），否则 120s 超时会静默失败。
             isAppForeground = ::isAppForeground,
         )
         com.openminis.app.config.confirm.ConfigConfirmationGate.backgroundNotifier = {
@@ -732,7 +733,8 @@ class MinisApp : Application(), ImageLoaderFactory {
         // route by id.
         spawnApprovalNotifier = com.openminis.app.notification.SpawnApprovalNotifier(
             context = this,
-            backgroundSettings = backgroundSettingsRepository,
+            // [T-notif-approval-decoupled] 同上：派发审批的通知不能被默认关闭的
+            // 总开关闷掉，否则子 agent 会无声跑不起来。
             isAppForeground = ::isAppForeground,
         )
         com.openminis.app.notification.NotificationDecisionRouter.onConfigDecision = { id, approve ->
