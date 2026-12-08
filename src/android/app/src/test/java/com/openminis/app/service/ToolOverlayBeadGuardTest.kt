@@ -162,7 +162,7 @@ class ToolOverlayBeadGuardTest {
         assertTrue("applyShape must happen before renderContent", applyIdx in 0 until renderIdx)
         assertTrue(
             "collapsed first paint must shrink the window to the bubble size",
-            attachBody.contains("params.width = dp(OverlayGeometry.PILL_HEIGHT_DP)"),
+            attachBody.contains("params.width = bead"),
         )
     }
 
@@ -187,6 +187,51 @@ class ToolOverlayBeadGuardTest {
         )
         assertTrue("trimmed gull asset must be committed", asset.isFile)
         assertTrue("gull asset must be a real png", asset.length() > 1000)
+    }
+
+    @Test
+    fun `window is sized to the collapsed bead before addView`() {
+        val src = controllerSource()
+        val attachBody = src.substringAfter("private fun attach()").substringBefore("private fun buildPill")
+        // Regression: WindowManager snapshots LayoutParams on addView, so
+        // mutating width/height/x after the call is a no-op until an explicit
+        // updateViewLayout. Sizing must happen before addView, otherwise the
+        // 44dp bubble gets positioned by bubble-X inside a 186dp window and
+        // only a sliver of it lands on screen.
+        val sizeIdx = attachBody.indexOf("params.width = bead")
+        val addIdx = attachBody.indexOf("windowManager.addView")
+        assertTrue("bead size must be set in attach()", sizeIdx >= 0)
+        assertTrue("bead size must be applied before addView", sizeIdx < addIdx)
+        // Nothing may touch width/height/x after addView() unless it also
+        // pushes an updateViewLayout — a bare field write is silently lost.
+        val tail = attachBody.substringAfter("windowManager.addView")
+        val mutatesSize = tail.contains("params.width =") || tail.contains("params.x =")
+        assertFalse(
+            "attach() must not mutate layout params after addView (WindowManager already snapshotted them)",
+            mutatesSize,
+        )
+    }
+
+    @Test
+    fun `restored position is anchored to the edge instead of replaying raw x`() {
+        val src = controllerSource()
+        val attachBody = src.substringAfter("private fun attach()").substringBefore("private fun buildPill")
+        // Regression: the saved x belongs to whatever width the window had
+        // when it was written (a 44dp bubble at screenWidth-50). Replaying it
+        // into a fresh 186dp pill parked the window almost entirely off the
+        // right edge — the "only a sliver comes back after going home" bug.
+        assertFalse(
+            "attach() must not assign the stored x verbatim",
+            attachBody.contains("x = savedX"),
+        )
+        assertTrue(
+            "horizontal placement must be derived from the parked edge",
+            attachBody.contains("OverlayGeometry.bubbleX("),
+        )
+        assertTrue(
+            "vertical position is still restored",
+            attachBody.contains("getOverlayY()"),
+        )
     }
 
     @Test

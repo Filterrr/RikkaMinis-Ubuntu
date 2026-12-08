@@ -239,23 +239,46 @@ class ToolOverlayController(private val context: Context) {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            val savedX = backgroundRepo.getOverlayX()
+            // [T-overlay-bead-anchored-x] Horizontal placement is ALWAYS
+            // derived from the parked edge, never restored verbatim. The
+            // saved x was written for whatever width the window had at the
+            // time (a 44dp bubble parked at screenWidth-50), so replaying it
+            // into a fresh 186dp pill pushed most of the window off-screen —
+            // the "only a sliver comes back" bug. Only the edge and the
+            // vertical position are persisted; x follows the shape.
+            val metrics = context.resources.displayMetrics
+            val bead = dp(OverlayGeometry.PILL_HEIGHT_DP)
             val savedY = backgroundRepo.getOverlayY()
-            if (savedX >= 0 && savedY >= 0) {
-                x = savedX
-                y = savedY
+            x = OverlayGeometry.bubbleX(
+                metrics.widthPixels,
+                bead,
+                anchor,
+                metrics.density,
+            )
+            y = if (savedY >= 0) {
+                OverlayGeometry.clampY(savedY, bead, metrics.heightPixels)
             } else {
-                val metrics = context.resources.displayMetrics
-                val bubble = dp(OverlayGeometry.PILL_HEIGHT_DP)
-                x = OverlayGeometry.bubbleX(
-                    metrics.widthPixels,
-                    bubble,
-                    anchor,
-                    metrics.density,
-                )
-                y = metrics.heightPixels - bubble - dp(96)
+                metrics.heightPixels - bead - dp(96)
             }
         }
+        // [T-overlay-bead-first-paint] The opening shape MUST be resolved
+        // before addView(). WindowManager copies LayoutParams when the window
+        // is added, so mutating width/height/x afterwards does nothing until
+        // an explicit updateViewLayout — the previous version did exactly
+        // that and produced a 44dp bubble positioned by bubble X inside a
+        // still-186dp-wide window, i.e. a sliver poking out of the screen
+        // edge. Sizing the params up front also means no resize flash.
+        // The bead ALWAYS opens collapsed. x is derived from the parked edge
+        // above, so it is by definition inside the snap threshold; keeping a
+        // collapse predicate here only produced a "pill sometimes, bubble
+        // sometimes" first paint that the user could not predict.
+        val dm = context.resources.displayMetrics
+        val bead = dp(OverlayGeometry.PILL_HEIGHT_DP)
+        params.width = bead
+        params.height = bead
+        params.x = OverlayGeometry.bubbleX(dm.widthPixels, bead, anchor, dm.density)
+        params.y = OverlayGeometry.clampY(params.y, bead, dm.heightPixels)
+        val openShape = Shape.BUBBLE
         layoutParams = params
         attachInteraction(root, params)
         try {
@@ -266,29 +289,6 @@ class ToolOverlayController(private val context: Context) {
             return
         }
         isShown = true
-        // [T-overlay-bead-first-paint] Decide the opening shape BEFORE the
-        // view is measured. The previous version assigned `shape` but never
-        // applied it, so a bead whose saved position sat inside the snap
-        // threshold still painted as the full 186dp pill until the user
-        // dragged and released it. Applying the shape here means the window
-        // is attached at its real size and no resize flash is visible.
-        val openShape = if (OverlayGeometry.shouldCollapse(
-                params.x,
-                params.width,
-                context.resources.displayMetrics.widthPixels,
-                context.resources.displayMetrics.density,
-            )
-        ) Shape.BUBBLE else Shape.PILL
-        if (openShape == Shape.BUBBLE) {
-            params.width = dp(OverlayGeometry.PILL_HEIGHT_DP)
-            params.height = dp(OverlayGeometry.PILL_HEIGHT_DP)
-            params.x = OverlayGeometry.bubbleX(
-                context.resources.displayMetrics.widthPixels,
-                params.width,
-                anchor,
-                context.resources.displayMetrics.density,
-            )
-        }
         applyShape(openShape)
         renderContent()
     }
@@ -862,7 +862,11 @@ class ToolOverlayController(private val context: Context) {
                 Shape.PILL -> if (anchor == OverlayGeometry.Edge.LEFT) {
                     dp(OverlayGeometry.BUBBLE_EDGE_GAP_DP)
                 } else {
-                    dm.widthPixels - params.width - dp(OverlayGeometry.BUBBLE_EDGE_GAP_DP)
+                    // params.width is already the pill width here; deriving
+                    // the right-edge x from the bubble width shoved the pill
+                    // half off-screen.
+                    (dm.widthPixels - params.width - dp(OverlayGeometry.BUBBLE_EDGE_GAP_DP))
+                        .coerceAtLeast(0)
                 }
                 Shape.CARD -> OverlayGeometry.cardX(anchor, dm.widthPixels, params.width, dm.density)
             }
