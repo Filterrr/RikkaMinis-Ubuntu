@@ -25,7 +25,7 @@
 
 RikkaMinis Ubuntu 是一个面向 **Android 的个人 AI 智能体工作台**：聊天是入口，真正的工作由手机上的 Linux 工具环境、浏览器和设备集成完成。你可以让它整理文件、分析资料、编写并运行脚本，也可以把独立任务交给不同的子智能体。
 
-本项目基于 [OpenMinis](https://github.com/OpenMinis/OpenMinis) 演进，聊天界面与交互受 [RikkaHub](https://github.com/rikkahub/rikkahub) 启发，持续打磨 Ubuntu 沙箱、多智能体体验和瓷羽日夜界面。
+本项目基于 [OpenMinis](https://github.com/OpenMinis/OpenMinis) ，聊天界面与交互受 [RikkaHub](https://github.com/rikkahub/rikkahub) 启发，持续打磨 Ubuntu 沙箱、多智能体体验和瓷羽日夜界面。
 
 > **本地运行的是工具环境，不等于模型离线运行。** Claude、GPT、Gemini 等模型通过你配置的提供方访问；需要相应账号、API 密钥或兼容服务，费用和可用性由提供方决定。
 
