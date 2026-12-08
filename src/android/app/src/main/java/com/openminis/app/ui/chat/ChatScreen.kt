@@ -2035,7 +2035,7 @@ fun ChatScreen(
                     // closing the drawer + navigating, so onNewChat opens a
                     // genuinely fresh draft (the typed text is promoted to a
                     // real session instead of lost).
-                    viewModel.promoteDraftIfNeeded()
+                    viewModel.beginNewSessionFromThisChat()
                     // [history-drawer-auto-close] Same ordering: close first,
                     // navigate after the animation settles.
                     historyDrawerScope.launch {
@@ -2382,7 +2382,7 @@ fun ChatScreen(
                     // either; a "stop the task" prompt here would be both
                     // inconsistent and factually wrong.
                     IconButton(onClick = {
-                        viewModel.promoteDraftIfNeeded()
+                        viewModel.beginNewSessionFromThisChat()
                         onNewChat()
                     }) {
                         Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.chat_menu_new_chat))
@@ -4726,6 +4726,7 @@ fun ChatScreen(
                             TextButton(
                                 onClick = {
                                     viewModel.dismissContextExhaustedDialog(restoreInput = false)
+                                    viewModel.beginNewSessionFromThisChat()
                                     onNewChat()
                                 },
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),

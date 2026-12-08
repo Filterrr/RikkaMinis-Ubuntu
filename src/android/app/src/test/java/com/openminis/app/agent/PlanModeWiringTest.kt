@@ -1,6 +1,7 @@
 package com.openminis.app.agent
 
 import com.openminis.app.ProductionSources
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -189,5 +190,88 @@ class PlanModeRosterParityTest {
                 PlanModeGate.check(true, name, "{}"),
             )
         }
+    }
+}
+
+/**
+ * [feat/main-agent-plan-mode] "New chat starts unlocked" guard.
+ *
+ * Why this exists: New Chat can land on the SAME ChatViewModel instance
+ * (ComposerDraftStore reuses a draft id while the slot is occupied, and
+ * ChatViewModelStore keys VMs by sessionId). The VM's `init { loadSession() }`
+ * runs once, so a per-VM flag armed in the previous chat survives into what
+ * the user sees as a brand-new conversation. The agent then refuses to write
+ * for no visible reason.
+ *
+ * The reset therefore has to live at every LEAVE-THIS-CHAT boundary, not in
+ * loadSession — and every entry point has to call the same method, because
+ * there are four of them (drawer, toolbar, context-exhausted dialog, clear).
+ */
+class PlanModeNewSessionResetTest {
+
+    private fun vm(): String = ProductionSources.read("ui/chat/ChatViewModel.kt")
+
+    private fun screen(): String = ProductionSources.read("ui/chat/ChatScreen.kt")
+
+    @Test
+    fun `new session helper exists and disarms plan mode`() {
+        val src = vm()
+        val idx = src.indexOf("fun beginNewSessionFromThisChat()")
+        assertTrue("beginNewSessionFromThisChat must exist", idx >= 0)
+        val body = src.substring(idx, idx + 400)
+        assertTrue(
+            "the new-session boundary must reset plan mode",
+            body.contains("_planMode.value = false"),
+        )
+        assertTrue(
+            "it must still promote a non-empty draft (text must not be lost)",
+            body.contains("promoteDraftIfNeeded()"),
+        )
+    }
+
+    @Test
+    fun `every New Chat entry point goes through the reset`() {
+        val s = screen()
+        // Three navigation entry points: drawer row, toolbar pencil, and the
+        // context-exhausted dialog's "New Chat".
+        assertEquals(
+            "all New Chat entry points must call beginNewSessionFromThisChat",
+            3,
+            Regex("viewModel\\.beginNewSessionFromThisChat\\(\\)").findAll(s).count(),
+        )
+        assertFalse(
+            "an entry point still calls promoteDraftIfNeeded directly — it " +
+                "would skip the plan-mode reset",
+            s.contains("viewModel.promoteDraftIfNeeded()"),
+        )
+    }
+
+    @Test
+    fun `clear chat disarms plan mode too`() {
+        val src = vm()
+        val idx = src.indexOf("fun clearChat()")
+        assertTrue("clearChat must exist", idx >= 0)
+        val body = src.substring(idx, idx + 2000)
+        assertTrue(
+            "clearChat must reset plan mode — a cleared chat is a fresh start",
+            body.contains("_planMode.value = false"),
+        )
+    }
+
+    @Test
+    fun `in-session toggling is still allowed and not persisted`() {
+        val src = vm()
+        // The requirement is "reset on NEW session, keep within a session" —
+        // so there must be an assignment that is NOT a reset-to-false, and no
+        // persistence of the flag.
+        assertTrue(
+            "setPlanMode must still assign the chosen value inside a session",
+            src.contains("_planMode.value = enabled"),
+        )
+        assertFalse(
+            "plan mode must not be written to the session row (it is not " +
+                "a persisted preference)",
+            Regex("update[A-Za-z]*\\([^)]*planMode").containsMatchIn(src),
+        )
     }
 }

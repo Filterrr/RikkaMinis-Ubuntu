@@ -4666,6 +4666,29 @@ class ChatViewModel(
      * Returns true when promotion was triggered — the caller should let
      * onNewChat proceed (the slot is already freed either way).
      */
+    /**
+     * [feat/main-agent-plan-mode] The explicit "leave this chat, start a new
+     * one" boundary.
+     *
+     * Why a dedicated method and not just the VM constructor: New Chat may
+     * REUSE the current draft id when the draft slot is still occupied
+     * (ComposerDraftStore.nextDraftId returns the stored id), and
+     * ChatViewModelStore keys VMs by sessionId — so the user lands on the
+     * SAME ChatViewModel instance. `init { loadSession() }` does not run
+     * twice, and any per-VM state (plan mode, thinking level) would leak
+     * into what the user believes is a brand-new chat.
+     *
+     * Plan mode is the one flag that must not leak: a new chat silently
+     * inheriting read-only mode reads as "the agent is broken", not as "you
+     * left the gate armed". Resetting here makes "new session starts
+     * unlocked" true regardless of which entry point fired (drawer,
+     * toolbar, context-exhausted dialog) and regardless of VM reuse.
+     */
+    fun beginNewSessionFromThisChat() {
+        _planMode.value = false
+        promoteDraftIfNeeded()
+    }
+
     fun promoteDraftIfNeeded(): Boolean {
         if (!isDraft || realSessionId.isNotEmpty()) return false
         val text = _inputText.value
@@ -6014,6 +6037,10 @@ class ChatViewModel(
         // Memory state — match iOS clearChat() field list one-for-one.
         _messages.value = emptyList()
         agentHistory.clear()
+        // [feat/main-agent-plan-mode] A cleared chat is a fresh start for the
+        // user; leaving the read-only gate armed would make the next message
+        // bounce off a denial they never asked for.
+        _planMode.value = false
         _error.value = null
         _cachedLatestMarker = null
         toolLoopDetector.reset()

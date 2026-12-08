@@ -71,6 +71,7 @@ EXTRA_TEST_NAMES = {
     "PlanModeGateTest",
     "PlanModeWiringTest",
     "PlanModeRosterParityTest",
+    "PlanModeNewSessionResetTest",
 }
 
 
