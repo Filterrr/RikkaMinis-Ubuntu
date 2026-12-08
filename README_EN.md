@@ -1,451 +1,201 @@
-# RikkaMinis — Android
+<div align="center">
 
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Android%20arm64-brightgreen.svg)](#install)
-[![Build](https://github.com/logicflow-GYW/RikkaMinis/actions/workflows/build-apk.yml/badge.svg)](https://github.com/logicflow-GYW/RikkaMinis/actions/workflows/build-apk.yml)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.png">
+  <img src="assets/readme/hero-light.png" alt="RikkaMinis Ubuntu — A personal AI workspace. On Android." width="100%">
+</picture>
+
+# RikkaMinis · Ubuntu
+
+**More than a conversation. A workspace that gets things done.**
+
+Bring your own models. Put Ubuntu, a browser, sub-agents and device tools in the same conversation.
+
+[![Android](https://img.shields.io/badge/Android-8.0%2B%20%7C%20arm64--v8a-2E7A82?style=flat-square&logo=android&logoColor=white)](#quick-start) [![Build](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/workflows/build-apk.yml/badge.svg?branch=main)](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/workflows/build-apk.yml) [![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04-E95420?style=flat-square&logo=ubuntu&logoColor=white)](#why-the-ubuntu-edition) [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-16343F?style=flat-square)](LICENSE)
+
+**[Download APK](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest)** · [UI preview](#ui-preview) · [Quick start](#quick-start) · [Build guide](BUILDING.md) · [Report an issue](https://github.com/Filterrr/RikkaMinis-Ubuntu/issues)
 
 [简体中文](README.md) · **English**
 
-**Your private, on-device AI agent.**
-
-RikkaMinis is a personal **Android-only** build that hybridizes two projects:
-the engine and codebase come from [OpenMinis](https://github.com/OpenMinis/OpenMinis),
-while the UI and interaction logic are inspired by
-[RikkaHub](https://github.com/rikkahub/rikkahub) — including the chat history
-drawer, minimal top bar, message-list layout, and interaction behaviors such as
-message-list follow and input-bar focus.
-
-It builds a working APK on GitHub Actions and publishes it automatically.
-
-The OpenMinis core brings leading models — Claude, GPT, Gemini and more — into
-a native mobile experience, and gives them a real computer to work with: a full
-Linux shell running on your device, browser automation, extensible skills,
-persistent memory, and deep system integration.
-
-> **This is a personal fork primarily for self-use.** I fix what I need and
-> welcome others to use it, but don't expect active support or feature requests.
-> Feel free to fork your own.
+</div>
 
 ---
 
-## Install
+## Meet RikkaMinis
 
-**→ [Download the latest APK](https://github.com/logicflow-GYW/RikkaMinis/releases/tag/android-latest)**
+RikkaMinis Ubuntu is a **personal AI workspace for Android**. Chat is the entry point; a Linux tool environment, browser and device integrations do the work on your phone. Organize files, research topics, write and run scripts, or hand independent tasks to specialized sub-agents.
 
-Every push to `main` with **code changes** (`src/android/**`,
-`src/shared/**`, `deps/**` or workflow files) builds a release APK and
-republishes it to that link — pure doc changes (README / licenses) do
-not trigger a build. So the URL always points at the latest build.
-Requirements:
+Built on [OpenMinis](https://github.com/OpenMinis/OpenMinis), with chat interactions inspired by [RikkaHub](https://github.com/rikkahub/rikkahub), this fork focuses on its Ubuntu sandbox, multi-agent workflows and Porcelain light/dark interface.
 
-- **arm64-v8a** device (any modern phone), **Android 8.0+**
-- Enable "install from unknown sources" when your device prompts
+> **Local tools do not mean offline model inference.** Claude, GPT, Gemini and other models are accessed through the providers you configure. Bring the required account, API key or compatible endpoint; availability and charges depend on that provider.
 
-Builds are signed with a fixed key, so a new APK installs **over** the previous
-one — your data and settings are preserved.
+## UI preview
 
-```
-SHA-256  FC:0C:40:0D:B7:7E:C1:81:A3:35:18:C2:E8:13:6A:AE
-         1A:3F:6C:79:4A:1A:A7:9F:DB:67:63:8F:C6:B1:61:13
-```
+<table>
+  <tr>
+    <td align="center" width="33%"><b>Chat & task stack</b></td>
+    <td align="center" width="33%"><b>Conversations</b></td>
+    <td align="center" width="33%"><b>Settings & tools</b></td>
+  </tr>
+  <tr>
+    <td><img src="assets/readme/chat-tasks.jpg" alt="Android Porcelain chat and sub-agent stack; personal content redacted" width="100%"></td>
+    <td><img src="assets/readme/conversations.jpg" alt="Android conversation drawer; private titles, previews and counts redacted" width="100%"></td>
+    <td><img src="assets/readme/settings.jpg" alt="Android settings with providers, model groups, usage, appearance and sub-agents" width="100%"></td>
+  </tr>
+</table>
 
-Verify a download with `python3 scripts/apk_cert_sha256.py <apk>`.
+<sub>Real Android captures from 2026-12-07. Personal conversations and provider aliases are covered with opaque masks; image metadata has been removed. These historical captures are not verification of the latest build. Details may differ in your installed version.</sub>
 
----
+<details>
+<summary><b>Porcelain dark design preview</b></summary>
 
-## What this fork changes
+![Porcelain dark UI design preview — not an Android screenshot](assets/readme/porcelain-night-design.jpg)
 
-This started as a build-only fork, but it now also carries a small set of
-Android-specific product changes that are not present upstream.
+Rendered from the project's existing HTML design study, **not captured from the Android app**. This illustrates the visual direction, not pixel-for-pixel parity with the current build. See the [design notes](docs/ui-porcelain/README.md) for sources.
 
-### App changes
-
-- **Complete local backup and restore.** Settings → Storage → Backup & Restore
-  exports a portable JSON file and imports it on another installation. It
-  covers provider/model configuration and groups, optional API keys,
-  environment variables, app/agent/chat defaults, Soul, complete skills
-  (SKILL.md plus bundled scripts, references and assets), persistent memory,
-  MCP server configuration, and chat history (text-only, last 90 days by
-  default, window adjustable in Backup settings).
-- **WebDAV remote backup.** Settings → Storage → Backup & Restore also lets
-  you push backups to any WebDAV server (Nextcloud, 坚果云, Synology, …) —
-  configure once and sync your backups across devices, with upload, list,
-  restore and delete for remote copies. Backup/restore runs on an app-scoped
-  persistent scope (it completes even if you leave the settings screen),
-  gives you a system tray notification when a long task finishes, and is
-  guarded against accidental double-firing.
-- **Honest exclusions.** Chat history is carried as text only: media
-  (images/videos) and attached files are dropped, and only the last N days of
-  activity are included (0–365, default 90; 0 disables chat history). 
-  Mounted-folder permissions cannot be transferred between Android devices,
-  and MCP OAuth client secrets/tokens are never exported — OAuth-backed MCP
-  servers must be re-authorized after restore.
-- **Chat UI refinements.** Message links can focus and highlight a specific
-  message; navigation titles are left-aligned; the active model selector lives
-  in the composer; attachment and command actions are arranged more compactly.
-- **Left-swipe chat history drawer.** The chat screen opens a slide-out
-  conversation list from the left edge (or via the hamburger button), so you
-  can switch between past conversations — or start a new one — without leaving
-  the current chat. The drawer mirrors the session list: same grouping,
-  category icons and relative timestamps, current chat highlighted, and
-  long-press to delete a conversation.
-- **UX polish.** Entering the app no longer pops the keyboard — the composer
-  only focuses when you tap it. Tool-result thumbnail previews in the
-  composer are off by default (toggle in Settings → Appearance). The chat
-  "…" menu exports the current conversation (JSON or plain text, listed
-  between Slash Commands and Token Usage) and no longer lists Clear Chat,
-  which duplicated New Chat and could strand an empty ghost conversation.
-  Settings and its top-level sub-pages (Appearance, Backup, Env Vars, Logs,
-  MCP, Memory, Providers, Skills, Soul, Storage, Usage) drop the redundant
-  top-bar back arrow — system back gesture / bottom nav handle returning;
-  edit, wizard and permission-flow screens keep theirs.
-- **Simpler composer.** The dedicated voice-chat shortcut and its inline UI
-  have been removed. Android's agent-facing speech tools are unaffected.
-- **Termux-powered terminal.** The in-app terminal swapped its hand-rolled
-  ANSI emulator (~2,200 lines) for Termux's `terminal-view` 0.118.0 engine
-  (JitPack dependency): PTY lifecycle, ANSI/CSI/OSC parsing, TUI
-  compatibility, keyboard and text-selection handling all come from the
-  upstream engine. Output is truncated at two layers (128 KB at the
-  PersistentShell level + 50 KB at the terminal sanitizer) so bulk output
-  cannot flood the UI.
-- **Pin favorite providers.** Frequently used providers can be pinned into a
-  "Favorites" section at the top of the provider list, toggled from the row's
-  trailing menu.
-- **Memory page management improvements.** The memory page file list supports
-  "show more" expand/collapse.
-- **Settings consistency fixes.** Restored preferences refresh the live
-  settings UI, and previously disconnected/missing settings keys are now
-  registered and included in backups.
-- **Global browser UA setting.** The User-Agent radio group in browser
-  settings is now a true global default: persisted to SharedPreferences and
-  applied across every tab and every session — including the app-scoped pool
-  that backs shell-side `minis-browser-use`. The agent's `set_user_agent`
-  action upgraded from "current tab only, forgotten by the next tab" to a
-  pool-wide switch — all current and future tabs inherit it immediately, but
-  it is **not** persisted and reverts to the user's default on next launch
-  (matching the iOS upstream semantics). Also adds a free-form UA string for
-  the `custom` profile (tool param `custom_user_agent` / CLI
-  `--custom-user-agent`); a blank custom string falls back to the WebView
-  default.
-- **Bundled platform integrations (GitHub / Cloudflare / Hugging Face).**
-  Full detail in [Built-in platform integrations](#built-in-platform-integrationsgithub--cloudflare--hugging-face).
-  In short: three platform skills (semantic memory, GitHub automation, and
-  Cloudflare ops) ship inside the APK. When the system prompt is assembled
-  the app works out each platform's current capability tier from which API
-  tokens (`HF_TOKEN` / `GITHUB_TOKEN` / `CF_API_TOKEN`) you have configured,
-  and injects an "Integrations" table into the system prompt — the agent
-  knows up front what each platform can and cannot do, no trial-and-error
-  guessing.
-
-**Collaboration pattern.** This fork is itself developed through a
-human–AI closed loop: you (decide/verify) + AI agent (execute/iterate) +
-external platforms (compile/release/persist), cycling until convergence.
-See [docs/DEVELOPMENT_LIFECYCLE.md](docs/DEVELOPMENT_LIFECYCLE.md).
-
-### Build and release changes
-
-- **proot is built from source.** The sandbox engine comes from the
-  `deps/proot` submodule + `deps/build_proot.sh` + vendored `deps/talloc`,
-  compiled with NDK r28 in CI. The Ubuntu Base rootfs (`ubuntu-base.tar.gz`,
-  ~30 MB) is committed as a prebuilt asset and unpacked at runtime by
-  `RootfsManager` — the proot binary itself is not committed, fully
-  reproducible.
-- **Other native libs stay vendored.** `libpty_bridge.so`,
-  `libminis_crash_handler.so` and `libjieba_jni.so` are committed as-is.
-- **Backup tests run in CI.** The full JVM unit-test suite — backup/restore
-  (ConfigBackupPayloadTest and friends), terminal sanitization, provider
-  adapters, LLM error handling and more — runs before the APK build, and any
-  failure aborts the build (no silent scoping).
-- **iOS sources removed.** `src/ios/` is gone; this tree is Android only.
-- **Automatic releases.** Successful builds publish the APK to the
-  `android-latest` release.
-- **Platform skills shipped in assets.** `semantic-memory`,
-  `github-ops`, `cloudflare-fullright-ops` and `skill-creator`
-  (with their scripts) are bundled under `app/src/main/assets/skills/`,
-  so a fresh install has them ready with zero manual setup.
-- **Integration status injected into the system prompt.** Each bundled
-  skill carries a `requirements.json` listing the env vars it needs. At
-  runtime the app derives a per-platform capability tier from which vars
-  are configured, emits a `[IntegrationStatus]` log line (declared= vs
-  found=) for troubleshooting, and injects an "Integrations" table into
-  the system prompt.
+</details>
 
 
-**Why build proot from source?** The sandbox engine `libproot.so` needs to be
-built with upstream's Android 10+ W^X bypass patches. Building it through
-AGP's CMake block produces a binary that compiles fine and then fails at
-runtime with `execve("/bin/sh"): Permission denied` — the terminal never
-opens. This fork therefore builds it with `deps/build_proot.sh` (the
-upstream-supported path — same source, same NDK toolchain the official
-binary is built with) instead of CMake. `externalNativeBuild` stays disabled
-so AGP never overwrites the vendored pty_bridge / crash_handler / jieba
-libraries with unpatched CI-built copies.
+## From a conversation to a finished task
 
-**Trade-off:** edits under `src/android/app/src/main/cpp/` are not compiled —
-only `deps/proot` is built, via `build_proot.sh`. Changing the other native
-code means restoring the CMake block and installing the NDK in CI. Kotlin, UI,
-prompts and model integrations are unaffected — build normally.
+| Capability | What you can do |
+| :--- | :--- |
+| **Your choice of model** | Configure providers, models and groups. Choose a model for the job, including compatible API services, without being tied to one provider. |
+| **Ubuntu on your phone** | Use `apt`, Python, Git and command-line tools inside a PRoot user-space environment. Run scripts and work with real files; no separate Termux installation required. |
+| **Multi-agent collaboration** | Define roles and tool permissions, see running/queued/success/failed states, inspect traces, steer or stop a run, and export its result. Import and export individual roles. |
+| **Plan before acting** | Use `/plan` to clarify requirements and investigate an approach, then `/plan go` to move into execution after review. |
+| **Browser automation** | Open pages, extract content, capture screenshots and interact with sites, connecting web research with local scripts. |
+| **Skills + MCP** | Extend workflows with skills and connect tools through MCP. Soul and persistent memory help personalize the workspace. |
+| **Android tools** | Use calendar, clipboard, location, media and notifications with permission. Some system actions need Accessibility or Shizuku. |
+| **Porcelain UI and task overlay** | Warm light and deep teal dark modes, a conversation drawer and compact sub-agent stack. With overlay permission, see task status alongside other screens. |
+| **Backup and restore** | Export `.minisbak` packages for configuration, skills, memory and selected conversation data. Local files and remote backup destinations are supported. |
 
----
+<details>
+<summary><b>Try a first task</b></summary>
 
-## Built-in platform integrations (GitHub / Cloudflare / Hugging Face)
+- **Organize files:** “Group this folder by date. Show me a plan before moving anything.”
+- **Research:** “Compare these three options, verify the sources and give me a one-page conclusion.”
+- **Code and data:** “Clean this CSV, calculate a summary and export the charts.”
+- **Parallel work:** “Have a research role find sources and a data role run the statistics, then cross-check the results.”
 
-> **This section is the most important — and easiest to miss — structural
-> change in this fork relative to upstream.** It turns a "standalone on-device
-> agent" into a "one brain, three platforms" shape: the agent not only runs a
-> shell / browser on your phone, it can also operate three external platforms
-> directly. If you build from source and don't know this layer exists, you'll
-> be confused by the extra "Integrations" table that shows up in the system
-> prompt.
+To work on your files, grant access to the relevant directory in **Settings → Mount External Folders** first.
 
-### In one sentence
+</details>
 
-RikkaMinis bundles three **platform skills** — each encapsulates the common
-operations of one external platform and declares the env vars it depends on in
-its own `requirements.json`. When the system prompt is assembled the app reads
-the tokens you've configured, derives a per-platform capability tier
-(zero-config / read-only / full), and **injects the result into the system
-prompt**, so the agent knows exactly which platforms it can touch right now —
-no guessing from trial-and-error.
+## Quick start
 
-### What each platform handles
+### 1 · Install
 
-| Platform | Skill | Capabilities | Token needed | Min / full tier |
-|---|---|---|---|---|
-| **GitHub** | `github-ops` | Push code, trigger CI, manage issues / labels / releases / PRs, query status | `GITHUB_TOKEN` | Tier 1 read-only · Tier 2 full |
-| **Cloudflare** | `cloudflare-fullright-ops` | List / deploy Workers, manage KV / R2, query Zones / DNS | `CF_API_TOKEN` | Tier 1 read-only · Tier 2 full |
-| **Hugging Face** | `semantic-memory` | Semantic search of past experience, read/write HF Datasets, cross-device persistent memory | `HF_TOKEN` | Tier 0 zero-config search · Tier 2 full read/write |
+Go to **[Releases](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest)**, download `RikkaMinis-arm64-v8a.apk`, and allow installation from that source when Android asks.
 
-Configuration entry point: **Settings → Environments** (or `minis-config
-envvars`). All three tokens are standard personal API tokens created in each
-platform's dashboard. **Note: token values are stored locally on-device (read
-at tier-computation time); they never appear in any log, and by default they
-are not included in backup exports — unless you explicitly check "include
-secrets" in Backup.**
+- **OS:** Android **8.0+** (API 26).
+- **Architecture:** **arm64-v8a** only; no 32-bit or x86 APK.
+- **Storage:** Leave room for the bundled Ubuntu rootfs to unpack and for additional tools.
 
-### How the capability tier is computed (`buildIntegrationStatus`)
+`android-latest` is the **latest successfully published build**, not necessarily the newest source commit. README and image-only changes do not trigger an APK build.
 
-Each skill ships a `requirements.json` naming the env vars it needs (e.g.
-GitHub needs `GITHUB_TOKEN`). At runtime these are matched against the app's
-environment-variable store, with the following rules:
+### 2 · Connect a model
 
-- **Tier 0 — zero-config**: public capability that needs no token (e.g.
-  semantic memory's public search).
-- **Tier 1 — read-only**: declares env vars and at least one is **partially**
-  configured (can read public data / limited operations).
-- **Tier 2 — full**: declares env vars and **all** are configured (full
-  read/write / deploy).
+Open **Settings → Providers / Model Groups**, configure your service and credentials, choose a chat or agent model, and start a conversation. Network access, service quotas and model charges are managed through your provider.
 
-The current tier is surfaced two ways:
+### 3 · Enable the tools you need
 
-1. As a **`[IntegrationStatus]` log line** (`logcat | grep IntegrationStatus`),
-   annotated with `declared=` and `found=` environment-variable sets — when
-   you hit a "thought I configured it but it says not configured" mismatch,
-   you can see in one line which variable wasn't read, instead of guessing.
-2. As an **"Integrations" table** in the system prompt (a standalone
-   `## 内置集成` block right after the skills list and before MCP servers —
-   the heading is hardcoded Chinese in the codebase), which the agent uses
-   to decide how to do its work. A platform with no configured token is
-   labelled "🔒 Needs config" — never falsely labelled "⚡ zero-config
-   usable". Better to refuse than to mislead the agent into operating it.
+- Let the Ubuntu environment initialize when you first open the terminal, then install tools as needed.
+- Manage **Skills, MCP, Memory and Sub-agents** in settings; you do not have to configure every integration at once.
+- Grant only the device access a task needs. Overlay, Accessibility and Shizuku are optional features, not prerequisites for ordinary chat.
 
-### How the three skills are upgraded
+<details>
+<summary><b>Upgrades and APK verification</b></summary>
 
-Each skill lives under `src/android/app/src/main/assets/skills/<skill>/`
-(SKILL.md + requirements.json + scripts). Edit the files → commit → CI
-repackages → the new APK carries the new skill version. For local development,
-overwriting `/var/minis/skills/<skill>/` takes effect immediately (the app
-prefers `/var/minis/skills`, falling back to the bundled copy only when absent).
-
-### Privacy note
-
-Platform skills fire requests against their platforms **only when you
-explicitly ask the agent to** (i.e. you say in chat "check that GitHub issue
-for me"). The app never calls the platforms in the background on its own.
-Tokens are only used for authenticating those explicit requests.
-
----
-
-## What it does
-
-| | |
-|---|---|
-| **Bring your own model** | Claude, GPT, Gemini and other providers, via your own API keys or account sign-in. |
-| **A real Linux shell** | A sandboxed Ubuntu 24.04 Linux environment runs on-device — the agent can install packages, run scripts, and work with real files. |
-| **Device integration** | Calendar, Contacts, Clipboard, Location, Media, Alarms, Notifications and more, exposed to the agent as tools. |
-| **Browser automation** | The agent can browse and interact with the web on your behalf. |
-| **Skills & memory** | Extensible skills plus persistent memory across sessions. Complete skill bundles and memory files are included in local backups. |
-| **Platform integrations** | Built-in GitHub / Cloudflare / Hugging Face platform skills; available capability per platform is derived dynamically from the tokens you configure (see previous section). |
-| **Local backup & restore** | Export configuration, credentials (optional), skills, memory, MCP servers and chat history (text, last N days) to one portable JSON file. |
-| **Workspaces** | Organise work into separate contexts, addressable via `minis://workspace/`. |
-| **Native offloads** | Heavy or platform-specific work is handed to native code instead of the sandbox. |
-
-**→ [OpenMinis/MinisSkills](https://github.com/OpenMinis/MinisSkills)** — ready-made
-skills. Skills built for Claude, Codex, OpenClaw or Hermes Agent generally run
-in Minis as-is.
-
-**→ [OpenMinis/AwesomeMinis](https://github.com/OpenMinis/AwesomeMinis)** — a
-curated collection of use cases and workflows.
-
----
-
-## Building locally
+An in-place upgrade needs the **same applicationId and signing certificate, with a compatible versionCode**. Builds from another fork or a local machine may not be upgrade-compatible. Back up important data first; do not immediately uninstall to work around a signature mismatch.
 
 ```sh
-git clone --recurse-submodules https://github.com/logicflow-GYW/RikkaMinis.git
-cd RikkaMinis/src/android
-../../deps/build_proot.sh        # build the proot sandbox engine from source
-./gradlew assembleRelease
+# Inspect the APK signing-certificate fingerprint.
+python3 scripts/apk_cert_sha256.py RikkaMinis-arm64-v8a.apk
 ```
 
-Needs **JDK 17**, the Android SDK (compileSdk 36) and **NDK r28** — the latter
-for `deps/build_proot.sh`, which compiles the proot sandbox engine from the
-`deps/proot` submodule (the other native libs are vendored in the tree). The APK
-lands in `app/build/outputs/apk/release/`.
+If the release asset provides a SHA-256 digest, verify that too. The certificate fingerprint and the file digest are different checks.
 
-Local builds are signed with your own `~/.android/debug.keystore`, so they will
-not install over a CI build. To match CI, put the same keystore there.
+</details>
 
-See [BUILDING.md](BUILDING.md) for toolchain details and troubleshooting.
+## Why the Ubuntu edition?
 
----
+The tool environment uses **Ubuntu Base 24.04 + PRoot**, managed separately from the Android app. This is user-space Linux, not a virtual machine, full system boot or host root access.
 
-## Keeping up with upstream
+- **Familiar packages:** `apt` / `dpkg` and common glibc-based tooling.
+- **Mirror recovery:** `minis-mirror` probes and switches mirrors, with fallback on failures.
+- **Environment maintenance:** The bundled `ubuntu-companion` skill helps check tools, mirrors, time zone and networking.
+- **Package recovery after rebuilds:** Tracks apt / pip installation intent and attempts restoration; it is not a version-pinned system snapshot.
+- **An integrated terminal:** Uses Termux's `terminal-view` rendering engine without requiring the Termux app.
 
-Upstream is a one-way mirror that does not accept pull requests, and this fork
-has diverged in a handful of files. Syncing is possible but has an order of
-operations — in particular, the vendored pty_bridge / crash_handler / jieba
-libraries must be refreshed whenever upstream's Kotlin changes, or the app
-breaks at runtime. proot is **not** vendored any more: it is built from source
-in CI via `deps/build_proot.sh`, so the only thing to refresh for it is the
-`deps/proot` submodule when upstream bumps it.
+## Privacy, permissions and backups
+
+**Conversation content goes to your selected model service. Websites, MCP servers and platform tools connect to their respective services too.** Local tools do not imply that all data stays on-device. Review task scope and authorization before running scripts, accessing external folders or automating device actions.
+
+> **Treat a backup like a password file.** The current backup flow carries credentials such as API keys, environment variables and exportable OAuth data. Passphrase encryption is off by default. Enable encryption before exporting or uploading, and never publish an unencrypted backup in a public repository.
+
+- A backup is not a whole Ubuntu system image. Check backup options and the result summary for attachment coverage.
+- Android folder-access grants cannot move to another device with a backup; grant access again after restoring.
+- `/plan` is a planning workflow, not an independent security boundary. Review tool permissions and proposed actions.
+
+## Extend your workspace
+
+| Resource | Use it for |
+| :--- | :--- |
+| [MinisSkills](https://github.com/OpenMinis/MinisSkills) | Discover reusable skills. |
+| [AwesomeMinis](https://github.com/OpenMinis/AwesomeMinis) | Explore community examples and workflows. |
+| [Sub-agent guide](docs/subagent-usability-v3.md) | Role templates, permissions, import/export and run details. |
+| [Porcelain design notes](docs/ui-porcelain/README.md) | Light/dark colors, UI design and implementation notes. |
+
+Bundled GitHub, Cloudflare and Hugging Face skills can use the corresponding tokens when configured. Availability hints reflect configuration presence, not validated token scopes; actual operations depend on account permissions and service limits.
+
+## Development
 
 ```sh
-git fetch upstream
-git rebase upstream/main               # not merge
-./scripts/sync_official_binaries.sh    # refresh the vendored pty_bridge/crash_handler/jieba libs
+git clone --recurse-submodules https://github.com/Filterrr/RikkaMinis-Ubuntu.git
+cd RikkaMinis-Ubuntu
 ```
 
-**→ See [docs/SYNCING_UPSTREAM.md](docs/SYNCING_UPSTREAM.md)** for the full
-procedure, the list of files that conflict, and how to recover from a bad sync.
+**Building requires JDK 17, Android SDK 36, NDK r28, Go / gomobile and the supporting toolchain.** A plain Gradle invocation is not enough: build PRoot, the rclone AAR and the crash handler first. See **[BUILDING.md](BUILDING.md)** for the full sequence, signing and troubleshooting. The [APK workflow](.github/workflows/build-apk.yml) is the source of truth for CI.
 
----
+<details>
+<summary><b>Repository map</b></summary>
 
-## Privacy
-
-This fork adds no tracking, and upstream ships none. Specifically:
-
-- **No analytics or telemetry SDK.** No Firebase, Crashlytics, Sentry, or
-  similar.
-- **Crash reports stay on the device.** ACRA is included but with `acra-core`
-  only — no network sender is configured. Reports are written to local files and
-  surfaced in the app's log screen.
-- **No device identifiers are collected.** No IMEI, no advertising ID.
-- **The debug server is not in release builds.** A local JSON-RPC server on
-  `127.0.0.1:5321` exists for development, gated behind `BuildConfig.DEBUG` and
-  compiled out of the release APK published here.
-
-Network traffic goes to the model providers you configure, using your own API
-keys, plus the endpoints you explicitly ask the agent to visit. Local backup
-files never leave the device unless you share or copy them yourself. If you
-choose "include secrets", the JSON contains API keys and environment-variable
-values in recoverable form; store that file like a password. MCP OAuth tokens
-and client secrets are excluded even from secret-inclusive backups.
-
-The app requests broad permissions (storage, contacts, calendar, microphone,
-location, accessibility) because they back agent tools. They are requested at
-the point of use — the agent can only use what you grant.
-
----
-
-## Repository layout
-
-```
-src/android/      Android app (Kotlin / Compose)
-  app/src/main/jniLibs/arm64-v8a/   Native libs (jieba, pty bridge, crash handler);
-                                    libproot.so is a CI build artifact, not vendored
-  app/src/main/assets/              Ubuntu Base rootfs + bundled platform skills (skills/)
-src/shared/       Assets shared with upstream's iOS tree (bashism rules)
-deps/             proot source (submodule) + build_proot.sh (NDK r28 build)
-docs/             Sync procedure and interface specifications
-scripts/          Binary sync and developer tooling
+```text
+src/android/       Kotlin / Jetpack Compose Android app
+  app/src/main/
+    assets/        Ubuntu rootfs, bundled skills and resources
+    jniLibs/       Native helpers and build outputs
+src/shared/        Resources and rules shared with upstream
+deps/              PRoot, rclone and native build scripts
+assets/readme/     Homepage artwork and Android UI gallery
+docs/              Features, design and interface specifications
+scripts/           Validation, scans and developer utilities
 ```
 
----
+- [Development workflow](docs/DEVELOPMENT_LIFECYCLE.md)
+- [Syncing upstream](docs/SYNCING_UPSTREAM.md)
+- [Contributing](CONTRIBUTING.md)
 
-## Acknowledgements
+</details>
 
-RikkaMinis stands on a great deal of open-source work — full inventory in
-[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). This fork is derived from
-**[OpenMinis/OpenMinis](https://github.com/OpenMinis/OpenMinis)** and builds its
-sandbox binaries from source: the `deps/proot` submodule (OpenMinis' PRoot
-fork, including its native-offload and W^X extensions) is compiled on every CI
-run via `deps/build_proot.sh` with NDK r28. No prebuilt sandbox binaries are
-committed to this repository.
+This is a personal fork, primarily for self-use, without a promised maintenance schedule. Reproducible reports and improvements are welcome. Report fork-specific issues in **[this repository](https://github.com/Filterrr/RikkaMinis-Ubuntu/issues)**, and remove sensitive information from logs first.
 
-**The sandbox** — [PRoot](https://github.com/termux/proot) (GPLv2), user-space
-chroot for the Android sandbox, via [OpenMinis' fork](https://github.com/OpenMinis/proot);
-**[talloc](https://talloc.samba.org)** (LGPLv3+) underpins it;
-**[Ubuntu Base](https://ubuntu.com/download/server)** — the rootfs the sandbox boots (glibc + apt/dpkg).
+## Credits and license
 
-**Text & rendering** — [cppjieba](https://github.com/yanyiwu/cppjieba) (MIT),
-[KaTeX](https://katex.org) (MIT).
+- **[OpenMinis](https://github.com/OpenMinis/OpenMinis):** Agent engine and codebase.
+- **[RikkaMinis](https://github.com/logicflow-GYW/RikkaMinis):** The fork this edition builds upon.
+- **[RikkaHub](https://github.com/rikkahub/rikkahub):** Chat interface and interaction inspiration.
+- **[PRoot](https://github.com/OpenMinis/proot)**, [Ubuntu Base](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/) and [Termux terminal-view](https://github.com/termux/termux-app): Tool environment and terminal foundations.
 
-**Terminal** — [Termux](https://github.com/termux/termux-app)'s `terminal-view`
-0.118.0 (JitPack, `com.termux.termux-app:terminal-view`) provides the
-in-app terminal's ANSI/CSI/OSC parsing and TUI rendering engine.
+Released under **[GNU GPL v3.0](LICENSE)**. Third-party components retain their respective licenses; see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Thanks to every open-source author and contributor.
 
-**Interaction reference** — [RikkaHub](https://github.com/rikkahub/rikkahub)
-(AGPL-3.0), an Android multi-LLM client whose design informed RikkaMinis' chat
-UI and interaction logic (conceptual inspiration, not code reuse).
+<div align="center">
 
-**Android on-device AI agent references** — the following projects informed
-RikkaMinis' agent runtime, automation, and system-integration capabilities
-(conceptual inspiration, not code reuse):
+**Your models. Your tools. Your workspace.**
 
-- **[OmniBot](https://github.com/omnimind-ai/OmniBot)** — tool concurrency,
-  run folding, auto-compaction, memory rollup, sub-agent system
-- **[肉包 Roubao](https://github.com/Turbo1123/roubao)** — macro scripts,
-  execution tracing
-- **[AppAgent](https://github.com/TencentQQGYLab/AppAgent)**
-- **[MobileAgent-Android](https://github.com/GiggleWang/MobileAgent-Android)**
-- **[mobAgent](https://github.com/sudharsanacernitro/mobAgent)**
-- **[anthroid](https://github.com/k-l-lambda/anthroid)**
-- **[OpenPhone](https://github.com/HKUDS/OpenPhone)**
-- **[MobileAgent](https://github.com/X-PLUG/MobileAgent)**
-- **[Open-AutoGLM](https://github.com/zai-org/Open-AutoGLM)**
-- **[OpenGUI](https://github.com/Core-Mate/OpenGUI)**
-- **[mobilerun](https://github.com/droidrun/mobilerun)**
-- **[locanara](https://github.com/hyodotdev/locanara)**
-- **[deliteAI](https://github.com/NimbleEdge/deliteAI)**
+[Download](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest) ·
+[Source](https://github.com/Filterrr/RikkaMinis-Ubuntu) ·
+[简体中文](README.md)
 
-**Android** — [AndroidX & Jetpack Compose](https://developer.android.com/jetpack),
-[OkHttp](https://square.github.io/okhttp/), [Coil](https://coil-kt.github.io/coil/),
-[kotlinx](https://github.com/Kotlin) serialization & coroutines,
-[multiplatform-markdown-renderer](https://github.com/mikepenz/multiplatform-markdown-renderer),
-[Reorderable](https://github.com/Calvin-LL/Reorderable), [ACRA](https://github.com/ACRA/acra)
-(all Apache-2.0), and [Shizuku](https://github.com/RikkaApps/Shizuku-API) (MIT).
-
----
-
-## License
-
-RikkaMinis is licensed under the **[GNU General Public License v3.0](LICENSE)**.
-
-The app links GPL-licensed components — [PRoot](https://github.com/OpenMinis/proot)
-(GPLv2) — so the combined work is distributed under GPLv3. Bundled third-party
-licenses are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
-
----
-
-## Upstream
-
-For the original project, the iOS app, issues and community:
-
-**→ [OpenMinis/OpenMinis](https://github.com/OpenMinis/OpenMinis)** ·
-[openminis.app](https://openminis.app) ·
-[Telegram](https://t.me/+2NzhOJuzRyI1YmM1)
-
-For general app bugs, check whether they also occur in the official upstream
-build. Upstream issues belong at OpenMinis/OpenMinis; problems with this fork's
-build, APK, backup/restore flow, or Android UI changes belong in this repository.
+</div>
