@@ -49,6 +49,13 @@ object SystemPromptAssembler {
         val rollupBytes: Long = 0L,
         val rollup: String? = null,
         val recentErrors: String? = null,
+        /**
+         * [feat/main-agent-plan-mode] Directive appended while plan mode is
+         * ON (see PlanModeGate.DIRECTIVE). Plan mode is NOT a memory
+         * surface, so this fragment is not gated by [memoryOn] — a
+         * memory-disabled session still needs to be told it may not write.
+         */
+        val planMode: String? = null,
     )
 
     /**
@@ -124,6 +131,14 @@ object SystemPromptAssembler {
             append("- Current date: ").append(date).append(" (").append(timeZoneId).append(")\n")
             append("- Device language: ").append(deviceLanguage).append("\n")
             append("- minis-model-use models available: ").append(modelUseCount)
+            // [feat/main-agent-plan-mode] Plan mode is read-only research; the
+            // directive goes AFTER the stable head and BEFORE the error
+            // journal so the cacheable prefix is unchanged when the flag is
+            // off (null appends nothing).
+            if (fragments.planMode != null) {
+                append("\n\n")
+                append(fragments.planMode)
+            }
             if (fragments.recentErrors != null) {
                 append("\n\n")
                 append(fragments.recentErrors)

@@ -238,6 +238,10 @@ object SystemPromptBuilder {
         rollupBytes: Long,
         rollupFragment: String?,
         recentErrorsFragment: String?,
+        // [feat/main-agent-plan-mode] Plan-mode directive appended before the
+        // runtime context. Default null keeps every existing caller (and the
+        // assembled prompt) byte-identical when plan mode is off.
+        planModeFragment: String? = null,
     ): String {
         // Cache-friendly layout: keep `base` byte-stable by stripping out anything
         // that varies per request, then append a "Runtime context" suffix at the
@@ -425,6 +429,7 @@ Environment variables:
                 rollupBytes = rollupBytes,
                 rollup = rollupFragment,
                 recentErrors = recentErrorsFragment,
+                planMode = planModeFragment,
             ),
         )
     }

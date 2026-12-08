@@ -1582,6 +1582,9 @@
     <!-- T241: slash command panel + Choose Model sheet -->
     <string name="slash_compact_subtitle">Compress conversation history into summary</string>
     <string name="slash_memory_writes_on">Writes on — tap to toggle</string>
+    <!-- feat/main-agent-plan-mode -->
+    <string name="slash_plan_on">Read-only — tap to unlock execution</string>
+    <string name="slash_plan_off">Plan before executing — tap to arm</string>
     <string name="slash_memory_writes_off">Writes off — tap to toggle</string>
     <string name="slash_thinking_subtitle">Thinking %1$s — tap to toggle</string>
     <string name="slash_thinking_unsupported">Not supported by current model</string>
@@ -1872,6 +1875,10 @@
     <string name="sysmsg_memory_writes_off">Memory writes disabled. Reads are unaffected.</string>
     <string name="sysmsg_thinking_unsupported">The current model does not support deep thinking.</string>
     <string name="sysmsg_thinking_set">Thinking set to %1$s.</string>
+    <!-- feat/main-agent-plan-mode -->
+    <string name="sysmsg_plan_mode_on">Plan mode ON — research only. Write tools and mutating shell commands are disabled until you approve the plan.</string>
+    <string name="sysmsg_plan_mode_off">Plan mode OFF — normal execution is unlocked.</string>
+    <string name="sysmsg_plan_mode_wait_turn">Stop the current response before switching plan mode.</string>
     <string name="sysmsg_compact_busy_turn">Cannot compact while a turn is in progress. Stop the current response first.</string>
     <string name="sysmsg_compact_busy">A compact is already in progress. Please wait for it to finish.</string>
     <string name="sysmsg_compacted_count">%1$d messages compacted</string>

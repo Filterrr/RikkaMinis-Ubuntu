@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Visibility
 import com.openminis.app.data.TokenEstimator
 import com.openminis.app.data.BPETokenizer
 import com.openminis.app.data.ContextOffload
@@ -1976,6 +1977,11 @@ class ChatViewModel(
             // [feat/subagent-master-switch] Recomputed per read, so flipping
             // the setting applies on the next request without a VM rebuild.
             subagentEnabled = com.openminis.app.data.SubagentFeaturePrefs.isEnabled(),
+            // [feat/main-agent-plan-mode] Recomputed per read: turning plan
+            // mode on/off must change the very next request's schema, exactly
+            // like the memory toggle above. Only then does the directive's
+            // "the runtime refuses them" stay true.
+            planMode = _planMode.value,
         )
 
     /**
@@ -2323,6 +2329,17 @@ class ChatViewModel(
     internal val _memoryEnabled =
         MutableStateFlow(com.openminis.app.data.MemoryGlobalPrefs.isGlobalEnabled(context))
     val memoryEnabled: StateFlow<Boolean> = _memoryEnabled.asStateFlow()
+
+    /**
+     * [feat/main-agent-plan-mode] Plan-before-execute for the MAIN agent.
+     *
+     * Per-VM, NOT persisted: a plan is a property of one conversation task,
+     * and silently reloading into a read-only session would confuse the user
+     * far more than re-toggling /plan. Mirrors how `_enhancedCacheEnabled`
+     * is scoped. Reset in loadSession().
+     */
+    internal val _planMode = MutableStateFlow(false)
+    val planMode: StateFlow<Boolean> = _planMode.asStateFlow()
 
     internal val _thinkingLevel = MutableStateFlow(ThinkingLevel.OFF)
     val thinkingLevel: StateFlow<ThinkingLevel> = _thinkingLevel.asStateFlow()
@@ -2875,6 +2892,15 @@ class ChatViewModel(
             title = "Memory",
             subtitle = "",
         ),
+        // [feat/main-agent-plan-mode] /plan enters read-only research;
+        // "/plan go" (or the second tap) unlocks execution after the user has
+        // seen the plan. Both spellings route through executeSlashCommand.
+        SlashCommand(
+            id = "plan",
+            icon = Icons.Outlined.Visibility,
+            title = "Plan",
+            subtitle = "",
+        ),
         SlashCommand(
             id = "tpl_repo_test",
             icon = Icons.Outlined.Build,
@@ -2963,6 +2989,9 @@ class ChatViewModel(
 
         when (cmd.id) {
             "memory" -> toggleMemoryEnabled()
+            // [feat/main-agent-plan-mode] /plan toggles: OFF -> ON arms the
+            // read-only gate; ON -> OFF unlocks execution ("go").
+            "plan" -> setPlanMode(!_planMode.value)
             "clear" -> _clearChatConfirmRequested.value = true
             else -> AppLogger.info(TAG, "[Slash] unrecognized id=${cmd.id} — no dispatch")
         }
@@ -3000,6 +3029,41 @@ class ChatViewModel(
                 context.getString(R.string.sysmsg_memory_writes_off)
             },
             iconKind = "memory",
+        )
+    }
+
+    /**
+     * [feat/main-agent-plan-mode] Turn the read-only planning gate on or off.
+     *
+     * Mirrors [toggleMemoryEnabled]: the flag lives in the VM, so the very
+     * next request's schema AND system prompt reflect it. Refused mid-stream
+     * on purpose — flipping the tool list under a running loop would make
+     * the assistant's next tool call fail with an error the user just
+     * caused, not the model.
+     */
+    internal fun setPlanMode(enabled: Boolean) {
+        if (enabled == _planMode.value) {
+            appendSystemInfo(
+                text = context.getString(
+                    if (enabled) R.string.sysmsg_plan_mode_on else R.string.sysmsg_plan_mode_off,
+                ),
+                iconKind = "plan",
+            )
+            return
+        }
+        if (_isStreaming.value) {
+            appendSystemInfo(
+                text = context.getString(R.string.sysmsg_plan_mode_wait_turn),
+                iconKind = "plan",
+            )
+            return
+        }
+        _planMode.value = enabled
+        appendSystemInfo(
+            text = context.getString(
+                if (enabled) R.string.sysmsg_plan_mode_on else R.string.sysmsg_plan_mode_off,
+            ),
+            iconKind = "plan",
         )
     }
 
@@ -3095,6 +3159,12 @@ class ChatViewModel(
         }
         if (name == "thinking") {
             toggleThinking()
+            return true
+        }
+        // [feat/main-agent-plan-mode] Typed aliases. "/plan go" is the
+        // explicit approval; the roster title "plan" is the first half.
+        if (name == "plan" || name == "plan go") {
+            setPlanMode(name == "plan" && !_planMode.value)
             return true
         }
         val cmd = availableSlashCommands.firstOrNull { it.title.lowercase() == name }
@@ -4596,6 +4666,29 @@ class ChatViewModel(
      * Returns true when promotion was triggered — the caller should let
      * onNewChat proceed (the slot is already freed either way).
      */
+    /**
+     * [feat/main-agent-plan-mode] The explicit "leave this chat, start a new
+     * one" boundary.
+     *
+     * Why a dedicated method and not just the VM constructor: New Chat may
+     * REUSE the current draft id when the draft slot is still occupied
+     * (ComposerDraftStore.nextDraftId returns the stored id), and
+     * ChatViewModelStore keys VMs by sessionId — so the user lands on the
+     * SAME ChatViewModel instance. `init { loadSession() }` does not run
+     * twice, and any per-VM state (plan mode, thinking level) would leak
+     * into what the user believes is a brand-new chat.
+     *
+     * Plan mode is the one flag that must not leak: a new chat silently
+     * inheriting read-only mode reads as "the agent is broken", not as "you
+     * left the gate armed". Resetting here makes "new session starts
+     * unlocked" true regardless of which entry point fired (drawer,
+     * toolbar, context-exhausted dialog) and regardless of VM reuse.
+     */
+    fun beginNewSessionFromThisChat() {
+        _planMode.value = false
+        promoteDraftIfNeeded()
+    }
+
     fun promoteDraftIfNeeded(): Boolean {
         if (!isDraft || realSessionId.isNotEmpty()) return false
         val text = _inputText.value
@@ -4831,6 +4924,10 @@ class ChatViewModel(
             _sessionTitle.value = session.title ?: "New Chat"
             _sessionCategory.value = session.category
             _memoryEnabled.value = session.memoryEnabled != 0
+            // [feat/main-agent-plan-mode] Deliberately NOT persisted: a plan
+            // belongs to the task in front of the user, and silently restoring
+            // a read-only session would look like the agent is broken.
+            _planMode.value = false
             // T239: hydrate persisted thinking-mode override. null = unset
             // (use OFF as the legacy default); non-null = explicit user
             // choice persisted across cold-start. runCatching guards against
@@ -5940,6 +6037,10 @@ class ChatViewModel(
         // Memory state — match iOS clearChat() field list one-for-one.
         _messages.value = emptyList()
         agentHistory.clear()
+        // [feat/main-agent-plan-mode] A cleared chat is a fresh start for the
+        // user; leaving the read-only gate armed would make the next message
+        // bounce off a denial they never asked for.
+        _planMode.value = false
         _error.value = null
         _cachedLatestMarker = null
         toolLoopDetector.reset()
@@ -11103,6 +11204,20 @@ class ChatViewModel(
         // bridge, which is now where checkPermission runs.
         val toolTitle = try { JSONObject(argsJson).optString("tool_title", name) } catch (_: Exception) { name }
 
+        // [feat/main-agent-plan-mode] SECOND gate. The schema filter in
+        // agentTools hides write tools, but a model can still emit a name from
+        // its prior context, a cached tool list or a provider quirk — the
+        // exact failure measured for sub-agent allowlists
+        // (SubagentAllowedTools). Plan mode is read-only research, so a
+        // leaked call must be refused HERE, before it consumes budget or
+        // touches the disk.
+        com.openminis.app.agent.PlanModeGate
+            .check(_planMode.value, name, argsJson)
+            ?.let { denial ->
+                AppLogger.warning("PlanMode", "DENIED tool=$name id=$toolId")
+                return ToolExecutionResult(denial, false, toolTitle = toolTitle)
+            }
+
         // [T-tool-approval] 主 agent 的危险命令闸门。放在预算扣减和 trace
         // 之前：被拒绝的调用不该消耗一次 tool_call 预算，也不该在 trace 里
         // 留下"执行过"的假象（它只会在 UI 上挂一条待审批）。
@@ -12690,6 +12805,14 @@ class ChatViewModel(
             rollupBytes = rollupBytes,
             rollupFragment = rollupFragment,
             recentErrorsFragment = recentErrorsFragment,
+            // [feat/main-agent-plan-mode] Read-only directive. Null when off,
+            // so the prompt stays byte-identical for every normal session
+            // and the stable prefix keeps its cache hit.
+            planModeFragment = if (_planMode.value) {
+                com.openminis.app.agent.PlanModeGate.DIRECTIVE
+            } else {
+                null
+            },
         )
     }
 

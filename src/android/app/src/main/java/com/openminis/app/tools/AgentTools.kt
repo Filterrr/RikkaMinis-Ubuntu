@@ -55,6 +55,13 @@ object AgentTools {
          * cannot see; the dispatcher ALSO refuses a forced call.
          */
         subagentEnabled: Boolean = true,
+        // [feat/main-agent-plan-mode] When true, the schema keeps ONLY the
+        // read-only research surface (see PlanModeGate.SCHEMA_TOOLS). This is
+        // the request-side half of the gate; the runtime half lives in
+        // ChatViewModel.executeTool via PlanModeGate.check(). Both must agree
+        // about the same set — the plan directive says the tools are
+        // "unavailable", so the schema must actually hide them.
+        planMode: Boolean = false,
     ): List<AgentToolDefinition> = buildList {
         add(shellExecuteDefinition())
         add(FileReadTool.definition())
@@ -129,6 +136,13 @@ object AgentTools {
             // memory tools — rolling up makes no sense when memory is off.
             add(MemoryRollupTool.agentToolDefinition())
         }
+    }.let { tools ->
+        // [feat/main-agent-plan-mode] Request-side filter. Kept OUTSIDE
+        // buildList so every existing branch above reads unchanged, and so
+        // the plan-mode set has exactly one definition (PlanModeGate).
+        // Runtime enforcement is the second gate — see PlanModeGate.check().
+        if (!planMode) tools
+        else tools.filter { com.openminis.app.agent.PlanModeGate.schemaVisible(it.name) }
     }
 
     // Aligned with iOS AIChatViewModel.swift:4982-4993

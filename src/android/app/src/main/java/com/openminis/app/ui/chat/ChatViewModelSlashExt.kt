@@ -106,6 +106,13 @@ internal fun ChatViewModel.filteredSlashCommands(): List<SlashCommand> {
                     else R.string.slash_memory_writes_off,
                 ),
             )
+            // [feat/main-agent-plan-mode] Live subtitle: the row is the only
+            // place the user sees the current state before tapping it.
+            "plan" -> cmd.copy(
+                subtitle = context.getString(
+                    if (_planMode.value) R.string.slash_plan_on else R.string.slash_plan_off,
+                ),
+            )
             "clear" -> cmd.copy(
                 subtitle = context.getString(R.string.slash_clear_subtitle),
             )
