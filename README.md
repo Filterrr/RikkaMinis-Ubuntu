@@ -44,7 +44,7 @@ RikkaMinis Ubuntu 是一个面向 **Android 的个人 AI 智能体工作台**：
   </tr>
 </table>
 
-<sub>Android 真实界面截图，采集于 2026-12-07。历史截图不代表最新版逐项验收，界面细节以当前安装版本为准。</sub>
+<sub>Android 真实界面截图。历史截图不代表最新版逐项验收，界面细节以当前安装版本为准。</sub>
 
 <details>
 <summary><b>查看瓷羽夜间设计预览</b></summary>
