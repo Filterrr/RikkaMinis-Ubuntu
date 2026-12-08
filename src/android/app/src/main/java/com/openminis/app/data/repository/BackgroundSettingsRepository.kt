@@ -2,6 +2,7 @@ package com.openminis.app.data.repository
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.openminis.app.notification.NotificationCuePolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +36,25 @@ class BackgroundSettingsRepository(context: Context) {
     fun setTaskNotificationsEnabled(value: Boolean) {
         prefs.edit().putBoolean(KEY_TASK_NOTIFICATIONS, value).apply()
         _taskNotificationsEnabled.value = value
+    }
+
+    // ── [T-notif-cue-silence] 任务完成提示方式 ──────────────────────────────
+
+    private val _cueMode = MutableStateFlow(
+        NotificationCuePolicy.parseStored(prefs.getString(KEY_CUE_MODE, null)),
+    )
+
+    /**
+     * Live 提示方式（出声 / 只振动 / 静默）。之所以要这个开关：修复前「任务完成」
+     * 的提示音走的是通知渠道的系统铃声 + app 自己 SoundPool 满幅播放的叠加，两者都
+     * 没有用户可以真正关掉的入口 —— 系统渠道静音还会被 app 每次冷启动重建渠道覆盖
+     * 回去。现在提示音只有一条路径，档位存在这里，语义见 [NotificationCuePolicy]。
+     */
+    val cueMode: StateFlow<NotificationCuePolicy.CueMode> = _cueMode.asStateFlow()
+
+    fun setCueMode(value: NotificationCuePolicy.CueMode) {
+        prefs.edit().putString(KEY_CUE_MODE, value.name).apply()
+        _cueMode.value = value
     }
 
     /**
@@ -80,6 +100,9 @@ class BackgroundSettingsRepository(context: Context) {
         private const val KEY_TASK_NOTIFICATIONS = "taskNotificationsEnabled"
         private const val DEFAULT_TASK_NOTIFICATIONS = true
         private const val KEY_BG_OVERLAY_ENABLED = "backgroundOverlayEnabled"
+        // [T-notif-cue-silence] 存的是 NotificationCuePolicy.CueMode 的 name 字符串。
+        // 读取端一律走 parseStored（带兜底），别裸 valueOf —— 加档位不能让旧数据崩。
+        private const val KEY_CUE_MODE = "notifCueMode"
         private const val KEY_BG_OVERLAY_X = "backgroundOverlayX"
         private const val KEY_BG_OVERLAY_Y = "backgroundOverlayY"
         private const val KEY_BG_OVERLAY_EDGE = "backgroundOverlayEdge"

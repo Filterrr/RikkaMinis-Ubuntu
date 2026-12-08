@@ -59,9 +59,16 @@ class NotificationOffloadHandler(private val context: Context) : NativeOffloadHa
     private fun ensureChannel() {
         if (channelCreated) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_DEFAULT)
-            )
+            // [T-notif-cue-silence] 只在渠道缺失时创建。修复前是无条件
+            // createNotificationChannel（由 companion 的 channelCreated 兜住同一进程内的
+            // 重复调用，但跨进程重启照样重建），用户在系统设置里把这条渠道改成静音/换铃声
+            // 之后会随下一次冷启动被顶回去。渠道的声音仍归系统管（IMPORTANCE_DEFAULT
+            // 自带默认提示音），只是 app 不再覆写用户的改动。
+            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_DEFAULT)
+                )
+            }
         }
         channelCreated = true
     }

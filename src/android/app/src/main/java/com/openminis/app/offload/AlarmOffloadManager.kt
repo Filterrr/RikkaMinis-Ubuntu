@@ -44,6 +44,15 @@ class AlarmOffloadManager(private val context: Context) {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // [T-notif-cue-silence] 这条路径已经基本被 T266 废弃（闹钟改由系统 Clock
+            // 统一承载），但升级前用内部 AlarmManager 排过的闹钟仍会在 AlarmManager
+            // 里存活并打到这个 receiver，所以不能撒手不管。
+            //
+            // 修复前这里是无条件 createNotificationChannel，于是用户在系统设置里把
+            // 「RikkaMinis Alarms & Timers」调成静音/无声之后，只要这个 receiver 被
+            // 触发一次就被重建回 IMPORTANCE_HIGH —— 用户原话「关了之后还有」。Android
+            // 的语义是 app 更新渠道不该覆盖用户改过的设置，所以这里只在渠道缺失时创建。
+            if (notificationManager.getNotificationChannel(CHANNEL_ID) != null) return
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 CHANNEL_NAME,
