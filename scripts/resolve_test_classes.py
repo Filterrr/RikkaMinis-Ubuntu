@@ -70,6 +70,7 @@ EXTRA_TEST_NAMES = {
     # [feat/main-agent-plan-mode] Plan gate is the MAIN agent's, pure JVM.
     "PlanModeGateTest",
     "PlanModeWiringTest",
+    "PlanModeRosterParityTest",
 }
 
 

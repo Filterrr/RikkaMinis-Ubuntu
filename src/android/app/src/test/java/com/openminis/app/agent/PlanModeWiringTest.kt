@@ -2,6 +2,8 @@ package com.openminis.app.agent
 
 import com.openminis.app.ProductionSources
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -97,5 +99,95 @@ class PlanModeWiringTest {
             "session load must reset the flag (never persisted)",
             src.contains("_planMode.value = false"),
         )
+    }
+}
+
+/*
+ * [feat/main-agent-plan-mode] The drift guard.
+ *
+ * AgentTools.makeAgentTools registers ~20 tools. PlanModeGate keeps a
+ * hardcoded allowlist; a NEW tool added to the roster but not classified
+ * here would be silently dropped from the plan-mode schema. That is usually
+ * the safe direction (fail-closed) — the real risk is the reverse: a read
+ * tool silently vanishing and the model flailing, or a write tool being
+ * assumed blocked because nobody wrote down what "blocked" means.
+ *
+ * This test makes the roster explicit: every wire name AgentTools can
+ * register must be classified. Adding a tool without deciding its plan-mode
+ * fate fails at build time, not in production.
+ */
+class PlanModeRosterParityTest {
+
+    private val CALL_SITE_WIRE_NAMES = mapOf(
+        "FileReadTool" to "file_read",
+        "FileWriteTool" to "file_write",
+        "FileEditTool" to "file_edit",
+        "ApplyPatchTool" to "apply_patch",
+        "ReadImageTool" to "read_image",
+        "MemoryRollupTool" to "memory_rollup",
+        "AgentProfiles" to "list_agents",
+        "SubagentOrchestrationTools" to "join_subagents",
+    )
+
+    /** Tools the roster can hold that plan mode never offers. */
+    private val plannedOut = setOf(
+        "file_write", "file_edit", "apply_patch", "memory_write",
+        "memory_rollup", "spawn_agent", "schedule_task", "shell_job",
+    )
+
+    private fun roster(): Set<String> {
+        val src = ProductionSources.read("tools/AgentTools.kt")
+        val fromLiteral = Regex("\\bname\\s*=\\s*\"([a-z_]+)\"")
+            .findAll(src).map { it.groupValues[1] }.toSet()
+        val fromCall = Regex("add\\((\\w+)\\.(?:definition|agentToolDefinition)\\(\\)\\)")
+            .findAll(src).map { it.groupValues[1] }.toSet()
+        val unmapped = fromCall.filter { it !in CALL_SITE_WIRE_NAMES }
+        assertTrue(
+            "definition() helper(s) $unmapped appear in AgentTools with no " +
+                "wire-name mapping in this test",
+            unmapped.isEmpty(),
+        )
+        return fromLiteral + fromCall.mapNotNull { CALL_SITE_WIRE_NAMES[it] }.toSet()
+    }
+
+    @Test
+    fun `every roster tool is classified by PlanModeGate`() {
+        val unknown = roster() - PlanModeGate.SCHEMA_TOOLS - plannedOut
+        assertTrue(
+            "new tool(s) $unknown are in AgentTools but not classified by " +
+                "PlanModeGate. Decide: SCHEMA_TOOLS (safe read-only during " +
+                "planning) or plannedOut in this test.",
+            unknown.isEmpty(),
+        )
+    }
+
+    @Test
+    fun `no tool is classified twice`() {
+        val overlap = PlanModeGate.SCHEMA_TOOLS intersect plannedOut
+        assertTrue("tool classified twice: $overlap", overlap.isEmpty())
+    }
+
+    @Test
+    fun `every schema-visible tool actually passes the runtime gate`() {
+        // The directive promises these tools; if check() refuses one, the
+        // prompt lies. Same contradiction the sub-agent contract fixed.
+        PlanModeGate.SCHEMA_TOOLS
+            .filter { it != "shell_execute" }
+            .forEach { name ->
+                assertNull(
+                    "schema advertises $name but check() refuses it",
+                    PlanModeGate.check(true, name, "{}"),
+                )
+            }
+    }
+
+    @Test
+    fun `planned-out tools are refused at runtime`() {
+        plannedOut.forEach { name ->
+            assertNotNull(
+                "$name is planned-out but check() lets it through",
+                PlanModeGate.check(true, name, "{}"),
+            )
+        }
     }
 }
