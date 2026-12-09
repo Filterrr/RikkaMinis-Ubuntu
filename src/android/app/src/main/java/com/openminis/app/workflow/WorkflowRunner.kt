@@ -87,7 +87,7 @@ class WorkflowRunner(
      * 的那一侧）做。返回 null 的条目表示"路径不可用"，直接丢掉 —— 宁可
      * 让验收少一条输入（会 FAIL/ERROR），也不能拿一个假 sha 去比对。
      */
-    private val resolveArtifacts: (List<String>) -> List<StepExecutor.Artifact> = { emptyList() },
+    private val resolveArtifacts: suspend (List<String>) -> List<StepExecutor.Artifact> = { emptyList() },
     /** 默认判定：直接对受管根跑引擎。调用方可覆盖（例如换成 manifest 读取）。 */
     private val checkRunner: (List<AcceptanceEngine.Check>, AcceptanceEngine.Reader) -> AcceptanceEngine.Report =
         { checks, reader ->
@@ -103,6 +103,11 @@ class WorkflowRunner(
         val report: AcceptanceEngine.Report?,
         val subagentRunId: String?,
         val error: String?,
+        /**
+         * [P4-workflow-fix] 本次 attempt 实际产出并登记过的产物（路径 + sha）。
+         * 调用方用它落 `output_manifest_json`，也用来回答"这一步产出了什么"。
+         */
+        val artifacts: List<StepExecutor.Artifact> = emptyList(),
     ) {
         fun toOutcome() = WorkflowModel.StepOutcome(step.id, execution, acceptance)
     }
@@ -156,6 +161,13 @@ class WorkflowRunner(
             )
         }
         // 执行跑完了 —— 现在才轮到验收。没有检查 = NOT_RUN（不是 PASS）。
+        // [P4-workflow-fix] 先把本次产物解析出来（算 sha / 落 blob 由调用方做），
+        // 无论这一步有没有配检查都要落清单：用户问的是"跑出了什么"。
+        val resolved = result.artifacts.map { declared ->
+            if (declared.sha256.isNotBlank()) declared
+            else resolveArtifacts(listOf(declared.relPath)).firstOrNull()
+                ?: StepExecutor.Artifact(declared.relPath, "", 0L)
+        }.filter { it.sha256.isNotBlank() }
         if (step.checks.isEmpty()) {
             return StepRun(
                 step = step,
@@ -164,19 +176,13 @@ class WorkflowRunner(
                 report = null,
                 subagentRunId = result.subagentRunId,
                 error = null,
+                artifacts = resolved,
             )
         }
         // [P4-workflow-fix] 验收读**本次 attempt 登记的产物**，不是"当前磁盘
         // 上随便一个同名文件"。执行器回报的 artifacts 带 sha+size，reader 优先
         // 按 sha 从 blob 取内容；取不到才退回按路径读（且仍走路径策略）。
         // 这样重跑、别的 attempt、外部写同名文件都不会让检查误判 PASS。
-        // 执行器给的是相对路径；这里补齐 sha/size（并确保内容进了 blob）。
-        // 已经带 sha 的条目原样保留，避免重复哈希。
-        val resolved = result.artifacts.map { declared ->
-            if (declared.sha256.isNotBlank()) declared
-            else resolveArtifacts(listOf(declared.relPath)).firstOrNull()
-                ?: StepExecutor.Artifact(declared.relPath, "", 0L)
-        }.filter { it.sha256.isNotBlank() }
         val manifest = resolved.associateBy { it.relPath }
         val defaultReader = AcceptanceEngine.Reader { rel ->
             com.openminis.app.artifacts.ArtifactPathPolicy
@@ -200,6 +206,7 @@ class WorkflowRunner(
             report = report,
             subagentRunId = result.subagentRunId,
             error = null,
+            artifacts = resolved,
         )
     }
 

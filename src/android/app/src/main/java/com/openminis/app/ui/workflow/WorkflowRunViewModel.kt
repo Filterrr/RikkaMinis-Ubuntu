@@ -405,14 +405,14 @@ class WorkflowRunViewModel(
                 _state.value = _state.value.copy(busy = false, error = "模板定义不可用")
                 return@launch
             }
-            val outcomes = _state.value.steps.map {
+            val stepOutcomes = _state.value.steps.map {
                 WorkflowModel.StepOutcome(it.step.id, it.execution, it.acceptance)
             }
             val approved = _state.value.steps
                 .filter { it.step.manual && it.execution == WorkflowModel.RunState.SUCCEEDED }
                 .map { it.step.id }
                 .toSet()
-            val step = when (val next = WorkflowModel.advance(definition, outcomes, approved)) {
+            val step = when (val next = WorkflowModel.advance(definition, stepOutcomes, approved)) {
                 is WorkflowModel.Advance.Next -> next.step
                 is WorkflowModel.Advance.WaitUser -> {
                     _state.value = _state.value.copy(busy = false, message = "这一步需要你确认")
@@ -485,7 +485,9 @@ class WorkflowRunViewModel(
                             ?: return@mapNotNull null
                         val sha = runCatching { blobs.sha256(file) }.getOrNull()
                             ?: return@mapNotNull null
-                        runCatching {
+                        // 登记失败不影响本次验收输入：sha 已经算出来了，
+                        // 少一条成果记录比让整步失败要好。
+                        try {
                             repo.recordRegisteredPath(
                                 sessionId = run.ownerSessionId,
                                 projectId = run.projectId,
@@ -494,6 +496,10 @@ class WorkflowRunViewModel(
                                 file = file,
                                 runId = runId,
                             )
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            AppLogger.warning(TAG, "artifact register failed for $rel: ${e.message}")
                         }
                         StepExecutor.Artifact(rel, sha, file.length())
                     }

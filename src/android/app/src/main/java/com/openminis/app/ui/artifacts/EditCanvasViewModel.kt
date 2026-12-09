@@ -154,12 +154,13 @@ class EditCanvasViewModel(
             //  - Saved     真的写进磁盘了 → 可以 reload 换新 base
             //  - Refused   策略拒绝/冲突（草稿要留着）→ 绝不能 reload
             //  - Failed    异常 → 报错，草稿留着
-            val outcome = runCatching {
+            val result = try {
                 withContext(Dispatchers.IO) { saveNow(current, artifact) }
-            }
-            val result = outcome.getOrElse {
-                AppLogger.warning(TAG, "edit save failed: ${it.message}")
-                SaveOutcome.Failed(it.message ?: "保存失败")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.warning(TAG, "edit save failed: ${e.message}")
+                SaveOutcome.Failed(e.message ?: "保存失败")
             }
             _state.value = when (result) {
                 is SaveOutcome.Saved -> _state.value.copy(
@@ -196,7 +197,7 @@ class EditCanvasViewModel(
         data class Failed(val message: String) : SaveOutcome
     }
 
-    private fun saveNow(current: UiState, artifact: ArtifactEntity): SaveOutcome {
+    private suspend fun saveNow(current: UiState, artifact: ArtifactEntity): SaveOutcome {
         val root = center.workspaceRoot(sessionId)
         val file = ArtifactPathPolicy.resolveWithin(root, artifact.relPath)
             ?: return SaveOutcome.Refused("路径不安全（越界/链接/目录），拒绝写入")
@@ -230,7 +231,8 @@ class EditCanvasViewModel(
         // 保存也是一次内容写入：登记成新版本（不覆盖历史）。
         // 登记失败不能反噬"已经写成功"这个事实 —— 否则用户会以为没保存，
         // 再点一次就是重复写。
-        val recorded = runCatching {
+        var recordError: String? = null
+        try {
             ArtifactRepository(
                 db.artifactDao(),
                 ArtifactBlobStore(ArtifactRecorder.blobRoot(context.applicationContext)),
@@ -244,12 +246,16 @@ class EditCanvasViewModel(
                 runId = null,
                 source = com.openminis.app.artifacts.ArtifactSource.USER_EDIT,
             )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            recordError = e.message ?: "未知错误"
         }
-        return if (recorded.isSuccess) {
+        return if (recordError == null) {
             SaveOutcome.Saved("已保存（新版本已登记）")
         } else {
-            AppLogger.warning(TAG, "version record failed after save: ${recorded.exceptionOrNull()?.message}")
-            SaveOutcome.Saved("已保存（版本记录失败：${recorded.exceptionOrNull()?.message ?: "未知错误"}）")
+            AppLogger.warning(TAG, "version record failed after save: $recordError")
+            SaveOutcome.Saved("已保存（版本记录失败：$recordError）")
         }
     }
 
