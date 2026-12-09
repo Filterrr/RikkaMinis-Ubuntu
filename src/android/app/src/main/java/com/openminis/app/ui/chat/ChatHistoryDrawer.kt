@@ -847,8 +847,6 @@ private fun DrawerSectionHeader(period: DatePeriod, count: Int) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
 /**
  * [P2-project-space-fix] 抽屉里的文字+图标快捷入口。
  *
@@ -883,6 +881,8 @@ private fun DrawerShortcut(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 private fun DrawerSessionRow(
     session: ChatSessionEntity,
     selected: Boolean,
