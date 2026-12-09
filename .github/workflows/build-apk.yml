@@ -22,29 +22,92 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    # Needed by the "Publish to Releases" step to create/update a GitHub Release
-    # and upload the APK asset. Everything else here only reads the repo.
+  # ────────────────────────────────────────────────────────────────────────
+  # job 1/4 — static gates. Pure Python, no toolchain (~60s measured).
+  #
+  # [ci/speed] This used to be the first step of the single build job, which
+  # bought "a gate failure costs ~3 minutes, not ~12". That ordering is given
+  # up here on purpose: the static gates have been green run after run, so the
+  # common case paid their full 178s as pure latency in front of everything
+  # else. In the job split they run BESIDE the two heavy jobs instead.
+  # If gate failures ever become frequent again, the revert is: fold this job
+  # back to the head of build-apk's steps.
+  # ────────────────────────────────────────────────────────────────────────
+  scan-gate:
+    runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      contents: read
     steps:
-      # deps/proot is a git submodule — the proot sandbox engine source. This
-      # workflow builds the sandbox binary from source (see the "Build proot
-      # from source" step), so the submodule must be checked out.
       - name: Checkout Code
         uses: actions/checkout@v7
-        with:
-          submodules: recursive
 
       # Pre-build static scan gate: four-way sync, i18n orphan keys, bare
       # valueOf. Fails the build early on structural data-loss bugs that the
-      # compiler cannot catch. Runs before JDK/SDK setup — pure Python, no
-      # toolchain needed.
+      # compiler cannot catch. Pure Python — this job needs no toolchain, which
+      # is why it is the cheapest of the four and always finishes first.
       - name: Run pre-build scan gate
         run: |
           python3 --version || (echo "::error::python3 is required for the scan gate" && exit 1)
           sh scripts/scan/scan.sh
+
+          # Scanner self-test — same fixture ground truth as scan-gate.yml:
+          # assert the scanners still catch what they claim to catch before
+          # this build stamps its artifacts green.
+          #
+          # [ci/speed] Measured on run 41367085524: this step is 182s, of which
+          # 121s is test_scan.py and 63s is the static gates. The fixtures only
+          # re-prove the SCANNERS; a scanner can lose teeth only if
+          # scripts/scan/** moved in this push, and on every other push the
+          # gates above have already run over this exact tree. So: run the
+          # fixtures when the scanners changed, skip otherwise.
+          #
+          # Fail OPEN — if the base commit cannot be resolved for any reason
+          # (workflow_dispatch, force-push, gc'd object, surprise API shape) we
+          # run the fixtures. "Self-test silently skipped" must never be the
+          # reason a toothless scanner ships.
+          #
+          # Base resolution order: push event → github.event.before (authoritative
+          # push range); anything else (workflow_dispatch, branch builds) →
+          # origin/main, i.e. "did this branch touch the scanners?". Both
+          # missing → run the fixtures.
+          BASE="${{ github.event.before }}"
+          if [ -z "$BASE" ]; then
+            git fetch --depth=1 --no-tags origin +main:refs/remotes/origin/main >/dev/null 2>&1 || true
+            BASE="$(git rev-parse --verify -q 'refs/remotes/origin/main^{commit}' || true)"
+          fi
+          if [ -n "$BASE" ] && ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            git fetch --depth=1 --no-tags origin "$BASE" >/dev/null 2>&1 || true
+          fi
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "::notice::base commit not resolvable — running the fixture self-test unconditionally"
+            python3 scripts/scan/test_scan.py --jobs 4
+            exit 0
+          fi
+          echo "scan-gate base=$BASE head=${{ github.sha }}"
+          CHANGED="$(git diff --name-only "$BASE" "${{ github.sha }}" -- scripts/scan 2>&1)" || CHANGED="GIT_DIFF_FAILED"
+          if [ "$CHANGED" = "GIT_DIFF_FAILED" ] || [ -n "$CHANGED" ]; then
+            echo "::notice::scanners moved in this push (or the diff was unreadable) — running the fixture self-test"
+            printf '%s\n' "$CHANGED"
+            python3 scripts/scan/test_scan.py --jobs 4
+          else
+            echo "::notice::scripts/scan/** untouched in this push — skipping the fixture self-test (~121s); scan.sh ran the whole gate suite over this tree"
+          fi
+
+  # ────────────────────────────────────────────────────────────────────────
+  # job 2/4 — JVM unit tests + instrumented-test compilation.
+  #
+  # No NDK here, and that is a measured claim: `testReleaseUnitTest` never
+  # traverses mergeReleaseNativeLibs (in the step log of run 41367085524 that
+  # task appears only under assembleRelease), so the 27s NDK install and the
+  # three native builds belong to job 3 alone.
+  # ────────────────────────────────────────────────────────────────────────
+  unit-tests:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -56,14 +119,99 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
-          # Google pulled the deprecated `tools` package from the SDK repo
-          # (2026-09): the action's DEFAULT install list still references it
-          # and now dies with "Failed to find package 'tools'" — every build
-          # breaks at this step regardless of branch. Install only what the
-          # build still needs beyond what the action already provisioned
-          # (it places a modern cmdline-tools itself — that IS the sdkmanager
-          # running these installs); AGP fetches platforms/build-tools on
-          # demand and the NDK step below drives sdkmanager directly.
+          # [T-ci-sdk-tools-deprecation] The action's default is
+          # `tools platform-tools`, but Google stopped serving the deprecated
+          # `tools` package on 2026-09-15 — sdkmanager now exits with
+          # "Warning: Failed to find package 'tools'" (measured: CI run #1532,
+          # 2026-09-15; upstream issue android-actions/setup-android#537).
+          # We never needed `tools`; request only what the build uses.
+          packages: 'platform-tools'
+
+      # build.gradle.kts wires `stageDebugSkillAssets` into every debug asset
+      # merge. The script is `onlyIf { script.exists() }`, but it reads
+      # .claude/skills/debug-server/ which is private and absent from this
+      # public mirror — create it so the Exec task has an input dir.
+      #
+      # The Anthropic OAuth identifier prompt is private for the same reason.
+      # Unit tests need only a non-empty deterministic value; they never assert
+      # or ship this placeholder. Production OAuth builds must still provide the
+      # real private value via app/provider-customization.properties.
+      #
+      # [ci/speed] Duplicated verbatim in the build-apk job — jobs do not share
+      # a workspace and this is five lines. A composite action would hide which
+      # job needs what; keep the two copies in sync instead (same reason the
+      # scan gate treats duplicated statements as debt).
+      - name: Stub missing private inputs
+        run: |
+          mkdir -p .claude/skills/debug-server
+          cat > src/android/app/provider-customization.properties <<'EOF'
+          ANTHROPIC_OAUTH_IDENTIFIER_PROMPT=CI_TEST_IDENTIFIER_PROMPT_NOT_FOR_PRODUCTION
+          EOF
+
+      # JVM unit tests — the full suite. The test backlog that used to force a
+      # scoped filter here is cleared:
+      #   - OpenAIProviderTest: 11 failures were stale non-streaming mock
+      #     contracts (sendMessage has always streamed internally); tests now
+      #     speak SSE. (commit "test: align OpenAIProviderTest with the
+      #     always-streaming contract")
+      #   - TerminalSanitizerTest: 4 failures were real bugs — the CR fold only
+      #     kept the last segment instead of proper column-overwrite semantics,
+      #     and a final trim() destroyed meaningful leading/trailing whitespace
+      #     (progress bars). Fixed in the implementation.
+      #   - AnthropicProviderTest: 24 failures shared one root cause — the OAuth
+      #     identifier prompt getter threw when BuildConfig was empty. The stub
+      #     step above makes it non-empty, so they pass again.
+      # If any suite is red, the build fails — no silent scoping.
+      - name: Run unit tests (full suite)
+        run: |
+          cd src/android
+          ./gradlew testReleaseUnitTest --stacktrace
+
+      # Compile instrumented (on-device) tests — they require a real device
+      # to run, so CI only validates compilation. The task assembles the
+      # debug test APK (including the ui-test-manifest dependency) and
+      # catches syntax/type errors in the androidTest sources.
+      - name: Compile instrumented tests (compile-time gate)
+        run: |
+          cd src/android
+          ./gradlew compileDebugAndroidTestKotlin --stacktrace
+
+  # ────────────────────────────────────────────────────────────────────────
+  # job 3/4 — release APK: native builds, R8, signing, post-build verification.
+  #
+  # This is the only job that needs the deps/proot submodule, the NDK and the
+  # signing secrets, so it is also the only job granted nothing but read (the
+  # write token lives in job 4).
+  # ────────────────────────────────────────────────────────────────────────
+  build-apk:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      # deps/proot is a git submodule — the proot sandbox engine source. This
+      # workflow builds the sandbox binary from source (see the "Build proot
+      # from source" step below), so the submodule must be checked out.
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          # [T-ci-sdk-tools-deprecation] The action's default is
+          # `tools platform-tools`, but Google stopped serving the deprecated
+          # `tools` package on 2026-09-15 — sdkmanager now exits with
+          # "Warning: Failed to find package 'tools'" (measured: CI run #1532,
+          # 2026-09-15; upstream issue android-actions/setup-android#537).
+          # We never needed `tools`; request only what the build uses.
           packages: 'platform-tools'
 
       # Build the proot sandbox engine from source: deps/proot (submodule) +
@@ -76,33 +224,36 @@ jobs:
           sdkmanager "ndk;28.0.12433566" > /dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.0.12433566" >> "$GITHUB_ENV"
 
+      # Exercise the production fake_id0 handlers on the runner as well as
+      # compiling the actual Android/arm64 binary below. The ID-width test
+      # covers legacy 16-bit ABI calls versus 32-bit uid_t calls and an ID
+      # above 65535; returning to unconditional 16-bit writes must fail here.
+      - name: Test PRoot getresuid and getresgid ID widths
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libtalloc-dev
+          OUT="$RUNNER_TEMP/fake-id0-width-test" \
+          LOG="$RUNNER_TEMP/fake-id0-width-test.log" \
+            sh deps/proot/tests/run_fake_id0_getresuid_width_test.sh
+
+      # Run native behaviour on the untraced Linux runner, not inside a
+      # nested PRoot: failed rename, same-inode rename, getdents types and
+      # legacy on-disk links must work before the Android binary is built.
+      - name: Test PRoot link2symlink data integrity
+        run: |
+          sudo apt-get install -y --no-install-recommends clang lld
+          sh deps/proot/tests/l2s/run_l2s_handler_test.sh
+          python3 deps/proot/tests/l2s/run_l2s_handler_mutations.py
+          python3 deps/proot/tests/probe/l2s_wiring_check.py
+          python3 deps/proot/tests/probe/l2s_mutation_check.py
+          # Retain the synthetic native build briefly for the history delegate replay.
+          set -o pipefail
+          KEEP=1 nice -n 10 sh deps/proot/tests/run_link2symlink_regression_test.sh | tee "$RUNNER_TEMP/history-proot-build.log"
+          sudo apt-get install -y --no-install-recommends busybox-static
+          python3 scripts/diag/history_delegate_e2e.py "$RUNNER_TEMP/history-proot-build.log"
+
       - name: Build proot from source
         run: ./deps/build_proot.sh clean
-
-      # [backup-upstream-1.14] Build rclone.aar (gomobile binding) into
-      # app/libs/ — the backup feature's remote destinations (SMB / WebDAV /
-      # SFTP / S3 / FTP). Needs the Go toolchain (setup-go below) and the NDK
-      # installed by the step above (ANDROID_NDK_HOME is exported there).
-      # gomobile bind output is deterministic per source tree; cache via
-      # setup-go's module cache. If the build fails the APK loses remote
-      # backup destinations only — keep going is NOT set: a broken rclone build
-      # must fail loudly, not ship a half-featured backup screen.
-      - name: Set up Go (rclone aar toolchain)
-        uses: actions/setup-go@v6
-        with:
-          # gomobile@latest (x/mobile) requires go >= 1.26 — pin a current
-          # toolchain, not the older 1.23 LTS.
-          go-version: '1.26'
-
-      - name: Build rclone aar (backup remote destinations)
-        run: |
-          export PATH="$PATH:$(go env GOPATH)/bin"
-          command -v gomobile >/dev/null || go install golang.org/x/mobile/cmd/gomobile@latest
-          gomobile init 2>/dev/null || true
-          ./deps/build_rclone_android.sh
-          mkdir -p src/android/app/libs
-          cp deps/build/rclone/rclone.aar src/android/app/libs/rclone.aar
-          ls -la src/android/app/libs/
 
       # ExternalNativeBuild (CMake) is disabled in-build: proot is built by
       # build_proot.sh above (a W^X prebuilt), and enabling CMake would
@@ -112,6 +263,36 @@ jobs:
       # the APK. Same NDK r28 toolchain as build_proot.sh.
       - name: Rebuild crash handler native lib from source
         run: ./deps/build_crash_handler.sh
+
+      # Same reasoning as crash_handler above, plus a package-rename constraint:
+      # JNI symbol names are derived from the Kotlin host class's fully
+      # qualified name. The vendored libjieba_jni.so carried
+      # Java_com_openminis_app_shared_JiebaEngine_*; after the package rename
+      # the Kotlin side looks for Java_com_rikkaminis_app_*, so the binary MUST
+      # be rebuilt from cpp/jieba_jni.cpp or the first Chinese-segmentation
+      # call throws UnsatisfiedLinkError.
+      - name: Rebuild jieba native lib from source
+        run: ./deps/build_jieba.sh
+
+      # Hard gate: the vendored/ rebuilt .so symbols must match the Kotlin
+      # package. Catches a stale binary after any future package rename or
+      # upstream fusion that brings back the old name.
+      - name: Verify JNI symbols match package
+        run: |
+          cd src/android/app/src/main/jniLibs/arm64-v8a
+          fail=0
+          for so in libjieba_jni.so libminis_crash_handler.so; do
+            if ! strings "$so" | grep -q "Java_com_rikkaminis_app_"; then
+              echo "::error::$so has no Java_com_rikkaminis_app_* symbols (stale binary?)"
+              fail=1
+            fi
+            if strings "$so" | grep -q "Java_com_openminis_app_"; then
+              echo "::error::$so still exports Java_com_openminis_app_* symbols"
+              fail=1
+            fi
+            echo "$so: $(strings "$so" | grep -c 'Java_com_rikkaminis_app_') new symbols"
+          done
+          exit $fail
 
       # build.gradle.kts wires `stageDebugSkillAssets` into every debug asset
       # merge. The script is `onlyIf { script.exists() }`, but it reads
@@ -129,57 +310,45 @@ jobs:
           ANTHROPIC_OAUTH_IDENTIFIER_PROMPT=CI_TEST_IDENTIFIER_PROMPT_NOT_FOR_PRODUCTION
           EOF
 
-      # Fixed signing key, so every CI build installs OVER the previous one
-      # instead of forcing an uninstall/reinstall.
-      # SHA-256: FC:0C:40:0D:B7:7E:C1:81:A3:35:18:C2:E8:13:6A:AE:
-      #          1A:3F:6C:79:4A:1A:A7:9F:DB:67:63:8F:C6:B1:61:13
-      #
-      # Do NOT write this to `~/.android/`: actions/checkout temporarily
-      # overrides HOME, so `~` here is a per-run temp dir that Gradle does not
-      # read back. It would silently fall back to generating a throwaway debug
-      # key, and the published APK would fail to install as an upgrade.
-      # Write to a fixed absolute path and point Gradle at it explicitly.
-      # Restore signing keystore. [audit-RC6] SIGNING-IDENTITY RISK: the release
-      # build is signed with the DEBUG keystore — alias `androiddebugkey`,
-      # store/key password `android`, and the key material shipped as the
-      # DEBUG_KEYSTORE_B64 secret. These are PUBLIC, well-known constants (the
-      # AOSP debug key format + the debug keystore is reproducible/guessable),
-      # so the resulting signature proves NOTHING about authorship: anyone can
-      # rebuild and re-sign an APK with the same identity. This is a deliberate
-      # trade-off so every CI build installs OVER the previous one without
-      # uninstall/reinstall, at the cost of NO origin trust. It also means a
-      # forged "RikkaMinis" APK signed with this same key would pass as a valid
-      # upgrade. [audit-RC6] Hard gate: production releases MUST use an
-      # independent, non-public release keystore (unique alias, non-trivial
-      # password, held privately) rather than the debug identity. TODO
-      # (separate follow-up): provision a dedicated release keystore and swap
-      # buildTypes.release.signingConfig off `debug` in build.gradle.kts.
-      # Until then, keep DEBUG_KEYSTORE_B64 set (gate below) and verify the APK
-      # digest post-build so at least the asset is byte-deterministic.
-      - name: Restore signing keystore
+      # [signing-rotate 2026-10-27] Release signing identity.
+      # The keystore is a private credential and lives ONLY in repository
+      # secrets — never in the repo (see backlog §43-11). Restore it to
+      # RUNNER_TEMP so it cannot leak into the workspace or an artifact.
+      # Do NOT write it to `~/.android/`: actions/checkout temporarily
+      # overrides HOME, so `~` is a per-run temp dir Gradle does not read back;
+      # AGP would silently generate a throwaway debug key and the published
+      # APK would fail to install as an upgrade.
+      - name: Restore release signing keystore
         env:
-          KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "::error::DEBUG_KEYSTORE_B64 secret is not set. Builds would get a" \
-                 "random throwaway signing key and could not be installed as an upgrade."
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Release signing secrets are incomplete (RELEASE_KEYSTORE_B64 / RELEASE_STORE_PASSWORD / RELEASE_KEY_ALIAS / RELEASE_KEY_PASSWORD). Refusing to build: the release APK would otherwise fall back to the debug identity."
             exit 1
           fi
-          # RUNNER_TEMP, not the workspace: a keystore is a credential and must
-          # never risk ending up in a commit or an uploaded artifact.
-          KEYSTORE_PATH="$RUNNER_TEMP/ci-signing.keystore"
+          echo "::add-mask::$STORE_PASSWORD"
+          echo "::add-mask::$KEY_PASSWORD"
+          KEYSTORE_PATH="$RUNNER_TEMP/release-signing.keystore"
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_PATH"
-          echo "MINIS_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-          keytool -list -v \
-            -keystore "$KEYSTORE_PATH" \
-            -storepass android -alias androiddebugkey \
-            | grep -E 'SHA256:|Valid from'
-          # Record the expected certificate digest so the post-build check can
-          # prove the APK was actually signed with THIS key. Derived from the
-          # keystore rather than hardcoded, so rotating the key needs no edit.
+          chmod 600 "$KEYSTORE_PATH"
+          {
+            echo "MINIS_RELEASE_KEYSTORE_PATH=$KEYSTORE_PATH"
+            echo "MINIS_RELEASE_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "MINIS_RELEASE_KEY_ALIAS=$KEY_ALIAS"
+            echo "MINIS_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" \
+            | grep -E 'Alias name|SHA256:|Valid from'
+          # Expected certificate digest, derived from the keystore so rotating
+          # the key needs no edit here. The post-build step compares the APK's
+          # signer digest against it.
           EXPECTED_FP=$(
             keytool -exportcert -keystore "$KEYSTORE_PATH" \
-              -storepass android -alias androiddebugkey 2>/dev/null \
+              -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" 2>/dev/null \
               | sha256sum | cut -d' ' -f1
           )
           echo "MINIS_EXPECTED_CERT_SHA256=$EXPECTED_FP" >> "$GITHUB_ENV"
@@ -198,11 +367,17 @@ jobs:
           # execs it — fatal on Android because those dirs are mounted noexec
           # (dead terminal, status=1, no output). Missing loader => broken APK.
           test -s jniLibs/arm64-v8a/libproot-loader.so
-          test -s assets/proot-aarch64
-          test -s assets/ubuntu-base.tar.gz
-          test -s assets/deb-offline/ca-certificates_20240203_all.deb
-          test -s assets/deb-offline/openssl_3.0.13-0ubuntu3_arm64.deb
-          test -s assets/deb-offline/libssl3t64_3.0.13-0ubuntu3_arm64.deb
+          # [apk-size 2026-11-29] assets/proot-aarch64 must NOT exist. It was a
+          # byte-identical copy of libproot.so stored uncompressed (~322 KB of
+          # dead weight per APK); the runtime only executes
+          # nativeLibraryDir/libproot.so. A stale copy in a working tree would
+          # be packaged silently, so its absence is now a build-time assertion
+          # instead of a file-existence check.
+          if [ -e assets/proot-aarch64 ]; then
+            echo "::error::assets/proot-aarch64 is back — it duplicates libproot.so and adds ~322 KB to the APK."
+            exit 1
+          fi
+          test -s assets/alpine-minirootfs.tar
           echo "7f454c46" > /tmp/elf_magic
           for so in jniLibs/arm64-v8a/*.so; do
             magic=$(head -c 4 "$so" | od -A n -t x1 | tr -d ' \n')
@@ -225,15 +400,20 @@ jobs:
       #   - MINIS_VERSION_CODE: base 220_000_000 + workflow run number —
       #     monotonically increasing, so every published build is
       #     upgrade-installable over the previous one AND distinguishable.
-      #   - MINIS_VERSION_NAME_SUFFIX: "-beta.<run>" so sideloaders can tell
-      #     builds apart from the version shown in the app's About page.
+      #   - MINIS_VERSION_NAME_SUFFIX: "+<run>" (build metadata). 1.0.0 is the
+      #     stable release line, so the per-build number must NOT be a
+      #     prerelease identifier — "-beta.<run>" made every published build a
+      #     prerelease version, which semver ranks BELOW the plain release and
+      #     which used to sort above it in our own comparator. Build metadata
+      #     is ignored by version precedence, so sideloaders can still tell
+      #     builds apart from the About page while the version stays 1.0.0.
       # Local builds keep the hardcoded 22 / "1.0.0".
       - name: Inject build version
         run: |
           VC=$((220000000 + GITHUB_RUN_NUMBER))
           echo "MINIS_VERSION_CODE=$VC" >> "$GITHUB_ENV"
-          echo "MINIS_VERSION_NAME_SUFFIX=-beta.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
-          echo "versionCode=$VC  versionNameSuffix=-beta.$GITHUB_RUN_NUMBER"
+          echo "MINIS_VERSION_NAME_SUFFIX=+$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "versionCode=$VC  versionNameSuffix=+$GITHUB_RUN_NUMBER"
 
       # JVM unit tests — the full suite. The test backlog that used to force a
       # scoped filter here is cleared:
@@ -248,49 +428,34 @@ jobs:
       #   - AnthropicProviderTest: 24 failures shared one root cause — the OAuth
       #     identifier prompt getter threw when BuildConfig was empty. The stub
       #     step above makes it non-empty, so they pass again.
-      # If any suite is red, the build fails — no silent scoping.
-      - name: Run unit tests (full suite)
-        run: |
-          cd src/android
-          ./gradlew testReleaseUnitTest --stacktrace
-
-      # T9 report-only perf gate — executes inside the unit suite above
-      # (PerfBaselineGateTest: aggregate baseline JSONL, emit report,
-      # enforce P95>15% regression only when PERF_GATE_ENFORCE=true and a
-      # baseline.snapshot.json is committed). This step only surfaces the
-      # verdict; the actual gating happens in the test suite. Phase 2
-      # (enforced) flips on once real-device baseline data is committed —
-      # see docs/stability/perf-baseline/README.md.
-      - name: T9 perf gate verdict (report-only)
-        run: |
-          SUMMARY=src/android/app/build/reports/perf-gate/gate-summary.txt
-          if [ -f "$SUMMARY" ]; then
-            echo "::group::T9 perf gate"
-            cat "$SUMMARY"
-            echo "::endgroup::"
-          else
-            echo "::warning::T9 perf gate summary not found — check the unit-test step output for PerfBaselineGateTest"
-          fi
-
-      # Compile instrumented (on-device) tests — they require a real device
-      # to run, so CI only validates compilation. The task assembles the
-      # debug test APK (including the ui-test-manifest dependency) and
-      # catches syntax/type errors in the androidTest sources.
-      - name: Compile instrumented tests (compile-time gate)
-        run: |
-          cd src/android
-          ./gradlew compileDebugAndroidTestKotlin --stacktrace
-
       # Force a fresh build: AGP keeps a `cache: gradle` (actions/setup-java)
       # that can restore stale native/CMake output, silently shipping an OLD
       # .so. Tier 0 caught exactly this — the crash-handler .so in the APK
-      # predated the code change. clean + drop .cxx so cpp changes actually
-      # get recompiled from source.
+      # predated the code change. clean so cpp changes actually get recompiled
+      # from source.
+      #
+      # [ci/speed] On a fresh hosted runner there is no build/ dir at all, so
+      # today this is a ~7s no-op. It stays because it is the single thing
+      # standing between a future build-dir cache and a silently stale .so —
+      # seven seconds to keep a guard that already caught a real regression.
       - name: Clean native build (cpp freshness)
         run: |
           cd src/android
           ./gradlew clean --stacktrace
-
+      # [ci/attribution 2026-11-24] Which machine class this build landed on.
+      #
+      # `:app:minifyReleaseWithR8` is 60-67% of this job's wall clock and varied
+      # 390s-731s across runs of the same tree. The first heap A/B (branch
+      # ci/r8-probe-1124) produced two runs on Xeon 6975P-C and one on AMD
+      # EPYC 7763, and the EPYC one could not be compared to the others at all.
+      # Without a CPU fingerprint a slow build cannot be told apart from a
+      # heavier one, or from a slower machine. Costs well under a second.
+      - name: Record runner CPU
+        run: |
+          nproc
+          lscpu | grep -E 'Model name|CPU\(s\):|CPU max MHz|MHz' || true
+          grep MemTotal /proc/meminfo || true
+          grep -n 'org.gradle.jvmargs' src/android/gradle.properties || true
       - name: Build APK with Gradle
         run: |
           cd src/android
@@ -313,7 +478,7 @@ jobs:
           echo "expected=$EXPECTED"
           echo "actual  =$ACTUAL"
           if [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
-            echo "::error::APK is NOT signed with the DEBUG_KEYSTORE_B64 key." \
+            echo "::error::APK is NOT signed with the configured release keystore." \
                  "It would fail to install over an existing build."
             exit 1
           fi
@@ -325,7 +490,12 @@ jobs:
         run: |
           APK=src/android/app/build/outputs/apk/release/app-release.apk
           ls -la "$APK"
-          unzip -l "$APK" | grep -E 'libproot\.so|proot-aarch64|ubuntu-base|ca-certificates_20240203'
+          unzip -l "$APK" | grep -E 'libproot\.so|alpine-minirootfs'
+          # The retired duplicate must not reappear inside the artifact either.
+          if unzip -l "$APK" | grep -q 'assets/proot-aarch64'; then
+            echo "::error::APK contains the retired assets/proot-aarch64 duplicate (~322 KB dead weight)."
+            exit 1
+          fi
           EXPECTED=$(sha256sum src/android/app/src/main/jniLibs/arm64-v8a/libproot.so | cut -d' ' -f1)
           unzip -p "$APK" lib/arm64-v8a/libproot.so > /tmp/apk_libproot.so
           ACTUAL=$(sha256sum /tmp/apk_libproot.so | cut -d' ' -f1)
@@ -337,12 +507,168 @@ jobs:
           fi
           echo "libproot.so matches the source-built binary."
 
+          # Debug-code release hygiene: debug/ lives in src/main, so the APK
+          # must NOT contain any debug-only marker string. This is the exact
+          # property that matters — a -keep rule, a minify disable, or a new
+          # BuildConfig.DEBUG-less entry point would ship the token-free
+          # loopback debug JSON-RPC (127.0.0.1:5321) to users with no other
+          # gate noticing. Verified on the BUILT artifact, not the source.
+          python3 scripts/scan/debug_leak_guard.py apk "$APK"
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v7
         with:
           name: RikkaMinis-apk
           path: src/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+  # ────────────────────────────────────────────────────────────────────────
+  # job 4/5 — Android Lint (debug variant).
+  #
+  # WHY IT DID NOT EXIST BEFORE: `lint { checkReleaseBuilds = false }` in
+  # app/build.gradle.kts carried a comment claiming "debug-build lint coverage
+  # is unaffected". It was false and had never been tested — no CI job ran lint
+  # at all. Measured 2026-11-13 over three probe rounds (runs 43406670614 /
+  # 43408220558 / 43409353597):
+  #   * bare `:app:lintDebug` crashes with IncompatibleClassChangeError in all
+  #     three analyze tasks;
+  #   * `-Pandroid.lint.useK2Uast=false` does not help;
+  #   * `-Pandroid.experimental.lint.version=8.9.0` (AGP-style numbering, i.e.
+  #     lint 31.9.0) runs clean. That override is what makes this job possible.
+  #
+  # Gating model: lint-baseline.xml records the 522 issues the tree already
+  # had, so this job fails ONLY on findings introduced after the baseline.
+  # Style-only families (UseKtx / AutoboxingStateCreation / PluralsCandidate /
+  # Typography*) are disabled in build.gradle.kts — 340+ warnings with zero
+  # correctness value would drown the signal.
+  #
+  # Parallel to the other jobs on purpose: measured 5m58s cold, which would be
+  # pure added latency if it sat in front of the build.
+  # ────────────────────────────────────────────────────────────────────────
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      # No NDK / proot / native build: ExternalNativeBuild is disabled in this
+      # project and the .so files are vendored under jniLibs. Lint needs the
+      # compile classpath and KSP output only.
+      - name: Run :app:lintDebug
+        run: |
+          cd src/android
+          ./gradlew :app:lintDebug \
+            -Pandroid.experimental.lint.version=8.9.0 \
+            -Dorg.gradle.jvmargs=-Xmx6144m \
+            --stacktrace
+
+      - name: Summarize findings
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, os, sys, xml.etree.ElementTree as ET
+          from collections import Counter
+
+          print("## Android Lint (debug)\n")
+          cands = sorted(glob.glob("src/android/app/build/reports/lint-results-debug.xml"))
+          if not cands:
+              print("**no report produced** — the analyze task probably crashed. "
+                    "Check the gradle log above.")
+              sys.exit(0)
+
+          root = ET.parse(cands[0]).getroot()
+          issues = root.findall("issue")
+          sev = Counter(i.get("severity") for i in issues)
+          ids = Counter(i.get("id") for i in issues)
+          print(f"total issues reported: **{len(issues)}** "
+                f"(baselined ones are excluded from the gate)\n")
+          print("| severity | count |\n|---|---|")
+          for k, v in sev.most_common():
+              print(f"| {k} | {v} |")
+          print("\n| id | count |\n|---|---|")
+          for k, v in ids.most_common(20):
+              print(f"| `{k}` | {v} |")
+
+          # Non-baselined findings are the only thing that fails the job; list
+          # them explicitly so the red check says WHAT broke, not just "lint".
+          new = [i for i in issues if i.get("severity") == "Error"]
+          if new:
+              print(f"\n### {len(new)} error-severity finding(s)\n")
+              for i in new[:20]:
+                  loc = i.find("location")
+                  f = (loc.get("file") if loc is not None else "?").replace(
+                      os.environ.get("GITHUB_WORKSPACE", "") + "/", "")
+                  ln = loc.get("line") if loc is not None else ""
+                  print(f"- **{i.get('id')}** `{f}:{ln}` — {(i.get('message') or '')[:160]}")
+          PY
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            src/android/app/build/reports/lint-results-debug.html
+            src/android/app/build/reports/lint-results-debug.xml
+            src/android/app/build/reports/lint-results-debug.txt
+
+  # ────────────────────────────────────────────────────────────────────────
+  # job 4/4 — publish.
+  #
+  # `needs:` is the fail-fast: any of the three failing skips this job, so a
+  # red run can never publish. Note what GitHub does NOT do — a failing job
+  # does not cancel its still-running siblings (fail-fast exists only for
+  # matrix jobs), so the run turns red the moment the failing job fails while
+  # the others finish their remaining minutes. The publish gate is what makes
+  # that harmless: no artifact, no tag, no release.
+  #
+  # This is the only job with a write token — contents: write is what moving
+  # the rolling tag and replacing the release asset need.
+  # ────────────────────────────────────────────────────────────────────────
+  publish:
+    needs: [scan-gate, unit-tests, build-apk, lint]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      # Needed for the `git push -f` of the rolling tag below; no submodules.
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      # The APK crosses the job boundary as an artifact (14.7 MB, ~2s each way).
+      - name: Download APK Artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: RikkaMinis-apk
+          path: dist
+
+      # Recomputed rather than passed between jobs: it is one arithmetic line
+      # off the run number, and the build job already stamped these values into
+      # the APK itself — this copy only feeds the release title/body.
+      - name: Inject build version
+        run: |
+          VC=$((220000000 + GITHUB_RUN_NUMBER))
+          echo "MINIS_VERSION_CODE=$VC" >> "$GITHUB_ENV"
+          echo "MINIS_VERSION_NAME_SUFFIX=+$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "versionCode=$VC  versionNameSuffix=+$GITHUB_RUN_NUMBER"
 
       # Rename to a versioned, arch-tagged filename mirroring the official
       # release naming (RikkaMinis-<versionName>-arm64-v8a.apk). The filename is
@@ -353,10 +679,12 @@ jobs:
       - name: Stage release asset
         id: stage
         run: |
+          # Keep the base version in sync with build.gradle.kts versionName
+          # (both are the stable 1.0.0 line; CI appends +<run> build metadata).
           VN="1.0.0${MINIS_VERSION_NAME_SUFFIX:-}"
           VC="${MINIS_VERSION_CODE:-22}"
           OUT="RikkaMinis-arm64-v8a.apk"
-          cp src/android/app/build/outputs/apk/release/app-release.apk "$OUT"
+          cp dist/app-release.apk "$OUT"
           echo "version=$VN" >> "$GITHUB_OUTPUT"
           echo "versionCode=$VC" >> "$GITHUB_OUTPUT"
           echo "asset=$OUT" >> "$GITHUB_OUTPUT"
@@ -372,23 +700,54 @@ jobs:
       # build — exactly how the rolling release got polluted on 2026-08-05.
       # Feature-branch builds still surface the APK in the run's Artifacts
       # tab; only `main` may replace the official download asset.
+      # The rolling release only swaps its APK asset and title in place — the
+      # TAG never moved. Measured 2026-10-27: `android-latest` was still pinned
+      # at 91498d74 (2026-09-01) while the release page advertised v1.0.0+2766,
+      # so the "Source code" link under that tag served a months-old tree that
+      # has nothing to do with the APK next to it. Move the ref BEFORE the
+      # publish step so the release the user sees and the commit its tag points
+      # at are always the same thing. (Force is required: the whole point is
+      # that this tag is a moving pointer, unlike versioned tags.)
+      - name: Move the rolling tag android-latest to this commit
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git tag -f android-latest "${GITHUB_SHA}"
+          git push -f origin "refs/tags/android-latest"
+
       - name: Publish to Releases
         if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3
         with:
           tag_name: android-latest
-          name: "RikkaMinis Android (latest build)"
+          name: "RikkaMinis Android v${{ steps.stage.outputs.version }}"
           body: |
             Automated Android build — always the newest commit on `main`.
 
             - Version: `${{ steps.stage.outputs.version }}` (versionCode `${{ steps.stage.outputs.versionCode }}`)
             - Commit: ${{ github.sha }}
             - ABI: arm64-v8a
-            - Release build (R8-minified, signed with the fixed debug key so
-              it installs over previous builds)
+            - Release build (R8-minified, signed with this repository's private
+              release key; the keystore lives only in CI secrets, never in the
+              tree, so it installs over previous builds)
 
             Download the `.apk` below and open it on your device to install.
 
+            ---
+
+            ## 📝 说明
+
+            - 本版是 `main` 的正式发布（滚动更新：每次 `main` 构建覆盖同一
+              release，版本号保持 1.0.0，构建号见 Version 一栏）。应用目前
+              运行稳定，无需特别的维护操作。
+            - 若个别设备上遇到异常，先"强行停止"应用再重开即可，一般无需
+              卸载重装（卸载会丢失本地会话/配置/密钥，操作前请先备份）。
+            - 若某次更新后核心功能异常，可回退到本页上一条 release 记录下载
+              的旧构建。
+            - 本构建使用本仓库私有的 release 签名密钥（密钥只存在于 CI
+              secrets，不在源码树中），可覆盖升级此前由同一密钥签名的构建。
+              2026-10-27 之前的旧构建用的是公开的 AOSP debug 密钥，任何人
+              都能伪造同名 APK——若你装的还是那时的包，请**只从本仓库
+              Releases 页下载**，并在首次覆盖升级前先卸载旧包。
           files: ${{ steps.stage.outputs.asset }}
-          prerelease: true
+          prerelease: false
           make_latest: "true"
