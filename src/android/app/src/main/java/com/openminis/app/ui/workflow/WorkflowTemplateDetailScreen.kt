@@ -210,13 +210,18 @@ internal fun StepCard(
         if (onEditQuery != null) {
             // [P4-workflow-fix] 改任务模板 = 存成新版本（在途 run 引用旧版）。
             // 没有这个入口，"可复用模板"实际只能用写死的那一份。
-            var editing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-            var draft by androidx.compose.runtime.remember(step.queryTemplate) {
+            // 显式 .value，不用 by 委托：那个要 getValue/setValue 的 import，
+            // 少一个就是编译错误（CI 抓到的就是这条）。
+            val editing = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            val draft = androidx.compose.runtime.remember(step.queryTemplate) {
                 androidx.compose.runtime.mutableStateOf(step.queryTemplate)
             }
-            if (!editing) {
+            if (!editing.value) {
                 androidx.compose.material3.TextButton(
-                    onClick = { draft = step.queryTemplate; editing = true },
+                    onClick = {
+                        draft.value = step.queryTemplate
+                        editing.value = true
+                    },
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                 ) {
                     Text(
@@ -226,20 +231,20 @@ internal fun StepCard(
                 }
             } else {
                 androidx.compose.material3.OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
+                    value = draft.value,
+                    onValueChange = { draft.value = it },
                     modifier = Modifier.fillMaxWidth(),
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     minLines = 3,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.TextButton(onClick = { editing = false }) {
+                    androidx.compose.material3.TextButton(onClick = { editing.value = false }) {
                         Text(stringResource(R.string.common_cancel))
                     }
                     androidx.compose.material3.TextButton(
                         onClick = {
-                            editing = false
-                            onEditQuery(draft)
+                            editing.value = false
+                            onEditQuery(draft.value)
                         },
                     ) {
                         Text(stringResource(R.string.workflow_save_as_version))
