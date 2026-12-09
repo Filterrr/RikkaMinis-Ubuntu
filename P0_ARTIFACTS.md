@@ -88,3 +88,44 @@ ArtifactWiringTest        6  源码顺序守卫（commit 之后登记 / dry-run 
    落库；P1 的列表用 DAO Flow 刷新，不能假设"写完立刻可见"。
 4. 扫描排除 `.git/node_modules/build/...`，**不**进版本历史；这是**故意**的，
    否则一次 `npm install` 就能把成果库打出几万个无意义条目。
+
+---
+
+## 6. P1 追加（同分支，commit bd36b4e 起）
+
+P0 上线后产物验证发现：扫描/diff/回滚/编辑四层**没有调用点**，R8 把代码
+连字符串一起裁了 —— CI 24 步全绿，APK 里查不到。P1 把真实入口做出来。
+
+**入口**：聊天「...」菜单 →「成果」，与 Agent traces 并列。
+
+**页面**：
+- `ui/artifacts/ArtifactsScreen.kt` — 成果列表（只读 DB）+ 显式扫描按钮 +
+  PARTIAL 横幅。扫描被截断时明确写「这份清单不是全部」。
+- `ui/artifacts/ArtifactVersionsScreen.kt` — 版本链 + 与 head 的行级 diff +
+  单文件回滚（二次确认）。二进制只比大小/哈希，BOM/CRLF 由渲染层还原。
+- `ui/artifacts/ArtifactsViewModel.kt` — 两个 VM：列表/扫描、版本/diff/回滚。
+
+**回滚规则**（`SelectiveRollback`，纯逻辑）：内容不可用、会话在写、路径不
+安全、缺前置哈希 全部拒绝；执行前**再核一次**当前哈希。回滚登记成新版本，
+历史不覆盖。
+
+**已知边界**：删除只能从「库里登记过但现在文件没了」推出来；从未登记过的
+文件被删不会被发现 —— `completeness` 字段就是为这种诚实结论留的。
+
+**P1 期间踩的坑（都是真红过的）**：
+1. `ChatRepository` 漏 `ArtifactDao` import → CI `Unresolved reference`。
+2. `Icons.Outlined.Inventory2` 图标类存在但没 import → 两处 compile error。
+3. 新增菜单项撞上 `SessionSearchMenuEntryTest` 里钉死「末尾三键」的断言。
+   那条断言的真实意图是「旧顺序不丢新条目」，不是「某键永远最后」。改成
+   断言"一条不丢 + footer 仍在最后 + 追加项相邻"，并给新项补同等契约测试。
+4. 测试里直接读 `ChatActionCatalog.ALL` 会初始化 Compose ImageVector，
+   纯 JVM 抛 `ClassNotFoundException: ui.unit.Dp`。改源码 grep 断言。
+
+**验证**：本地菜单测试 6/6 真跑绿；scan 6/6；全量本地单测 1388 绿（P0 阶段）；
+CI run 48222129339 success（27 步）。APK 68,776,166 B，
+SHA256 `cebbd6ce…7033`，证书 `12242bd0…fbb`（同证书可覆盖安装）。
+产物验证：dex 内 `skipped symbolic link` / `file budget` /
+`version chain moved` / `index_artifact_changes_change_set_id` 全 FOUND；
+`resources.arsc` 内 `artifacts_title` / `artifacts_scan_partial` /
+`artifacts_rollback_body` / `artifacts_state_verified` / `chat_menu_artifacts`
+与中文「成果」「扫描被预算截断」全 FOUND。
