@@ -61,6 +61,8 @@ import com.openminis.app.artifacts.VersionDiff
 fun ArtifactVersionsScreen(
     viewModel: ArtifactVersionsViewModel,
     onBack: () -> Unit,
+    /** [P4-edit-canvas] 打开文本编辑画布。null = 当前系统不支持编辑。 */
+    onEdit: ((String) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsState()
     var pendingRollback by remember { mutableStateOf<com.openminis.app.data.db.ArtifactVersionEntity?>(null) }
@@ -124,6 +126,18 @@ fun ArtifactVersionsScreen(
                     LazyColumn(modifier = Modifier.fillMaxSize()) {
                         item(key = "status") {
                             StatusBanner(state.message, state.error)
+                        }
+                        // [P4-edit-canvas] 编辑入口放在版本之上：用户来这里
+                        // 多半是想改文件，不是想看历史。
+                        if (onEdit != null && state.artifact != null) {
+                            item(key = "edit") {
+                                TextButton(
+                                    onClick = { onEdit(state.artifact!!.id) },
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                ) {
+                                    Text(stringResource(R.string.artifacts_edit_action))
+                                }
+                            }
                         }
                         items(state.versions, key = { it.version.id }) { row ->
                             VersionRow(

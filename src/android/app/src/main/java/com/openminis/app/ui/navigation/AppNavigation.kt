@@ -55,6 +55,8 @@ import com.openminis.app.ui.artifacts.ArtifactVersionsScreen
 import com.openminis.app.ui.artifacts.ArtifactVersionsViewModel
 import com.openminis.app.ui.artifacts.ArtifactsScreen
 import com.openminis.app.ui.artifacts.ArtifactsViewModel
+import com.openminis.app.ui.artifacts.EditCanvasScreen
+import com.openminis.app.ui.artifacts.EditCanvasViewModel
 import com.openminis.app.ui.project.ProjectSessionsScreen
 import com.openminis.app.ui.project.ProjectPickerScreen
 import com.openminis.app.ui.project.ProjectPickerViewModel
@@ -247,6 +249,11 @@ object Routes {
     /** [P3-workflow] 一次运行的详情。 */
     const val WORKFLOW_RUN = "workflow_run/{runId}"
     fun workflowRun(runId: String) = "workflow_run/$runId"
+
+    /** [P4-edit-canvas] 文本编辑画布。 */
+    const val ARTIFACT_EDIT = "artifact_edit/{sessionId}/{artifactId}"
+    fun artifactEdit(sessionId: String, artifactId: String) =
+        "artifact_edit/$sessionId/$artifactId"
 
     /** [T-android-trace-viewer] One trace file's detail. */
     const val TRACE_DETAIL = "trace_detail/{sessionId}/{traceId}"
@@ -1399,7 +1406,28 @@ fun AppNavigation(
             ArtifactVersionsScreen(
                 viewModel = vm,
                 onBack = { navController.safePopBackStack() },
+                onEdit = { id ->
+                    navController.safeNavigate(Routes.artifactEdit(sessionId, id))
+                },
             )
+        }
+
+        // [P4-edit-canvas] 文本编辑画布。草稿带 base 哈希，保存前复核，
+        // 不会拿旧底稿覆盖别人刚写的内容。
+        composable(
+            route = Routes.ARTIFACT_EDIT,
+            arguments = listOf(
+                navArgument("sessionId") { type = NavType.StringType },
+                navArgument("artifactId") { type = NavType.StringType },
+            ),
+        ) { backStackEntry ->
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val sessionId = backStackEntry.arguments?.getString("sessionId") ?: return@composable
+            val artifactId = backStackEntry.arguments?.getString("artifactId") ?: return@composable
+            val vm = remember(sessionId, artifactId) {
+                EditCanvasViewModel(context.applicationContext, sessionId, artifactId)
+            }
+            EditCanvasScreen(viewModel = vm, onBack = { navController.safePopBackStack() })
         }
 
         // [P2-project-space] 项目列表（设置 → 项目）。
@@ -1476,7 +1504,32 @@ fun AppNavigation(
         ) { backStackEntry ->
             val context = androidx.compose.ui.platform.LocalContext.current
             val runId = backStackEntry.arguments?.getString("runId") ?: return@composable
-            val vm = remember(runId) { WorkflowRunViewModel(context.applicationContext, runId) }
+            // [P4-workflow] 注入真正能执行一步的实现。没有它，WorkflowRunner +
+            // AcceptanceEngine 在生产代码里不可达，R8 会连字面量一起裁掉
+            // （P3 交付时 dex 核对抓到的正是这个）。
+            //
+            // 执行动作由 ChatScreen 登记在 ChatSubagentRunsHolder 上（和 cancelRun
+            // 同一个桥接手法：nav 层拿不到 ChatViewModel）。这里只转发，不重新装配。
+            val vm = remember(runId) {
+                WorkflowRunViewModel(
+                    context.applicationContext,
+                    runId,
+                    executorFactory = { ownerSessionId ->
+                        val dispatch = com.openminis.app.ui.subagent.ChatSubagentRunsHolder.workflowStepRunner
+                        val runs = com.openminis.app.ui.subagent.ChatSubagentRunsHolder.currentRuns
+                        if (dispatch == null || runs == null || ownerSessionId.isBlank()) {
+                            null
+                        } else {
+                            com.openminis.app.workflow.SubagentStepExecutor(
+                                spawn = { argsJson, blockId ->
+                                    dispatch(ownerSessionId, argsJson, blockId)
+                                },
+                                runs = runs,
+                            )
+                        }
+                    },
+                )
+            }
             WorkflowRunScreen(viewModel = vm, onBack = { navController.safePopBackStack() })
         }
 

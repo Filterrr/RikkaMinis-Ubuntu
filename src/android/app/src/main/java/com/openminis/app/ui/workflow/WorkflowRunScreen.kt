@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -121,6 +122,24 @@ fun WorkflowRunScreen(
                     }
                     state.next?.let { next ->
                         item(key = "next") { NextBanner(next) }
+                    }
+                    // [P4-workflow] 推进一步的真实入口。没有它，WorkflowRunner
+                    // 和 AcceptanceEngine 在生产代码里不可达 —— R8 会把整条链
+                    // 连字符串裁掉（P3 交付时 dex 核对抓到的正是这个）。
+                    if (state.next is WorkflowModel.Advance.Next) {
+                        item(key = "advance") {
+                            Button(
+                                onClick = { viewModel.advanceOneStep() },
+                                enabled = !state.busy,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.workflow_run_next_step))
+                            }
+                        }
                     }
                     items(state.steps, key = { it.step.id }) { row ->
                         RunStepRow(

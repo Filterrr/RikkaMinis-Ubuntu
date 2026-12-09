@@ -1292,6 +1292,15 @@
     <string name="workflow_attempts_count">%d 次尝试</string>
     <string name="workflow_approve_step">放行并继续</string>
     <string name="chat_menu_workflow">工作流</string>
+    <string name="workflow_run_next_step">执行这一步</string>
+    <!-- [P4-edit-canvas] -->
+    <string name="artifacts_edit_title">编辑</string>
+    <string name="artifacts_edit_label">内容</string>
+    <string name="artifacts_edit_binary">二进制文件——只能预览。禁止编辑是为了不把内容写坏。</string>
+    <string name="artifacts_edit_unavailable">这个文件无法打开编辑。</string>
+    <string name="artifacts_edit_dirty">有未保存的改动。保存后旧内容仍留在版本链里。</string>
+    <string name="artifacts_edit_clean">没有改动。</string>
+    <string name="artifacts_edit_action">编辑文本</string>
     <!-- T-selection-add-to-input — 长按选择菜单"添加到输入框"动作 -->
     <string name="selection_add_to_chat_input">添加到输入框</string>
     <string name="selection_quote">引用</string>

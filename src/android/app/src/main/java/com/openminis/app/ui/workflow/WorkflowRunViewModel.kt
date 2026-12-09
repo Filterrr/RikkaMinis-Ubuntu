@@ -1,10 +1,13 @@
 package com.openminis.app.ui.workflow
 
 import android.content.Context
+import com.openminis.app.artifacts.ArtifactBlobStore
+import com.openminis.app.artifacts.ArtifactRecorder
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.openminis.app.data.db.AppDatabase
 import com.openminis.app.data.db.WorkflowRunEntity
+import com.openminis.app.data.db.AcceptanceResultEntity
 import com.openminis.app.data.db.WorkflowStepAttemptEntity
 import com.openminis.app.data.db.WorkflowTemplateEntity
 import com.openminis.app.logging.AppLogger
@@ -12,6 +15,9 @@ import com.openminis.app.workflow.AcceptanceEngine
 import com.openminis.app.workflow.WorkflowModel
 import com.openminis.app.workflow.WorkflowCodec
 import com.openminis.app.workflow.WorkflowTemplateStore
+import com.openminis.app.workflow.WorkflowRunner
+import com.openminis.app.workflow.StepExecutor
+import com.openminis.app.workflow.SubagentStepExecutor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -174,6 +180,15 @@ class WorkflowTemplateDetailViewModel(
 class WorkflowRunViewModel(
     private val context: Context,
     private val runId: String,
+    /**
+     * [P4-workflow] 真正执行一步的能力。null = 无法执行（例如从设置页进入、
+     * 或调用方没接 runner）。
+     *
+     * 为什么由外部注入而不是在这里 new：SubagentRunner 的装配需要
+     * context+scheduler+registry+orchestration+Deps 五件套，已经在
+     * ChatViewModel 里装了一份。再装一份就是复制最易错的那部分。
+     */
+    private val executorFactory: ((ownerSessionId: String) -> StepExecutor?)? = null,
 ) : ViewModel() {
 
     data class StepRow(
@@ -291,6 +306,183 @@ class WorkflowRunViewModel(
         }
 
     /** 人工节点放行。只有真正 WAITING_USER 的步骤允许。 */
+    /**
+     * [P4-workflow] 推进一步：执行 → 验收 → 落库。
+     *
+     * 这是让 P3 的 `WorkflowRunner` / `AcceptanceEngine` 真正可达的唯一入口。
+     * 没有它，那两个类在 dex 里根本不存在（R8 会整条链裁掉）。
+     *
+     * 每一步的写入都分开且显式：
+     *  - attempt 行记**执行**结果；
+     *  - acceptance_results 记**验收**结论（每条检查一行，不覆盖）；
+     *  - run 行更新执行/验收两个状态列。
+     */
+    fun advanceOneStep() {
+        val run = _state.value.run ?: return
+        if (_state.value.busy) return
+        val factory = executorFactory
+        if (factory == null) {
+            _state.value = _state.value.copy(
+                error = "无法执行：这个页面没有接上执行器（请从会话里启动）",
+            )
+            return
+        }
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true, error = null, message = null)
+            // 读定义是 suspend（DAO）；所以整套决策都在协程里做。
+            val definition = runDefinition()
+            if (definition == null) {
+                _state.value = _state.value.copy(busy = false, error = "模板定义不可用")
+                return@launch
+            }
+            val outcomes = _state.value.steps.map {
+                WorkflowModel.StepOutcome(it.step.id, it.execution, it.acceptance)
+            }
+            val approved = _state.value.steps
+                .filter { it.step.manual && it.execution == WorkflowModel.RunState.SUCCEEDED }
+                .map { it.step.id }
+                .toSet()
+            val step = when (val next = WorkflowModel.advance(definition, outcomes, approved)) {
+                is WorkflowModel.Advance.Next -> next.step
+                is WorkflowModel.Advance.WaitUser -> {
+                    _state.value = _state.value.copy(busy = false, message = "这一步需要你确认")
+                    return@launch
+                }
+                is WorkflowModel.Advance.Done -> {
+                    _state.value = _state.value.copy(busy = false)
+                    finishRun(null)
+                    return@launch
+                }
+                is WorkflowModel.Advance.Blocked -> {
+                    _state.value = _state.value.copy(busy = false)
+                    finishRun(next.reason)
+                    return@launch
+                }
+            }
+            val executor = factory(run.ownerSessionId)
+            if (executor == null) {
+                _state.value = _state.value.copy(busy = false, error = "执行器不可用")
+                return@launch
+            }
+            val dao = db.workflowDao()
+            val now = System.currentTimeMillis()
+            val attemptNo = dao.nextAttemptNo(runId, step.id)
+            val attemptId = UUID.randomUUID().toString()
+            dao.insertAttempt(
+                WorkflowStepAttemptEntity(
+                    id = attemptId,
+                    runId = runId,
+                    stepId = step.id,
+                    attemptNo = attemptNo,
+                    executionKind = if (step.manual) "MANUAL" else "SUBAGENT",
+                    subagentRunId = null,
+                    inputSha256 = null,
+                    outputManifestJson = null,
+                    state = WorkflowModel.RunState.RUNNING.wire,
+                    idempotencyKey = null,
+                    startedAt = now,
+                    finishedAt = null,
+                    error = null,
+                ),
+            )
+            val params = run.paramsJson?.let { parseParams(it) } ?: emptyMap()
+            val runner = WorkflowRunner(
+                definition = definition,
+                executor = executor,
+                readArtifact = { sha ->
+                    runCatching {
+                        ArtifactBlobStore(ArtifactRecorder.blobRoot(context)).read(sha)
+                    }.getOrNull()
+                },
+                managedRoot = ArtifactRecorder.sessionWorkspaceRoot(context, run.ownerSessionId),
+            ) { checks ->
+                val root = ArtifactRecorder.sessionWorkspaceRoot(context, run.ownerSessionId)
+                AcceptanceEngine.run(
+                    checks,
+                    root,
+                    AcceptanceEngine.Reader { rel ->
+                        ArtifactPathPolicy.resolveWithin(root, rel)?.takeIf { it.isFile }?.readBytes()
+                    },
+                )
+            }
+            val result = runner.runStep(step, params, runId)
+            val finished = System.currentTimeMillis()
+            // 执行结果先落 attempt。
+            dao.finishAttempt(
+                id = attemptId,
+                state = result.execution.wire,
+                finishedAt = finished,
+                error = result.error,
+                subagentRunId = result.subagentRunId,
+                manifest = null,
+            )
+            // 验收结论逐条落库（不覆盖：重验要多行，历史要留得住）。
+            result.report?.outcomes?.forEach { outcome ->
+                dao.insertResult(
+                    AcceptanceResultEntity(
+                        id = UUID.randomUUID().toString(),
+                        runId = runId,
+                        stepId = step.id,
+                        attemptNo = attemptNo,
+                        checkId = outcome.checkId,
+                        checkVersion = run.templateVersion,
+                        verdict = outcome.verdict.name,
+                        evidenceSha256 = outcome.evidenceSha256,
+                        detail = outcome.detail,
+                        checkedAt = finished,
+                    ),
+                )
+            }
+            val blocked = result.execution != WorkflowModel.RunState.SUCCEEDED ||
+                (step.required && (result.acceptance == WorkflowModel.AcceptanceState.FAIL ||
+                    result.acceptance == WorkflowModel.AcceptanceState.ERROR))
+            _state.value = _state.value.copy(busy = false)
+            if (blocked) {
+                finishRun(
+                    "步骤 ${step.id} 未通过：" + when {
+                        result.execution != WorkflowModel.RunState.SUCCEEDED ->
+                            "执行 ${result.execution.wire}"
+                        result.acceptance == WorkflowModel.AcceptanceState.FAIL -> "验收 FAIL"
+                        else -> "验收 ERROR（没测成，不是不达标）"
+                    },
+                )
+            }
+            refresh()
+        }
+    }
+
+    private fun parseParams(json: String): Map<String, String> = runCatching {
+        val obj = org.json.JSONObject(json)
+        obj.keys().asSequence().associateWith { obj.optString(it, "") }
+    }.getOrDefault(emptyMap())
+
+    private suspend fun runDefinition(): WorkflowModel.Definition? = withContext(Dispatchers.IO) {
+        db.workflowDao().getRun(runId)?.let { definitionOf(it) }
+    }
+
+    private fun finishRun(reason: String?) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val dao = db.workflowDao()
+                val run = dao.getRun(runId) ?: return@withContext
+                val now = System.currentTimeMillis()
+                dao.updateRun(
+                    id = runId,
+                    state = if (reason == null) {
+                        WorkflowModel.RunState.SUCCEEDED.wire
+                    } else {
+                        WorkflowModel.RunState.FAILED.wire
+                    },
+                    acceptanceState = run.acceptanceState,
+                    startedAt = run.startedAt ?: now,
+                    finishedAt = now,
+                    lastError = reason,
+                )
+            }
+            refresh()
+        }
+    }
+
     fun approveManual(stepId: String) {
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true, error = null, message = null)

@@ -1462,6 +1462,15 @@
     <string name="workflow_attempts_count">%d attempt(s)</string>
     <string name="workflow_approve_step">Approve and continue</string>
     <string name="chat_menu_workflow">Workflow</string>
+    <string name="workflow_run_next_step">Run this step</string>
+    <!-- [P4-edit-canvas] -->
+    <string name="artifacts_edit_title">Edit</string>
+    <string name="artifacts_edit_label">Content</string>
+    <string name="artifacts_edit_binary">Binary file — preview only, editing is disabled so it cannot be corrupted.</string>
+    <string name="artifacts_edit_unavailable">This file cannot be opened for editing.</string>
+    <string name="artifacts_edit_dirty">Unsaved changes. Saving keeps the previous content in the version chain.</string>
+    <string name="artifacts_edit_clean">No changes.</string>
+    <string name="artifacts_edit_action">Edit text</string>
 
     <!-- T-selection-add-to-input — long-press text selection menu action -->
     <string name="selection_add_to_chat_input">Add to Chat Input</string>

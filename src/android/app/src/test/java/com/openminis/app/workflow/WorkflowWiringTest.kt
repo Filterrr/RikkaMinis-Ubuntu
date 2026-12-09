@@ -97,6 +97,59 @@ class WorkflowWiringTest {
         assertTrue("AcceptanceEngine must be in the harness", "workflow/AcceptanceEngine.kt" in script.readText())
     }
 
+    /**
+     * [P4-workflow] 这条链必须真的可达 —— P3 交付时就是这里断的。
+     *
+     * `AcceptanceEngine` / `WorkflowRunner` 只要在生产代码里没有调用点，R8
+     * 就连它们的中文字面量一起裁掉，验收器在 APK 里根本不存在（P3 的 dex
+     * 核对已实证）。所以这里断言：运行页 → runner → executor → spawn，
+     * 四级都在生产源码里连上了。
+     */
+    @Test
+    fun `acceptance chain is reachable from production code`() {
+        val runVm = ProductionSources.read("ui/workflow/WorkflowRunViewModel.kt")
+        assertTrue("run VM must build a WorkflowRunner", "WorkflowRunner(" in runVm)
+        assertTrue("run VM must call runStep", "runner.runStep(" in runVm)
+        assertTrue("run VM must run the engine", "AcceptanceEngine.run(" in runVm)
+        assertTrue("run VM must persist results", "dao.insertResult(" in runVm)
+        assertTrue("run VM must accept an executor", "executorFactory" in runVm)
+
+        val nav = ProductionSources.read("ui/navigation/AppNavigation.kt")
+        assertTrue("nav must inject the factory", "executorFactory = {" in nav)
+        assertTrue("nav must read the holder bridge", "ChatSubagentRunsHolder.workflowStepRunner" in nav)
+
+        val holder = ProductionSources.read("ui/subagent/ChatSubagentRunsHolder.kt")
+        assertTrue("holder must declare the action", "var workflowStepRunner" in holder)
+
+        val chat = ProductionSources.read("ui/chat/ChatScreen.kt")
+        assertTrue(
+            "ChatScreen must register the action with the real runner",
+            "ChatSubagentRunsHolder.workflowStepRunner = {" in chat &&
+                "subagentRunner.executeSpawnAgent" in chat,
+        )
+
+        val screen = ProductionSources.read("ui/workflow/WorkflowRunScreen.kt")
+        assertTrue("run screen must expose the advance action", "advanceOneStep()" in screen &&
+            "workflow_run_next_step" in screen)
+    }
+
+    /**
+     * 执行器的"完成"不许来自工具返回值：`executeSpawnAgent` 的 success 只代表
+     * 工具调用没抛异常，run 本身可能 UNSTARTED/DEGRADED/超预算。
+     */
+    @Test
+    fun `step executor reads the run status instead of trusting the tool result`() {
+        val executor = ProductionSources.read("workflow/SubagentStepExecutor.kt")
+        assertTrue("must consult run status", "RunStatus.SUCCESS" in executor)
+        assertTrue("must treat non-success as unsettled", "settled = false" in executor)
+        assertFalse(
+            "must not equate spawn success with work completion",
+            // 唯一允许 settled=true 的位置就是 SUCCESS 分支里。
+            Regex("""settled = true""").findAll(executor).count() !=
+                Regex("""RunStatus\.SUCCESS ->""").findAll(executor).count(),
+        )
+    }
+
     private fun findScript(relative: String): java.io.File {
         var dir: java.io.File? = java.io.File("").absoluteFile
         while (dir != null) {

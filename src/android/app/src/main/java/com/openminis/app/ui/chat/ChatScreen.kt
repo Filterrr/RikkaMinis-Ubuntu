@@ -602,6 +602,24 @@ fun ChatScreen(
             onRetry = { id -> viewModel.retrySubagentRun(id) },
         )
     }
+    // [P4-workflow] 工作流运行页需要一个"能真正执行一步"的动作。它拿不到本 VM，
+    // 所以登记在 holder 上 —— 和 cancelRun 同一手法（nav 层无 VM 引用）。
+    // executeSpawnAgent 是 suspend 而 holder 签名同步：用组合的协程作用域派发，
+    // 返回 true 只表示"派出去了"，执行结果由 runs 流回答。
+    SideEffect {
+        ChatSubagentRunsHolder.workflowStepRunner = { ownerSessionId, argsJson, blockId ->
+            if (ownerSessionId.isNotBlank() && ownerSessionId != sessionId) {
+                false
+            } else {
+                coroutineScope.launch {
+                    runCatching {
+                        viewModel.subagentRunner.executeSpawnAgent(argsJson, blockId)
+                    }
+                }
+                true
+            }
+        }
+    }
     val selectedGroupName by viewModel.selectedGroupName.collectAsState()
     val providerName by viewModel.providerName.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }

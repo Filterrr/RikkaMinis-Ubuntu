@@ -43,6 +43,23 @@ object ChatSubagentRunsHolder {
     @Volatile
     var cancelRun: ((String) -> Unit)? = null
 
+    /**
+     * [P4-workflow] 工作流执行一步的能力，由 ChatScreen 在组合时登记。
+     *
+     * 和 [cancelRun] 同一个理由：运行页是 nav 层路由，拿不到 ChatViewModel。
+     * 但它需要**真正的** SubagentRunner 才能执行步骤 —— 那套装配在
+     * ChatViewModel 里已经有一份，再装一份等于复制最易错的部分。
+     *
+     * 签名：ownerSessionId → (argsJson, blockId) → 是否成功派发。
+     * null = 当前没有可用执行器（用户还没打开任何会话）。
+     */
+    @Volatile
+    var workflowStepRunner: ((
+        ownerSessionId: String,
+        argsJson: String,
+        blockId: String,
+    ) -> Boolean)? = null
+
     /** Publish the cancel action alongside the runs. */
     fun push(
         runs: StateFlow<List<SubagentRunRegistry.Run>>,
