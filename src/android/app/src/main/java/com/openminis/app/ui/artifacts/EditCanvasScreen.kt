@@ -133,15 +133,17 @@ fun EditCanvasScreen(
                     }
                     // [P4-edit-canvas-fix] 用 TextFieldValue 才能拿到选区；
                     // 选区非空时"局部改写"才可用。
-                    var fieldValue by androidx.compose.runtime.remember(state.artifact?.id) {
+                    // 显式 .value，不用 by 委托：那要 getValue/setValue 的 import，
+                    // 少一个就是编译错误（CI 抓过两次了）。
+                    val fieldState = androidx.compose.runtime.remember(state.artifact?.id) {
                         androidx.compose.runtime.mutableStateOf(
                             androidx.compose.ui.text.input.TextFieldValue(state.text),
                         )
                     }
                     // 外部改正文（应用候选 / 重新加载）时同步回来。
                     androidx.compose.runtime.LaunchedEffect(state.text) {
-                        if (fieldValue.text != state.text) {
-                            fieldValue = androidx.compose.ui.text.input.TextFieldValue(state.text)
+                        if (fieldState.value.text != state.text) {
+                            fieldState.value = androidx.compose.ui.text.input.TextFieldValue(state.text)
                         }
                     }
                     // [P4-edit-canvas-fix] 候选预览：模型改了什么，先看再接受。
@@ -197,9 +199,9 @@ fun EditCanvasScreen(
                         }
                     }
                     OutlinedTextField(
-                        value = fieldValue,
+                        value = fieldState.value,
                         onValueChange = { v ->
-                            fieldValue = v
+                            fieldState.value = v
                             viewModel.updateText(v.text)
                             viewModel.updateSelection(v.selection.start, v.selection.end)
                         },
@@ -228,16 +230,16 @@ fun EditCanvasScreen(
                             modifier = Modifier.weight(1f),
                         )
                         // [P4-edit-canvas-fix] 选中一段就能请模型改这一段。
-                        if (state.selection != null && state.proposal == null) {
+                        // state 是委托属性，`state.selection` 不能被智能转换成
+                        // 非空 —— 先取局部 val（CI 抓到的就是这条）。
+                        val selection = state.selection
+                        if (selection != null && state.proposal == null) {
                             androidx.compose.material3.TextButton(
                                 onClick = {
                                     // 交给上层去调模型；这里只把"要改哪一段"
                                     // 传出去，VM 不碰 provider（保持可测）。
                                     onRequestRewrite(
-                                        state.text.substring(
-                                            state.selection.first,
-                                            state.selection.last + 1,
-                                        ),
+                                        state.text.substring(selection.first, selection.last + 1),
                                     )
                                 },
                             ) {

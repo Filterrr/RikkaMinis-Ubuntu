@@ -848,6 +848,10 @@ fun AppNavigation(
                 onPickProject = {
                     navController.safeNavigate(Routes.projectPicker(sessionId))
                 },
+                // [P2-project-space-fix] 抽屉直达项目列表。
+                onOpenProjects = {
+                    navController.safeNavigate(Routes.PROJECTS)
+                },
                 // [P3-workflow] 工作流模板列表，产物归本会话。
                 // 必须带 sessionId：不带的话 startRun 拿到的 ownerSessionId 是空串，
                 // 直接拒绝启动 —— 整条工作流链在生产里就不可达。

@@ -193,15 +193,18 @@ class ArtifactsViewModel(
                             val kind = com.openminis.app.artifacts.ArtifactRootKind
                                 .fromWire(artifact.managedRoot)
                             // 相对路径第一段是项目 id，真实根是那棵项目树。
-                            val id = if (kind == com.openminis.app.artifacts.ArtifactRootKind.PROJECT_ROOT) {
-                                artifact.relPath.substringBefore('/').takeIf { it.isNotBlank() }
-                            } else {
-                                null
-                            }
-                            roots.firstOrNull { (k, _) ->
-                                k == kind && (id == null || it.path.endsWith("/$id"))
+                            val projectDirName =
+                                if (kind == com.openminis.app.artifacts.ArtifactRootKind.PROJECT_ROOT) {
+                                    artifact.relPath.substringBefore('/').takeIf { n -> n.isNotBlank() }
+                                } else {
+                                    null
+                                }
+                            // 解构 lambda 没有隐式的 it，必须给第二个参数起名。
+                            roots.firstOrNull { (rootKind, dir) ->
+                                rootKind == kind &&
+                                    (projectDirName == null || dir.path.endsWith("/$projectDirName"))
                             }?.second
-                                ?: roots.firstOrNull { it.first == kind }?.second
+                                ?: roots.firstOrNull { (rootKind, _) -> rootKind == kind }?.second
                         },
                         nameHint = "artifacts",
                     )

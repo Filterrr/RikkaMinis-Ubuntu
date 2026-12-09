@@ -525,6 +525,8 @@ fun ChatScreen(
     onOpenSession: (String) -> Unit = {},
     /** Open Settings from the chat-history drawer footer. */
     onOpenSettings: () -> Unit = {},
+    /** [P2-project-space-fix] 抽屉里的"项目"直达入口。 */
+    onOpenProjects: () -> Unit = {},
     /** [T-subagent-ui] Open the second-level sub-agent detail page for a run. */
     onOpenSubagentDetail: (String) -> Unit = {},
 ) {
@@ -2134,6 +2136,24 @@ fun ChatScreen(
                 // runs (footer buttons "did nothing"). Only SLASH_COMMANDS
                 // genuinely needs the drawer closed first (it re-focuses the
                 // composer underneath), so it alone waits on close().
+                // [P2-project-space-fix] 抽屉直达项目 / 工作流。
+                // 先关抽屉再导航：不关的话新页面盖在抽屉上，返回时抽屉还开着。
+                onOpenProjects = {
+                    historyDrawerScope.launch {
+                        try {
+                            historyDrawerState.close()
+                        } catch (_: kotlinx.coroutines.CancellationException) {}
+                        onOpenProjects()
+                    }
+                },
+                onOpenWorkflows = {
+                    historyDrawerScope.launch {
+                        try {
+                            historyDrawerState.close()
+                        } catch (_: kotlinx.coroutines.CancellationException) {}
+                        onOpenWorkflows()
+                    }
+                },
                 footerActions = footerSpecs,
                 onAction = { key ->
                     if (key == ChatMenuPrefs.SLASH_COMMANDS) {

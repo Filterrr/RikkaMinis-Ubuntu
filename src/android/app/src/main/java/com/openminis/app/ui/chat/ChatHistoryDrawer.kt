@@ -34,6 +34,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -126,6 +128,15 @@ fun ChatHistoryDrawer(
     footerActions: List<ChatActionSpec> = emptyList(),
     onAction: (String) -> Unit = {},
     onPinSession: (String) -> Unit = {},
+    /**
+     * [P2-project-space-fix] 抽屉里的"项目 / 工作流"快捷入口。
+     *
+     * 这两块原来只在 设置 → 项目 / 工作流 里能进，而抽屉是用户每天都在的
+     * 地方 —— 建个项目要穿三层菜单。这里给一行直达，null = 不显示
+     * （没有挂载这两块能力的宿主不该看到死按钮）。
+     */
+    onOpenProjects: (() -> Unit)? = null,
+    onOpenWorkflows: (() -> Unit)? = null,
 ) {
     val sessions by chatRepository.observeSessions()
         .collectAsState(initial = emptyList())
@@ -631,6 +642,38 @@ fun ChatHistoryDrawer(
                 )
             }
 
+            // [P2-project-space-fix] 项目 / 工作流直达入口。
+            // 放在 footer 图标行之前、统计条之后：这是"去别处"的动作，
+            // 和下面的会话操作分开，不会被误当成同一个操作组。
+            if (onOpenProjects != null || onOpenWorkflows != null) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 22.dp),
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    onOpenProjects?.let { open ->
+                        DrawerShortcut(
+                            icon = Icons.Outlined.Folder,
+                            label = stringResource(R.string.projects_title),
+                            onClick = open,
+                        )
+                    }
+                    onOpenWorkflows?.let { open ->
+                        DrawerShortcut(
+                            icon = Icons.Outlined.AccountTree,
+                            label = stringResource(R.string.settings_workflows),
+                            onClick = open,
+                        )
+                    }
+                }
+            }
+
             if (footerActions.isNotEmpty()) {
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 12.dp),
@@ -806,6 +849,40 @@ private fun DrawerSectionHeader(period: DatePeriod, count: Int) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
+/**
+ * [P2-project-space-fix] 抽屉里的文字+图标快捷入口。
+ *
+ * 不用 IconButton：图标行已经有一排，再加两个纯图标用户猜不出是什么。
+ * 带文字的按钮在这里更贵但更清楚 —— 这一行是"去别处"，不是高频操作。
+ */
+@Composable
+private fun DrawerShortcut(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    androidx.compose.material3.TextButton(
+        onClick = onClick,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            horizontal = 10.dp,
+            vertical = 4.dp,
+        ),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 private fun DrawerSessionRow(
     session: ChatSessionEntity,
     selected: Boolean,
