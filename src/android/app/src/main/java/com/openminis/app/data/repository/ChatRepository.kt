@@ -105,6 +105,15 @@ class ChatRepository(
         parentToolUseId: String? = null,
         // [P2-project-space] 新会话直接归入项目。null = 不属于任何项目。
         projectId: String? = null,
+        /**
+         * [P2-project-space-fix] 项目默认模型绑定（group/entry 的 JSON）。
+         *
+         * 为什么要和行一起写：`defaultModelBinding` 以前只存不读，项目设置
+         * 里的"默认模型"是个摆设。新会话在落库时把绑定写进去，
+         * `loadSession` 的 `restoreFromBinding(session.modelBinding)` 就会
+         * 按它选模型 —— 那条路径早就存在，只是一直没人喂数据。
+         */
+        modelBinding: String? = null,
     ): ChatSessionEntity {
         val now = System.currentTimeMillis()
         // [fix-audit-p0-1] Thinking override folds INTO the row at insert
@@ -125,6 +134,7 @@ class ChatRepository(
             parentSessionId = parentSessionId,
             parentToolUseId = parentToolUseId,
             projectId = projectId,
+            modelBinding = modelBinding,
         )
         dao.insertSession(session)
         return session

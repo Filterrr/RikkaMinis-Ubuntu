@@ -839,6 +839,16 @@ class ChatViewModel(
     @Volatile
     private var pendingProjectId: String? = null
 
+    /**
+     * [P2-project-space-fix] 草稿上解析出来的项目默认模型绑定。
+     *
+     * 项目设置里配的 `default_model_binding` 以前只存不读 —— "默认模型"
+     * 是个摆设。新会话落库时把它写进 `sessions.model_binding`，
+     * `loadSession` 里已有的 `restoreFromBinding` 就会用上。
+     */
+    @Volatile
+    private var pendingProjectModelBinding: String? = null
+
     val isStreaming: StateFlow<Boolean> = _isStreaming.asStateFlow()
 
     /**
@@ -4798,6 +4808,9 @@ class ChatViewModel(
             memoryEnabled = _memoryEnabled.value,
             // [P2-project-space-fix] 草稿上选过的项目随首次落库写进去。
             projectId = pendingProjectId,
+            // 项目的默认模型绑定也一起写：这是"项目设置"里唯一会实际改变
+            // 行为的字段，落库后 loadSession 的 restoreFromBinding 会认。
+            modelBinding = pendingProjectModelBinding,
             // [T-empty-session-residue] Same reasoning for the thinking
             // override: fold it into the insert so flipping /thinking on a
             // draft no longer needs a pre-materialising write of its own.
@@ -12869,6 +12882,25 @@ class ChatViewModel(
         pendingProjectId = projectId
         viewModelScope.launch {
             _projectFragment.value = resolveProjectFragment(projectId)
+            val binding = resolveProjectModelBinding(projectId)
+            pendingProjectModelBinding = binding
+            // 项目默认模型只影响**还没有**模型选择的新会话。
+            // 判据用 `_activeEntryId`：用户手动挑过模型它就有值，
+            // 项目设置不该覆盖一个明确的人工选择。
+            if (binding != null && isDraft && _activeEntryId.value.isNullOrBlank()) {
+                runCatching { restoreFromBinding(binding) }
+            }
+        }
+    }
+
+    /** 项目默认模型绑定；项目不存在或没配返回 null。 */
+    private suspend fun resolveProjectModelBinding(projectId: String?): String? {
+        if (projectId == null) return null
+        return try {
+            chatRepository.projectDao?.get(projectId)?.defaultModelBinding
+        } catch (e: Exception) {
+            Log.w(TAG, "project model binding failed: ${e.message}")
+            null
         }
     }
 

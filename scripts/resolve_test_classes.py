@@ -97,6 +97,8 @@ EXTRA_TEST_NAMES = {
     "ProjectStoreTest",
     # [P2-project-space-fix] 项目根跨会话共享。
     "ProjectSharedRootTest",
+    # [P2-project-space-fix] 项目 Skills 白名单语义。
+    "ProjectSkillsAllowTest",
     "ProjectPromptBudgetTest",
     # [P3-workflow] 验收器 / 模板 / 运行状态机 / 编解码 / 迁移。
     "AcceptanceEngineTest",

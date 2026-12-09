@@ -168,6 +168,7 @@ for f in \
   artifacts/ArtifactMime.kt \
   project/ProjectSchema.kt \
   project/ProjectPolicy.kt \
+  project/ProjectSkillsAllow.kt \
   workflow/WorkflowSchema.kt \
   workflow/AcceptanceEngine.kt \
   workflow/WorkflowModel.kt \
