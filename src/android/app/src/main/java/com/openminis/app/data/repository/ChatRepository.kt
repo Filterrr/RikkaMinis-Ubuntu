@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteBlobTooBigException
 import android.database.sqlite.SQLiteConstraintException
 import androidx.room.withTransaction
 import com.openminis.app.data.db.AppDatabase
+import com.openminis.app.data.db.ArtifactDao
 import com.openminis.app.data.db.ChatDao
 import com.openminis.app.data.db.MessageSearchDao
 import com.openminis.app.data.search.MessageSearchIndex
