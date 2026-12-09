@@ -216,7 +216,7 @@ class WorkflowRunViewModel(
                         _state.value = _state.value.copy(loading = false, error = "运行记录不存在")
                         return@fold
                     }
-                    val (run, rows) = payload
+                    val (run, definition, rows) = payload
                     val outcomes = rows.map {
                         WorkflowModel.StepOutcome(it.step.id, it.execution, it.acceptance)
                     }
@@ -227,7 +227,8 @@ class WorkflowRunViewModel(
                         loading = false,
                         run = run,
                         steps = rows,
-                        next = definitionOf(run)?.let {
+                        // 定义已经在 load() 里取过一份，这里不再二次查库。
+                        next = definition?.let {
                             WorkflowModel.advance(it, outcomes, approved)
                         },
                     )
@@ -243,15 +244,21 @@ class WorkflowRunViewModel(
         }
     }
 
-    private fun definitionOf(run: WorkflowRunEntity): WorkflowModel.Definition? {
+    /**
+     * suspend：`getVersion` 是 suspend。上一版这里写成普通函数，CI 直接报
+     * "should be called only from a coroutine" —— 和 P2 在 buildSystemPrompt
+     * 里读库是同一个错。凡是碰 DAO 的读，必须在协程里。
+     */
+    private suspend fun definitionOf(run: WorkflowRunEntity): WorkflowModel.Definition? {
         val version = db.workflowDao().getVersion(run.templateId, run.templateVersion)
         return version?.let { WorkflowCodec.decode(it.definitionJson) }
     }
 
-    private suspend fun load(): Pair<WorkflowRunEntity, List<StepRow>>? {
+    private suspend fun load(): Triple<WorkflowRunEntity, WorkflowModel.Definition?, List<StepRow>>? {
         val dao = db.workflowDao()
         val run = dao.getRun(runId) ?: return null
-        val definition = definitionOf(run) ?: return run to emptyList()
+        val definition = definitionOf(run)
+        if (definition == null) return Triple(run, null, emptyList())
         val attempts = dao.attempts(runId)
         val results = dao.results(runId)
         val rows = definition.steps.map { step ->
@@ -272,7 +279,7 @@ class WorkflowRunViewModel(
                 lastError = latest?.error,
             )
         }
-        return run to rows
+        return Triple(run, definition, rows)
     }
 
     private fun acceptanceOf(verdict: String): WorkflowModel.AcceptanceState =
