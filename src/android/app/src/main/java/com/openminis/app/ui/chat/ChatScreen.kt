@@ -734,6 +734,16 @@ fun ChatScreen(
     // AIChatView.showThinkingLevelSheet.
     var showThinkingLevelSheet by remember { mutableStateOf(false) }
     var showChatMenu by remember { mutableStateOf(false) }
+    // [P2-project-space] 项目选择器改完绑定后，要让本会话的提示词缓存刷新。
+    // 选择器是独立路由，拿不到这个 VM，所以经 bridge 回投；DisposableEffect
+    // 保证离开本屏时摘掉，避免它继续指向一个已经销毁的 VM。
+    androidx.compose.runtime.DisposableEffect(sessionId, viewModel) {
+        com.openminis.app.ui.project.ProjectBindingBridge.onBound = { boundSession, projectId ->
+            // 只处理本屏这个会话：bridge 是全局单槽，别的会话的绑定不该动这里。
+            if (boundSession == sessionId) viewModel.onProjectBound(projectId)
+        }
+        onDispose { com.openminis.app.ui.project.ProjectBindingBridge.onBound = null }
+    }
     // [T-input-history] "Input History" sheet visibility, mirrors rikkahub's
     // top-bar Chat Options preview. Treated as a pinned, always-visible
     // top-bar action (like New Chat) rather than a "..." menu entry — both

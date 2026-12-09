@@ -41,14 +41,27 @@ class ProjectStoreTest {
     @Test
     fun `chat view model resolves the session project and passes the fragment`() {
         val vm = ProductionSources.read("ui/chat/ChatViewModel.kt")
-        assertTrue("must resolve projectId from the session", "getSession(sid)?.projectId" in vm)
+        // The session row is already in hand inside loadSession(), so the
+        // project is resolved from `session.projectId` — NOT by re-reading
+        // getSession() from the (synchronous) buildSystemPrompt() path, which
+        // does not compile because getSession is suspend. CI caught that.
+        assertTrue("must resolve from the loaded session row", "resolveProjectFragment(session.projectId)" in vm)
+        assertTrue("buildSystemPrompt must only read the cache", "_projectFragment.value" in vm)
         assertTrue("must build the fragment via ProjectPolicy", "ProjectPolicy.promptFragment" in vm)
         assertTrue("must pass it into build()", "projectFragment = projectFragment" in vm)
-        // 片段构造必须在 memory 门控之外（不能出现 `if (memoryOn) ... projectId`）。
-        assertFalse(
-            "project fragment must not be inside the memory gate",
-            "memoryOn) memoryRepository" in vm && vm.indexOf("ProjectPolicy.promptFragment") < vm.indexOf("memoryOn) memoryRepository"),
-        )
+        // 每个 resolveProjectFragment() **调用点**都不能被 `if (memoryOn)`
+        // 包住。用「调用点前 200 字符里有没有 memory 门」来判，比数全文
+        // 下标可靠（函数定义位置和门控位置本来就没有固定先后）。
+        val calls = Regex("""(?<!fun )resolveProjectFragment\((?![^)]*String\?)""")
+            .findAll(vm).map { it.range.first }.toList()
+        assertTrue("expected at least one call site", calls.isNotEmpty())
+        for (at in calls) {
+            val window = vm.substring(maxOf(0, at - 200), at)
+            assertFalse(
+                "project fragment call must not sit inside a memory gate",
+                "if (memoryOn)" in window,
+            )
+        }
     }
 
     @Test
@@ -100,6 +113,23 @@ class ProjectStoreTest {
         // 删除不许碰磁盘：项目目录里是用户的工作文件。
         val tail = store.substring(delete, minOf(delete + 400, store.length))
         assertFalse("delete must not touch files", "deleteRecursively" in tail || "deleteSessionFiles" in tail)
+    }
+
+    @Test
+    fun `binding a project refreshes the current chat prompt cache`() {
+        // 选择器是独立路由，改完绑定必须回投，否则用户要重开会话才看到效果。
+        val picker = ProductionSources.read("ui/project/ProjectPickerViewModel.kt")
+        assertTrue("must notify on success", "ProjectBindingBridge.notifyBound(sessionId, projectId)" in picker)
+        // 只在成功分支里通知：失败还刷缓存等于装作保存成功。
+        val notify = picker.indexOf("notifyBound")
+        val rejected = picker.indexOf("is ProjectStore.Result.Rejected")
+        assertTrue("notify happens before the rejected branch", notify > 0 && notify < rejected)
+
+        val chat = ProductionSources.read("ui/chat/ChatScreen.kt")
+        assertTrue(
+            "chat screen must register the bridge and filter by its own session",
+            "ProjectBindingBridge.onBound" in chat && "boundSession == sessionId" in chat,
+        )
     }
 
     @Test

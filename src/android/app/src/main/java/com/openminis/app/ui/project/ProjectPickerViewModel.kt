@@ -75,8 +75,12 @@ class ProjectPickerViewModel(
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) { store.bindSession(sessionId, projectId) }
             _state.value = when (outcome) {
-                is ProjectStore.Result.Ok ->
+                is ProjectStore.Result.Ok -> {
+                    // 提示词每轮重建，但当前会话的片段是缓存的：不通知就
+                    // 要等用户重开这个会话才生效，看起来像没保存。
+                    ProjectBindingBridge.notifyBound(sessionId, projectId)
                     _state.value.copy(currentProjectId = projectId, done = true)
+                }
                 is ProjectStore.Result.Rejected ->
                     _state.value.copy(error = outcome.reason)
             }
