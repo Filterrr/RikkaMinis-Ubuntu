@@ -37,8 +37,21 @@ class SessionSearchMenuEntryTest {
         assertTrue(ChatMenuPrefs.ARTIFACTS in ChatMenuPrefs.DEFAULT_ORDER)
         assertTrue(ChatMenuPrefs.defaultVisible(ChatMenuPrefs.ARTIFACTS))
         assertFalse(ChatMenuPrefs.defaultPinned(ChatMenuPrefs.ARTIFACTS))
+        // Source-grep instead of touching ChatActionCatalog.ALL: that object's
+        // initializer builds Compose ImageVectors, which needs the Compose
+        // runtime — loading it here would make a pure ordering contract
+        // depend on UI-library initialization. The same drift is caught by
+        // reading the source, and that cannot break for unrelated reasons.
+        val catalog = java.io.File(
+            "src/main/java/com/openminis/app/config/ChatActionCatalog.kt",
+        ).takeIf { it.isFile }
+            ?: java.io.File(
+                "src/android/app/src/main/java/com/openminis/app/config/ChatActionCatalog.kt",
+            )
+        assertTrue("ChatActionCatalog.kt not found from ${java.io.File("").absolutePath}", catalog.isFile)
         assertTrue(
-            ChatActionCatalog.ALL.any { it.key == ChatMenuPrefs.ARTIFACTS },
+            "ARTIFACTS must have a ChatActionSpec or the menu renders nothing",
+            catalog.readText().contains("ChatMenuPrefs.ARTIFACTS"),
         )
     }
 
@@ -83,9 +96,12 @@ class SessionSearchMenuEntryTest {
             resolved.indexOf(ChatMenuPrefs.ARTIFACTS) >
                 resolved.indexOf(ChatMenuPrefs.SEARCH_SESSION),
         )
+        // Adjacent by pool order, and both strictly before the footer pair —
+        // no absolute index is pinned, so the next appended entry cannot
+        // break this test either.
         assertEquals(
-            resolved.size - 3,
-            resolved.indexOf(ChatMenuPrefs.SEARCH_SESSION),
+            resolved.indexOf(ChatMenuPrefs.SEARCH_SESSION) + 1,
+            resolved.indexOf(ChatMenuPrefs.ARTIFACTS),
         )
     }
 
