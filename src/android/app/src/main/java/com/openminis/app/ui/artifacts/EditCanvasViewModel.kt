@@ -177,7 +177,11 @@ class EditCanvasViewModel(
                             }
                             val before = if (file.isFile) file.readBytes() else null
                             // 写盘前再核一次：UI 决策与落盘之间终端可能改了。
-                            if (!currentSha.equals(current.baseSha256, ignoreCase = true)) {
+                            // currentSha 是 String?：可空类型没有 equals(x, ignoreCase)
+                            // 这个重载，写成隐式调用会在编译期炸。先判空再比。
+                            if (currentSha == null ||
+                                !currentSha.equals(current.baseSha256, ignoreCase = true)
+                            ) {
                                 return@withContext "保存前复核失败：文件已被改动"
                             }
                             file.parentFile?.mkdirs()

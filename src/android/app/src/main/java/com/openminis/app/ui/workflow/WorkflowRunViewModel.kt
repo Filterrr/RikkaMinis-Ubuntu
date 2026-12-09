@@ -2,6 +2,7 @@ package com.openminis.app.ui.workflow
 
 import android.content.Context
 import com.openminis.app.artifacts.ArtifactBlobStore
+import com.openminis.app.artifacts.ArtifactPathPolicy
 import com.openminis.app.artifacts.ArtifactRecorder
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

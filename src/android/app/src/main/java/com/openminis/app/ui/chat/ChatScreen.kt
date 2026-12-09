@@ -602,6 +602,9 @@ fun ChatScreen(
             onRetry = { id -> viewModel.retrySubagentRun(id) },
         )
     }
+    // [P4-workflow] 组合作用域在这里声明：下面的 holder 登记要用它派发工作流
+    // 步骤（executeSpawnAgent 是 suspend，holder 签名是同步的）。
+    val coroutineScope = rememberCoroutineScope()
     // [P4-workflow] 工作流运行页需要一个"能真正执行一步"的动作。它拿不到本 VM，
     // 所以登记在 holder 上 —— 和 cancelRun 同一手法（nav 层无 VM 引用）。
     // executeSpawnAgent 是 suspend 而 holder 签名同步：用组合的协程作用域派发，
@@ -747,7 +750,8 @@ fun ChatScreen(
 
     val inputFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
 
-    val coroutineScope = rememberCoroutineScope()
+    // [P4-workflow] coroutineScope 已前移到 holder 登记处：那里要用它派发工作流
+    // 步骤，而 Kotlin 的局部 val 必须先声明后使用。
 
     var showModelPicker by remember { mutableStateOf(false) }
     // [T-android-thinking-badge-navbar] Whether the thinking-level sheet
