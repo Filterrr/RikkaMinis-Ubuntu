@@ -472,6 +472,11 @@ fun ChatScreen(
      * fight the user's own scrolling.
      */
     focusMessageId: String? = null,
+    /**
+     * [P2-project-space-fix] 新会话要归属的项目。只在草稿上有意义：落库时
+     * 写进 `sessions.project_id`。已有会话忽略它（归属以库里为准）。
+     */
+    initialProjectId: String? = null,
     chatRepository: ChatRepository,
     providerRepository: ProviderRepository,
     memoryRepository: MemoryRepository? = null,
@@ -543,6 +548,14 @@ fun ChatScreen(
             mcpRepository = mcpRepository,
         ),
     )
+    // [P2-project-space-fix] 从项目页开的新会话：把归属交给 VM，草稿落库时
+    // 一并写入。只在草稿上有意义 —— 已有会话的归属以库里为准，不能被路由
+    // 参数覆盖（那等于任何链接都能改会话归属）。
+    androidx.compose.runtime.LaunchedEffect(sessionId, initialProjectId) {
+        if (initialProjectId != null && sessionId.startsWith("__new__")) {
+            viewModel.onProjectBound(initialProjectId)
+        }
+    }
     // [T-android-larky-longsession-followup] Consume the tail-windowed
     // view instead of the canonical full list. For sessions with ≤300
     // messages this is the SAME reference (zero overhead); for longer

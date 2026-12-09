@@ -32,6 +32,7 @@ class ProjectPickerViewModel(
         val projects: List<ProjectEntity> = emptyList(),
         val error: String? = null,
         val done: Boolean = false,
+        val message: String? = null,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -70,7 +71,13 @@ class ProjectPickerViewModel(
         }
     }
 
-    /** 绑定/解绑。成功才把 done 置真，让导航层知道可以返回了。 */
+    /**
+     * 绑定/解绑。成功才把 done 置真，让导航层知道可以返回了。
+     *
+     * [P2-project-space-fix] 草稿会话（`__new__…`）在库里没有行：绑定要
+     * 记在 ChatViewModel 的 pendingProjectId 上，等首次落库时一起写入。
+     * 这里走 Bridge 通知，不能假装"已保存"然后什么都不发生。
+     */
     fun bind(projectId: String?) {
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) { store.bindSession(sessionId, projectId) }
@@ -81,11 +88,24 @@ class ProjectPickerViewModel(
                     ProjectBindingBridge.notifyBound(sessionId, projectId)
                     _state.value.copy(currentProjectId = projectId, done = true)
                 }
-                is ProjectStore.Result.Rejected ->
-                    _state.value.copy(error = outcome.reason)
+                is ProjectStore.Result.Rejected -> {
+                    // 草稿会话：行还不存在，但归属可以记住，落库时写进去。
+                    if (isDraftSession()) {
+                        ProjectBindingBridge.notifyBound(sessionId, projectId)
+                        _state.value.copy(
+                            currentProjectId = projectId,
+                            done = true,
+                            message = "已记下项目归属，发送第一条消息后生效",
+                        )
+                    } else {
+                        _state.value.copy(error = outcome.reason)
+                    }
+                }
             }
         }
     }
+
+    private fun isDraftSession(): Boolean = sessionId.startsWith("__new__")
 
     companion object {
         private const val TAG = "ProjectPickerVM"

@@ -89,10 +89,14 @@ EXTRA_TEST_NAMES = {
     "ArtifactWiringTest",
     # [P0-artifacts-fix] PARTIAL 扫描不得产出删除。
     "ArtifactPartialScanTest",
+    # [P2-project-space-fix] 项目根下的产物必须被识别为受管。
+    "ArtifactProjectRootTest",
     # [P2-project-space] 项目空间。同样不带 Subagent 前缀。
     "ProjectPolicyTest",
     "ProjectMigrationTest",
     "ProjectStoreTest",
+    # [P2-project-space-fix] 项目根跨会话共享。
+    "ProjectSharedRootTest",
     "ProjectPromptBudgetTest",
     # [P3-workflow] 验收器 / 模板 / 运行状态机 / 编解码 / 迁移。
     "AcceptanceEngineTest",

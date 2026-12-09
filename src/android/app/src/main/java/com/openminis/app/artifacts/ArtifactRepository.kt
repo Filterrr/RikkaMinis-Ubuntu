@@ -118,11 +118,14 @@ class ArtifactRepository(
         size: Long,
         runId: String?,
         now: Long = System.currentTimeMillis(),
+        /** [P2-project-space-fix] 项目根下的产物要带 projectId，否则按项目筛不到。 */
+        projectId: String? = null,
+        rootKind: ArtifactRootKind = ArtifactRootKind.SESSION_WORKSPACE,
     ): RecordResult {
         val normalized = ArtifactPathPolicy.normalizeRelative(relPath)
             ?: throw IllegalArgumentException("unsafe artifact path: $relPath")
         val artifact = ensureArtifact(
-            sessionId, null, ArtifactRootKind.SESSION_WORKSPACE, normalized, sha256, size, runId, now,
+            sessionId, projectId, rootKind, normalized, sha256, size, runId, now,
         )
         val existing = dao.findVersionBySha(artifact.id, sha256)
         if (existing != null) {
@@ -327,7 +330,20 @@ class ArtifactRepository(
     ): ArtifactEntity {
         val existing = dao.findArtifact(sessionId, relPath)
         if (existing != null) {
-            if (existing.deletedAt != null) {
+            // [P2-project-space-fix] 同一个 relPath 在"会话根"和"项目根"下是
+            // 两个不同的文件（项目根的相对路径以 projectId 开头，理论上不会撞，
+            // 但 managed_root 变了就必须更新，否则后续按根筛选会错）。
+            val storedKind = ArtifactRootKind.fromWire(existing.managedRoot)
+            if (storedKind != rootKind || existing.projectId != projectId) {
+                dao.updateArtifactRoot(
+                    id = existing.id,
+                    managedRoot = rootKind.wire,
+                    projectId = projectId,
+                    sha256 = sha,
+                    size = size,
+                    updatedAt = now,
+                )
+            } else if (existing.deletedAt != null) {
                 dao.updateArtifactHead(existing.id, sha, size, now, runId)
             }
             return existing

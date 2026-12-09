@@ -45,7 +45,9 @@ class ProjectPolicyTest {
 
     @Test
     fun `workspace subdir rejects ids that could build a path`() {
-        assertEquals("projects/abc-123_X", ProjectPolicy.workspaceSubdir("abc-123_X"))
+        // [P2-project-space-fix] 项目根是全局的 `/var/minis/projects/<id>`，
+        // 所以这里返回的是**单段目录名**，不再自带 `projects/` 前缀。
+        assertEquals("abc-123_X", ProjectPolicy.workspaceSubdir("abc-123_X"))
         assertNull(ProjectPolicy.workspaceSubdir("../etc"))
         assertNull(ProjectPolicy.workspaceSubdir("a/b"))
         assertNull(ProjectPolicy.workspaceSubdir("a.b"))
@@ -54,22 +56,36 @@ class ProjectPolicyTest {
     }
 
     @Test
-    fun `project root stays inside the session workspace`() {
-        val ws = tmp.newFolder("workspace")
-        File(ws, "projects/p1").mkdirs()
-        val root = ProjectPolicy.resolveProjectRoot(ws, "p1")
+    fun `project root lives in the global projects dir, shared across sessions`() {
+        // [P2-project-space-fix] 关键不变式：项目根**不在**任何会话 workspace 里。
+        // 放在会话里意味着同一项目在两个会话中指向两个不同物理目录，
+        // "固定绑定工作目录"就不成立。
+        val filesDir = tmp.newFolder("files")
+        val root = ProjectPolicy.ensureProjectRoot(filesDir, "p1")
         assertNotNull(root)
-        assertEquals(File(ws, "projects/p1").canonicalPath, root!!.path)
-        assertNull(ProjectPolicy.resolveProjectRoot(ws, "../outside"))
+        assertEquals(
+            File(filesDir, ProjectPolicy.GLOBAL_PROJECTS_SUBDIR + "/p1").canonicalPath,
+            root!!.path,
+        )
+        // 同一个项目从任何"会话"看都是同一个目录。
+        assertEquals(root.path, ProjectPolicy.resolveProjectRoot(filesDir, "p1")!!.path)
+        assertNull(ProjectPolicy.resolveProjectRoot(filesDir, "../outside"))
     }
 
     @Test
     fun `project root refuses symlinked directory`() {
-        val ws = tmp.newFolder("workspace")
+        val filesDir = tmp.newFolder("files")
         val outside = tmp.newFolder("outside")
-        File(ws, "projects").mkdirs()
-        java.nio.file.Files.createSymbolicLink(File(ws, "projects/p1").toPath(), outside.toPath())
-        assertNull(ProjectPolicy.resolveProjectRoot(ws, "p1"))
+        val projects = File(filesDir, ProjectPolicy.GLOBAL_PROJECTS_SUBDIR)
+        projects.mkdirs()
+        java.nio.file.Files.createSymbolicLink(File(projects, "p1").toPath(), outside.toPath())
+        assertNull(ProjectPolicy.resolveProjectRoot(filesDir, "p1"))
+    }
+
+    @Test
+    fun `project linux path is the pruned mount point`() {
+        assertEquals("/var/minis/projects/p1", ProjectPolicy.projectLinuxPath("p1"))
+        assertNull(ProjectPolicy.projectLinuxPath("a/b"))
     }
 
     @Test

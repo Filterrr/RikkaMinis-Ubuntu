@@ -829,6 +829,16 @@ class ChatViewModel(
      */
     private val _projectFragment = MutableStateFlow<String?>(null)
 
+    /**
+     * [P2-project-space-fix] 草稿会话上暂存的项目归属。
+     *
+     * 草稿（`__new__…`）在数据库里还没有行，`bindSession` 会命中 0 行。
+     * 用户在草稿上选了项目，这里先记下来，`ensureSession()` 落库时一并写入 ——
+     * 否则"在项目里开新会话"永远是空的，用户还以为选上了。
+     */
+    @Volatile
+    private var pendingProjectId: String? = null
+
     val isStreaming: StateFlow<Boolean> = _isStreaming.asStateFlow()
 
     /**
@@ -4786,6 +4796,8 @@ class ChatViewModel(
         val session = chatRepository.createSession(
             modelId = modelId,
             memoryEnabled = _memoryEnabled.value,
+            // [P2-project-space-fix] 草稿上选过的项目随首次落库写进去。
+            projectId = pendingProjectId,
             // [T-empty-session-residue] Same reasoning for the thinking
             // override: fold it into the insert so flipping /thinking on a
             // draft no longer needs a pre-materialising write of its own.
@@ -12852,10 +12864,16 @@ class ChatViewModel(
      * ProjectBindingBridge 调用（它拿不到 VM 引用）。
      */
     fun onProjectBound(projectId: String?) {
+        // [P2-project-space-fix] 草稿会话还没落库，先把归属记在内存里，
+        // ensureSession() 时一并写入；否则绑定会静默丢失。
+        pendingProjectId = projectId
         viewModelScope.launch {
             _projectFragment.value = resolveProjectFragment(projectId)
         }
     }
+
+    /** 当前会话（或草稿）归属的项目 id；没归属返回 null。 */
+    fun currentProjectId(): String? = pendingProjectId
 
     /**
      * [P2-project-space] 解析会话所属项目的提示词片段。suspend：要读项目行。

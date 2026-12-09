@@ -99,12 +99,20 @@ object ArtifactPathPolicy {
         return resolvedCanonical
     }
 
-    /** 相对路径的"根段"检查：项目根只允许 `projects/<id>/...`，会话根随便。 */
+    /**
+     * 相对路径的"根段"检查。
+     *
+     * [P2-project-space-fix] 项目根的相对路径以**项目 id 开头**
+     * （`<projectId>/a/b.md`），不再是 `projects/<id>/...` —— 全局项目根目录
+     * 本身就是 `/var/minis/projects`，再套一层 `projects/` 会让 PRoot 挂载
+     * 点变成 `/var/minis/projects/projects`。
+     */
     fun matchesRootKind(rootKind: ArtifactRootKind, relative: String): Boolean {
         val normalized = normalizeRelative(relative) ?: return false
         return when (rootKind) {
             ArtifactRootKind.SESSION_WORKSPACE -> true
-            ArtifactRootKind.PROJECT_ROOT -> normalized.startsWith("projects/")
+            // 项目根：必须至少两段（<id>/<file>），单段说明调用方只给了 id。
+            ArtifactRootKind.PROJECT_ROOT -> normalized.contains('/')
         }
     }
 

@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +55,13 @@ fun ProjectSessionsScreen(
     viewModel: ProjectSessionsViewModel,
     onBack: () -> Unit,
     onOpenSession: (String) -> Unit,
+    /**
+     * [P2-project-space-fix] 在项目里开一个新会话。
+     *
+     * 没有这个入口，"项目"只能收纳已有会话 —— 用户想从项目开始干活时
+     * 无处可点，新会话永远落在"无项目"，项目目录也就永远空着。
+     */
+    onNewSession: (String) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsState()
 
@@ -85,6 +93,16 @@ fun ProjectSessionsScreen(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.common_back),
                         )
+                    }
+                },
+                actions = {
+                    state.project?.let { project ->
+                        IconButton(onClick = { onNewSession(project.id) }) {
+                            Icon(
+                                Icons.Default.Add,
+                                contentDescription = stringResource(R.string.projects_new_session),
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),

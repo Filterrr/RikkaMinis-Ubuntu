@@ -1464,6 +1464,8 @@
     <!-- [P4-workflow-fix] 模板步骤可编辑：保存永远产生新版本 -->
     <string name="workflow_edit_step">Edit task</string>
     <string name="workflow_save_as_version">Save as new version</string>
+    <!-- [P2-project-space-fix] 项目页新建会话 -->
+    <string name="projects_new_session">New chat in this project</string>
     <string name="chat_menu_workflow">Workflow</string>
     <string name="workflow_run_next_step">Run this step</string>
     <!-- [P4-edit-canvas] -->

@@ -151,7 +151,12 @@ object Routes {
      * working, and so all 20+ existing `Routes.chat(id)` call sites compile
      * untouched.
      */
-    const val CHAT = "chat/{sessionId}?focusMessageId={focusMessageId}"
+    /**
+     * [P2-project-space-fix] 多一个可选 `projectId`：从项目页开的新会话靠它
+     * 把归属带进 ChatScreen。旧调用 `Routes.chat(id)` 不受影响（nullable +
+     * defaultValue）。
+     */
+    const val CHAT = "chat/{sessionId}?focusMessageId={focusMessageId}&projectId={projectId}"
     const val SETTINGS = "settings"
     const val PROVIDER_LIST = "providers"
     const val ADD_PROVIDER = "add_provider"
@@ -327,11 +332,21 @@ object Routes {
      * `%20`. Message ids are UUID-ish today, but encoding costs nothing and
      * protects against ids that ever carry reserved characters.
      */
-    fun chat(sessionId: String, focusMessageId: String? = null): String {
+    fun chat(
+        sessionId: String,
+        focusMessageId: String? = null,
+        projectId: String? = null,
+    ): String {
         val base = "chat/$sessionId"
-        if (focusMessageId.isNullOrBlank()) return base
-        val enc = java.net.URLEncoder.encode(focusMessageId, "UTF-8").replace("+", "%20")
-        return "$base?focusMessageId=$enc"
+        val params = ArrayList<String>(2)
+        focusMessageId?.takeIf { it.isNotBlank() }?.let {
+            params += "focusMessageId=" + java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20")
+        }
+        projectId?.takeIf { it.isNotBlank() }?.let {
+            params += "projectId=" + java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20")
+        }
+        if (params.isEmpty()) return base
+        return base + "?" + params.joinToString("&")
     }
     fun providerDetail(instanceId: String) = "provider/$instanceId"
     fun providerConnection(instanceId: String) = "provider_connection/$instanceId"
@@ -704,15 +719,27 @@ fun AppNavigation(
                     nullable = true
                     defaultValue = null
                 },
+                // [P2-project-space-fix] 从项目页开的新会话带归属。
+                navArgument("projectId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
             ),
         ) { backStackEntry ->
             val sessionId = backStackEntry.arguments?.getString("sessionId") ?: return@composable
             val focusMessageId = backStackEntry.arguments
                 ?.getString("focusMessageId")
                 ?.takeIf { it.isNotBlank() }
+            val routeProjectId = backStackEntry.arguments
+                ?.getString("projectId")
+                ?.takeIf { it.isNotBlank() }
             ChatScreen(
                 sessionId = sessionId,
                 focusMessageId = focusMessageId,
+                // [P2-project-space-fix] 从项目页进来的新会话：把归属交给
+                // ChatViewModel，草稿落库时写进 sessions.project_id。
+                initialProjectId = routeProjectId,
                 chatRepository = chatRepository,
                 providerRepository = providerRepository,
                 memoryRepository = memoryRepository,
@@ -1392,8 +1419,13 @@ fun AppNavigation(
         ) { backStackEntry ->
             val context = androidx.compose.ui.platform.LocalContext.current
             val sessionId = backStackEntry.arguments?.getString("sessionId") ?: return@composable
+            // [P2-project-space-fix] 带上会话所属项目，扫描才会覆盖项目根。
+            // 会话行可能在后台被改过项目，所以这里现查一次而不是靠路由参数。
             val vm = remember(sessionId) {
                 ArtifactsViewModel(context.applicationContext, sessionId)
+            }
+            androidx.compose.runtime.LaunchedEffect(sessionId) {
+                vm.reloadProjectBinding()
             }
             ArtifactsScreen(
                 viewModel = vm,
@@ -1575,6 +1607,16 @@ fun AppNavigation(
                 viewModel = vm,
                 onBack = { navController.safePopBackStack() },
                 onOpenSession = { id -> navController.safeNavigate(Routes.chat(id)) },
+                // [P2-project-space-fix] 新会话带上项目归属：路由参数一路带到
+                // ChatScreen，草稿落库时写进 sessions.project_id。
+                onNewSession = { pid ->
+                    navController.safeNavigate(
+                        Routes.chat(
+                            com.openminis.app.data.ComposerDraftStore.nextDraftId(context),
+                            projectId = pid,
+                        ),
+                    )
+                },
             )
         }
 

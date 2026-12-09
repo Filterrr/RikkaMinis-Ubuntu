@@ -37,6 +37,11 @@ import kotlinx.coroutines.withContext
 class ArtifactsViewModel(
     private val context: Context,
     private val sessionId: String,
+    /**
+     * [P2-project-space-fix] 会话所属项目。有值时扫描会把项目根也算进去，
+     * 并给成果带上 projectId —— 项目视图才查得到东西。
+     */
+    private val projectId: String? = null,
 ) : ViewModel() {
 
     data class Row(
@@ -77,6 +82,31 @@ class ArtifactsViewModel(
         refresh()
     }
 
+    /**
+     * [P2-project-space-fix] 现查会话所属项目并刷新。
+     *
+     * 为什么不直接把 projectId 当构造参数从路由传：用户可能在后台改了归属
+     * （聊天菜单 → 项目），路由参数会过期。这里读一次库，拿到最新值。
+     */
+    fun reloadProjectBinding() {
+        viewModelScope.launch {
+            val resolved = withContext(Dispatchers.IO) {
+                runCatching {
+                    AppDatabase.getInstance(context.applicationContext)
+                        .chatDao().getSession(sessionId)?.projectId
+                }.getOrNull()
+            }
+            if (resolved != projectIdNow) {
+                projectIdNow = resolved
+                refresh()
+            }
+        }
+    }
+
+    /** 当前扫描用的项目归属；null = 只扫会话 workspace。 */
+    @Volatile
+    private var projectIdNow: String? = projectId
+
     fun refresh() {
         viewModelScope.launch {
             _state.value = _state.value.copy(loading = true, error = null)
@@ -109,7 +139,7 @@ class ArtifactsViewModel(
         viewModelScope.launch {
             _state.value = _state.value.copy(scanning = true, error = null)
             val result = runCatching {
-                withContext(Dispatchers.IO) { center.scanNow(sessionId) }
+                withContext(Dispatchers.IO) { center.scanNow(sessionId, projectId = projectIdNow) }
             }
             result.fold(
                 onSuccess = { report ->

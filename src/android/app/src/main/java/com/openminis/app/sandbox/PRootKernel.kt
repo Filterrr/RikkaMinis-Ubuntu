@@ -309,6 +309,12 @@ object PRootKernel {
             val hostDir = File(globalBase, subdir).also { it.mkdirs() }
             bindMounts["/var/minis/$subdir"] = hostDir.absolutePath
         }
+        // [P2-project-space-fix] 项目根是全局的：`/var/minis/projects` →
+        // `<filesDir>/minis-global/projects`。同一项目在不同会话里必须指向
+        // 同一个物理目录，否则"项目固定绑定工作目录"就是句空话。
+        val projectsDir = File(globalBase, "projects").also { it.mkdirs() }
+        bindMounts[com.openminis.app.project.ProjectPolicy.PROJECT_LINUX_ROOT] =
+            projectsDir.absolutePath
         // [T-logs-bind-android] Expose AppLogger's daily logs (files/logs/
         // minis-*.log) to direct file I/O tools (file_read/file_edit) via
         // /var/minis/logs, mirroring the shell bind in ExecutionCoordinator.

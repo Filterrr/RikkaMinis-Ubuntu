@@ -48,6 +48,24 @@ interface ArtifactDao {
     @Update
     suspend fun updateArtifact(entity: ArtifactEntity)
 
+    /** [P2-project-space-fix] 受管根/项目归属变了（同一 relPath 换了根）。 */
+    @Query(
+        "UPDATE artifacts SET managed_root = :managedRoot, project_id = :projectId, " +
+            "sha256 = :sha256, size = :size, updated_at = :updatedAt, deleted_at = NULL WHERE id = :id",
+    )
+    suspend fun updateArtifactRoot(
+        id: String,
+        managedRoot: String,
+        projectId: String?,
+        sha256: String,
+        size: Long,
+        updatedAt: Long,
+    )
+
+    /** 按项目列成果 —— 项目视图要用。 */
+    @Query("SELECT * FROM artifacts WHERE project_id = :projectId AND deleted_at IS NULL ORDER BY rel_path ASC")
+    suspend fun listByProject(projectId: String): List<ArtifactEntity>
+
     @Query("UPDATE artifacts SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE id = :id")
     suspend fun markDeleted(id: String, deletedAt: Long, updatedAt: Long)
 
