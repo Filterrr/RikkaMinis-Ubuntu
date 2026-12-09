@@ -150,84 +150,142 @@ class EditCanvasViewModel(
         }
         viewModelScope.launch {
             _state.value = _state.value.copy(saving = true, error = null, message = null)
+            // [P4-workflow-fix] 结果必须区分三种，不能用"error 为 null"来猜：
+            //  - Saved     真的写进磁盘了 → 可以 reload 换新 base
+            //  - Refused   策略拒绝/冲突（草稿要留着）→ 绝不能 reload
+            //  - Failed    异常 → 报错，草稿留着
             val outcome = runCatching {
-                withContext(Dispatchers.IO) {
-                    val root = center.workspaceRoot(sessionId)
-                    val file = ArtifactPathPolicy.resolveWithin(root, artifact.relPath)
-                        ?: return@withContext "路径不安全（越界/链接/目录），拒绝写入"
-                    // 决策前的当前哈希。
-                    val currentSha = if (file.isFile) ArtifactTreeScan.hashOf(file) else null
-                    val draft = EditDraftPolicy.Draft(
-                        relPath = artifact.relPath,
-                        baseSha256 = current.baseSha256,
-                        text = current.text,
-                        shape = com.openminis.app.artifacts.VersionDiff.parseText(
-                            file.takeIf { it.isFile }?.readBytes() ?: ByteArray(0),
-                        ) ?: return@withContext "当前内容无法解析为文本",
-                    )
-                    when (val verdict = EditDraftPolicy.canSave(draft, currentSha)) {
-                        is EditDraftPolicy.SaveVerdict.Rejected -> return@withContext verdict.reason
-                        is EditDraftPolicy.SaveVerdict.StaleBase -> {
-                            // 冲突：保留草稿，让用户决定重新加载还是放弃。
-                            return@withContext "文件在编辑期间被改动（base 已过期），草稿已保留。请重新加载后再改。"
-                        }
-                        is EditDraftPolicy.SaveVerdict.Ready -> {
-                            if (!EditDraftPolicy.canSave(draft, currentSha).let { it is EditDraftPolicy.SaveVerdict.Ready }) {
-                                return@withContext "保存前复核失败"
-                            }
-                            val before = if (file.isFile) file.readBytes() else null
-                            // 写盘前再核一次：UI 决策与落盘之间终端可能改了。
-                            // currentSha 是 String?：可空类型没有 equals(x, ignoreCase)
-                            // 这个重载，写成隐式调用会在编译期炸。先判空再比。
-                            if (currentSha == null ||
-                                !currentSha.equals(current.baseSha256, ignoreCase = true)
-                            ) {
-                                return@withContext "保存前复核失败：文件已被改动"
-                            }
-                            file.parentFile?.mkdirs()
-                            val temp = File.createTempFile(".minis-edit-", ".tmp", file.parentFile)
-                            try {
-                                temp.writeBytes(verdict.bytes)
-                                if (!temp.renameTo(file)) file.writeBytes(verdict.bytes)
-                            } finally {
-                                if (temp.exists()) temp.delete()
-                            }
-                            // 保存也是一次内容写入：登记成新版本（不覆盖历史）。
-                            ArtifactRepository(db.artifactDao(), ArtifactBlobStore(
-                                ArtifactRecorder.blobRoot(context.applicationContext),
-                            )).recordToolWrite(
-                                sessionId = sessionId,
-                                projectId = artifact.projectId,
-                                rootKind = ArtifactRootKind.fromWire(artifact.managedRoot),
-                                relPath = artifact.relPath,
-                                before = before,
-                                after = verdict.bytes,
-                                runId = null,
-                            )
-                            "已保存（新版本已登记）"
-                        }
-                    }
-                }
+                withContext(Dispatchers.IO) { saveNow(current, artifact) }
             }
-            _state.value = outcome.fold(
-                onSuccess = { msg ->
-                    _state.value.copy(
-                        saving = false,
-                        message = msg,
-                        original = _state.value.text,
-                        dirty = false,
-                    )
-                },
-                onFailure = {
-                    AppLogger.warning(TAG, "edit save failed: ${it.message}")
-                    _state.value.copy(saving = false, error = it.message ?: "保存失败")
-                },
-            )
-            if (_state.value.error == null) {
-                // 重新读一次 base：保存成功后 base 变成新内容的哈希，
+            val result = outcome.getOrElse {
+                AppLogger.warning(TAG, "edit save failed: ${it.message}")
+                SaveOutcome.Failed(it.message ?: "保存失败")
+            }
+            _state.value = when (result) {
+                is SaveOutcome.Saved -> _state.value.copy(
+                    saving = false,
+                    message = result.message,
+                    original = _state.value.text,
+                    dirty = false,
+                )
+                is SaveOutcome.Refused -> _state.value.copy(
+                    saving = false,
+                    message = result.message,
+                    // dirty 保持 true：草稿还在，用户还能继续改或手动放弃。
+                    dirty = true,
+                )
+                is SaveOutcome.Failed -> _state.value.copy(
+                    saving = false,
+                    error = result.message,
+                    dirty = true,
+                )
+            }
+            if (result is SaveOutcome.Saved) {
+                // 只有真写成功才重读：保存后 base 变成新内容的哈希，
                 // 否则下一次保存会立刻报"base 过期"。
                 load()
             }
+        }
+    }
+
+    /** 保存的三态结果。见 [save] 的注释。 */
+    private sealed interface SaveOutcome {
+        data class Saved(val message: String) : SaveOutcome
+        /** 策略拒绝：草稿必须保留。 */
+        data class Refused(val message: String) : SaveOutcome
+        data class Failed(val message: String) : SaveOutcome
+    }
+
+    private fun saveNow(current: UiState, artifact: ArtifactEntity): SaveOutcome {
+        val root = center.workspaceRoot(sessionId)
+        val file = ArtifactPathPolicy.resolveWithin(root, artifact.relPath)
+            ?: return SaveOutcome.Refused("路径不安全（越界/链接/目录），拒绝写入")
+        val onDisk = if (file.isFile) file.readBytes() else ByteArray(0)
+        val currentSha = if (file.isFile) ArtifactTreeScan.hashOf(file) else null
+        val shape = com.openminis.app.artifacts.VersionDiff.parseText(onDisk)
+            ?: return SaveOutcome.Refused("当前内容无法解析为文本")
+        val draft = EditDraftPolicy.Draft(
+            relPath = artifact.relPath,
+            baseSha256 = current.baseSha256,
+            text = current.text,
+            shape = shape,
+        )
+        val bytes = when (val verdict = EditDraftPolicy.canSave(draft, currentSha)) {
+            is EditDraftPolicy.SaveVerdict.Rejected -> return SaveOutcome.Refused(verdict.reason)
+            is EditDraftPolicy.SaveVerdict.StaleBase ->
+                // 冲突：草稿保留，让用户决定重新加载还是放弃。
+                return SaveOutcome.Refused("文件在编辑期间被改动（base 已过期），草稿已保留。请重新加载后再改。")
+            is EditDraftPolicy.SaveVerdict.Ready -> verdict.bytes
+        }
+        // [P4-workflow-fix] 真正写盘前**重新算一次哈希**。
+        // 原来第二次"复核"比的是同一个 currentSha 变量（恒等），等于没查；
+        // 从读到写之间的窗口完全裸奔。
+        val beforeWrite = if (file.isFile) ArtifactTreeScan.hashOf(file) else null
+        if (beforeWrite == null || !beforeWrite.equals(current.baseSha256, ignoreCase = true)) {
+            return SaveOutcome.Refused("保存前复核失败：文件已被改动，草稿已保留")
+        }
+        val before = if (file.isFile) file.readBytes() else null
+        file.parentFile?.mkdirs()
+        writeAtomically(file, bytes)
+        // 保存也是一次内容写入：登记成新版本（不覆盖历史）。
+        // 登记失败不能反噬"已经写成功"这个事实 —— 否则用户会以为没保存，
+        // 再点一次就是重复写。
+        val recorded = runCatching {
+            ArtifactRepository(
+                db.artifactDao(),
+                ArtifactBlobStore(ArtifactRecorder.blobRoot(context.applicationContext)),
+            ).recordToolWrite(
+                sessionId = sessionId,
+                projectId = artifact.projectId,
+                rootKind = ArtifactRootKind.fromWire(artifact.managedRoot),
+                relPath = artifact.relPath,
+                before = before,
+                after = bytes,
+                runId = null,
+                source = com.openminis.app.artifacts.ArtifactSource.USER_EDIT,
+            )
+        }
+        return if (recorded.isSuccess) {
+            SaveOutcome.Saved("已保存（新版本已登记）")
+        } else {
+            AppLogger.warning(TAG, "version record failed after save: ${recorded.exceptionOrNull()?.message}")
+            SaveOutcome.Saved("已保存（版本记录失败：${recorded.exceptionOrNull()?.message ?: "未知错误"}）")
+        }
+    }
+
+    /**
+     * 同目录临时文件 + rename 落盘，并**保留原文件的权限位**。
+     *
+     * 为什么不直接 `writeBytes`：那是截断式写，掉电/失败会留下半个文件。
+     * 为什么不能只用 `createTempFile` + rename：新建的临时文件是 0600，
+     * 覆盖一个 `+x` 脚本会把可执行位吃掉。
+     */
+    private fun writeAtomically(file: File, bytes: ByteArray) {
+        val parent = file.parentFile ?: throw java.io.IOException("no parent dir for ${file.path}")
+        val temp = File.createTempFile(".minis-edit-", ".tmp", parent)
+        try {
+            temp.writeBytes(bytes)
+            // 权限位：先把原文件的 Posix 权限套到临时文件上，再 rename。
+            runCatching {
+                val perms = java.nio.file.Files.getPosixFilePermissions(file.toPath())
+                java.nio.file.Files.setPosixFilePermissions(temp.toPath(), perms)
+            }
+            val moved = runCatching {
+                java.nio.file.Files.move(
+                    temp.toPath(),
+                    file.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
+            }.isSuccess
+            if (!moved) {
+                // 兜底：ATOMIC_MOVE 在部分文件系统不支持时退回普通 rename。
+                if (!temp.renameTo(file)) {
+                    throw java.io.IOException("cannot replace ${file.path}")
+                }
+            }
+        } finally {
+            if (temp.exists()) temp.delete()
         }
     }
 

@@ -87,6 +87,8 @@ EXTRA_TEST_NAMES = {
     "ArtifactMimeTest",
     "EditCanvasDraftTest",
     "ArtifactWiringTest",
+    # [P0-artifacts-fix] PARTIAL 扫描不得产出删除。
+    "ArtifactPartialScanTest",
     # [P2-project-space] 项目空间。同样不带 Subagent 前缀。
     "ProjectPolicyTest",
     "ProjectMigrationTest",
@@ -99,6 +101,9 @@ EXTRA_TEST_NAMES = {
     "WorkflowMigrationTest",
     "WorkflowWiringTest",
     "WorkflowRunnerTest",
+    # [P4-workflow-fix] 执行器等终态/按 attempt 区分的行为测试。
+    "SubagentStepExecutorTest",
+    "WorkflowArtifactBindingTest",
 }
 
 

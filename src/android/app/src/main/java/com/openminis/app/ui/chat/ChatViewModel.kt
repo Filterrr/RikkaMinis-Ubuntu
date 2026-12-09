@@ -1173,6 +1173,39 @@ class ChatViewModel(
     )
 
     /**
+     * [P4-workflow-fix] 工作流"执行一步"用的作用域。
+     *
+     * 为什么不能直接用 [subagentOrchestrationScope] 或 UI 的
+     * `rememberCoroutineScope()`：
+     *  - UI 那个属于 ChatScreen，而执行一步必须先离开 ChatScreen 进运行页，
+     *    scope 会被取消 —— 实测取消后的 `launch` 返回但 body 不执行；
+     *  - orchestration 那个是给 detached 后台 run 的，语义上不该被工作流借用。
+     *
+     * 这里绑在 viewModelScope 上（会话存活期间有效），并加 SupervisorJob：
+     * 一步失败不能连坐下一步。suspend 调用方在自己的协程里 await，所以
+     * 即便发起它的页面已经销毁，这一步也会跑到终点。
+     */
+    /**
+     * [P4-workflow-fix] 这个会话现在有没有活跃写者。
+     *
+     * 回滚/编辑用它做闸门：流式回复、正在跑的子代理都算"有人在写"。
+     * 终端里手敲的写入这里看不到（终端是独立进程，没有共享状态），
+     * 所以 UI 侧还会提示"终端在跑时别回滚"。
+     */
+    fun hasActiveWriters(): Boolean {
+        if (_isStreaming.value) return true
+        if (_isCompacting.value) return true
+        return subagentRunRegistry.runs.value.any { it.isActive }
+    }
+
+    val workflowExecutionScope: kotlinx.coroutines.CoroutineScope by lazy {
+        kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob(viewModelScope.coroutineContext[kotlinx.coroutines.Job])
+                + kotlinx.coroutines.Dispatchers.IO,
+        )
+    }
+
+    /**
      * [T-subagent-approval] Pending spawn approvals for THIS chat — the
      * dialog renders [SpawnApprovalQueue.requests]; the runner parks on the
      * deferred each ask hands back. Per-VM like every other sub-agent

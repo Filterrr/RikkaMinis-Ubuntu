@@ -200,6 +200,17 @@ object ArtifactTreeScan {
         return resolved.isFile && !Files.isSymbolicLink(resolved.toPath())
     }
 
+    /**
+     * [P0-artifacts-fix] 「本次清单里没有」能不能当「文件被删了」的证据。
+     *
+     * 只有**完整**扫描才有资格说"这个路径真的不在了"。预算用尽、深度超限、
+     * 目录读失败都会把结果标成 PARTIAL —— 那种情况下没扫到只是没扫到。
+     * 这个判定单独抽成函数，是为了让"扫描不完整时不许删"这条规则能被
+     * 单元测试直接钉住，而不是埋在 UI 编排里靠人读代码。
+     */
+    fun missingMeansDeleted(completeness: Completeness): Boolean =
+        completeness == Completeness.COMPLETE
+
     fun existsNoFollow(root: File, relPath: String): Boolean {
         val resolved = ArtifactPathPolicy.resolveWithin(root, relPath) ?: return false
         return Files.exists(resolved.toPath(), LinkOption.NOFOLLOW_LINKS)

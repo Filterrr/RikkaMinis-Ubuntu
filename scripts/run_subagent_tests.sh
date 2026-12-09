@@ -173,6 +173,7 @@ for f in \
   workflow/WorkflowModel.kt \
   workflow/WorkflowCodec.kt \
   workflow/WorkflowRunner.kt \
+  workflow/SubagentStepExecutor.kt \
   ; do
   if [ -f "$SRC/$f" ]; then PROD="$PROD $SRC/$f"; fi
 done

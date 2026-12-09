@@ -46,6 +46,14 @@ class ArtifactRepository(
         after: ByteArray,
         runId: String?,
         now: Long = System.currentTimeMillis(),
+        /**
+         * [P0-artifacts-fix] 这条版本是谁写的。
+         *
+         * 原来这里硬编码 TOOL_WRITE，于是用户在编辑画布里改的、用户点回滚
+         * 恢复的，全都被标成"agent 工具写的"。来源可信度是本模块的核心承诺，
+         * 标错等于承诺失效。
+         */
+        source: ArtifactSource = ArtifactSource.TOOL_WRITE,
     ): RecordResult {
         val normalized = ArtifactPathPolicy.normalizeRelative(relPath)
             ?: throw IllegalArgumentException("unsafe artifact path: $relPath")
@@ -86,7 +94,7 @@ class ArtifactRepository(
                     sha256 = sha,
                     size = after.size.toLong(),
                     blobRef = if (state == ArtifactState.VERIFIED) blobs.refFor(sha) else null,
-                    capturedBy = ArtifactSource.TOOL_WRITE.wire,
+                    capturedBy = source.wire,
                     capturedAt = now,
                     state = state.wire,
                 )

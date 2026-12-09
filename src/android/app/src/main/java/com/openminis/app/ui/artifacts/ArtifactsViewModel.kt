@@ -283,7 +283,11 @@ class ArtifactVersionsViewModel(
                             targetSha = version.sha256,
                             targetContentAvailable = true,
                             pathSafe = true,
-                            sessionBusy = false,
+                            // [P4-workflow-fix] 真实闸门，不再硬编码 false。
+                            // 硬编码等于这条拒绝理由在生产里永不命中：agent
+                            // 正在流式写文件时点回滚会直接覆盖，两边互不知情。
+                            sessionBusy = com.openminis.app.ui.chat.SessionWriteGate
+                                .isBusy(sessionId),
                         ),
                     )
                     if (decision.verdict != SelectiveRollback.Verdict.ALLOW &&
@@ -299,32 +303,42 @@ class ArtifactVersionsViewModel(
                     }
                     val bytes = center.readVersionContent(version)
                         ?: return@withContext "版本内容读取失败"
-                    val before = if (target.exists()) target.readBytes() else null
-                    target.parentFile?.mkdirs()
-                    val temp = File.createTempFile(".minis-rb-", ".tmp", target.parentFile)
-                    try {
-                        temp.writeBytes(bytes)
-                        if (!temp.renameTo(target)) {
-                            target.writeBytes(bytes)
-                        }
-                    } finally {
-                        if (temp.exists()) temp.delete()
+                    // [P4-workflow-fix] 落盘前**再查一次**闸门。第一次查完到
+                    // 真正写之间还有一段协程调度时间，agent 可能刚好开始写。
+                    if (com.openminis.app.ui.chat.SessionWriteGate.isBusy(sessionId)) {
+                        return@withContext "会话正在写入，已中止回滚；等它停下再试"
                     }
+                    val before = if (target.exists()) target.readBytes() else null
+                    writeAtomically(target, bytes)
                     // 回滚也是一次内容写入：登记成新版本，历史不会被覆盖。
+                    // 来源标 ROLLBACK —— 原来记成 TOOL_WRITE，等于冒充 agent 写的。
                     val repo = ArtifactRepository(
                         dao,
                         ArtifactBlobStore(ArtifactRecorder.blobRoot(context.applicationContext)),
                     )
-                    repo.recordToolWrite(
-                        sessionId = sessionId,
-                        projectId = artifact.projectId,
-                        rootKind = ArtifactRootKind.fromWire(artifact.managedRoot),
-                        relPath = artifact.relPath,
-                        before = before,
-                        after = bytes,
-                        runId = null,
-                    )
-                    "已回滚到 v${version.seq}"
+                    val recorded = runCatching {
+                        repo.recordToolWrite(
+                            sessionId = sessionId,
+                            projectId = artifact.projectId,
+                            rootKind = ArtifactRootKind.fromWire(artifact.managedRoot),
+                            relPath = artifact.relPath,
+                            before = before,
+                            after = bytes,
+                            runId = null,
+                            source = com.openminis.app.artifacts.ArtifactSource.ROLLBACK,
+                        )
+                    }
+                    // 登记失败不反噬"已经回滚成功"：文件确实写回去了，
+                    // 说成失败只会让用户再点一次。
+                    if (recorded.isFailure) {
+                        AppLogger.warning(
+                            TAG,
+                            "rollback version record failed: ${recorded.exceptionOrNull()?.message}",
+                        )
+                        "已回滚到 v${version.seq}（版本记录失败）"
+                    } else {
+                        "已回滚到 v${version.seq}"
+                    }
                 }
             }
             result.fold(
@@ -337,6 +351,38 @@ class ArtifactVersionsViewModel(
                     _state.value = _state.value.copy(error = it.message ?: "rollback failed")
                 },
             )
+        }
+    }
+
+    /**
+     * [P4-workflow-fix] 同目录临时文件 + 原子改名，并保留原文件权限位。
+     *
+     * 原来 renameTo 失败就退回 `writeBytes`（截断式写）：掉电或写失败会
+     * 留下半个文件；新建临时文件是 0600，覆盖 `+x` 脚本会吃掉可执行位。
+     */
+    private fun writeAtomically(target: File, bytes: ByteArray) {
+        val parent = target.parentFile ?: throw java.io.IOException("no parent for ${target.path}")
+        parent.mkdirs()
+        val temp = File.createTempFile(".minis-rb-", ".tmp", parent)
+        try {
+            temp.writeBytes(bytes)
+            runCatching {
+                val perms = java.nio.file.Files.getPosixFilePermissions(target.toPath())
+                java.nio.file.Files.setPosixFilePermissions(temp.toPath(), perms)
+            }
+            val moved = runCatching {
+                java.nio.file.Files.move(
+                    temp.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
+            }.isSuccess
+            if (!moved && !temp.renameTo(target)) {
+                throw java.io.IOException("cannot replace ${target.path}")
+            }
+        } finally {
+            if (temp.exists()) temp.delete()
         }
     }
 

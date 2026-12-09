@@ -361,6 +361,16 @@ class SubagentRunRegistry {
         val isQueued: Boolean get() = status == RunStatus.QUEUED
 
         /**
+         * [P4-workflow-fix] 是否已经落定（不会再变）。
+         *
+         * 工作流要等"这一步真跑完"才能验收，而 [isActive] 的反面并不等价于
+         * 终态 —— 列表里可能根本没有这条 run。显式给一个正向判定，让等待方
+         * 不必自己枚举状态。
+         */
+        val isSettled: Boolean
+            get() = status != RunStatus.RUNNING && status != RunStatus.QUEUED
+
+        /**
          * [T-subagent-queue-visibility] How long this run waited for a
          * scheduler permit before executing, in ms — null while still queued
          * (the wait is ongoing; the live elapsed tile covers that case) and

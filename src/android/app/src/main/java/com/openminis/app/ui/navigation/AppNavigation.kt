@@ -238,8 +238,20 @@ object Routes {
     const val PROJECT_PICKER = "project_picker/{sessionId}"
     fun projectPicker(sessionId: String) = "project_picker/$sessionId"
 
-    /** [P3-workflow] 模板列表（设置 → 工作流）。 */
-    const val WORKFLOWS = "workflows"
+    /**
+     * [P3-workflow] 模板列表。`sessionId` 是产物归属会话 —— **必填**。
+     *
+     * 为什么不带参不行：启动一个 run 必须知道产物归哪个会话（验收根 =
+     * 该会话 workspace）。之前这里是无参路由，`onOpenTemplate` 也不传，
+     * 于是 `ownerSessionId` 恒为空串、`startRun` 直接拒绝 —— 生产环境
+     * 一个 `workflow_runs` 行都产生不出来，整条 P3/P4 链对用户不存在。
+     * 从设置进（没有会话上下文）时显式传空，让页面说清"先去开会话"。
+     */
+    const val WORKFLOWS = "workflows?sessionId={sessionId}"
+    fun workflows(sessionId: String? = null): String {
+        val sid = java.net.URLEncoder.encode(sessionId ?: "", "UTF-8").replace("+", "%20")
+        return "workflows?sessionId=$sid"
+    }
     /** [P3-workflow] 模板详情 + 启动。`sessionId` 是产物归属会话。 */
     const val WORKFLOW_TEMPLATE = "workflow_template/{templateId}?sessionId={sessionId}"
     fun workflowTemplate(templateId: String, sessionId: String? = null): String {
@@ -757,8 +769,10 @@ fun AppNavigation(
                     navController.safeNavigate(Routes.projectPicker(sessionId))
                 },
                 // [P3-workflow] 工作流模板列表，产物归本会话。
+                // 必须带 sessionId：不带的话 startRun 拿到的 ownerSessionId 是空串，
+                // 直接拒绝启动 —— 整条工作流链在生产里就不可达。
                 onOpenWorkflows = {
-                    navController.safeNavigate(Routes.WORKFLOWS)
+                    navController.safeNavigate(Routes.workflows(sessionId))
                 },
                 onPreviewAttachment = { item ->
                     FilePreviewHolder.currentItem = item
@@ -794,7 +808,8 @@ fun AppNavigation(
                 // [P2-project-space]
                 onProjectsClick = { navController.safeNavigate(Routes.PROJECTS) },
                 // [P3-workflow]
-                onWorkflowsClick = { navController.safeNavigate(Routes.WORKFLOWS) },
+                // 从设置进来没有会话上下文：显式传空，由页面提示"先去开会话"。
+                onWorkflowsClick = { navController.safeNavigate(Routes.workflows()) },
                 onEnvVarsClick = { navController.safeNavigate(Routes.ENV_VARS) },
                 onSkillsClick = { navController.safeNavigate(Routes.SKILLS) },
                 // [feat/subagent-roster-routing] P0-A — reach the roster
@@ -1459,14 +1474,27 @@ fun AppNavigation(
             )
         }
 
-        // [P3-workflow] 模板列表。
-        composable(Routes.WORKFLOWS) {
+        // [P3-workflow] 模板列表。sessionId 一路透传到详情页的"启动"按钮：
+        // 丢一次就等于整条链不可达（见 Routes.WORKFLOWS 的注释）。
+        composable(
+            route = Routes.WORKFLOWS,
+            arguments = listOf(
+                navArgument("sessionId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { backStackEntry ->
             val context = androidx.compose.ui.platform.LocalContext.current
+            val ownerSessionId = backStackEntry.arguments?.getString("sessionId").orEmpty()
             val vm = remember { WorkflowTemplatesViewModel(context.applicationContext) }
             WorkflowTemplatesScreen(
                 viewModel = vm,
                 onBack = { navController.safePopBackStack() },
-                onOpenTemplate = { id -> navController.safeNavigate(Routes.workflowTemplate(id)) },
+                onOpenTemplate = { id ->
+                    navController.safeNavigate(Routes.workflowTemplate(id, ownerSessionId))
+                },
             )
         }
 

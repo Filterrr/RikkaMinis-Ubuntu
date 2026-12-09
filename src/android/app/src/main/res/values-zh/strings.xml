@@ -1291,6 +1291,9 @@
     <string name="workflow_next_step">下一步：%s</string>
     <string name="workflow_attempts_count">%d 次尝试</string>
     <string name="workflow_approve_step">放行并继续</string>
+    <!-- [P4-workflow-fix] 模板步骤可编辑：保存永远产生新版本 -->
+    <string name="workflow_edit_step">改任务</string>
+    <string name="workflow_save_as_version">存为新版本</string>
     <string name="chat_menu_workflow">工作流</string>
     <string name="workflow_run_next_step">执行这一步</string>
     <!-- [P4-edit-canvas] -->

@@ -64,8 +64,12 @@ class ArtifactCenter(
      * 对 shell 写文件这个场景已经够用：文件工具写过的路径基线是对的，
      * 纯 shell 写的路径此前不存在，会以 ADD 出现。
      *
-     * 删除只能从"库里记录过、现在文件不在"推出来，所以删掉从未登记过的
-     * 文件不会被发现 —— 这是已知边界，UI 必须按 `completeness` 展示。
+     * [P0-artifacts-fix] **PARTIAL 扫描不许产出 DELETE。**
+     * 扫描被预算/权限/深度截断时，"本次清单里没有"只能说明"没扫到"，
+     * 不能说明"文件被删了"。原来照样产出 DELETE 并 `markDeleted`，
+     * 一次大 workspace 扫描就能把几千条成果标成已删除，UI 还显示
+     * "N deleted" —— 这正是本模块自己写在文档里禁止的事。
+     * 现在 PARTIAL 时把这类路径记为"未知"（不进变更集、不动 artifact 行）。
      */
     suspend fun scanNow(
         sessionId: String,
@@ -76,6 +80,8 @@ class ArtifactCenter(
         if (!root.isDirectory) return null
         val snapshot = ArtifactTreeScan.scan(root)
         val known = dao.listArtifacts(sessionId).associateBy { it.relPath }
+        // [P0-artifacts-fix] 只有完整扫描才敢把"没扫到"判成删除。
+        val complete = ArtifactTreeScan.missingMeansDeleted(snapshot.completeness)
 
         data class Found(
             val relPath: String,
@@ -94,9 +100,16 @@ class ArtifactCenter(
                 else -> Unit
             }
         }
+        // 只有**完整**扫描才敢说"这些路径真的不在了"。
+        var unknown = 0
         for ((path, entity) in known) {
             if (path !in snapshot.entries) {
-                found += Found(path, entity.sha256, null, 0L)
+                if (complete) {
+                    found += Found(path, entity.sha256, null, 0L)
+                } else {
+                    // 没扫到 ≠ 被删除。宁可少报一条变化，也不能误标删除。
+                    unknown += 1
+                }
             }
         }
 
@@ -167,7 +180,11 @@ class ArtifactCenter(
             modified = modified,
             deleted = deleted,
             completeness = completeness,
-            notes = snapshot.notes,
+            notes = snapshot.notes + if (unknown > 0) {
+                listOf("$unknown known path(s) were not reached by this partial scan; not treated as deleted")
+            } else {
+                emptyList()
+            },
         )
     }
 }

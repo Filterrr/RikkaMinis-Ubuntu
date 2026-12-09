@@ -602,24 +602,36 @@ fun ChatScreen(
             onRetry = { id -> viewModel.retrySubagentRun(id) },
         )
     }
-    // [P4-workflow] 组合作用域在这里声明：下面的 holder 登记要用它派发工作流
-    // 步骤（executeSpawnAgent 是 suspend，holder 签名是同步的）。
-    val coroutineScope = rememberCoroutineScope()
     // [P4-workflow] 工作流运行页需要一个"能真正执行一步"的动作。它拿不到本 VM，
     // 所以登记在 holder 上 —— 和 cancelRun 同一手法（nav 层无 VM 引用）。
-    // executeSpawnAgent 是 suspend 而 holder 签名同步：用组合的协程作用域派发，
-    // 返回 true 只表示"派出去了"，执行结果由 runs 流回答。
+    //
+    // [P4-workflow-fix] 这里**必须挂起到 run 真正结束**，不能再 `launch` 完就
+    // return true。两个原因（都实测过）：
+    //   1. 派发后立刻读 registry 拿不到刚注册的 run → 每一步恒 missingRun；
+    //   2. 用 rememberCoroutineScope() 派发时，进运行页会销毁 ChatScreen，
+    //      scope 被取消，`launch` 返回但 body 不执行。
+    // 所以把 suspend lambda 直接登记下去，由调用方（运行页的 viewModelScope）
+    // 驱动；内部再套一层会话级作用域，ChatScreen 退出组合不影响正在跑的 run。
+    val chatScope = viewModel.workflowExecutionScope
+    // [P4-workflow-fix] 会话写入闸门：回滚/编辑页是 nav 层路由，拿不到本 VM，
+    // 所以把"这个会话忙不忙"登记进来。只登记本会话，别去断言别的会话。
+    androidx.compose.runtime.DisposableEffect(sessionId, viewModel) {
+        com.openminis.app.ui.chat.SessionWriteGate.install { asked ->
+            if (asked == sessionId) viewModel.hasActiveWriters() else false
+        }
+        onDispose { com.openminis.app.ui.chat.SessionWriteGate.install(null) }
+    }
     SideEffect {
         ChatSubagentRunsHolder.workflowStepRunner = { ownerSessionId, argsJson, blockId ->
             if (ownerSessionId.isNotBlank() && ownerSessionId != sessionId) {
                 false
             } else {
-                coroutineScope.launch {
+                // 在 ChatViewModel 的作用域里跑：ChatScreen 退出组合不影响它。
+                kotlinx.coroutines.withContext(chatScope.coroutineContext) {
                     runCatching {
                         viewModel.subagentRunner.executeSpawnAgent(argsJson, blockId)
-                    }
+                    }.getOrNull()?.success == true
                 }
-                true
             }
         }
     }
@@ -750,8 +762,9 @@ fun ChatScreen(
 
     val inputFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
 
-    // [P4-workflow] coroutineScope 已前移到 holder 登记处：那里要用它派发工作流
-    // 步骤，而 Kotlin 的局部 val 必须先声明后使用。
+    // 组合作用域：本屏各种"点了就走"的副作用（滚动、弹窗、导出）都挂在它上面。
+    // 工作流执行**不能**用它（见下面 holder 登记的注释）—— 那个要跨屏存活。
+    val coroutineScope = rememberCoroutineScope()
 
     var showModelPicker by remember { mutableStateOf(false) }
     // [T-android-thinking-badge-navbar] Whether the thinking-level sheet

@@ -50,11 +50,20 @@ object ChatSubagentRunsHolder {
      * 但它需要**真正的** SubagentRunner 才能执行步骤 —— 那套装配在
      * ChatViewModel 里已经有一份，再装一份等于复制最易错的部分。
      *
-     * 签名：ownerSessionId → (argsJson, blockId) → 是否成功派发。
-     * null = 当前没有可用执行器（用户还没打开任何会话）。
+     * [P4-workflow-fix] 签名改成 **suspend**，并且返回 ToolExecutionResult 的
+     * 成功位。原来是同步 `(...) -> Boolean` + 内部 `launch`，有两个致命后果：
+     *
+     *  1. `launch` 立刻返回，`SubagentStepExecutor` 马上读 registry，run 还没
+     *     注册 → `missingRun()` → 每一步恒 FAILED，验收器一次都不跑；
+     *  2. 派发用的 `rememberCoroutineScope()` 属于 ChatScreen，而"执行一步"
+     *     必须先离开 ChatScreen 进运行页 —— scope 早已取消，`launch` 返回
+     *     但 body 根本不执行（实测 bodyExecuted=false）。
+     *
+     * 现在由调用方在自己的 scope 里 await 完整执行（executeSpawnAgent 在
+     * run_until=done 下本来就是挂起到 run 结束的）。
      */
     @Volatile
-    var workflowStepRunner: ((
+    var workflowStepRunner: (suspend (
         ownerSessionId: String,
         argsJson: String,
         blockId: String,
