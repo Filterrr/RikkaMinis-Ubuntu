@@ -147,6 +147,18 @@ fun ChatHistoryDrawer(
     // Room indices make it cheap at this scale). Debounce lives in the
     // LaunchedEffect below (150ms) so each keystroke doesn't hammer the DB.
     var searchQuery by remember { mutableStateOf("") }
+    /**
+     * [drawer-search-consolidate] 搜索框默认收起。
+     *
+     * 原来抽屉里有两个搜索控件：一个「搜索」按钮 + 一个输入框，两者共用
+     * 同一个 searchQuery，按钮的唯一动作只是 requestFocus —— 纯重复，
+     * 还占掉一整行高度（列表少露 2 条会话）。
+     *
+     * 现在只有一个输入框，且平时不占位：点标题栏的放大镜才展开并聚焦。
+     * 会话多的人天天搜，所以入口必须一眼可见（图标常驻标题栏），
+     * 但输入框本身不必常驻。
+     */
+    var searchExpanded by remember { mutableStateOf(false) }
     var searchResults by remember { mutableStateOf<List<ChatSessionEntity>>(emptyList()) }
     var searchActive by remember { mutableStateOf(false) }
     LaunchedEffect(searchQuery) {
@@ -214,6 +226,32 @@ fun ChatHistoryDrawer(
                         width = 128.dp,
                         alphaOverride = if (palette.isDark) 0.05f else 0.07f,
                     )
+                    // [drawer-search-consolidate] 标题栏右侧：搜索（展开输入框）
+                    // + 新建。新建从原来的整行按钮降级成图标 —— 抽屉里
+                    // "右上角一个 +" 是最标准的做法，省下的那一行给会话列表。
+                    Row(
+                        modifier = Modifier.align(Alignment.TopEnd),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PorcelainIconButton(
+                            icon = if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
+                            label = if (searchExpanded) {
+                                stringResource(R.string.action_cancel)
+                            } else {
+                                stringResource(R.string.drawer_search_action)
+                            },
+                            onClick = {
+                                searchExpanded = !searchExpanded
+                                if (!searchExpanded) searchQuery = ""
+                            },
+                        )
+                        PorcelainIconButton(
+                            icon = Icons.Default.Add,
+                            label = stringResource(R.string.drawer_new_chat),
+                            filled = true,
+                            onClick = onNewChat,
+                        )
+                    }
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = "RikkaMinis",
@@ -263,77 +301,43 @@ fun ChatHistoryDrawer(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                     )
-                }
-            }
-
-            // [porcelain-ui] 双按钮：新建（主操作，实心）+ 搜索（次操作，描边）。
-            // 只在瓷羽下出现 —— 默认主题靠长按 / 滑动 / 底部动作条已经够用，
-            // 多两行只会把会话列表往下压。
-            if (porcelain) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(MaterialTheme.colorScheme.primary)
-                            .clickable { onNewChat() }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
+                    // [drawer-search-consolidate] 和瓷羽同一套动作，视觉跟随
+                    // 默认主题（圆角方块 + 图标），不引入瓷羽的装饰。
+                    IconButton(
+                        onClick = {
+                            searchExpanded = !searchExpanded
+                            if (!searchExpanded) searchQuery = ""
+                        },
                     ) {
+                        Icon(
+                            imageVector = if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
+                            contentDescription = stringResource(R.string.drawer_search_action),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = onNewChat) {
                         Icon(
                             imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.drawer_new_chat),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .border(0.5.dp, palette.inputBorder, RoundedCornerShape(11.dp))
-                            .clickable { searchFocus.requestFocus() }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.drawer_new_chat),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.drawer_search_action),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             }
 
-            // Porcelain uses a real compact editor: 32dp is a visual minimum,
-            // not a forced OutlinedTextField height. Text/padding can grow with
-            // font scale; the surrounding focus target and clear button are 48dp.
-            if (porcelain) {
+
+            // [drawer-search-consolidate] 展开后自动聚焦：用户点放大镜的
+            // 意图就是"我要打字"，不该再点一次输入框。
+            LaunchedEffect(searchExpanded) {
+                if (searchExpanded) {
+                    // 等一帧，让输入框先进入组合树再请求焦点。
+                    kotlinx.coroutines.delay(50)
+                    runCatching { searchFocus.requestFocus() }
+                }
+            }
+            // [drawer-search-consolidate] 输入框只在展开时出现。收起状态下
+            // 标题栏那个放大镜就是入口，不再额外占一行。
+            if (searchExpanded && porcelain) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -404,7 +408,7 @@ fun ChatHistoryDrawer(
                         }
                     }
                 }
-            } else {
+            } else if (searchExpanded) {
                 // Default material retains its original OutlinedTextField.
                 androidx.compose.material3.OutlinedTextField(
                     value = searchQuery,
@@ -843,6 +847,57 @@ private fun DrawerSectionHeader(period: DatePeriod, count: Int) {
             text = count.toString(),
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+        )
+    }
+}
+
+/**
+ * [drawer-search-consolidate] 标题栏里的方形图标按钮。
+ *
+ * [filled] = 主操作（新建），用主色实心；否则是次要操作，描边 + 浅底。
+ * 尺寸 30dp 是拇指能稳点的下限，外面还留了 6dp 间距。
+ */
+@Composable
+private fun PorcelainIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    filled: Boolean = false,
+) {
+    val palette = LocalChatPalette.current
+    val shape = RoundedCornerShape(9.dp)
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(shape)
+            .background(
+                if (filled) {
+                    MaterialTheme.colorScheme.primary
+                } else if (palette.isDark) {
+                    PorcelainColors.nightSearch
+                } else {
+                    PorcelainColors.search
+                },
+            )
+            .then(
+                if (filled) {
+                    Modifier
+                } else {
+                    Modifier.border(0.5.dp, palette.inputBorder, shape)
+                },
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (filled) {
+                MaterialTheme.colorScheme.onPrimary
+            } else {
+                palette.secondaryText
+            },
+            modifier = Modifier.size(16.dp),
         )
     }
 }

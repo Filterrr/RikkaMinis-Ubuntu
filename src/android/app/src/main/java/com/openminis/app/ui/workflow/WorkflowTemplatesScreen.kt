@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,6 +61,10 @@ fun WorkflowTemplatesScreen(
 ) {
     val state by viewModel.state.collectAsState()
     var showCreate by remember { mutableStateOf(false) }
+    // [P3-workflow] 待删除的模板。删除是不可逆动作，必须二次确认。
+    var deleteTarget by remember {
+        mutableStateOf<WorkflowTemplatesViewModel.Row?>(null)
+    }
     var newName by remember { mutableStateOf("") }
 
     Scaffold(
@@ -129,11 +134,49 @@ fun WorkflowTemplatesScreen(
                         }
                     }
                     items(state.rows, key = { it.template.id }) { row ->
-                        TemplateRow(row) { onOpenTemplate(row.template.id) }
+                        TemplateRow(
+                            row = row,
+                            onClick = { onOpenTemplate(row.template.id) },
+                            onDelete = { deleteTarget = row },
+                        )
                     }
                 }
             }
         }
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(stringResource(R.string.workflow_delete_template)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.workflow_delete_body,
+                        target.template.name,
+                        target.stepCount,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteTarget = null
+                        viewModel.delete(target.template.id)
+                    },
+                ) {
+                    Text(
+                        stringResource(R.string.common_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
     }
 
     if (showCreate) {
@@ -174,7 +217,11 @@ fun WorkflowTemplatesScreen(
 }
 
 @Composable
-private fun TemplateRow(row: WorkflowTemplatesViewModel.Row, onClick: () -> Unit) {
+private fun TemplateRow(
+    row: WorkflowTemplatesViewModel.Row,
+    onClick: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+) {
     val palette = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
@@ -217,6 +264,18 @@ private fun TemplateRow(row: WorkflowTemplatesViewModel.Row, onClick: () -> Unit
                     color = palette.onSurfaceVariant.copy(alpha = 0.8f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        // [P3-workflow] 删除入口。放在行尾而不是长按菜单：模板数量通常很少，
+        // 一次可见的按钮比藏起来的手势更容易发现。
+        if (onDelete != null) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    Icons.Outlined.DeleteOutline,
+                    contentDescription = stringResource(R.string.workflow_delete_template),
+                    tint = palette.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }

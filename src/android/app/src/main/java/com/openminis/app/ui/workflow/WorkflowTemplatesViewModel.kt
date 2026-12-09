@@ -87,6 +87,31 @@ class WorkflowTemplatesViewModel(private val context: Context) : ViewModel() {
         }
     }
 
+    /**
+     * [P3-workflow] 删除模板（含它的版本、验收规则、运行历史）。
+     *
+     * 有在途 run 时会被 Store 拒绝 —— 理由原样显示，不做二次包装：
+     * 用户要知道是"还有运行没结束"而不是"删除失败"。
+     */
+    fun delete(templateId: String) {
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) { store.delete(templateId) }
+            _state.value = when (outcome) {
+                is WorkflowTemplateStore.Result.Ok ->
+                    _state.value.copy(
+                        message = if (outcome.value > 0) {
+                            "已删除模板（连同 ${outcome.value} 条运行记录）"
+                        } else {
+                            "已删除模板"
+                        },
+                    )
+                is WorkflowTemplateStore.Result.Rejected ->
+                    _state.value.copy(error = outcome.reason)
+            }
+            refresh()
+        }
+    }
+
     fun clearNotice() {
         _state.value = _state.value.copy(message = null, error = null)
     }

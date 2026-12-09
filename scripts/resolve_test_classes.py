@@ -110,6 +110,8 @@ EXTRA_TEST_NAMES = {
     "WorkflowMigrationTest",
     "WorkflowWiringTest",
     "WorkflowRunnerTest",
+    # [P3-workflow] 删除模板：在途 run 必须拒绝 + 删除顺序固定。
+    "WorkflowTemplateDeleteTest",
     # [P4-workflow-fix] 执行器等终态/按 attempt 区分的行为测试。
     "SubagentStepExecutorTest",
     "WorkflowArtifactBindingTest",

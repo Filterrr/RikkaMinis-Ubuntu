@@ -1473,6 +1473,9 @@
     <string name="artifacts_edit_proposal_after">After</string>
     <string name="artifacts_edit_proposal_accept">Accept</string>
     <string name="artifacts_export">Export as zip</string>
+    <!-- [P3-workflow] 删除模板 -->
+    <string name="workflow_delete_template">Delete template</string>
+    <string name="workflow_delete_body">Delete “%1$s” (%2$d steps)? Its versions, acceptance rules and finished run history go with it. A template with runs still in progress cannot be deleted.</string>
     <string name="chat_menu_workflow">Workflow</string>
     <string name="workflow_run_next_step">Run this step</string>
     <!-- [P4-edit-canvas] -->
