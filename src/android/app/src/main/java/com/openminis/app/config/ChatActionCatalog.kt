@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
@@ -60,6 +61,8 @@ object ChatActionCatalog {
         ChatActionSpec(ChatMenuPrefs.AGENT_TRACES, R.string.chat_menu_agent_traces, Icons.Outlined.Timeline, true, false),
         // [P1-artifact-center] 本会话成果 + 版本 diff + 单文件回滚。
         ChatActionSpec(ChatMenuPrefs.ARTIFACTS, R.string.chat_menu_artifacts, Icons.Outlined.Inventory2, true, false),
+        // [P2-project-space]
+        ChatActionSpec(ChatMenuPrefs.PROJECT, R.string.chat_menu_project, Icons.Outlined.Folder, true, false),
         // [T-session-search] Search the whole persisted transcript of this
         // session (not just the loaded window) and jump to a hit.
         ChatActionSpec(ChatMenuPrefs.SEARCH_SESSION, R.string.chat_menu_search_session, Icons.Outlined.Search, true, false),

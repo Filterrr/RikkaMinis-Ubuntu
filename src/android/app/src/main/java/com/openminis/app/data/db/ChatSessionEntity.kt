@@ -12,6 +12,9 @@ import androidx.room.PrimaryKey
         // Room's open-time validation aborts startup.
         androidx.room.Index(value = ["folder_id"], name = "index_sessions_folder_id"),
         androidx.room.Index(value = ["updated_at"], name = "index_sessions_updated_at"),
+        // [P2-project-space] 按项目筛会话。MIGRATION_17_18 建的同名索引，
+        // 两边名字必须逐字一致，否则 Room 打开时校验失败直接崩。
+        androidx.room.Index(value = ["project_id"], name = "index_sessions_project_id"),
     ],
 )
 data class ChatSessionEntity(
@@ -41,6 +44,11 @@ data class ChatSessionEntity(
     @ColumnInfo(name = "parent_session_id") val parentSessionId: String? = null,
     /** Tool-use id of the spawn call that created this child session. */
     @ColumnInfo(name = "parent_tool_use_id") val parentToolUseId: String? = null,
+    /**
+     * [P2-project-space] 所属项目。NULL = 不属于任何项目（v17 之前的所有
+     * 会话都是这个状态，语义等同旧行为，不需要回填）。
+     */
+    @ColumnInfo(name = "project_id") val projectId: String? = null,
 ) {
     val isChild: Boolean get() = parentSessionId != null
 }

@@ -58,6 +58,8 @@ object ChatMenuPrefs {
      * 会追加到末尾，不会打乱用户已排好的菜单。
      */
     const val ARTIFACTS = "menu_artifacts"
+    /** [P2-project-space] 把当前会话归入/移出项目。 */
+    const val PROJECT = "menu_project"
     const val EXPORT = "menu_export"
     const val SLASH_COMMANDS = "menu_slash_commands"
     const val SESSION_SKILLS = "menu_session_skills"
@@ -92,6 +94,8 @@ object ChatMenuPrefs {
         SEARCH_SESSION,
         // [P1-artifact-center] Same append-only rule.
         ARTIFACTS,
+        // [P2-project-space] Same append-only rule.
+        PROJECT,
     )
 
     /** The full action pool: menu entries first (default order), then the two

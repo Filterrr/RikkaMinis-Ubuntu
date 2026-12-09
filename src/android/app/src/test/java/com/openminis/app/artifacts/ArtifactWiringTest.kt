@@ -61,8 +61,20 @@ class ArtifactWiringTest {
         val src = ProductionSources.read("data/db/AppDatabase.kt")
         assertTrue("v17 migration must exist", "MIGRATION_16_17" in src)
         assertTrue("migration must execute ArtifactSchema", "ArtifactSchema.statements" in src)
-        assertTrue("migration must be registered", "MIGRATION_16_17)" in src)
-        assertTrue("database version must be 17", "version = 17" in src)
+        // Registration must not depend on the constant being LAST in the
+        // addMigrations(...) list: asserting `MIGRATION_16_17)` broke the
+        // moment 17→18 was appended after it, which is a false alarm about
+        // an unrelated change. Assert it is a list member.
+        assertTrue(
+            "migration must be registered in addMigrations",
+            src.contains("MIGRATION_16_17,") || src.contains("MIGRATION_16_17)"),
+        )
+        // The DB only moves forward. Asserting an exact number made every
+        // later migration fail this unrelated artifacts test, so: the
+        // declared version must be >= the version this migration produces.
+        val declared = Regex("""version = (\d+)""").find(src)?.groupValues?.get(1)?.toIntOrNull()
+        assertTrue("database version must be declared", declared != null)
+        assertTrue("version must be >= 17 (got $declared)", declared!! >= 17)
         for (entity in listOf(
             "ArtifactEntity", "ArtifactVersionEntity", "ArtifactChangeSetEntity", "ArtifactChangeEntity",
         )) {

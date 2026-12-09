@@ -12,6 +12,7 @@ import com.openminis.app.data.search.MessageSearchIndexer
 import com.openminis.app.data.db.ChatSessionEntity
 import com.openminis.app.data.db.CompactMarkerEntity
 import com.openminis.app.data.db.MessageEntity
+import com.openminis.app.data.db.ProjectDao
 import com.openminis.app.data.db.UsageRecord
 import com.openminis.app.data.storage.SessionFileStore
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,9 @@ class ChatRepository(
     private val searchDao: MessageSearchDao? = null,
     // [P0-artifacts] 成果库 DAO。Null 时删除会话跳过成果清理（老单测兼容）。
     private val artifactDao: ArtifactDao? = null,
+    // [P2-project-space] 项目 DAO。Null 时新会话一律不绑定项目、
+    // 提示词里没有项目片段 —— legacy 单测不用改构造。
+    internal val projectDao: ProjectDao? = null,
 ) {
 
     /**
@@ -99,6 +103,8 @@ class ChatRepository(
         // sets these.
         parentSessionId: String? = null,
         parentToolUseId: String? = null,
+        // [P2-project-space] 新会话直接归入项目。null = 不属于任何项目。
+        projectId: String? = null,
     ): ChatSessionEntity {
         val now = System.currentTimeMillis()
         // [fix-audit-p0-1] Thinking override folds INTO the row at insert
@@ -118,6 +124,7 @@ class ChatRepository(
             thinkingOverride = thinkingLevel,
             parentSessionId = parentSessionId,
             parentToolUseId = parentToolUseId,
+            projectId = projectId,
         )
         dao.insertSession(session)
         return session

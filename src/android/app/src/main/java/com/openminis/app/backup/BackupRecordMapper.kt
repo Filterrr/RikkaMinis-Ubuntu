@@ -73,6 +73,11 @@ internal object BackupRecordMapper {
                 folderId = s.str("folderId"),
                 parentSessionId = s.str("parentSessionId"),
                 parentToolUseId = s.str("parentToolUseId"),
+                // [P2-project-space] 恢复时必须带上项目归属，否则从备份
+                // 回来的会话会静默脱离项目（数据看起来在，但被分到了"无项目"）。
+                // 备份包里没有这个字段时读回 null —— 老备份按"不属于任何
+                // 项目"恢复，与升级前的行为一致。
+                projectId = s.str("projectId"),
             ),
             isNew = existing == null,
         )

@@ -79,6 +79,8 @@ fun SettingsScreen(
     onProvidersClick: () -> Unit,
     onModelGroupsClick: () -> Unit,
     onRootfsClick: () -> Unit = {},
+    /** [P2-project-space] 项目空间入口。 */
+    onProjectsClick: () -> Unit = {},
     onEnvVarsClick: () -> Unit = {},
     onSkillsClick: () -> Unit = {},
     // [feat/subagent-roster-routing] P0-A — the editor for the configured
@@ -292,6 +294,15 @@ fun SettingsScreen(
 
             // -- Storage --
             SettingsSection(title = stringResource(R.string.settings_section_storage)) {
+                // [P2-project-space] 项目放在 Storage 区第一项：它定义的是
+                // "工作目录 + 共享上下文"，和下面几行管理的是同一种东西。
+                SettingsItem(
+                    icon = Icons.Outlined.Folder,
+                    iconColor = ChatColors.link,
+                    title = stringResource(R.string.settings_projects),
+                    subtitle = stringResource(R.string.settings_projects_subtitle),
+                    onClick = onProjectsClick,
+                )
                 SettingsItem(
                     icon = Icons.Outlined.Inventory2,
                     iconColor = ChatColors.link,

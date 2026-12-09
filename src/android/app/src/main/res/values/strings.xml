@@ -1411,6 +1411,31 @@
     <string name="artifacts_rollback_body">The file will be overwritten with the content of v%d. The current content stays in the version chain. Active writers must be stopped first.</string>
     <string name="artifacts_rollback_confirm">Restore</string>
 
+    <!-- [P2-project-space] 项目空间。删除语义必须在文案里写清：只删元数据，
+         文件留在原地。 -->
+    <string name="projects_title">Projects</string>
+    <string name="projects_new">New project</string>
+    <string name="projects_empty">No projects yet</string>
+    <string name="projects_empty_hint">A project pins a working directory, a description and a memory switch for the chats filed under it.</string>
+    <string name="projects_load_failed">Couldn\'t read the project list</string>
+    <string name="projects_session_count">%d chat(s)</string>
+    <string name="projects_memory_off">memory off for this project</string>
+    <string name="projects_archive">Archive</string>
+    <string name="projects_delete">Delete project</string>
+    <string name="projects_delete_title">Delete this project?</string>
+    <string name="projects_delete_body">「%1$s」will be removed and its chats moved out of the project. The files under the project directory are NOT deleted.</string>
+    <string name="projects_field_name">Name</string>
+    <string name="projects_field_description">Description (goes into the system prompt)</string>
+    <string name="projects_field_memory">Memory enabled</string>
+    <string name="settings_projects">Projects</string>
+    <string name="settings_projects_subtitle">Group chats under a working directory and shared context</string>
+    <string name="chat_menu_project">Project</string>
+    <string name="chat_project_none">No project</string>
+    <string name="chat_project_bind_title">File this chat under</string>
+    <string name="projects_sessions_empty">No chats in this project yet</string>
+    <string name="projects_sessions_empty_hint">Open a chat and file it under this project from the chat menu.</string>
+    <string name="projects_untitled_session">Untitled chat</string>
+
     <!-- T-selection-add-to-input — long-press text selection menu action -->
     <string name="selection_add_to_chat_input">Add to Chat Input</string>
     <string name="selection_quote">Quote</string>

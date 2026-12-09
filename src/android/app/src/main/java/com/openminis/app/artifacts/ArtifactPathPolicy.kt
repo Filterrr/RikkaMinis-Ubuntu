@@ -108,6 +108,44 @@ object ArtifactPathPolicy {
         }
     }
 
+    /**
+     * [P2-project-space] 解析一个**目录**（项目根）。和 [resolveWithin] 的区别
+     * 只有一条：最后一段允许且必须是目录。
+     *
+     * 为什么单独开一个函数而不是放宽 [resolveWithin]：那个函数的"最后一段
+     * 必须是普通文件"是回滚/编辑的安全条款（拿一个目录当文件写就是数据
+     * 事故）。把两种语义塞进一个函数，迟早有人靠改参数把回滚也变成"可以
+     * 写目录"。这里名字不同、语义不同，调用点一眼能看出意图。
+     *
+     * 同样逐段禁符号链接，并要求最终 canonical 结果在 base 之内。
+     */
+    fun resolveDirectoryWithin(base: File, relative: String): File? {
+        val normalized = normalizeRelative(relative) ?: return null
+        val baseCanonical = try {
+            base.canonicalFile
+        } catch (e: IOException) {
+            return null
+        }
+        if (!baseCanonical.isDirectory) return null
+
+        var current = baseCanonical
+        for (segment in normalized.split('/')) {
+            val next = File(current, segment)
+            if (Files.isSymbolicLink(next.toPath())) return null
+            if (!next.isDirectory) return null
+            current = next
+        }
+        if (current == baseCanonical) return null
+        val resolved = try {
+            current.canonicalFile
+        } catch (e: IOException) {
+            return null
+        }
+        val prefix = baseCanonical.path + File.separator
+        if (!resolved.path.startsWith(prefix)) return null
+        return resolved
+    }
+
     /** 预览/编辑画布共用的文本上限：512KB，和现有 FilePreviewScreen 一致。 */
     const val MAX_EDITABLE_TEXT_BYTES = 512L * 1024L
 

@@ -166,6 +166,8 @@ for f in \
   artifacts/SelectiveRollback.kt \
   artifacts/EditDraftPolicy.kt \
   artifacts/ArtifactMime.kt \
+  project/ProjectSchema.kt \
+  project/ProjectPolicy.kt \
   ; do
   if [ -f "$SRC/$f" ]; then PROD="$PROD $SRC/$f"; fi
 done

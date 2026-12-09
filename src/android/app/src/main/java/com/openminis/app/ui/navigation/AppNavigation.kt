@@ -55,6 +55,12 @@ import com.openminis.app.ui.artifacts.ArtifactVersionsScreen
 import com.openminis.app.ui.artifacts.ArtifactVersionsViewModel
 import com.openminis.app.ui.artifacts.ArtifactsScreen
 import com.openminis.app.ui.artifacts.ArtifactsViewModel
+import com.openminis.app.ui.project.ProjectSessionsScreen
+import com.openminis.app.ui.project.ProjectPickerScreen
+import com.openminis.app.ui.project.ProjectPickerViewModel
+import com.openminis.app.ui.project.ProjectSessionsViewModel
+import com.openminis.app.ui.project.ProjectsScreen
+import com.openminis.app.ui.project.ProjectsViewModel
 import com.openminis.app.ui.sandbox.FileItem
 import com.openminis.app.ui.sandbox.FilePreviewScreen
 import com.openminis.app.ui.sandbox.RootfsManagementScreen
@@ -213,6 +219,16 @@ object Routes {
     const val ARTIFACT_VERSIONS = "artifact_versions/{sessionId}/{artifactId}"
     fun artifactVersions(sessionId: String, artifactId: String) =
         "artifact_versions/$sessionId/$artifactId"
+
+    /** [P2-project-space] 项目列表（设置 → 项目）。 */
+    const val PROJECTS = "projects"
+    /** [P2-project-space] 某个项目下的会话列表。 */
+    const val PROJECT_SESSIONS = "project_sessions/{projectId}"
+    fun projectSessions(projectId: String) = "project_sessions/$projectId"
+
+    /** [P2-project-space] 把某个会话归入项目（null = 移出）。 */
+    const val PROJECT_PICKER = "project_picker/{sessionId}"
+    fun projectPicker(sessionId: String) = "project_picker/$sessionId"
 
     /** [T-android-trace-viewer] One trace file's detail. */
     const val TRACE_DETAIL = "trace_detail/{sessionId}/{traceId}"
@@ -711,6 +727,10 @@ fun AppNavigation(
                 onOpenArtifacts = {
                     navController.safeNavigate(Routes.artifacts(sessionId))
                 },
+                // [P2-project-space] 会话归入/移出项目。
+                onPickProject = {
+                    navController.safeNavigate(Routes.projectPicker(sessionId))
+                },
                 onPreviewAttachment = { item ->
                     FilePreviewHolder.currentItem = item
                     navController.safeNavigate(Routes.FILE_PREVIEW)
@@ -742,6 +762,8 @@ fun AppNavigation(
                 onProvidersClick = { navController.safeNavigate(Routes.PROVIDER_LIST) },
                 onModelGroupsClick = { navController.safeNavigate(Routes.MODEL_GROUPS) },
                 onRootfsClick = { navController.safeNavigate(Routes.STORAGE) },
+                // [P2-project-space]
+                onProjectsClick = { navController.safeNavigate(Routes.PROJECTS) },
                 onEnvVarsClick = { navController.safeNavigate(Routes.ENV_VARS) },
                 onSkillsClick = { navController.safeNavigate(Routes.SKILLS) },
                 // [feat/subagent-roster-routing] P0-A — reach the roster
@@ -1353,6 +1375,52 @@ fun AppNavigation(
             ArtifactVersionsScreen(
                 viewModel = vm,
                 onBack = { navController.safePopBackStack() },
+            )
+        }
+
+        // [P2-project-space] 项目列表（设置 → 项目）。
+        composable(Routes.PROJECTS) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val vm = remember { ProjectsViewModel(context.applicationContext) }
+            ProjectsScreen(
+                viewModel = vm,
+                onBack = { navController.safePopBackStack() },
+                onOpenSessions = { project ->
+                    navController.safeNavigate(Routes.projectSessions(project.id))
+                },
+            )
+        }
+
+        // [P2-project-space] 会话归入项目的选择器。选完自己 pop。
+        composable(
+            route = Routes.PROJECT_PICKER,
+            arguments = listOf(navArgument("sessionId") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val sessionId = backStackEntry.arguments?.getString("sessionId") ?: return@composable
+            val vm = remember(sessionId) {
+                ProjectPickerViewModel(context.applicationContext, sessionId)
+            }
+            ProjectPickerScreen(
+                viewModel = vm,
+                onBack = { navController.safePopBackStack() },
+            )
+        }
+
+        // [P2-project-space] 项目下的会话。点一行走和抽屉同一条会话导航路径。
+        composable(
+            route = Routes.PROJECT_SESSIONS,
+            arguments = listOf(navArgument("projectId") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val projectId = backStackEntry.arguments?.getString("projectId") ?: return@composable
+            val vm = remember(projectId) {
+                ProjectSessionsViewModel(context.applicationContext, projectId)
+            }
+            ProjectSessionsScreen(
+                viewModel = vm,
+                onBack = { navController.safePopBackStack() },
+                onOpenSession = { id -> navController.safeNavigate(Routes.chat(id)) },
             )
         }
 

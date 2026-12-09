@@ -18,8 +18,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ArtifactVersionEntity::class,
         ArtifactChangeSetEntity::class,
         ArtifactChangeEntity::class,
+        ProjectEntity::class,
     ],
-    version = 17,
+    version = 18,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -31,6 +32,9 @@ abstract class AppDatabase : RoomDatabase() {
 
     /** [P0-artifacts] 成果-版本-变更集。 */
     abstract fun artifactDao(): ArtifactDao
+
+    /** [P2-project-space] 项目空间。 */
+    abstract fun projectDao(): ProjectDao
 
     companion object {
         @Volatile
@@ -468,6 +472,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * [P2-project-space] 项目表 + `sessions.project_id`。纯增量：只建
+         * 一张新表、加一列 + 两个索引，旧行读回 NULL（= 不属于任何项目，
+         * 与 v17 之前行为一致），不做任何数据回填。
+         *
+         * DDL 仍走 ProjectSchema 单一来源，迁移和 sqlite 集成测试执行同一份
+         * 字符串列表。
+         */
+        val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (sql in com.openminis.app.project.ProjectSchema.statements) {
+                    db.execSQL(sql)
+                }
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -475,7 +495,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "minis.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
                     .build()
                     .also { INSTANCE = it }
             }

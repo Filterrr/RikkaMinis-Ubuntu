@@ -87,6 +87,11 @@ EXTRA_TEST_NAMES = {
     "ArtifactMimeTest",
     "EditCanvasDraftTest",
     "ArtifactWiringTest",
+    # [P2-project-space] 项目空间。同样不带 Subagent 前缀。
+    "ProjectPolicyTest",
+    "ProjectMigrationTest",
+    "ProjectStoreTest",
+    "ProjectPromptBudgetTest",
 }
 
 

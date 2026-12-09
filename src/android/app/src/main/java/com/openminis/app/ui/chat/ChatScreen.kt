@@ -254,6 +254,7 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -500,6 +501,11 @@ fun ChatScreen(
     onOpenAgentTraces: () -> Unit = {},
     /** [P1-artifact-center] 本会话成果清单（版本 diff / 单文件回滚在下一级页）。 */
     onOpenArtifacts: () -> Unit = {},
+    /**
+     * [P2-project-space] 打开项目选择器。选择器是独立路由（自带 DAO），
+     * ChatScreen 不碰数据库；提示词每轮重建，选完下一轮就生效。
+     */
+    onPickProject: () -> Unit = {},
     /** T150: open FilePreviewScreen for a non-image attachment in a user bubble. */
     onPreviewAttachment: (com.openminis.app.ui.sandbox.FileItem) -> Unit = {},
     /** [T-android-modelpicker-group-edit] Navigate to the Model Groups
@@ -812,6 +818,8 @@ fun ChatScreen(
             ChatMenuPrefs.CHAT_FILES -> onBrowseChatFiles()
             ChatMenuPrefs.AGENT_TRACES -> onOpenAgentTraces()
             ChatMenuPrefs.ARTIFACTS -> onOpenArtifacts()
+            // [P2-project-space] 打开项目选择器（独立路由，自带 DAO）。
+            ChatMenuPrefs.PROJECT -> onPickProject()
             ChatMenuPrefs.COMPACT -> viewModel.runCompactNow()
             ChatMenuPrefs.THINKING -> viewModel.toggleThinking()
             ChatMenuPrefs.SESSION_SKILLS -> showSkillsSheet = true
@@ -2620,6 +2628,21 @@ fun ChatScreen(
                                                 },
                                                 leadingIcon = {
                                                     Icon(Icons.Outlined.Inventory2, contentDescription = null)
+                                                },
+                                            )
+                                        }
+                                        ChatMenuPrefs.PROJECT -> {
+                                            // [P2-project-space] 归入/移出项目。项目说明
+                                            // 会进系统提示词，所以这是"改变模型上下文"的
+                                            // 动作，不是纯整理。
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.chat_menu_project)) },
+                                                onClick = {
+                                                    showChatMenu = false
+                                                    dispatchChatAction(ChatMenuPrefs.PROJECT)
+                                                },
+                                                leadingIcon = {
+                                                    Icon(Icons.Outlined.Folder, contentDescription = null)
                                                 },
                                             )
                                         }

@@ -457,6 +457,9 @@ class MinisApp : Application(), ImageLoaderFactory {
             // 消息排进队列，这里在后台排空一次，让升级后的第一次搜索就是
             // 全量的（不必等用户逐条触发写入）。
             searchDao = database.messageSearchDao(),
+            // [P2-project-space] 项目仓库。ChatViewModel 需要它读项目片段；
+            // 空着只会让项目片段缺失，不会崩。
+            projectDao = database.projectDao(),
             // [P0-artifacts] 成果库。删除会话时要按会话清理归属，
             // 空着不会崩，但会留孤儿元数据。
             artifactDao = database.artifactDao(),

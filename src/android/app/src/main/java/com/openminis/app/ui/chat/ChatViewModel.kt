@@ -12836,6 +12836,25 @@ class ChatViewModel(
         val rollupBytes = if (memoryOn) memoryRepository?.largestDailyLogBytes() ?: 0L else 0L
         val rollupFragment = if (memoryOn) memoryRepository?.loadRollupFragment() else null
         val recentErrorsFragment = loadRecentErrorsFragment()
+        // [P2-project-space] 项目上下文。**不挂在 memory 门下**：项目说明是
+        // 会话配置，memory 关掉也得告诉模型这属于哪个项目。片段本身已由
+        // ProjectPolicy 按 8KB 截断（超出会写明截了多少字节）。
+        val projectFragment = try {
+            activeSessionId?.let { sid ->
+                chatRepository.getSession(sid)?.projectId?.let { pid ->
+                    chatRepository.projectDao?.get(pid)?.let { project ->
+                        com.openminis.app.project.ProjectPolicy.promptFragment(
+                            name = project.name,
+                            description = project.description,
+                            memoryEnabled = project.memoryOn,
+                        )
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "project fragment failed: ${e.message}")
+            null
+        }
         return com.openminis.app.agent.SystemPromptBuilder.build(
             context = context,
             modelUseCount = modelUseCount,
@@ -12857,6 +12876,7 @@ class ChatViewModel(
             } else {
                 null
             },
+            projectFragment = projectFragment,
         )
     }
 
