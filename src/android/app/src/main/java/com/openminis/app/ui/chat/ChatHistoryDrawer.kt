@@ -337,7 +337,7 @@ fun ChatHistoryDrawer(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(11.dp))
                             .background(MaterialTheme.colorScheme.primary)
                             .clickable { onNewChat() }
@@ -369,7 +369,7 @@ fun ChatHistoryDrawer(
                         },
                         modifier = Modifier
                             .weight(searchWeightState.value)
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(11.dp))
                             .background(
                                 if (palette.isDark) PorcelainColors.nightSearch else PorcelainColors.search,
@@ -381,7 +381,7 @@ fun ChatHistoryDrawer(
                             SearchInlineEditor(
                                 query = searchQuery,
                                 onQueryChange = { searchQuery = it },
-                                focusRequester = searchFocus,
+                                searchFocus = searchFocus,
                                 textColor = palette.primaryText,
                                 hintColor = palette.secondaryText,
                                 onCollapse = {
@@ -448,7 +448,7 @@ fun ChatHistoryDrawer(
                             SearchInlineEditor(
                                 query = searchQuery,
                                 onQueryChange = { searchQuery = it },
-                                focusRequester = searchFocus,
+                                searchFocus = searchFocus,
                                 textColor = MaterialTheme.colorScheme.onSurface,
                                 hintColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 onCollapse = {
@@ -998,7 +998,7 @@ private fun DrawerFilterChips(
 private fun SearchInlineEditor(
     query: String,
     onQueryChange: (String) -> Unit,
-    focusRequester: androidx.compose.ui.focus.FocusRequester,
+    searchFocus: androidx.compose.ui.focus.FocusRequester,
     textColor: Color,
     hintColor: Color,
     onCollapse: () -> Unit,
@@ -1037,7 +1037,7 @@ private fun SearchInlineEditor(
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(textColor),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .focusRequester(focusRequester),
+                    .focusRequester(searchFocus),
             )
         }
         // 收起：清空查询并退回按钮态。留着一个不可见的查询会让下次
