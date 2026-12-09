@@ -253,6 +253,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -497,6 +500,15 @@ fun ChatScreen(
     onBrowseChatFiles: () -> Unit = {},
     /** [T-android-trace-viewer] Open the agent-trace list for this session. */
     onOpenAgentTraces: () -> Unit = {},
+    /** [P1-artifact-center] 本会话成果清单（版本 diff / 单文件回滚在下一级页）。 */
+    onOpenArtifacts: () -> Unit = {},
+    /**
+     * [P2-project-space] 打开项目选择器。选择器是独立路由（自带 DAO），
+     * ChatScreen 不碰数据库；提示词每轮重建，选完下一轮就生效。
+     */
+    onPickProject: () -> Unit = {},
+    /** [P3-workflow] 打开工作流模板列表（产物归本会话）。 */
+    onOpenWorkflows: () -> Unit = {},
     /** T150: open FilePreviewScreen for a non-image attachment in a user bubble. */
     onPreviewAttachment: (com.openminis.app.ui.sandbox.FileItem) -> Unit = {},
     /** [T-android-modelpicker-group-edit] Navigate to the Model Groups
@@ -589,6 +601,27 @@ fun ChatScreen(
             onResume = { id -> viewModel.resumeSubagentRun(id) },
             onRetry = { id -> viewModel.retrySubagentRun(id) },
         )
+    }
+    // [P4-workflow] 组合作用域在这里声明：下面的 holder 登记要用它派发工作流
+    // 步骤（executeSpawnAgent 是 suspend，holder 签名是同步的）。
+    val coroutineScope = rememberCoroutineScope()
+    // [P4-workflow] 工作流运行页需要一个"能真正执行一步"的动作。它拿不到本 VM，
+    // 所以登记在 holder 上 —— 和 cancelRun 同一手法（nav 层无 VM 引用）。
+    // executeSpawnAgent 是 suspend 而 holder 签名同步：用组合的协程作用域派发，
+    // 返回 true 只表示"派出去了"，执行结果由 runs 流回答。
+    SideEffect {
+        ChatSubagentRunsHolder.workflowStepRunner = { ownerSessionId, argsJson, blockId ->
+            if (ownerSessionId.isNotBlank() && ownerSessionId != sessionId) {
+                false
+            } else {
+                coroutineScope.launch {
+                    runCatching {
+                        viewModel.subagentRunner.executeSpawnAgent(argsJson, blockId)
+                    }
+                }
+                true
+            }
+        }
     }
     val selectedGroupName by viewModel.selectedGroupName.collectAsState()
     val providerName by viewModel.providerName.collectAsState()
@@ -717,7 +750,8 @@ fun ChatScreen(
 
     val inputFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
 
-    val coroutineScope = rememberCoroutineScope()
+    // [P4-workflow] coroutineScope 已前移到 holder 登记处：那里要用它派发工作流
+    // 步骤，而 Kotlin 的局部 val 必须先声明后使用。
 
     var showModelPicker by remember { mutableStateOf(false) }
     // [T-android-thinking-badge-navbar] Whether the thinking-level sheet
@@ -725,6 +759,16 @@ fun ChatScreen(
     // AIChatView.showThinkingLevelSheet.
     var showThinkingLevelSheet by remember { mutableStateOf(false) }
     var showChatMenu by remember { mutableStateOf(false) }
+    // [P2-project-space] 项目选择器改完绑定后，要让本会话的提示词缓存刷新。
+    // 选择器是独立路由，拿不到这个 VM，所以经 bridge 回投；DisposableEffect
+    // 保证离开本屏时摘掉，避免它继续指向一个已经销毁的 VM。
+    androidx.compose.runtime.DisposableEffect(sessionId, viewModel) {
+        com.openminis.app.ui.project.ProjectBindingBridge.onBound = { boundSession, projectId ->
+            // 只处理本屏这个会话：bridge 是全局单槽，别的会话的绑定不该动这里。
+            if (boundSession == sessionId) viewModel.onProjectBound(projectId)
+        }
+        onDispose { com.openminis.app.ui.project.ProjectBindingBridge.onBound = null }
+    }
     // [T-input-history] "Input History" sheet visibility, mirrors rikkahub's
     // top-bar Chat Options preview. Treated as a pinned, always-visible
     // top-bar action (like New Chat) rather than a "..." menu entry — both
@@ -808,6 +852,11 @@ fun ChatScreen(
             ChatMenuPrefs.BROWSER -> viewModel.toggleBrowserSheet()
             ChatMenuPrefs.CHAT_FILES -> onBrowseChatFiles()
             ChatMenuPrefs.AGENT_TRACES -> onOpenAgentTraces()
+            ChatMenuPrefs.ARTIFACTS -> onOpenArtifacts()
+            // [P2-project-space] 打开项目选择器（独立路由，自带 DAO）。
+            ChatMenuPrefs.PROJECT -> onPickProject()
+            // [P3-workflow] 从模板启动一次运行。
+            ChatMenuPrefs.WORKFLOW -> onOpenWorkflows()
             ChatMenuPrefs.COMPACT -> viewModel.runCompactNow()
             ChatMenuPrefs.THINKING -> viewModel.toggleThinking()
             ChatMenuPrefs.SESSION_SKILLS -> showSkillsSheet = true
@@ -2601,6 +2650,50 @@ fun ChatScreen(
                                                 },
                                                 leadingIcon = {
                                                     Icon(Icons.Outlined.Timeline, contentDescription = null)
+                                                },
+                                            )
+                                        }
+                                        ChatMenuPrefs.ARTIFACTS -> {
+                                            // [P1-artifact-center] 本会话的成果、版本
+                                            // diff 与单文件回滚。入口和 trace 并列，
+                                            // 因为回答的是同一种问题："这次跑出了什么"。
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.chat_menu_artifacts)) },
+                                                onClick = {
+                                                    showChatMenu = false
+                                                    dispatchChatAction(ChatMenuPrefs.ARTIFACTS)
+                                                },
+                                                leadingIcon = {
+                                                    Icon(Icons.Outlined.Inventory2, contentDescription = null)
+                                                },
+                                            )
+                                        }
+                                        ChatMenuPrefs.PROJECT -> {
+                                            // [P2-project-space] 归入/移出项目。项目说明
+                                            // 会进系统提示词，所以这是"改变模型上下文"的
+                                            // 动作，不是纯整理。
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.chat_menu_project)) },
+                                                onClick = {
+                                                    showChatMenu = false
+                                                    dispatchChatAction(ChatMenuPrefs.PROJECT)
+                                                },
+                                                leadingIcon = {
+                                                    Icon(Icons.Outlined.Folder, contentDescription = null)
+                                                },
+                                            )
+                                        }
+                                        ChatMenuPrefs.WORKFLOW -> {
+                                            // [P3-workflow] 从模板启动；产物归本会话，
+                                            // 验收由应用侧判定，不听模型自述。
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.chat_menu_workflow)) },
+                                                onClick = {
+                                                    showChatMenu = false
+                                                    dispatchChatAction(ChatMenuPrefs.WORKFLOW)
+                                                },
+                                                leadingIcon = {
+                                                    Icon(Icons.Outlined.AccountTree, contentDescription = null)
                                                 },
                                             )
                                         }

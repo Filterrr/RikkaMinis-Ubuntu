@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteBlobTooBigException
 import android.database.sqlite.SQLiteConstraintException
 import androidx.room.withTransaction
 import com.openminis.app.data.db.AppDatabase
+import com.openminis.app.data.db.ArtifactDao
 import com.openminis.app.data.db.ChatDao
 import com.openminis.app.data.db.MessageSearchDao
 import com.openminis.app.data.search.MessageSearchIndex
@@ -11,6 +12,7 @@ import com.openminis.app.data.search.MessageSearchIndexer
 import com.openminis.app.data.db.ChatSessionEntity
 import com.openminis.app.data.db.CompactMarkerEntity
 import com.openminis.app.data.db.MessageEntity
+import com.openminis.app.data.db.ProjectDao
 import com.openminis.app.data.db.UsageRecord
 import com.openminis.app.data.storage.SessionFileStore
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +37,11 @@ class ChatRepository(
     // [T-session-search-fts] FTS 索引 DAO。Null 时搜索自动退回旧的 LIKE
     // 实现——legacy 单测和只构造 ChatDao 的调用方不需要改。
     private val searchDao: MessageSearchDao? = null,
+    // [P0-artifacts] 成果库 DAO。Null 时删除会话跳过成果清理（老单测兼容）。
+    private val artifactDao: ArtifactDao? = null,
+    // [P2-project-space] 项目 DAO。Null 时新会话一律不绑定项目、
+    // 提示词里没有项目片段 —— legacy 单测不用改构造。
+    internal val projectDao: ProjectDao? = null,
 ) {
 
     /**
@@ -96,6 +103,8 @@ class ChatRepository(
         // sets these.
         parentSessionId: String? = null,
         parentToolUseId: String? = null,
+        // [P2-project-space] 新会话直接归入项目。null = 不属于任何项目。
+        projectId: String? = null,
     ): ChatSessionEntity {
         val now = System.currentTimeMillis()
         // [fix-audit-p0-1] Thinking override folds INTO the row at insert
@@ -115,6 +124,7 @@ class ChatRepository(
             thinkingOverride = thinkingLevel,
             parentSessionId = parentSessionId,
             parentToolUseId = parentToolUseId,
+            projectId = projectId,
         )
         dao.insertSession(session)
         return session
@@ -279,6 +289,14 @@ class ChatRepository(
         for (sessionId in subtree) {
             dao.deleteMessages(sessionId)
             dao.deleteSession(sessionId)
+            // [P0-artifacts] 会话没了，它的成果行也必须跟着走：留着的行会
+            // 指向一个已删除的 session，成果中心按会话筛选时永远查不到它，
+            // 但存储统计/版本链又还在。blob 按内容寻址，别的会话可能还在用，
+            // 所以只删元数据，不做 blob 回收（回收是独立的孤儿清理任务）。
+            artifactDao?.deleteChangesForSession(sessionId)
+            artifactDao?.deleteChangeSetsForSession(sessionId)
+            artifactDao?.deleteVersionsForSession(sessionId)
+            artifactDao?.deleteArtifactsForSession(sessionId)
             sessionFiles?.deleteSessionFiles(sessionId)
         }
         if (sessionFiles == null) {

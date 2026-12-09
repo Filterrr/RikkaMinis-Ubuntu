@@ -1192,6 +1192,7 @@
     <string name="session_search_result_count">%1$d 条命中</string>
     <string name="chat_menu_agent_traces">智能体追踪</string>
     <string name="trace_title">智能体追踪</string>
+    <string name="chat_menu_artifacts">成果</string>
     <string name="trace_detail_title">追踪详情</string>
     <string name="trace_empty">此会话暂无追踪记录</string>
     <string name="trace_empty_hint">智能体每次执行都会写入一条追踪记录。先发一条消息再回来查看。</string>
@@ -1215,6 +1216,91 @@
     <string name="trace_meta_size">大小</string>
     <string name="trace_meta_file">文件</string>
     <string name="trace_stop_reason">停止原因</string>
+
+    <!-- [P1-artifact-center] 成果中心：列表 / 版本 / diff / 回滚。 -->
+    <string name="artifacts_title">成果</string>
+    <string name="artifacts_scan">扫描工作区</string>
+    <string name="artifacts_scan_summary">扫描结果：新增 %1$d，修改 %2$d，删除 %3$d</string>
+    <string name="artifacts_scan_partial">扫描被预算截断——这份清单不是全部。</string>
+    <string name="artifacts_empty">此会话还没有成果记录</string>
+    <string name="artifacts_empty_hint">文件工具写入的文件会自动出现在这里。点右上角扫描按钮，可把 shell 命令写出的文件也补进来。</string>
+    <string name="artifacts_load_failed">无法读取成果索引</string>
+    <string name="artifacts_versions_count">%d 个版本</string>
+    <string name="artifacts_state_verified">已验证</string>
+    <string name="artifacts_state_unverified">未验证</string>
+    <string name="artifacts_state_partial">部分</string>
+    <string name="artifacts_state_expired">已过期</string>
+    <string name="artifacts_versions_title">版本</string>
+    <string name="artifacts_versions_empty">该成果还没有版本记录</string>
+    <string name="artifacts_version_head_suffix"> · 当前</string>
+    <string name="artifacts_version_unavailable">内容未入库，无法恢复</string>
+    <string name="artifacts_diff_title">差异 %1$s → %2$s</string>
+    <string name="artifacts_diff_binary">二进制文件：只比较大小和哈希。</string>
+    <string name="artifacts_diff_clipped">另有 %d 行未显示</string>
+    <string name="artifacts_rollback_action">恢复到此版本</string>
+    <string name="artifacts_rollback_title">恢复旧版本？</string>
+    <string name="artifacts_rollback_body">文件将被 v%d 的内容覆盖，当前内容仍保留在版本链里。执行前必须先停掉正在写入的任务。</string>
+    <string name="artifacts_rollback_confirm">恢复</string>
+
+    <!-- [P2-project-space] 项目空间。 -->
+    <string name="projects_title">项目</string>
+    <string name="projects_new">新建项目</string>
+    <string name="projects_empty">还没有项目</string>
+    <string name="projects_empty_hint">项目会把一个工作目录、一段说明和记忆开关固定下来，归类到它下面的会话都共用。</string>
+    <string name="projects_load_failed">无法读取项目列表</string>
+    <string name="projects_session_count">%d 个会话</string>
+    <string name="projects_memory_off">该项目已关闭记忆</string>
+    <string name="projects_archive">归档</string>
+    <string name="projects_delete">删除项目</string>
+    <string name="projects_delete_title">删除这个项目？</string>
+    <string name="projects_delete_body">「%1$s」会被移除，其中的会话将被移出项目。项目目录下的文件不会被删除。</string>
+    <string name="projects_field_name">名称</string>
+    <string name="projects_field_description">说明（会写进系统提示词）</string>
+    <string name="projects_field_memory">启用记忆</string>
+    <string name="settings_projects">项目</string>
+    <string name="settings_projects_subtitle">给会话分组，共用工作目录与上下文</string>
+    <string name="chat_menu_project">项目</string>
+    <string name="chat_project_none">不属于任何项目</string>
+    <string name="chat_project_bind_title">把这个会话归入</string>
+    <string name="projects_sessions_empty">这个项目还没有会话</string>
+    <string name="projects_sessions_empty_hint">打开一个会话，在聊天菜单里把它归入这个项目。</string>
+    <string name="projects_untitled_session">未命名会话</string>
+
+    <!-- [P3-workflow] 工作流模板 / 运行 / 验收。 -->
+    <string name="settings_workflows">工作流</string>
+    <string name="settings_workflows_subtitle">可复用的步骤模板，由应用侧做验收检查</string>
+    <string name="workflow_templates_title">工作流</string>
+    <string name="workflow_new_template">新建工作流</string>
+    <string name="workflow_empty">还没有工作流</string>
+    <string name="workflow_empty_hint">工作流按顺序执行步骤，并用你定义的规则检查每一步的产物——不是听子代理自己说"做完了"。</string>
+    <string name="workflow_field_name">名称</string>
+    <string name="workflow_create_hint">会先建一个最小示例（调研→写报告，带一条真检查），建完再改。</string>
+    <string name="workflow_steps_and_version">%1$d 个步骤 · v%2$d</string>
+    <string name="workflow_version_tag">v%d</string>
+    <string name="workflow_definition_unavailable">模板定义无法解码——不会去猜内容。</string>
+    <string name="workflow_start_run">开始运行</string>
+    <string name="workflow_manual_badge">人工</string>
+    <string name="workflow_optional_badge">可选</string>
+    <string name="workflow_checks_header">验收检查</string>
+    <string name="workflow_check_optional_suffix">（可选）</string>
+    <string name="workflow_no_checks_warning">没有检查——跑完不等于通过</string>
+    <string name="workflow_run_title">运行</string>
+    <string name="workflow_run_subtitle">模板 v%d</string>
+    <string name="workflow_next_done">全部步骤通过，这次运行完成了。</string>
+    <string name="workflow_next_wait_user">等你确认：%s</string>
+    <string name="workflow_next_step">下一步：%s</string>
+    <string name="workflow_attempts_count">%d 次尝试</string>
+    <string name="workflow_approve_step">放行并继续</string>
+    <string name="chat_menu_workflow">工作流</string>
+    <string name="workflow_run_next_step">执行这一步</string>
+    <!-- [P4-edit-canvas] -->
+    <string name="artifacts_edit_title">编辑</string>
+    <string name="artifacts_edit_label">内容</string>
+    <string name="artifacts_edit_binary">二进制文件——只能预览。禁止编辑是为了不把内容写坏。</string>
+    <string name="artifacts_edit_unavailable">这个文件无法打开编辑。</string>
+    <string name="artifacts_edit_dirty">有未保存的改动。保存后旧内容仍留在版本链里。</string>
+    <string name="artifacts_edit_clean">没有改动。</string>
+    <string name="artifacts_edit_action">编辑文本</string>
     <!-- T-selection-add-to-input — 长按选择菜单"添加到输入框"动作 -->
     <string name="selection_add_to_chat_input">添加到输入框</string>
     <string name="selection_quote">引用</string>

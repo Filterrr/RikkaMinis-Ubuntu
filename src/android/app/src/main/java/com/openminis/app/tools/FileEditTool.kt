@@ -1,6 +1,7 @@
 package com.openminis.app.tools
 
 import android.content.Context
+import com.openminis.app.artifacts.ArtifactRecorder
 import com.openminis.app.data.model.AgentToolDefinition
 import com.openminis.app.data.model.AgentToolParam
 import com.openminis.app.sandbox.PRootKernel
@@ -96,6 +97,8 @@ object FileEditTool {
 
                 val next = newContent.toByteArray(Charsets.UTF_8)
                 val result = FileTransactions.commit(listOf(FileTransactions.Change(target, original, next)))
+                // [P0-artifacts] 同 FileWriteTool：只在提交成功后登记。
+                ArtifactRecorder.recordToolWrite(context, sessionId, path, original, next)
                 val replacements = if (replaceAll) count else 1
                 ToolExecutionResult(
                     "Edited $path ($replacements replacement(s), ${next.size} bytes)" + result.notice(),

@@ -40,6 +40,13 @@ object SystemPromptAssembler {
      * passing null.
      */
     data class Fragments(
+        /**
+         * [P2-project-space] 项目上下文。**不受 [memoryOn] 门控**：项目说明是
+         * 会话配置（用户明确指定"这属于什么项目"），不是记忆内容。memory 关掉
+         * 就把项目一起丢掉，模型会完全不知道自己在哪个项目里干活 —— 那比丢掉
+         * 记忆更糟。与 planMode 片段同一处理。
+         */
+        val project: String? = null,
         val skill: String? = null,
         val integration: String? = null,
         val mcp: String? = null,
@@ -89,6 +96,12 @@ object SystemPromptAssembler {
 
         return buildString {
             append(base)
+            // [P2-project-space] 项目片段放在最前（在 skill 之前）：它是这次
+            // 会话最根本的上下文，后面所有片段都在这个项目的前提下才有意义。
+            if (fragments.project != null) {
+                append("\n\n")
+                append(fragments.project)
+            }
             if (fragments.skill != null) {
                 append("\n\n")
                 append(fragments.skill)

@@ -242,6 +242,10 @@ object SystemPromptBuilder {
         // runtime context. Default null keeps every existing caller (and the
         // assembled prompt) byte-identical when plan mode is off.
         planModeFragment: String? = null,
+        // [P2-project-space] 项目上下文（ProjectPolicy.promptFragment，已按
+        // 8KB 截断）。Default null = 不属于任何项目，prompt 逐字节不变。
+        // 注意：它**不**走 memory 门控，理由见 Fragments.project。
+        projectFragment: String? = null,
     ): String {
         // Cache-friendly layout: keep `base` byte-stable by stripping out anything
         // that varies per request, then append a "Runtime context" suffix at the
@@ -420,6 +424,7 @@ Environment variables:
             modelUseCount = modelUseCount,
             memoryOn = memoryOn,
             fragments = SystemPromptAssembler.Fragments(
+                project = projectFragment,
                 skill = skillFragment,
                 integration = integrationFragment,
                 mcp = mcpFragment,

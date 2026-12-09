@@ -1356,6 +1356,7 @@
     <string name="session_search_role_assistant">Assistant</string>
     <string name="session_search_result_count">%1$d matches</string>
     <string name="chat_menu_agent_traces">Agent traces</string>
+    <string name="chat_menu_artifacts">Artifacts</string>
     <string name="trace_title">Agent Traces</string>
     <string name="trace_detail_title">Trace Detail</string>
     <string name="trace_empty">No traces for this chat yet</string>
@@ -1383,6 +1384,93 @@
          之前这个字段被 fromRaw 丢掉、界面上也没有位置，用户看到的永远只有
          terminal_reason，而那条路径会把"预算耗尽"谎报成"所有模型都失败"。 -->
     <string name="trace_stop_reason">why it stopped</string>
+
+    <!-- [P1-artifact-center] 成果中心：列表 / 版本 / diff / 回滚。
+         状态词直接写"已验证/未验证/部分/已过期"，不许用模糊的"可用"。 -->
+    <string name="artifacts_title">Artifacts</string>
+    <string name="artifacts_scan">Scan workspace</string>
+    <string name="artifacts_scan_summary">Scan: +%1$d ~%2$d -%3$d</string>
+    <string name="artifacts_scan_partial">Scan was cut short — this list is NOT the whole picture.</string>
+    <string name="artifacts_empty">No artifacts recorded for this chat yet</string>
+    <string name="artifacts_empty_hint">Files written by the file tools show up here automatically. Tap the scan button to also pick up files written by shell commands.</string>
+    <string name="artifacts_load_failed">Couldn\'t read the artifact index</string>
+    <string name="artifacts_versions_count">%d version(s)</string>
+    <string name="artifacts_state_verified">Verified</string>
+    <string name="artifacts_state_unverified">Unverified</string>
+    <string name="artifacts_state_partial">Partial</string>
+    <string name="artifacts_state_expired">Expired</string>
+    <string name="artifacts_versions_title">Versions</string>
+    <string name="artifacts_versions_empty">No versions recorded for this artifact</string>
+    <string name="artifacts_version_head_suffix"> · current</string>
+    <string name="artifacts_version_unavailable">content not stored — cannot restore</string>
+    <string name="artifacts_diff_title">Diff %1$s → %2$s</string>
+    <string name="artifacts_diff_binary">Binary file: only size and hash are compared.</string>
+    <string name="artifacts_diff_clipped">%d more line(s) not shown</string>
+    <string name="artifacts_rollback_action">Restore this version</string>
+    <string name="artifacts_rollback_title">Restore older version?</string>
+    <string name="artifacts_rollback_body">The file will be overwritten with the content of v%d. The current content stays in the version chain. Active writers must be stopped first.</string>
+    <string name="artifacts_rollback_confirm">Restore</string>
+
+    <!-- [P2-project-space] 项目空间。删除语义必须在文案里写清：只删元数据，
+         文件留在原地。 -->
+    <string name="projects_title">Projects</string>
+    <string name="projects_new">New project</string>
+    <string name="projects_empty">No projects yet</string>
+    <string name="projects_empty_hint">A project pins a working directory, a description and a memory switch for the chats filed under it.</string>
+    <string name="projects_load_failed">Couldn\'t read the project list</string>
+    <string name="projects_session_count">%d chat(s)</string>
+    <string name="projects_memory_off">memory off for this project</string>
+    <string name="projects_archive">Archive</string>
+    <string name="projects_delete">Delete project</string>
+    <string name="projects_delete_title">Delete this project?</string>
+    <string name="projects_delete_body">「%1$s」will be removed and its chats moved out of the project. The files under the project directory are NOT deleted.</string>
+    <string name="projects_field_name">Name</string>
+    <string name="projects_field_description">Description (goes into the system prompt)</string>
+    <string name="projects_field_memory">Memory enabled</string>
+    <string name="settings_projects">Projects</string>
+    <string name="settings_projects_subtitle">Group chats under a working directory and shared context</string>
+    <string name="chat_menu_project">Project</string>
+    <string name="chat_project_none">No project</string>
+    <string name="chat_project_bind_title">File this chat under</string>
+    <string name="projects_sessions_empty">No chats in this project yet</string>
+    <string name="projects_sessions_empty_hint">Open a chat and file it under this project from the chat menu.</string>
+    <string name="projects_untitled_session">Untitled chat</string>
+
+    <!-- [P3-workflow] 工作流模板 / 运行 / 验收。 -->
+    <string name="settings_workflows">Workflows</string>
+    <string name="settings_workflows_subtitle">Reusable step templates with app-side acceptance checks</string>
+    <string name="workflow_templates_title">Workflows</string>
+    <string name="workflow_new_template">New workflow</string>
+    <string name="workflow_empty">No workflows yet</string>
+    <string name="workflow_empty_hint">A workflow runs steps in order and checks each step\'s output with rules you define — not with the agent\'s own claim that it finished.</string>
+    <string name="workflow_field_name">Name</string>
+    <string name="workflow_create_hint">Starts from a small example (research → report) with one real check. Edit it after creating.</string>
+    <string name="workflow_steps_and_version">%1$d steps · v%2$d</string>
+    <string name="workflow_version_tag">v%d</string>
+    <string name="workflow_definition_unavailable">This workflow definition cannot be decoded — nothing is guessed.</string>
+    <string name="workflow_start_run">Start run</string>
+    <string name="workflow_manual_badge">manual</string>
+    <string name="workflow_optional_badge">optional</string>
+    <string name="workflow_checks_header">acceptance checks</string>
+    <string name="workflow_check_optional_suffix"> (optional)</string>
+    <string name="workflow_no_checks_warning">no checks — finishing is not the same as passing</string>
+    <string name="workflow_run_title">Run</string>
+    <string name="workflow_run_subtitle">template v%d</string>
+    <string name="workflow_next_done">All steps passed. The run is done.</string>
+    <string name="workflow_next_wait_user">Waiting for you: %s</string>
+    <string name="workflow_next_step">Next step: %s</string>
+    <string name="workflow_attempts_count">%d attempt(s)</string>
+    <string name="workflow_approve_step">Approve and continue</string>
+    <string name="chat_menu_workflow">Workflow</string>
+    <string name="workflow_run_next_step">Run this step</string>
+    <!-- [P4-edit-canvas] -->
+    <string name="artifacts_edit_title">Edit</string>
+    <string name="artifacts_edit_label">Content</string>
+    <string name="artifacts_edit_binary">Binary file — preview only, editing is disabled so it cannot be corrupted.</string>
+    <string name="artifacts_edit_unavailable">This file cannot be opened for editing.</string>
+    <string name="artifacts_edit_dirty">Unsaved changes. Saving keeps the previous content in the version chain.</string>
+    <string name="artifacts_edit_clean">No changes.</string>
+    <string name="artifacts_edit_action">Edit text</string>
 
     <!-- T-selection-add-to-input — long-press text selection menu action -->
     <string name="selection_add_to_chat_input">Add to Chat Input</string>

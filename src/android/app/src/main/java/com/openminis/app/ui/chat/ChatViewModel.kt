@@ -822,6 +822,13 @@ class ChatViewModel(
     }
 
     private val _isStreaming = MutableStateFlow(false)
+    /**
+     * [P2-project-space] 当前会话所属项目的提示词片段。在会话加载/归档绑定
+     * 后刷新，buildSystemPrompt() 只读它 —— 那条路径是同步的，不能读数据库。
+     * null = 不属于任何项目（提示词逐字节不变）。
+     */
+    private val _projectFragment = MutableStateFlow<String?>(null)
+
     val isStreaming: StateFlow<Boolean> = _isStreaming.asStateFlow()
 
     /**
@@ -4947,6 +4954,11 @@ class ChatViewModel(
             _sessionTitle.value = session.title ?: "New Chat"
             _sessionCategory.value = session.category
             _memoryEnabled.value = session.memoryEnabled != 0
+            // [P2-project-space] 项目上下文片段在会话加载时解析并缓存。
+            // 不能放进 buildSystemPrompt()：那条路径是同步的，而
+            // getSession/projectDao.get 都是 suspend（CI 就是这么红的）。
+            // 每次构建提示词再读一次库既不被允许也不划算。
+            _projectFragment.value = resolveProjectFragment(session.projectId)
             // [feat/main-agent-plan-mode] Deliberately NOT persisted: a plan
             // belongs to the task in front of the user, and silently restoring
             // a read-only session would look like the agent is broken.
@@ -12802,6 +12814,35 @@ class ChatViewModel(
      * present. Values are read internally by the repo but never surfaced
      * outside `countConfiguredEnvVars` (we only test `containsKey`).
      */
+    /**
+     * [P2-project-space] 项目绑定改完后刷新提示词缓存。由项目选择器经
+     * ProjectBindingBridge 调用（它拿不到 VM 引用）。
+     */
+    fun onProjectBound(projectId: String?) {
+        viewModelScope.launch {
+            _projectFragment.value = resolveProjectFragment(projectId)
+        }
+    }
+
+    /**
+     * [P2-project-space] 解析会话所属项目的提示词片段。suspend：要读项目行。
+     * 调用点只有会话加载（那里已经在 viewModelScope 的协程里）。
+     */
+    private suspend fun resolveProjectFragment(projectId: String?): String? {
+        if (projectId == null) return null
+        return try {
+            val project = chatRepository.projectDao?.get(projectId) ?: return null
+            com.openminis.app.project.ProjectPolicy.promptFragment(
+                name = project.name,
+                description = project.description,
+                memoryEnabled = project.memoryOn,
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "project fragment failed: ${e.message}")
+            null
+        }
+    }
+
     private fun envVarsSnapshot(): Map<String, String> =
         try {
             // Reuse the app-wide singleton (wired in MinisApp.onCreate via
@@ -12836,6 +12877,14 @@ class ChatViewModel(
         val rollupBytes = if (memoryOn) memoryRepository?.largestDailyLogBytes() ?: 0L else 0L
         val rollupFragment = if (memoryOn) memoryRepository?.loadRollupFragment() else null
         val recentErrorsFragment = loadRecentErrorsFragment()
+        // [P2-project-space] 项目上下文。**不挂在 memory 门下**：项目说明是
+        // 会话配置，memory 关掉也得告诉模型这属于哪个项目。片段本身已由
+        // ProjectPolicy 按 8KB 截断（超出会写明截了多少字节）。
+        // [P2-project-space] 已由 loadSession()/bindProject() 解析并缓存在
+        // _projectFragment。这里只读缓存 —— buildSystemPrompt() 是同步函数，
+        // 不能调 suspend 的 getSession / projectDao.get。
+        // 注意：它**不**受 memoryOn 门控，理由见 Fragments.project。
+        val projectFragment = _projectFragment.value
         return com.openminis.app.agent.SystemPromptBuilder.build(
             context = context,
             modelUseCount = modelUseCount,
@@ -12857,6 +12906,7 @@ class ChatViewModel(
             } else {
                 null
             },
+            projectFragment = projectFragment,
         )
     }
 

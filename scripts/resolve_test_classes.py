@@ -76,6 +76,29 @@ EXTRA_TEST_NAMES = {
     # 都不是 Subagent 命名的，但是同一套纯 JVM 编译链能跑的。
     "NotificationCuePolicyTest",
     "NotificationDefaultOffTest",
+    # [P0-artifacts] 成果底座。名字不带 Subagent，必须显式加白名单，
+    # 否则本地既不编译也不执行 —— 历史上 PlanMode/通知测试都踩过这坑。
+    "ArtifactPathPolicyTest",
+    "ArtifactBlobStoreTest",
+    "ArtifactTreeScanTest",
+    "VersionDiffTest",
+    "SelectiveRollbackTest",
+    "ArtifactMigrationTest",
+    "ArtifactMimeTest",
+    "EditCanvasDraftTest",
+    "ArtifactWiringTest",
+    # [P2-project-space] 项目空间。同样不带 Subagent 前缀。
+    "ProjectPolicyTest",
+    "ProjectMigrationTest",
+    "ProjectStoreTest",
+    "ProjectPromptBudgetTest",
+    # [P3-workflow] 验收器 / 模板 / 运行状态机 / 编解码 / 迁移。
+    "AcceptanceEngineTest",
+    "WorkflowRunStateTest",
+    "WorkflowCodecTest",
+    "WorkflowMigrationTest",
+    "WorkflowWiringTest",
+    "WorkflowRunnerTest",
 }
 
 

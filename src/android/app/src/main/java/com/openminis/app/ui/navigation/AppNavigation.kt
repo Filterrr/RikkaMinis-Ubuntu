@@ -51,6 +51,24 @@ import com.openminis.app.ui.sandbox.FileBrowserViewModel
 import com.openminis.app.ui.trace.TraceDetailScreen
 import com.openminis.app.ui.trace.TraceListScreen
 import com.openminis.app.ui.trace.TraceViewModel
+import com.openminis.app.ui.artifacts.ArtifactVersionsScreen
+import com.openminis.app.ui.artifacts.ArtifactVersionsViewModel
+import com.openminis.app.ui.artifacts.ArtifactsScreen
+import com.openminis.app.ui.artifacts.ArtifactsViewModel
+import com.openminis.app.ui.artifacts.EditCanvasScreen
+import com.openminis.app.ui.artifacts.EditCanvasViewModel
+import com.openminis.app.ui.project.ProjectSessionsScreen
+import com.openminis.app.ui.project.ProjectPickerScreen
+import com.openminis.app.ui.project.ProjectPickerViewModel
+import com.openminis.app.ui.workflow.WorkflowRunScreen
+import com.openminis.app.ui.workflow.WorkflowRunViewModel
+import com.openminis.app.ui.workflow.WorkflowTemplateDetailScreen
+import com.openminis.app.ui.workflow.WorkflowTemplateDetailViewModel
+import com.openminis.app.ui.workflow.WorkflowTemplatesScreen
+import com.openminis.app.ui.workflow.WorkflowTemplatesViewModel
+import com.openminis.app.ui.project.ProjectSessionsViewModel
+import com.openminis.app.ui.project.ProjectsScreen
+import com.openminis.app.ui.project.ProjectsViewModel
 import com.openminis.app.ui.sandbox.FileItem
 import com.openminis.app.ui.sandbox.FilePreviewScreen
 import com.openminis.app.ui.sandbox.RootfsManagementScreen
@@ -200,6 +218,42 @@ object Routes {
     /** [T-android-trace-viewer] Agent traces for one session (list → detail). */
     const val AGENT_TRACES = "agent_traces/{sessionId}"
     fun agentTraces(sessionId: String) = "agent_traces/$sessionId"
+
+    /** [P1-artifact-center] 本会话成果清单（list → versions/diff）。 */
+    const val ARTIFACTS = "artifacts/{sessionId}"
+    fun artifacts(sessionId: String) = "artifacts/$sessionId"
+
+    /** [P1-artifact-center] 单个成果的版本链 / diff / 回滚。 */
+    const val ARTIFACT_VERSIONS = "artifact_versions/{sessionId}/{artifactId}"
+    fun artifactVersions(sessionId: String, artifactId: String) =
+        "artifact_versions/$sessionId/$artifactId"
+
+    /** [P2-project-space] 项目列表（设置 → 项目）。 */
+    const val PROJECTS = "projects"
+    /** [P2-project-space] 某个项目下的会话列表。 */
+    const val PROJECT_SESSIONS = "project_sessions/{projectId}"
+    fun projectSessions(projectId: String) = "project_sessions/$projectId"
+
+    /** [P2-project-space] 把某个会话归入项目（null = 移出）。 */
+    const val PROJECT_PICKER = "project_picker/{sessionId}"
+    fun projectPicker(sessionId: String) = "project_picker/$sessionId"
+
+    /** [P3-workflow] 模板列表（设置 → 工作流）。 */
+    const val WORKFLOWS = "workflows"
+    /** [P3-workflow] 模板详情 + 启动。`sessionId` 是产物归属会话。 */
+    const val WORKFLOW_TEMPLATE = "workflow_template/{templateId}?sessionId={sessionId}"
+    fun workflowTemplate(templateId: String, sessionId: String? = null): String {
+        val sid = java.net.URLEncoder.encode(sessionId ?: "", "UTF-8").replace("+", "%20")
+        return "workflow_template/$templateId?sessionId=$sid"
+    }
+    /** [P3-workflow] 一次运行的详情。 */
+    const val WORKFLOW_RUN = "workflow_run/{runId}"
+    fun workflowRun(runId: String) = "workflow_run/$runId"
+
+    /** [P4-edit-canvas] 文本编辑画布。 */
+    const val ARTIFACT_EDIT = "artifact_edit/{sessionId}/{artifactId}"
+    fun artifactEdit(sessionId: String, artifactId: String) =
+        "artifact_edit/$sessionId/$artifactId"
 
     /** [T-android-trace-viewer] One trace file's detail. */
     const val TRACE_DETAIL = "trace_detail/{sessionId}/{traceId}"
@@ -694,6 +748,18 @@ fun AppNavigation(
                 onOpenAgentTraces = {
                     navController.safeNavigate(Routes.agentTraces(sessionId))
                 },
+                // [P1-artifact-center] 本会话成果。
+                onOpenArtifacts = {
+                    navController.safeNavigate(Routes.artifacts(sessionId))
+                },
+                // [P2-project-space] 会话归入/移出项目。
+                onPickProject = {
+                    navController.safeNavigate(Routes.projectPicker(sessionId))
+                },
+                // [P3-workflow] 工作流模板列表，产物归本会话。
+                onOpenWorkflows = {
+                    navController.safeNavigate(Routes.WORKFLOWS)
+                },
                 onPreviewAttachment = { item ->
                     FilePreviewHolder.currentItem = item
                     navController.safeNavigate(Routes.FILE_PREVIEW)
@@ -725,6 +791,10 @@ fun AppNavigation(
                 onProvidersClick = { navController.safeNavigate(Routes.PROVIDER_LIST) },
                 onModelGroupsClick = { navController.safeNavigate(Routes.MODEL_GROUPS) },
                 onRootfsClick = { navController.safeNavigate(Routes.STORAGE) },
+                // [P2-project-space]
+                onProjectsClick = { navController.safeNavigate(Routes.PROJECTS) },
+                // [P3-workflow]
+                onWorkflowsClick = { navController.safeNavigate(Routes.WORKFLOWS) },
                 onEnvVarsClick = { navController.safeNavigate(Routes.ENV_VARS) },
                 onSkillsClick = { navController.safeNavigate(Routes.SKILLS) },
                 // [feat/subagent-roster-routing] P0-A — reach the roster
@@ -1296,6 +1366,187 @@ fun AppNavigation(
                 onOpenTrace = { traceId ->
                     navController.safeNavigate(Routes.traceDetail(sessionId, traceId))
                 },
+            )
+        }
+
+        // [P1-artifact-center] 本会话成果清单。数据来自 artifacts 底座，
+        // 不是现场扫目录：列表只读 DB，扫描是用户显式点的动作。
+        composable(
+            route = Routes.ARTIFACTS,
+            arguments = listOf(navArgument("sessionId") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val sessionId = backStackEntry.arguments?.getString("sessionId") ?: return@composable
+            val vm = remember(sessionId) {
+                ArtifactsViewModel(context.applicationContext, sessionId)
+            }
+            ArtifactsScreen(
+                viewModel = vm,
+                onBack = { navController.safePopBackStack() },
+                onOpenArtifact = { artifactId ->
+                    navController.safeNavigate(Routes.artifactVersions(sessionId, artifactId))
+                },
+            )
+        }
+
+        // [P1-artifact-center] 版本链 + diff + 回滚。
+        composable(
+            route = Routes.ARTIFACT_VERSIONS,
+            arguments = listOf(
+                navArgument("sessionId") { type = NavType.StringType },
+                navArgument("artifactId") { type = NavType.StringType },
+            ),
+        ) { backStackEntry ->
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val sessionId = backStackEntry.arguments?.getString("sessionId") ?: return@composable
+            val artifactId = backStackEntry.arguments?.getString("artifactId") ?: return@composable
+            val vm = remember(sessionId, artifactId) {
+                ArtifactVersionsViewModel(context.applicationContext, sessionId, artifactId)
+            }
+            ArtifactVersionsScreen(
+                viewModel = vm,
+                onBack = { navController.safePopBackStack() },
+                onEdit = { id ->
+                    navController.safeNavigate(Routes.artifactEdit(sessionId, id))
+                },
+            )
+        }
+
+        // [P4-edit-canvas] 文本编辑画布。草稿带 base 哈希，保存前复核，
+        // 不会拿旧底稿覆盖别人刚写的内容。
+        composable(
+            route = Routes.ARTIFACT_EDIT,
+            arguments = listOf(
+                navArgument("sessionId") { type = NavType.StringType },
+                navArgument("artifactId") { type = NavType.StringType },
+            ),
+        ) { backStackEntry ->
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val sessionId = backStackEntry.arguments?.getString("sessionId") ?: return@composable
+            val artifactId = backStackEntry.arguments?.getString("artifactId") ?: return@composable
+            val vm = remember(sessionId, artifactId) {
+                EditCanvasViewModel(context.applicationContext, sessionId, artifactId)
+            }
+            EditCanvasScreen(viewModel = vm, onBack = { navController.safePopBackStack() })
+        }
+
+        // [P2-project-space] 项目列表（设置 → 项目）。
+        composable(Routes.PROJECTS) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val vm = remember { ProjectsViewModel(context.applicationContext) }
+            ProjectsScreen(
+                viewModel = vm,
+                onBack = { navController.safePopBackStack() },
+                onOpenSessions = { project ->
+                    navController.safeNavigate(Routes.projectSessions(project.id))
+                },
+            )
+        }
+
+        // [P2-project-space] 会话归入项目的选择器。选完自己 pop。
+        composable(
+            route = Routes.PROJECT_PICKER,
+            arguments = listOf(navArgument("sessionId") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val sessionId = backStackEntry.arguments?.getString("sessionId") ?: return@composable
+            val vm = remember(sessionId) {
+                ProjectPickerViewModel(context.applicationContext, sessionId)
+            }
+            ProjectPickerScreen(
+                viewModel = vm,
+                onBack = { navController.safePopBackStack() },
+            )
+        }
+
+        // [P3-workflow] 模板列表。
+        composable(Routes.WORKFLOWS) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val vm = remember { WorkflowTemplatesViewModel(context.applicationContext) }
+            WorkflowTemplatesScreen(
+                viewModel = vm,
+                onBack = { navController.safePopBackStack() },
+                onOpenTemplate = { id -> navController.safeNavigate(Routes.workflowTemplate(id)) },
+            )
+        }
+
+        // [P3-workflow] 模板详情 + 启动。sessionId 为产物归属会话（可为空，
+        // 由页面自己提示"请在会话里启动"）。
+        composable(
+            route = Routes.WORKFLOW_TEMPLATE,
+            arguments = listOf(
+                navArgument("templateId") { type = NavType.StringType },
+                navArgument("sessionId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { backStackEntry ->
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val templateId = backStackEntry.arguments?.getString("templateId") ?: return@composable
+            val ownerSessionId = backStackEntry.arguments?.getString("sessionId").orEmpty()
+            val vm = remember(templateId) {
+                WorkflowTemplateDetailViewModel(context.applicationContext, templateId)
+            }
+            WorkflowTemplateDetailScreen(
+                viewModel = vm,
+                ownerSessionId = ownerSessionId,
+                onBack = { navController.safePopBackStack() },
+                onStarted = { runId -> navController.safeNavigate(Routes.workflowRun(runId)) },
+            )
+        }
+
+        // [P3-workflow] 运行详情：执行与验收并排显示。
+        composable(
+            route = Routes.WORKFLOW_RUN,
+            arguments = listOf(navArgument("runId") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val runId = backStackEntry.arguments?.getString("runId") ?: return@composable
+            // [P4-workflow] 注入真正能执行一步的实现。没有它，WorkflowRunner +
+            // AcceptanceEngine 在生产代码里不可达，R8 会连字面量一起裁掉
+            // （P3 交付时 dex 核对抓到的正是这个）。
+            //
+            // 执行动作由 ChatScreen 登记在 ChatSubagentRunsHolder 上（和 cancelRun
+            // 同一个桥接手法：nav 层拿不到 ChatViewModel）。这里只转发，不重新装配。
+            val vm = remember(runId) {
+                WorkflowRunViewModel(
+                    context.applicationContext,
+                    runId,
+                    executorFactory = { ownerSessionId ->
+                        val dispatch = com.openminis.app.ui.subagent.ChatSubagentRunsHolder.workflowStepRunner
+                        val runs = com.openminis.app.ui.subagent.ChatSubagentRunsHolder.currentRuns
+                        if (dispatch == null || runs == null || ownerSessionId.isBlank()) {
+                            null
+                        } else {
+                            com.openminis.app.workflow.SubagentStepExecutor(
+                                spawn = { argsJson, blockId ->
+                                    dispatch(ownerSessionId, argsJson, blockId)
+                                },
+                                runs = runs,
+                            )
+                        }
+                    },
+                )
+            }
+            WorkflowRunScreen(viewModel = vm, onBack = { navController.safePopBackStack() })
+        }
+
+        // [P2-project-space] 项目下的会话。点一行走和抽屉同一条会话导航路径。
+        composable(
+            route = Routes.PROJECT_SESSIONS,
+            arguments = listOf(navArgument("projectId") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val projectId = backStackEntry.arguments?.getString("projectId") ?: return@composable
+            val vm = remember(projectId) {
+                ProjectSessionsViewModel(context.applicationContext, projectId)
+            }
+            ProjectSessionsScreen(
+                viewModel = vm,
+                onBack = { navController.safePopBackStack() },
+                onOpenSession = { id -> navController.safeNavigate(Routes.chat(id)) },
             )
         }
 

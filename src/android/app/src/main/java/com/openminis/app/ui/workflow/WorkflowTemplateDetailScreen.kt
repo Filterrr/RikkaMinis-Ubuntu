@@ -1,0 +1,285 @@
+package com.openminis.app.ui.workflow
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.openminis.app.R
+import com.openminis.app.workflow.AcceptanceEngine
+import com.openminis.app.workflow.WorkflowModel
+
+/**
+ * [P3-workflow] 模板详情：每一步的任务与验收规则，加上"启动"。
+ *
+ * 验收规则直接列出**规则类型 + 目标路径**，不折叠成"3 项检查"：用户看模板
+ * 就是在判断"它凭什么说做完了"，数字回答不了这个问题。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WorkflowTemplateDetailScreen(
+    viewModel: WorkflowTemplateDetailViewModel,
+    ownerSessionId: String,
+    onBack: () -> Unit,
+    onStarted: (String) -> Unit,
+) {
+    val state by viewModel.state.collectAsState()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = state.template?.name ?: stringResource(R.string.workflow_templates_title),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        state.template?.let {
+                            Text(
+                                text = stringResource(R.string.workflow_version_tag, it.currentVersion),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.common_back),
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { padding ->
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+            when {
+                state.loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                state.definition == null -> Text(
+                    text = state.error ?: stringResource(R.string.workflow_definition_unavailable),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.align(Alignment.Center).padding(32.dp),
+                )
+                else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    (state.message ?: state.error)?.let { notice ->
+                        item(key = "notice") {
+                            Text(
+                                text = notice,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (state.error != null) {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        if (state.error != null) {
+                                            MaterialTheme.colorScheme.errorContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        },
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+                    item(key = "start") {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Button(
+                                onClick = { viewModel.startRun(ownerSessionId, null, onStarted) },
+                                enabled = !state.starting,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                if (state.starting) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.workflow_start_run))
+                                }
+                            }
+                        }
+                    }
+                    val definition = state.definition ?: return@LazyColumn
+                    items(definition.steps, key = { it.id }) { step ->
+                        StepCard(step)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun StepCard(step: WorkflowModel.Step) {
+    val palette = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .background(palette.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = step.title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            if (step.manual) {
+                Text(
+                    text = stringResource(R.string.workflow_manual_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.tertiary,
+                )
+            } else if (!step.required) {
+                Text(
+                    text = stringResource(R.string.workflow_optional_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.onSurfaceVariant,
+                )
+            }
+        }
+        Text(
+            text = step.queryTemplate,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            color = palette.onSurfaceVariant,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (step.checks.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.workflow_checks_header),
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            for (check in step.checks) {
+                Text(
+                    text = "· " + check.kind.wire +
+                        (check.relPath?.let { " → $it" } ?: "") +
+                        if (check.required) "" else stringResource(R.string.workflow_check_optional_suffix),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = palette.onSurfaceVariant,
+                )
+            }
+        } else if (!step.manual) {
+            Text(
+                // 没配检查要说出来：用户会以为"跑完就算成功"，实际上没人验证产物。
+                text = stringResource(R.string.workflow_no_checks_warning),
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.error.copy(alpha = 0.8f),
+            )
+        }
+    }
+}
+
+/** 执行/验收两个维度的徽标 —— 这两个必须并排出现，不能合成一个"状态"。 */
+@Composable
+internal fun DualStateBadges(
+    execution: WorkflowModel.RunState,
+    acceptance: WorkflowModel.AcceptanceState,
+) {
+    val palette = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Badge(
+            text = execution.wire,
+            color = when (execution) {
+                WorkflowModel.RunState.SUCCEEDED -> Color(0xFF2E7D32)
+                WorkflowModel.RunState.FAILED -> palette.error
+                WorkflowModel.RunState.RUNNING, WorkflowModel.RunState.READY ->
+                    palette.primary
+                WorkflowModel.RunState.WAITING_USER -> palette.tertiary
+                WorkflowModel.RunState.INTERRUPTED, WorkflowModel.RunState.CANCELLED ->
+                    palette.outline
+                WorkflowModel.RunState.PENDING -> palette.onSurfaceVariant
+            },
+            icon = null,
+        )
+        Badge(
+            text = acceptance.wire,
+            color = when (acceptance) {
+                WorkflowModel.AcceptanceState.PASS -> Color(0xFF2E7D32)
+                WorkflowModel.AcceptanceState.FAIL -> palette.error
+                WorkflowModel.AcceptanceState.ERROR -> Color(0xFFE65100)
+                WorkflowModel.AcceptanceState.CHECKING -> palette.primary
+                WorkflowModel.AcceptanceState.NOT_RUN -> palette.onSurfaceVariant
+            },
+            icon = when (acceptance) {
+                WorkflowModel.AcceptanceState.PASS -> Icons.Default.CheckCircle
+                WorkflowModel.AcceptanceState.FAIL -> Icons.Default.ErrorOutline
+                WorkflowModel.AcceptanceState.ERROR -> Icons.Default.HelpOutline
+                else -> null
+            },
+        )
+    }
+}
+
+@Composable
+private fun Badge(text: String, color: Color, icon: androidx.compose.ui.graphics.vector.ImageVector?) {
+    Row(
+        modifier = Modifier
+            .background(color.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        icon?.let {
+            Icon(it, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
+        }
+        Text(text = text, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = color)
+    }
+}

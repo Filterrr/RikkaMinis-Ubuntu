@@ -1,6 +1,7 @@
 package com.openminis.app.tools
 
 import android.content.Context
+import com.openminis.app.artifacts.ArtifactRecorder
 import com.openminis.app.data.model.AgentToolDefinition
 import com.openminis.app.data.model.AgentToolParam
 import com.openminis.app.sandbox.PRootKernel
@@ -72,6 +73,9 @@ object FileWriteTool {
                     }
                 }
                 val result = FileTransactions.commit(listOf(FileTransactions.Change(target, original, next)))
+                // [P0-artifacts] A 级来源：提交成功后登记本次真实 before/after。
+                // 放在 commit 之后、return 之前，失败不影响工具结果。
+                ArtifactRecorder.recordToolWrite(context, sessionId, path, original, next)
                 ToolExecutionResult("Wrote to $path (${next.size} bytes)" + result.notice(), true, toolTitle = toolTitle)
             }
         } catch (e: Exception) {

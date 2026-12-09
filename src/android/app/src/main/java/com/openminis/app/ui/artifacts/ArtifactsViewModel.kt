@@ -1,0 +1,346 @@
+package com.openminis.app.ui.artifacts
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.openminis.app.artifacts.ArtifactBlobStore
+import com.openminis.app.artifacts.ArtifactCenter
+import com.openminis.app.artifacts.ArtifactCompleteness
+import com.openminis.app.artifacts.ArtifactNames
+import com.openminis.app.artifacts.ArtifactPathPolicy
+import com.openminis.app.artifacts.ArtifactRecorder
+import com.openminis.app.artifacts.ArtifactRepository
+import com.openminis.app.artifacts.ArtifactRootKind
+import com.openminis.app.artifacts.ArtifactState
+import com.openminis.app.artifacts.ArtifactTreeScan
+import com.openminis.app.artifacts.SelectiveRollback
+import com.openminis.app.artifacts.VersionDiff
+import com.openminis.app.data.db.AppDatabase
+import com.openminis.app.data.db.ArtifactEntity
+import com.openminis.app.data.db.ArtifactVersionEntity
+import com.openminis.app.logging.AppLogger
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * [P1-artifact-center] 成果中心列表 + 扫描状态。
+ *
+ * 和其它列表页一样：UI 不自己碰文件系统，全部通过 [ArtifactCenter]。
+ * 刷新会跑一次扫描（lim 有预算），所以它是显式动作而不是每次 onResume
+ * 都做 —— 打开列表顺手扫几万个文件不是"顺手"。
+ */
+class ArtifactsViewModel(
+    private val context: Context,
+    private val sessionId: String,
+) : ViewModel() {
+
+    data class Row(
+        val artifact: ArtifactEntity,
+        val versionCount: Int,
+        val state: ArtifactState,
+    )
+
+    data class ScanSummary(
+        val added: Int,
+        val modified: Int,
+        val deleted: Int,
+        val completeness: ArtifactCompleteness,
+        val notes: List<String>,
+    )
+
+    data class UiState(
+        val loading: Boolean = true,
+        val scanning: Boolean = false,
+        val rows: List<Row> = emptyList(),
+        val error: String? = null,
+        val scan: ScanSummary? = null,
+    )
+
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state.asStateFlow()
+
+    private val center: ArtifactCenter by lazy {
+        val app = context.applicationContext
+        ArtifactCenter(
+            context = app,
+            dao = AppDatabase.getInstance(app).artifactDao(),
+            blobs = ArtifactBlobStore(ArtifactRecorder.blobRoot(app)),
+        )
+    }
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(loading = true, error = null)
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    center.list(sessionId).map { artifact ->
+                        val versions = center.versions(artifact.id)
+                        Row(
+                            artifact = artifact,
+                            versionCount = versions.size,
+                            state = versions.firstOrNull()?.let { ArtifactState.fromWire(it.state) }
+                                ?: ArtifactState.UNVERIFIED,
+                        )
+                    }
+                }
+            }
+            _state.value = result.fold(
+                onSuccess = { _state.value.copy(loading = false, rows = it) },
+                onFailure = {
+                    AppLogger.warning(TAG, "artifact list failed sid=$sessionId: ${it.message}")
+                    _state.value.copy(loading = false, error = it.message ?: "failed to read artifacts")
+                },
+            )
+        }
+    }
+
+    /** 显式扫描：把 shell/终端/后台 job 写的文件补进成果库。 */
+    fun scan() {
+        if (_state.value.scanning) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(scanning = true, error = null)
+            val result = runCatching {
+                withContext(Dispatchers.IO) { center.scanNow(sessionId) }
+            }
+            result.fold(
+                onSuccess = { report ->
+                    _state.value = _state.value.copy(
+                        scanning = false,
+                        scan = report?.let {
+                            ScanSummary(
+                                added = it.added,
+                                modified = it.modified,
+                                deleted = it.deleted,
+                                completeness = it.completeness,
+                                notes = it.notes,
+                            )
+                        },
+                    )
+                    refresh()
+                },
+                onFailure = {
+                    AppLogger.warning(TAG, "artifact scan failed sid=$sessionId: ${it.message}")
+                    _state.value = _state.value.copy(
+                        scanning = false,
+                        error = it.message ?: "scan failed",
+                    )
+                },
+            )
+        }
+    }
+
+    /** 展示名截断，列表里不给超长文件名留位置。 */
+    fun displayName(row: Row): String = ArtifactNames.clipDisplayName(row.artifact.displayName)
+
+    companion object {
+        private const val TAG = "ArtifactsViewModel"
+    }
+}
+
+/**
+ * [P1-artifact-center] 单文件版本页：版本链 + diff + 回滚。
+ */
+class ArtifactVersionsViewModel(
+    private val context: Context,
+    private val sessionId: String,
+    private val artifactId: String,
+) : ViewModel() {
+
+    data class VersionRow(
+        val version: ArtifactVersionEntity,
+        val contentAvailable: Boolean,
+        val label: String,
+    )
+
+    data class DiffUi(
+        val fromLabel: String,
+        val toLabel: String,
+        val diff: VersionDiff.Result,
+    )
+
+    data class UiState(
+        val loading: Boolean = true,
+        val artifact: ArtifactEntity? = null,
+        val versions: List<VersionRow> = emptyList(),
+        val selected: ArtifactVersionEntity? = null,
+        val diff: DiffUi? = null,
+        val error: String? = null,
+        val message: String? = null,
+    )
+
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state.asStateFlow()
+
+    private val center: ArtifactCenter by lazy {
+        val app = context.applicationContext
+        ArtifactCenter(
+            context = app,
+            dao = AppDatabase.getInstance(app).artifactDao(),
+            blobs = ArtifactBlobStore(ArtifactRecorder.blobRoot(app)),
+        )
+    }
+
+    init {
+        load(null)
+    }
+
+    fun load(selectVersionId: String?) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(loading = true, error = null)
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val dao = AppDatabase.getInstance(context.applicationContext).artifactDao()
+                    val artifact = dao.getArtifact(artifactId)
+                    val versions = center.versions(artifactId)
+                    val rows = versions.map { version ->
+                        VersionRow(
+                            version = version,
+                            contentAvailable = center.isVersionContentAvailable(version),
+                            label = "v${version.seq} · ${ArtifactState.fromWire(version.state).wire}",
+                        )
+                    }
+                    Triple(artifact, rows, versions)
+                }
+            }
+            result.fold(
+                onSuccess = { (artifact, rows, rawVersions) ->
+                    val selectedId = selectVersionId ?: rows.firstOrNull()?.version?.id
+                    val selected = rawVersions.firstOrNull { it.id == selectedId }
+                    val head = rawVersions.firstOrNull()
+                    val diff = if (selected != null && head != null && selected.id != head.id) {
+                        buildDiff(head, selected)
+                    } else null
+                    _state.value = _state.value.copy(
+                        loading = false,
+                        artifact = artifact,
+                        versions = rows,
+                        selected = selected,
+                        diff = diff,
+                    )
+                },
+                onFailure = {
+                    AppLogger.warning(TAG, "artifact versions failed id=$artifactId: ${it.message}")
+                    _state.value = _state.value.copy(
+                        loading = false,
+                        error = it.message ?: "failed to read versions",
+                    )
+                },
+            )
+        }
+    }
+
+    private fun buildDiff(head: ArtifactVersionEntity, target: ArtifactVersionEntity): DiffUi? {
+        val headBytes = center.readVersionContent(head) ?: return null
+        val targetBytes = center.readVersionContent(target) ?: return null
+        val diff = VersionDiff.diff(
+            before = targetBytes,
+            after = headBytes,
+            beforeSha = target.sha256,
+            afterSha = head.sha256,
+        )
+        return DiffUi(
+            fromLabel = "v${target.seq}",
+            toLabel = "v${head.seq}（当前）",
+            diff = diff,
+        )
+    }
+
+    /**
+     * 把文件回滚到 [version]。规则在纯逻辑层（[SelectiveRollback]），
+     * 这里只负责"取当前状态 → 决策 → 写盘 → 登记新版本"。
+     */
+    fun rollbackTo(version: ArtifactVersionEntity) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(message = null, error = null)
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val dao = AppDatabase.getInstance(context.applicationContext).artifactDao()
+                    val artifact = dao.getArtifact(artifactId)
+                        ?: return@withContext "成果记录不存在"
+                    if (!center.isVersionContentAvailable(version)) {
+                        return@withContext "该版本内容不可用（EXPIRED/未入库），不能回滚"
+                    }
+                    val root = center.workspaceRoot(sessionId)
+                    val target = ArtifactPathPolicy
+                        .resolveWithin(root, artifact.relPath)
+                        ?: return@withContext "目标路径不安全（越界/链接/目录），拒绝回滚"
+                    val currentSha = when {
+                        target.exists() -> ArtifactTreeScan.hashOf(target)
+                        else -> SelectiveRollback.Request.ABSENT
+                    }
+                    val decision = SelectiveRollback.decide(
+                        SelectiveRollback.Request(
+                            expectedCurrentSha = currentSha,
+                            targetSha = version.sha256,
+                            targetContentAvailable = true,
+                            pathSafe = true,
+                            sessionBusy = false,
+                        ),
+                    )
+                    if (decision.verdict != SelectiveRollback.Verdict.ALLOW &&
+                        decision.verdict != SelectiveRollback.Verdict.ALLOW_CREATE
+                    ) {
+                        return@withContext "拒绝回滚：${decision.reason}"
+                    }
+                    // 执行前复核一次当前哈希 —— UI 决策和真正写盘之间还有一段
+                    // 时间，终端可能已经改过文件。
+                    val expected = currentSha ?: ""
+                    if (!SelectiveRollback.verifyCurrent(target, expected)) {
+                        return@withContext "文件在回滚前被改动，已中止；请重新加载"
+                    }
+                    val bytes = center.readVersionContent(version)
+                        ?: return@withContext "版本内容读取失败"
+                    val before = if (target.exists()) target.readBytes() else null
+                    target.parentFile?.mkdirs()
+                    val temp = File.createTempFile(".minis-rb-", ".tmp", target.parentFile)
+                    try {
+                        temp.writeBytes(bytes)
+                        if (!temp.renameTo(target)) {
+                            target.writeBytes(bytes)
+                        }
+                    } finally {
+                        if (temp.exists()) temp.delete()
+                    }
+                    // 回滚也是一次内容写入：登记成新版本，历史不会被覆盖。
+                    val repo = ArtifactRepository(
+                        dao,
+                        ArtifactBlobStore(ArtifactRecorder.blobRoot(context.applicationContext)),
+                    )
+                    repo.recordToolWrite(
+                        sessionId = sessionId,
+                        projectId = artifact.projectId,
+                        rootKind = ArtifactRootKind.fromWire(artifact.managedRoot),
+                        relPath = artifact.relPath,
+                        before = before,
+                        after = bytes,
+                        runId = null,
+                    )
+                    "已回滚到 v${version.seq}"
+                }
+            }
+            result.fold(
+                onSuccess = {
+                    _state.value = _state.value.copy(message = it)
+                    load(null)
+                },
+                onFailure = {
+                    AppLogger.warning(TAG, "rollback failed id=$artifactId: ${it.message}")
+                    _state.value = _state.value.copy(error = it.message ?: "rollback failed")
+                },
+            )
+        }
+    }
+
+    companion object {
+        private const val TAG = "ArtifactVersionsVM"
+    }
+}

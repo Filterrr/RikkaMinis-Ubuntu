@@ -930,6 +930,11 @@ class BackupExporter(
                 // [T-p1-delegate-task] iOS wire names verbatim (design §3.1).
                 put("parentSessionId", s.parentSessionId?.let(::JsonPrimitive) ?: JsonNull)
                 put("parentToolUseId", s.parentToolUseId?.let(::JsonPrimitive) ?: JsonNull)
+                // [P2-project-space] Android-only, §2.2 rule 4 (platform
+                // data is preserved, iOS ignores what it doesn't know).
+                // Null is written explicitly so a restored chat lands back in
+                // the same project instead of silently falling out of it.
+                put("projectId", s.projectId?.let(::JsonPrimitive) ?: JsonNull)
             })
             // iOS's SessionRecord wrapper fields, siblings of `session`.
             put("memoryEnabled", JsonPrimitive(s.memoryEnabled != 0))
