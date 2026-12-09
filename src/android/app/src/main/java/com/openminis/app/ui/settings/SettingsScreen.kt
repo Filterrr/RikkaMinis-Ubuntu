@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.BatteryFull
@@ -81,6 +82,8 @@ fun SettingsScreen(
     onRootfsClick: () -> Unit = {},
     /** [P2-project-space] 项目空间入口。 */
     onProjectsClick: () -> Unit = {},
+    /** [P3-workflow] 工作流模板入口。 */
+    onWorkflowsClick: () -> Unit = {},
     onEnvVarsClick: () -> Unit = {},
     onSkillsClick: () -> Unit = {},
     // [feat/subagent-roster-routing] P0-A — the editor for the configured
@@ -302,6 +305,14 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_projects),
                     subtitle = stringResource(R.string.settings_projects_subtitle),
                     onClick = onProjectsClick,
+                )
+                // [P3-workflow] 工作流紧随项目：都是"组织工作方式"的设置。
+                SettingsItem(
+                    icon = Icons.Outlined.AccountTree,
+                    iconColor = ChatColors.link,
+                    title = stringResource(R.string.settings_workflows),
+                    subtitle = stringResource(R.string.settings_workflows_subtitle),
+                    onClick = onWorkflowsClick,
                 )
                 SettingsItem(
                     icon = Icons.Outlined.Inventory2,

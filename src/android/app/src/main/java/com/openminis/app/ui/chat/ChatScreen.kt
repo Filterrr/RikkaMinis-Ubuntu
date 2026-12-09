@@ -254,6 +254,7 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.filled.SkipNext
@@ -506,6 +507,8 @@ fun ChatScreen(
      * ChatScreen 不碰数据库；提示词每轮重建，选完下一轮就生效。
      */
     onPickProject: () -> Unit = {},
+    /** [P3-workflow] 打开工作流模板列表（产物归本会话）。 */
+    onOpenWorkflows: () -> Unit = {},
     /** T150: open FilePreviewScreen for a non-image attachment in a user bubble. */
     onPreviewAttachment: (com.openminis.app.ui.sandbox.FileItem) -> Unit = {},
     /** [T-android-modelpicker-group-edit] Navigate to the Model Groups
@@ -830,6 +833,8 @@ fun ChatScreen(
             ChatMenuPrefs.ARTIFACTS -> onOpenArtifacts()
             // [P2-project-space] 打开项目选择器（独立路由，自带 DAO）。
             ChatMenuPrefs.PROJECT -> onPickProject()
+            // [P3-workflow] 从模板启动一次运行。
+            ChatMenuPrefs.WORKFLOW -> onOpenWorkflows()
             ChatMenuPrefs.COMPACT -> viewModel.runCompactNow()
             ChatMenuPrefs.THINKING -> viewModel.toggleThinking()
             ChatMenuPrefs.SESSION_SKILLS -> showSkillsSheet = true
@@ -2653,6 +2658,20 @@ fun ChatScreen(
                                                 },
                                                 leadingIcon = {
                                                     Icon(Icons.Outlined.Folder, contentDescription = null)
+                                                },
+                                            )
+                                        }
+                                        ChatMenuPrefs.WORKFLOW -> {
+                                            // [P3-workflow] 从模板启动；产物归本会话，
+                                            // 验收由应用侧判定，不听模型自述。
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.chat_menu_workflow)) },
+                                                onClick = {
+                                                    showChatMenu = false
+                                                    dispatchChatAction(ChatMenuPrefs.WORKFLOW)
+                                                },
+                                                leadingIcon = {
+                                                    Icon(Icons.Outlined.AccountTree, contentDescription = null)
                                                 },
                                             )
                                         }

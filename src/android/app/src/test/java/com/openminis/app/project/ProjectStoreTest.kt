@@ -157,4 +157,24 @@ class ProjectStoreTest {
         val catalog = ProductionSources.read("config/ChatActionCatalog.kt")
         assertTrue("spec exists", "ChatMenuPrefs.PROJECT" in catalog)
     }
+
+    @Test
+    fun `workflow menu key is appended and reachable`() {
+        // [P3-workflow] 和 PROJECT 同一条规则：追加在池尾、在目录里、有分发。
+        val prefs = ProductionSources.read("config/ChatMenuPrefs.kt")
+        assertTrue("key defined", "const val WORKFLOW = \"menu_workflow\"" in prefs)
+        assertTrue("in default order", "WORKFLOW," in prefs)
+        assertTrue(
+            "workflow must come after project (append-only)",
+            prefs.indexOf("const val WORKFLOW") > 0 && prefs.indexOf("WORKFLOW,\n    )") > 0,
+        )
+        val catalog = ProductionSources.read("config/ChatActionCatalog.kt")
+        assertTrue("spec exists", "ChatMenuPrefs.WORKFLOW" in catalog)
+        val chat = ProductionSources.read("ui/chat/ChatScreen.kt")
+        assertTrue("dispatch wired", "ChatMenuPrefs.WORKFLOW -> onOpenWorkflows()" in chat)
+        val nav = ProductionSources.read("ui/navigation/AppNavigation.kt")
+        assertTrue("route wired", "Routes.WORKFLOWS" in nav && "onOpenWorkflows" in nav)
+        val settings = ProductionSources.read("ui/settings/SettingsScreen.kt")
+        assertTrue("settings row", "settings_workflows" in settings)
+    }
 }

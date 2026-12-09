@@ -19,8 +19,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ArtifactChangeSetEntity::class,
         ArtifactChangeEntity::class,
         ProjectEntity::class,
+        WorkflowTemplateEntity::class,
+        WorkflowTemplateVersionEntity::class,
+        WorkflowRunEntity::class,
+        WorkflowStepAttemptEntity::class,
+        AcceptanceCheckEntity::class,
+        AcceptanceResultEntity::class,
     ],
-    version = 18,
+    version = 19,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -35,6 +41,9 @@ abstract class AppDatabase : RoomDatabase() {
 
     /** [P2-project-space] 项目空间。 */
     abstract fun projectDao(): ProjectDao
+
+    /** [P3-workflow] 工作流模板 / 运行 / 验收。 */
+    abstract fun workflowDao(): WorkflowDao
 
     companion object {
         @Volatile
@@ -488,6 +497,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * [P3-workflow] 工作流模板/版本/运行/步骤尝试 + 验收规则/结果。
+         * 纯增量，六张新表，不动任何旧表。DDL 仍走 WorkflowSchema 单一来源。
+         */
+        val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (sql in com.openminis.app.workflow.WorkflowSchema.statements) {
+                    db.execSQL(sql)
+                }
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -495,7 +516,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "minis.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
                     .build()
                     .also { INSTANCE = it }
             }

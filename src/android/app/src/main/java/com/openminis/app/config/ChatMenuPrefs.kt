@@ -60,6 +60,8 @@ object ChatMenuPrefs {
     const val ARTIFACTS = "menu_artifacts"
     /** [P2-project-space] 把当前会话归入/移出项目。 */
     const val PROJECT = "menu_project"
+    /** [P3-workflow] 从模板启动一次运行（产物归本会话）。 */
+    const val WORKFLOW = "menu_workflow"
     const val EXPORT = "menu_export"
     const val SLASH_COMMANDS = "menu_slash_commands"
     const val SESSION_SKILLS = "menu_session_skills"
@@ -96,6 +98,8 @@ object ChatMenuPrefs {
         ARTIFACTS,
         // [P2-project-space] Same append-only rule.
         PROJECT,
+        // [P3-workflow] Same append-only rule.
+        WORKFLOW,
     )
 
     /** The full action pool: menu entries first (default order), then the two

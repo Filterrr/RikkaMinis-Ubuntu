@@ -1436,6 +1436,33 @@
     <string name="projects_sessions_empty_hint">Open a chat and file it under this project from the chat menu.</string>
     <string name="projects_untitled_session">Untitled chat</string>
 
+    <!-- [P3-workflow] 工作流模板 / 运行 / 验收。 -->
+    <string name="settings_workflows">Workflows</string>
+    <string name="settings_workflows_subtitle">Reusable step templates with app-side acceptance checks</string>
+    <string name="workflow_templates_title">Workflows</string>
+    <string name="workflow_new_template">New workflow</string>
+    <string name="workflow_empty">No workflows yet</string>
+    <string name="workflow_empty_hint">A workflow runs steps in order and checks each step\'s output with rules you define — not with the agent\'s own claim that it finished.</string>
+    <string name="workflow_field_name">Name</string>
+    <string name="workflow_create_hint">Starts from a small example (research → report) with one real check. Edit it after creating.</string>
+    <string name="workflow_steps_and_version">%1$d steps · v%2$d</string>
+    <string name="workflow_version_tag">v%d</string>
+    <string name="workflow_definition_unavailable">This workflow definition cannot be decoded — nothing is guessed.</string>
+    <string name="workflow_start_run">Start run</string>
+    <string name="workflow_manual_badge">manual</string>
+    <string name="workflow_optional_badge">optional</string>
+    <string name="workflow_checks_header">acceptance checks</string>
+    <string name="workflow_check_optional_suffix"> (optional)</string>
+    <string name="workflow_no_checks_warning">no checks — finishing is not the same as passing</string>
+    <string name="workflow_run_title">Run</string>
+    <string name="workflow_run_subtitle">template v%d</string>
+    <string name="workflow_next_done">All steps passed. The run is done.</string>
+    <string name="workflow_next_wait_user">Waiting for you: %s</string>
+    <string name="workflow_next_step">Next step: %s</string>
+    <string name="workflow_attempts_count">%d attempt(s)</string>
+    <string name="workflow_approve_step">Approve and continue</string>
+    <string name="chat_menu_workflow">Workflow</string>
+
     <!-- T-selection-add-to-input — long-press text selection menu action -->
     <string name="selection_add_to_chat_input">Add to Chat Input</string>
     <string name="selection_quote">Quote</string>

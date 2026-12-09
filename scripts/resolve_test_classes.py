@@ -92,6 +92,13 @@ EXTRA_TEST_NAMES = {
     "ProjectMigrationTest",
     "ProjectStoreTest",
     "ProjectPromptBudgetTest",
+    # [P3-workflow] 验收器 / 模板 / 运行状态机 / 编解码 / 迁移。
+    "AcceptanceEngineTest",
+    "WorkflowRunStateTest",
+    "WorkflowCodecTest",
+    "WorkflowMigrationTest",
+    "WorkflowWiringTest",
+    "WorkflowRunnerTest",
 }
 
 
