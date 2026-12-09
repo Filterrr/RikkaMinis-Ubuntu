@@ -122,3 +122,42 @@ WorkflowWiringTest         6  迁移注册 / **agent 工具不许碰验收表** 
    模板前缀来避免不同模板同号版本互相污染。P4 若要按模板查规则需要改 schema。
 3. 运行页不提供"跳过某步"：串行模板里每步验收输入都是上一步产物，跳步只会
    产出一堆 ERROR。
+---
+
+## 10. 产物验证结果（CI 48247364857 @ c0abdf0，27 步全绿）
+
+APK `RikkaMinis-p0-p3-c0abdf0.apk`，68,855,994 B，
+SHA256 `bce53ab4…3ece6`，证书 `12242bd0…fbb`（同证书可覆盖装）。
+
+**dex 里查到的**（证明进包）：
+四张 v17 表 DDL、v18 projects 表 + `index_sessions_project_id`、
+v19 `workflow_runs` / `acceptance_results` / `workflow_step_attempts` 表与索引、
+`workflow-def-v1`（编解码 magic）、`WAITING_USER` / `INTERRUPTED` 枚举线值、
+`acceptance could not be evaluated`（WorkflowModel 的阻断理由）。
+**arsc**：`workflow_templates_title` / `workflow_no_checks_warning` /
+`workflow_approve_step` / `settings_workflows` / `chat_menu_workflow` 全部存在。
+
+## 11. 必须说清的一件事：验收引擎这版其实没进 APK
+
+dex 里 `AcceptanceEngine` 的**全部字面量都查不到**
+（`missing file: `、`digest matches`、`unknown check kind`、`invalid JSON`、
+`quoted CSV headers are not supported` …）。原因和 P0 一模一样：
+
+**`WorkflowRunner` 在生产代码里没有任何调用点。** 它只被测试调用，R8 把
+`WorkflowRunner` 和它下游的 `AcceptanceEngine` 整条链裁掉了。
+
+所以这一版 APK 里真实生效的是：
+- ✅ v19 六张表 + 迁移（表建出来了，`workflow_runs` 的 DDL 字符串确实在包里）
+- ✅ 模板列表/详情/运行页 UI + `WorkflowCodec`（`workflow-def-v1` 在包里，
+  模板能存能读）
+- ✅ `WorkflowModel` 的状态机常量与阻断理由
+- ❌ **验收判定本身**（AcceptanceEngine）—— 被裁，跑起来不会做任何检查
+- ❌ `WorkflowRunner` 的推进逻辑
+
+这不是"CI 绿就算完"能覆盖的东西，只能靠 dex 字符串验。**P4 必须做的第一件事
+就是把 `StepExecutor` 接到 ChatViewModel 已有的 SubagentRunner 上**，让这条链
+真正可达；否则 P3 的验收器只是测试里的代码。
+
+这个坑已经是第三次了（P0 的扫描层、P1 之前的 diff/回滚层、现在的验收器）。
+规律很清楚：**没有 UI 入口的业务层，R8 一律连字符串裁掉**。以后每批都要在
+交付前跑一次 dex 字符串核对，不能只看 CI。
