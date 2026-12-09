@@ -81,6 +81,42 @@ class WorkflowRunner(
     /** 验收判定时的"受管根"，规则里的相对路径相对它解析。 */
     private val managedRoot: java.io.File,
     /**
+     * [P4-workflow-fix] 子代理自己的产物目录（`workspace/subagents/<runId>/`）。
+     *
+     * 子代理被明确要求把交付物写在这里（`SubagentSkill.artifactsDirFor`），
+     * 而验收根是会话 workspace —— 模板里写 `notes.md` 时，文件其实在
+     * `subagents/<runId>/notes.md`，检查永远 FAIL。这不是用户配错，是
+     * 两套根不一致。reader 先试受管根、再试这里，两边都能解析。
+     *
+     * null = 这一步没有子代理产物目录（人工节点、纯分析步骤）。
+     */
+    private val subagentRoot: (subagentRunId: String?) -> java.io.File? = { null },
+    /**
+     * [P1-artifacts-fix] C 级来源：执行前后各扫一次受管树，把"这次运行到底
+     * 改了什么"落成变更集。
+     *
+     * 为什么必须有它：文件工具写会走 A 级登记，但 shell / 终端 / 后台 job
+     * 写文件时事务层完全不知情。没有前后 diff，那些产物在成果中心里根本
+     * 不存在 —— 用户只能自己 `ls`。
+     *
+     * 扫描有预算，被截断时结果标 PARTIAL，**不**声称"没有其它变化"。
+     */
+    private val captureChangeSet: (suspend (
+        runId: String,
+        from: Long,
+        to: Long,
+        before: com.openminis.app.artifacts.ArtifactTreeScan.Snapshot?,
+        after: com.openminis.app.artifacts.ArtifactTreeScan.Snapshot?,
+    ) -> Unit)? = null,
+    /**
+     * 扫一次受管树（由调用方实现，需要 Context）。null = 不做 C 级观测。
+     *
+     * 和 [captureChangeSet] 分开：这个只负责"看一眼现在的树长什么样"，
+     * 落库是另一个回调的事。分开之后"执行前扫一次、执行后扫一次"才是
+     * 两次真实观测，而不是把同一份结果 diff 自己（那样永远是空）。
+     */
+    private val snapshotTree: (() -> com.openminis.app.artifacts.ArtifactTreeScan.Snapshot?)? = null,
+    /**
      * [P4-workflow-fix] 把执行器回报的产物路径解析成 (sha256, size)。
      *
      * 执行器是纯逻辑层，不碰文件系统；哈希和 blob 落盘由调用方（有 Context
@@ -136,6 +172,18 @@ class WorkflowRunner(
             )
         }
         val query = WorkflowModel.render(step.queryTemplate, params)
+        // [P1-artifacts-fix] C 级来源的观测窗口：执行前记一个时间点，
+        // 执行后再扫一次做 diff。扫描本身由调用方实现（要 Context）。
+        val observedFrom = System.currentTimeMillis()
+        val beforeSnapshot = snapshotTree?.let {
+            try {
+                it()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
         val result = try {
             executor.execute(step, query, runId, attemptNo)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -149,6 +197,26 @@ class WorkflowRunner(
                 subagentRunId = null,
                 error = e.message ?: "execution threw",
             )
+        }
+        // 无论 settled 与否都记一次观测：失败的那一步也可能写出了半成品，
+        // 用户有权知道磁盘上多了什么。
+        captureChangeSet?.let { capture ->
+            try {
+                val afterSnapshot = snapshotTree?.let {
+                    try {
+                        it()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+                capture(runId, observedFrom, System.currentTimeMillis(), beforeSnapshot, afterSnapshot)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 观测失败不影响执行结论 —— 它只是"事后能回答改了什么"。
+            }
         }
         if (!result.settled) {
             return StepRun(
@@ -187,6 +255,12 @@ class WorkflowRunner(
         val defaultReader = AcceptanceEngine.Reader { rel ->
             com.openminis.app.artifacts.ArtifactPathPolicy
                 .resolveWithin(managedRoot, rel)?.takeIf { it.isFile }?.readBytes()
+                // [P4-workflow-fix] 回落到子代理自己的产物目录：模板写
+                // `notes.md` 时文件在 `subagents/<runId>/notes.md`。
+                ?: subagentRoot(result.subagentRunId)?.let { root ->
+                    com.openminis.app.artifacts.ArtifactPathPolicy
+                        .resolveWithin(root, rel)?.takeIf { it.isFile }?.readBytes()
+                }
         }
         val report = if (manifest.isEmpty()) {
             checkRunner(step.checks, defaultReader)

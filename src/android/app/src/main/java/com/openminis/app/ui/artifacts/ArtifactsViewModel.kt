@@ -64,6 +64,8 @@ class ArtifactsViewModel(
         val rows: List<Row> = emptyList(),
         val error: String? = null,
         val scan: ScanSummary? = null,
+        val message: String? = null,
+        val exporting: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -168,6 +170,70 @@ class ArtifactsViewModel(
         }
     }
 
+    /**
+     * [P1-artifacts-fix] 把当前会话的成果打包成 zip 并交给系统分享。
+     *
+     * 只打包内容真的在磁盘上的；库里有、磁盘没了的会写进 `_skipped.txt`，
+     * 不让用户以为"全都在包里"。
+     */
+    fun exportZip(onReady: (android.content.Intent) -> Unit) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(exporting = true, error = null, message = null)
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    val artifacts = center.list(sessionId)
+                    if (artifacts.isEmpty()) {
+                        return@withContext null to "还没有成果可以导出"
+                    }
+                    val roots = center.rootsFor(sessionId, projectIdNow)
+                    val summary = com.openminis.app.artifacts.ArtifactExporter.exportToZip(
+                        context = context.applicationContext,
+                        artifacts = artifacts,
+                        resolveRoot = { artifact ->
+                            val kind = com.openminis.app.artifacts.ArtifactRootKind
+                                .fromWire(artifact.managedRoot)
+                            // 相对路径第一段是项目 id，真实根是那棵项目树。
+                            val id = if (kind == com.openminis.app.artifacts.ArtifactRootKind.PROJECT_ROOT) {
+                                artifact.relPath.substringBefore('/').takeIf { it.isNotBlank() }
+                            } else {
+                                null
+                            }
+                            roots.firstOrNull { (k, _) ->
+                                k == kind && (id == null || it.path.endsWith("/$id"))
+                            }?.second
+                                ?: roots.firstOrNull { it.first == kind }?.second
+                        },
+                        nameHint = "artifacts",
+                    )
+                    val text = buildString {
+                        append("已打包 ${summary.files} 个文件（${summary.bytes} 字节）")
+                        if (summary.skipped > 0) {
+                            append("；${summary.skipped} 个未包含（内容不在磁盘或不可用）")
+                        }
+                    }
+                    summary to text
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null to (e.message ?: "打包失败")
+            }
+            val (summary, text) = result
+            if (summary == null) {
+                _state.value = _state.value.copy(exporting = false, error = text)
+                return@launch
+            }
+            _state.value = _state.value.copy(exporting = false, message = text)
+            // 交给系统分享面板；调用方（Screen）负责 startActivity。
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "application/zip"
+                putExtra(android.content.Intent.EXTRA_STREAM, summary.uri)
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            onReady(android.content.Intent.createChooser(send, "分享成果包"))
+        }
+    }
+
     /** 展示名截断，列表里不给超长文件名留位置。 */
     fun displayName(row: Row): String = ArtifactNames.clipDisplayName(row.artifact.displayName)
 
@@ -229,7 +295,7 @@ class ArtifactVersionsViewModel(
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     val dao = AppDatabase.getInstance(context.applicationContext).artifactDao()
-                    val artifact = dao.getArtifact(artifactId)
+                    val artifact = dao.getArtifactInSession(sessionId, artifactId)
                     val versions = center.versions(artifactId)
                     val rows = versions.map { version ->
                         VersionRow(
@@ -294,8 +360,8 @@ class ArtifactVersionsViewModel(
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     val dao = AppDatabase.getInstance(context.applicationContext).artifactDao()
-                    val artifact = dao.getArtifact(artifactId)
-                        ?: return@withContext "成果记录不存在"
+                    val artifact = dao.getArtifactInSession(sessionId, artifactId)
+                        ?: return@withContext "成果记录不存在或不属于本会话"
                     if (!center.isVersionContentAvailable(version)) {
                         return@withContext "该版本内容不可用（EXPIRED/未入库），不能回滚"
                     }

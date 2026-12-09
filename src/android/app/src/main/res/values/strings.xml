@@ -1466,6 +1466,13 @@
     <string name="workflow_save_as_version">Save as new version</string>
     <!-- [P2-project-space-fix] 项目页新建会话 -->
     <string name="projects_new_session">New chat in this project</string>
+    <!-- [P4-edit-canvas-fix] 局部选区改写 -->
+    <string name="artifacts_edit_rewrite_selection">Rewrite selection</string>
+    <string name="artifacts_edit_proposal_header">Proposed change (%1$s)</string>
+    <string name="artifacts_edit_proposal_before">Before</string>
+    <string name="artifacts_edit_proposal_after">After</string>
+    <string name="artifacts_edit_proposal_accept">Accept</string>
+    <string name="artifacts_export">Export as zip</string>
     <string name="chat_menu_workflow">Workflow</string>
     <string name="workflow_run_next_step">Run this step</string>
     <!-- [P4-edit-canvas] -->

@@ -38,6 +38,16 @@ class SubagentStepExecutor(
     /** 直接收 StateFlow：ChatSubagentRunsHolder 发布的就是它，避免再包一层。 */
     private val runs: StateFlow<List<SubagentRunRegistry.Run>>,
     private val maxMinutes: Int = 10,
+    /**
+     * [P1-artifacts-fix] B 级来源登记：子代理跑完后把它**自己登记过**的产物
+     * 写进成果库（来源 `SUBAGENT_REGISTER`，不冒充"工具写的"）。
+     *
+     * 之前 `recordRegisteredPath` 零调用，B 级链路是死代码 —— 子代理产出的
+     * 文件在成果中心里根本不存在，用户只能自己去翻 `subagents/<runId>/`。
+     * 挂在这里而不是 SubagentRunner 里：执行器已经拿着 run 的最终快照，
+     * 不需要为了登记再去改那条最易错的运行链。
+     */
+    private val onArtifactsProduced: (suspend (runId: String, relPaths: List<String>) -> Unit)? = null,
 ) : StepExecutor {
 
     override suspend fun execute(
@@ -93,21 +103,35 @@ class SubagentStepExecutor(
         // SUCCESS 只说明子代理把活干完了（且报告通过了它的自检），
         // 不代表产物达标 —— 那是引擎的事。
         return when (run.status) {
-            SubagentRunRegistry.RunStatus.SUCCESS -> StepExecutor.Result(
+            SubagentRunRegistry.RunStatus.SUCCESS -> {
+                // 先登记，再返回：验收要用到这些产物的 sha。
+                if (onArtifactsProduced != null && run.artifacts.isNotEmpty()) {
+                    // 注意：不能包 runCatching —— 里面是 suspend 调用，
+                    // 编译期就会炸（上一轮 CI 抓过同类错）。
+                    try {
+                        onArtifactsProduced.invoke(run.id, run.artifacts)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // 登记失败不该让执行结果变成失败。
+                    }
+                }
+                StepExecutor.Result(
                 subagentRunId = run.id,
                 settled = true,
                 // [P4-workflow-fix] 把子代理**自己登记过**的产物带出去，
                 // 让验收读本次 attempt 的内容而不是"磁盘上同名文件"。
                 // 路径转成相对受管根的形式；sha/size 由调用方补齐（这里拿不到
                 // 文件系统，纯逻辑层不碰 IO）。
-                artifacts = run.artifacts.map { raw ->
-                    StepExecutor.Artifact(
-                        relPath = raw,
-                        sha256 = "",
-                        size = 0L,
-                    )
-                },
-            )
+                    artifacts = run.artifacts.map { raw ->
+                        StepExecutor.Artifact(
+                            relPath = raw,
+                            sha256 = "",
+                            size = 0L,
+                        )
+                    },
+                )
+            }
             SubagentRunRegistry.RunStatus.RUNNING,
             SubagentRunRegistry.RunStatus.QUEUED,
             -> StepExecutor.Result(

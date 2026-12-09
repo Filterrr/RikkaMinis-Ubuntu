@@ -50,6 +50,14 @@ import com.openminis.app.R
 fun EditCanvasScreen(
     viewModel: EditCanvasViewModel,
     onBack: () -> Unit,
+    /**
+     * [P4-edit-canvas-fix] 用户要对选中的这段文字做局部改写。
+     *
+     * 为什么把模型调用留给上层：这个 Screen 不该持有 provider 装配（那套
+     * 在 ChatViewModel 里）。它只负责把"选中了什么"交出去，结果回到
+     * `viewModel.proposeReplacement(...)`。
+     */
+    onRequestRewrite: (String) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsState()
 
@@ -123,9 +131,78 @@ fun EditCanvasScreen(
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
+                    // [P4-edit-canvas-fix] 用 TextFieldValue 才能拿到选区；
+                    // 选区非空时"局部改写"才可用。
+                    var fieldValue by androidx.compose.runtime.remember(state.artifact?.id) {
+                        androidx.compose.runtime.mutableStateOf(
+                            androidx.compose.ui.text.input.TextFieldValue(state.text),
+                        )
+                    }
+                    // 外部改正文（应用候选 / 重新加载）时同步回来。
+                    androidx.compose.runtime.LaunchedEffect(state.text) {
+                        if (fieldValue.text != state.text) {
+                            fieldValue = androidx.compose.ui.text.input.TextFieldValue(state.text)
+                        }
+                    }
+                    // [P4-edit-canvas-fix] 候选预览：模型改了什么，先看再接受。
+                    state.proposal?.let { proposal ->
+                        androidx.compose.material3.Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.artifacts_edit_proposal_header,
+                                        proposal.instruction,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                                Text(
+                                    text = stringResource(R.string.artifacts_edit_proposal_before),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                Text(
+                                    text = state.text.substring(
+                                        proposal.range.first,
+                                        proposal.range.last + 1,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall
+                                        .copy(fontFamily = FontFamily.Monospace),
+                                )
+                                Text(
+                                    text = stringResource(R.string.artifacts_edit_proposal_after),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = proposal.replacement,
+                                    style = MaterialTheme.typography.bodySmall
+                                        .copy(fontFamily = FontFamily.Monospace),
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = { viewModel.dismissProposal() },
+                                    ) { Text(stringResource(R.string.common_cancel)) }
+                                    androidx.compose.material3.TextButton(
+                                        onClick = { viewModel.acceptProposal() },
+                                    ) {
+                                        Text(stringResource(R.string.artifacts_edit_proposal_accept))
+                                    }
+                                }
+                            }
+                        }
+                    }
                     OutlinedTextField(
-                        value = state.text,
-                        onValueChange = { viewModel.updateText(it) },
+                        value = fieldValue,
+                        onValueChange = { v ->
+                            fieldValue = v
+                            viewModel.updateText(v.text)
+                            viewModel.updateSelection(v.selection.start, v.selection.end)
+                        },
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         modifier = Modifier
                             .weight(1f)
@@ -150,6 +227,23 @@ fun EditCanvasScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                         )
+                        // [P4-edit-canvas-fix] 选中一段就能请模型改这一段。
+                        if (state.selection != null && state.proposal == null) {
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    // 交给上层去调模型；这里只把"要改哪一段"
+                                    // 传出去，VM 不碰 provider（保持可测）。
+                                    onRequestRewrite(
+                                        state.text.substring(
+                                            state.selection.first,
+                                            state.selection.last + 1,
+                                        ),
+                                    )
+                                },
+                            ) {
+                                Text(stringResource(R.string.artifacts_edit_rewrite_selection))
+                            }
+                        }
                         Button(
                             onClick = { viewModel.save() },
                             enabled = state.dirty && !state.saving,

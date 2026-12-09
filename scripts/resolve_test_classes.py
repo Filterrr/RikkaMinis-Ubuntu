@@ -91,6 +91,9 @@ EXTRA_TEST_NAMES = {
     "ArtifactPartialScanTest",
     # [P2-project-space-fix] 项目根下的产物必须被识别为受管。
     "ArtifactProjectRootTest",
+    # [P0/P4 fix] 空文件是合法内容；局部改写只动选区。
+    "ArtifactBlobStoreEmptyFileTest",
+    "SelectiveEditDiffTest",
     # [P2-project-space] 项目空间。同样不带 Subagent 前缀。
     "ProjectPolicyTest",
     "ProjectMigrationTest",

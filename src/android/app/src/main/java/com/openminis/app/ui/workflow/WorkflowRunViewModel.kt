@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.UUID
 
 /**
@@ -468,6 +469,37 @@ class WorkflowRunViewModel(
                     }.getOrNull()
                 },
                 managedRoot = root,
+                // [P4-workflow-fix] 子代理把交付物写在 workspace/subagents/<runId>/，
+                // 而验收根是会话 workspace —— 模板里写 `notes.md` 时两边对不上，
+                // 检查永远 FAIL。这里把子代理目录也交给 reader 做回落。
+                // [P1-artifacts-fix] C 级来源：执行前后扫一次受管树，
+                // 把 shell/终端/后台 job 写出来的文件补成成果。
+                snapshotTree = {
+                    com.openminis.app.artifacts.ArtifactTreeScan.scan(root)
+                },
+                captureChangeSet = { stepRunId, from, to, before, after ->
+                    if (before != null && after != null) {
+                        val repo = com.openminis.app.artifacts.ArtifactRepository(
+                            db.artifactDao(),
+                            ArtifactBlobStore(ArtifactRecorder.blobRoot(context)),
+                        )
+                        repo.recordScanDiff(
+                            sessionId = run.ownerSessionId,
+                            projectId = run.projectId,
+                            rootKind = com.openminis.app.artifacts.ArtifactRootKind.SESSION_WORKSPACE,
+                            root = root,
+                            diff = com.openminis.app.artifacts.ArtifactTreeScan.diff(before, after),
+                            runId = stepRunId,
+                            observedFrom = from,
+                            observedTo = to,
+                        )
+                    }
+                },
+                subagentRoot = { subagentRunId ->
+                    subagentRunId?.takeIf { it.isNotBlank() }?.let {
+                        File(root, "subagents/$it")
+                    }
+                },
                 // 执行器只给相对路径；这里算 sha、把内容落进 blob，并登记成
                 // 成果（来源 SUBAGENT_REGISTER，不冒充"工具写的"）。
                 resolveArtifacts = { relPaths ->

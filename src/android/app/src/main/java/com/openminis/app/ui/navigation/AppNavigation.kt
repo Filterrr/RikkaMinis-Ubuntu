@@ -365,6 +365,59 @@ object Routes {
     fun addCustomModel(instanceId: String) = "add_custom_model/$instanceId"
 }
 
+/**
+ * [P1-artifacts-fix] 把子代理登记的产物写进成果库（B 级来源）。
+ *
+ * 子代理跑完时 `Run.artifacts` 是它自己声明"我写了这些"的路径（相对
+ * `/var/minis/workspace`）。这里解析成 host 文件、算哈希、登记成
+ * `SUBAGENT_REGISTER` —— 状态是 UNVERIFIED，因为"路径存在"不等于"内容可信"。
+ *
+ * 失败不抛：登记是旁路，不能让一次成功的执行因为记账失败变成失败。
+ */
+private suspend fun registerSubagentArtifacts(
+    context: android.content.Context,
+    sessionId: String,
+    subagentRunId: String,
+    relPaths: List<String>,
+) {
+    try {
+        val app = context.applicationContext
+        val root = com.openminis.app.artifacts.ArtifactRecorder.sessionWorkspaceRoot(app, sessionId)
+        val dao = com.openminis.app.data.db.AppDatabase.getInstance(app).artifactDao()
+        val repo = com.openminis.app.artifacts.ArtifactRepository(
+            dao,
+            com.openminis.app.artifacts.ArtifactBlobStore(
+                com.openminis.app.artifacts.ArtifactRecorder.blobRoot(app),
+            ),
+        )
+        for (raw in relPaths) {
+            // 子代理给的路径可能是 `/var/minis/workspace/subagents/<run>/x.md`
+            // 或相对形式，统一按受管根归一化。
+            val rel = raw.trim()
+                .removePrefix("/var/minis/workspace/")
+                .removePrefix("workspace/")
+                .trimStart('/')
+            val normalized = com.openminis.app.artifacts.ArtifactPathPolicy
+                .normalizeRelative(rel) ?: continue
+            val file = com.openminis.app.artifacts.ArtifactPathPolicy
+                .resolveWithin(root, normalized)?.takeIf { it.isFile } ?: continue
+            repo.recordRegisteredPath(
+                sessionId = sessionId,
+                projectId = null,
+                rootKind = com.openminis.app.artifacts.ArtifactRootKind.SESSION_WORKSPACE,
+                relPath = normalized,
+                file = file,
+                runId = subagentRunId,
+            )
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // 旁路登记，失败只记日志。
+        android.util.Log.w("AppNavigation", "subagent artifact register failed: ${e.message}")
+    }
+}
+
 /** Holder for file preview navigation state (not serializable via nav args). */
 internal object FilePreviewHolder {
     var currentItem: FileItem? = null
@@ -1474,7 +1527,13 @@ fun AppNavigation(
             val vm = remember(sessionId, artifactId) {
                 EditCanvasViewModel(context.applicationContext, sessionId, artifactId)
             }
-            EditCanvasScreen(viewModel = vm, onBack = { navController.safePopBackStack() })
+            EditCanvasScreen(
+                viewModel = vm,
+                onBack = { navController.safePopBackStack() },
+                // [P4-edit-canvas-fix] 局部改写：选中一段 → 请模型改 → 看
+                // before/after → 接受。模型调用在 VM 里走 :modelservice 网关。
+                onRequestRewrite = { instruction -> vm.requestRewrite(instruction) },
+            )
         }
 
         // [P2-project-space] 项目列表（设置 → 项目）。
@@ -1585,6 +1644,16 @@ fun AppNavigation(
                                     dispatch(ownerSessionId, argsJson, blockId)
                                 },
                                 runs = runs,
+                                // [P1-artifacts-fix] B 级来源：子代理自己登记过的
+                                // 产物写进成果库，来源标 SUBAGENT_REGISTER。
+                                onArtifactsProduced = { subagentRunId, relPaths ->
+                                    registerSubagentArtifacts(
+                                        context = context,
+                                        sessionId = ownerSessionId,
+                                        subagentRunId = subagentRunId,
+                                        relPaths = relPaths,
+                                    )
+                                },
                             )
                         }
                     },

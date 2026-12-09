@@ -30,6 +30,16 @@ interface ArtifactDao {
     @Query("SELECT * FROM artifacts WHERE id = :id")
     suspend fun getArtifact(id: String): ArtifactEntity?
 
+    /**
+     * [P0-artifacts-fix] 按 (session, id) 取，**归属不匹配就是 null**。
+     *
+     * 路由参数是两个独立字符串（`artifact_versions/{sessionId}/{artifactId}`），
+     * 拼错了、或者以后多一个入口，就能把 A 会话成果的 relPath 拿去写 B 会话的
+     * workspace —— 回滚和编辑都是真实写盘。成果 id 不该能跨会话寻址。
+     */
+    @Query("SELECT * FROM artifacts WHERE id = :id AND session_id = :sessionId")
+    suspend fun getArtifactInSession(sessionId: String, id: String): ArtifactEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertArtifact(entity: ArtifactEntity)
 

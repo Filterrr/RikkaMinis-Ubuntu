@@ -249,6 +249,13 @@ class ArtifactRepository(
             )
         }
         for ((beforeEntry, afterEntry) in diff.modified) {
+            // [P1-artifacts-fix] 修改也要登记版本。原来这里只写变更行，
+            // 于是 shell 改过的文件在版本链里没有新版本 —— 用户看到
+            // "已修改"，点进去却回滚不到那一版。
+            val file = ArtifactPathPolicy.resolveWithin(root, afterEntry.relPath)
+            if (file != null) {
+                recordScanVersion(sessionId, projectId, rootKind, afterEntry, file, runId, now)
+            }
             dao.upsertChange(
                 ArtifactChangeEntity(
                     changeSetId = changeSet.id,

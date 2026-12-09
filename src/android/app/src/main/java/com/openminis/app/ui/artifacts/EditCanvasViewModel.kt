@@ -51,6 +51,28 @@ class EditCanvasViewModel(
         val error: String? = null,
         val message: String? = null,
         val saving: Boolean = false,
+        /**
+         * [P4-edit-canvas-fix] 当前选区（在 [text] 里的字符区间）。
+         * null = 没选中，局部改写不可用。
+         */
+        val selection: IntRange? = null,
+        /**
+         * 模型返回的候选片段 + 它要替换的区间。
+         *
+         * 单独存而不是直接改 [text]：用户必须先看到 diff 再决定接受，
+         * 否则"局部改"就变成"模型直接改我的文件"。
+         */
+        val proposal: Proposal? = null,
+        val proposing: Boolean = false,
+    )
+
+    /** 一次局部改写的候选：替换 [range] 为 [replacement]。 */
+    data class Proposal(
+        val range: IntRange,
+        val replacement: String,
+        val instruction: String,
+        /** 应用后会变成什么样 —— 直接给用户看，不用自己脑补。 */
+        val preview: String,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -74,7 +96,10 @@ class EditCanvasViewModel(
             _state.value = _state.value.copy(loading = true, error = null)
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    val artifact = db.artifactDao().getArtifact(artifactId) ?: return@withContext null
+                    // [P0-artifacts-fix] 必须按 (session, id) 取：成果 id 不能跨会话寻址。
+                    val artifact = db.artifactDao()
+                        .getArtifactInSession(sessionId, artifactId)
+                        ?: return@withContext null
                     val root = center.workspaceRoot(sessionId)
                     val file = ArtifactPathPolicy.resolveWithin(root, artifact.relPath)
                         ?: return@withContext null
@@ -134,6 +159,183 @@ class EditCanvasViewModel(
                 },
             )
         }
+    }
+
+    /**
+     * [P4-edit-canvas-fix] 记录当前选区。
+     *
+     * 只接受"真的选中了一段"（start != end）：空选区上做局部改写没有意义，
+     * 那会退化成"在光标处插入"，而用户要的是"改这一段"。
+     */
+    fun updateSelection(start: Int, end: Int) {
+        val current = _state.value
+        val range = EditDraftPolicy.selectionRange(current.text, start, end)
+        if (range == null) {
+            if (current.selection != null) {
+                _state.value = current.copy(selection = null)
+            }
+            return
+        }
+        if (range != current.selection) {
+            _state.value = current.copy(selection = range)
+        }
+    }
+
+    /**
+     * 生成局部改写候选。**不直接改文件** —— 结果先进 [UiState.proposal]，
+     * 用户看过 diff 点"接受"才应用。
+     *
+     * [replacement] 由调用方（UI 层调模型）给出；这个 VM 不碰 provider，
+     * 保持可测。模型给回来的文本可能顺手带上上下文，所以这里只取
+     * "要替换的那一段"，不整文件重写。
+     */
+    fun proposeReplacement(replacement: String, instruction: String) {
+        val current = _state.value
+        val range = current.selection
+        if (range == null) {
+            _state.value = current.copy(error = "先在正文里选中要改的那一段")
+            return
+        }
+        val trimmed = replacement.trim()
+        if (trimmed.isEmpty()) {
+            _state.value = current.copy(error = "模型没有返回可用内容")
+            return
+        }
+        val applied = EditDraftPolicy.applySelection(
+            text = current.text,
+            start = range.first,
+            end = range.last + 1,
+            replacement = trimmed,
+        )
+        if (applied == null) {
+            _state.value = current.copy(error = "选区越界，已放弃这次改写")
+            return
+        }
+        _state.value = current.copy(
+            proposing = false,
+            error = null,
+            proposal = Proposal(
+                range = range,
+                replacement = trimmed,
+                instruction = instruction,
+                preview = applied,
+            ),
+        )
+    }
+
+    /** 接受候选：只替换选区那一段。 */
+    fun acceptProposal() {
+        val current = _state.value
+        val proposal = current.proposal ?: return
+        val applied = EditDraftPolicy.applySelection(
+            text = current.text,
+            start = proposal.range.first,
+            end = proposal.range.last + 1,
+            replacement = proposal.replacement,
+        )
+        if (applied == null) {
+            _state.value = current.copy(error = "选区越界，已放弃这次改写", proposal = null)
+            return
+        }
+        _state.value = current.copy(
+            text = applied,
+            dirty = applied != current.original,
+            proposal = null,
+            selection = null,
+            message = "已应用局部改写（还没保存）",
+        )
+    }
+
+    /**
+     * [P4-edit-canvas-fix] 请模型改写选中的这一段。
+     *
+     * 只把"选中文本 + 一句任务"发出去，返回的候选**先落到 proposal**，
+     * 不直接改正文 —— 用户看过 before/after 才点接受。
+     *
+     * 模型调用失败时把原因显示出来，绝不静默把正文改掉。
+     */
+    fun requestRewrite(instruction: String) {
+        val current = _state.value
+        val range = current.selection
+        if (range == null) {
+            _state.value = current.copy(error = "先在正文里选中要改的那一段")
+            return
+        }
+        val selected = current.text.substring(range.first, range.last + 1)
+        if (selected.isBlank()) {
+            _state.value = current.copy(error = "选中的内容是空的")
+            return
+        }
+        viewModelScope.launch {
+            _state.value = _state.value.copy(proposing = true, error = null, message = null)
+            val result = try {
+                withContext(Dispatchers.IO) { callModelForRewrite(selected, instruction) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null to (e.message ?: "调用模型失败")
+            }
+            val (replacement, error) = result
+            if (replacement == null) {
+                _state.value = _state.value.copy(proposing = false, error = error)
+            } else {
+                proposeReplacement(replacement, instruction)
+            }
+        }
+    }
+
+    /**
+     * 一次最小化的模型调用：只发系统指令 + 选中文本，拿回替换片段。
+     *
+     * 不走 ChatViewModel 的完整 agent loop —— 这里要的是"改一段文字"，
+     * 拉一整套工具/历史进去既慢又可能让模型去调工具。直接打 provider。
+     */
+    private suspend fun callModelForRewrite(
+        selected: String,
+        instruction: String,
+    ): Pair<String?, String?> {
+        val app = context.applicationContext
+        val repo = (app as com.openminis.app.MinisApp).providerRepository
+        val entry = repo.resolvedAgentLoopEntries().firstOrNull()
+            ?: return null to "没有可用的模型，先在设置里配置一个"
+        val instance = repo.instance(entry.providerInstanceId)
+            ?: return null to "模型所属的 provider 不存在"
+        val system = "你是文本改写助手。只返回改写后的这一段文字本身，" +
+            "不要解释、不要加引号、不要重复上下文。"
+        val user = "任务：$instruction\n\n原文：\n$selected"
+        // [TF-E] 主进程**不许**直连 provider —— 必须走 :modelservice 网关。
+        // 直接 ProviderFactory.create + sendMessage 会被 ProviderBoundary
+        // 在运行时拦死（这条守卫就是为"新加的调用点忘了走网关"准备的）。
+        val result = com.openminis.app.sandbox.offload.ProviderExecutionGateway.send(
+            context = app,
+            instance = instance,
+            model = entry.model,
+            messages = listOf(
+                com.openminis.app.data.model.LLMMessage(
+                    role = com.openminis.app.data.model.LLMMessage.Role.USER,
+                    content = user,
+                ),
+            ),
+            systemPrompt = system,
+            // 改写一段文字用不了多少 token；给太多反而让模型开始解释。
+            maxTokens = 2_000,
+            temperature = 0.2,
+        )
+        return when (result) {
+            is com.openminis.app.sandbox.offload.ProviderExecutionGateway.SendResult.Success -> {
+                val text = result.response.text.trim()
+                if (text.isEmpty()) null to "模型返回了空内容" else text to null
+            }
+            is com.openminis.app.sandbox.offload.ProviderExecutionGateway.SendResult.RemoteFailure ->
+                null to (result.message.ifBlank { "模型调用失败（${result.code}）" })
+            is com.openminis.app.sandbox.offload.ProviderExecutionGateway.SendResult.Unavailable ->
+                null to (result.reason.ifBlank { "模型服务不可用" })
+        }
+    }
+
+    /** 放弃候选，正文一个字不动。 */
+    fun dismissProposal() {
+        _state.value = _state.value.copy(proposal = null)
     }
 
     fun updateText(value: String) {
