@@ -30,6 +30,16 @@ interface ArtifactDao {
     @Query("SELECT * FROM artifacts WHERE id = :id")
     suspend fun getArtifact(id: String): ArtifactEntity?
 
+    /**
+     * [P0-artifacts-fix] 按 (session, id) 取，**归属不匹配就是 null**。
+     *
+     * 路由参数是两个独立字符串（`artifact_versions/{sessionId}/{artifactId}`），
+     * 拼错了、或者以后多一个入口，就能把 A 会话成果的 relPath 拿去写 B 会话的
+     * workspace —— 回滚和编辑都是真实写盘。成果 id 不该能跨会话寻址。
+     */
+    @Query("SELECT * FROM artifacts WHERE id = :id AND session_id = :sessionId")
+    suspend fun getArtifactInSession(sessionId: String, id: String): ArtifactEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertArtifact(entity: ArtifactEntity)
 
@@ -47,6 +57,24 @@ interface ArtifactDao {
 
     @Update
     suspend fun updateArtifact(entity: ArtifactEntity)
+
+    /** [P2-project-space-fix] 受管根/项目归属变了（同一 relPath 换了根）。 */
+    @Query(
+        "UPDATE artifacts SET managed_root = :managedRoot, project_id = :projectId, " +
+            "sha256 = :sha256, size = :size, updated_at = :updatedAt, deleted_at = NULL WHERE id = :id",
+    )
+    suspend fun updateArtifactRoot(
+        id: String,
+        managedRoot: String,
+        projectId: String?,
+        sha256: String,
+        size: Long,
+        updatedAt: Long,
+    )
+
+    /** 按项目列成果 —— 项目视图要用。 */
+    @Query("SELECT * FROM artifacts WHERE project_id = :projectId AND deleted_at IS NULL ORDER BY rel_path ASC")
+    suspend fun listByProject(projectId: String): List<ArtifactEntity>
 
     @Query("UPDATE artifacts SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE id = :id")
     suspend fun markDeleted(id: String, deletedAt: Long, updatedAt: Long)

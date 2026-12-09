@@ -160,6 +160,35 @@ class WorkflowTemplateStore(
     }
 
     /**
+     * [P3-workflow] 删除模板。
+     *
+     * 判定（能不能删、在途 run 挡不挡）在 [WorkflowTemplateDeletion] 里，
+     * 是纯函数；这里只按它给出的顺序逐条清表。
+     */
+    suspend fun delete(templateId: String): Result<Int> {
+        val existing = dao.getTemplate(templateId)
+        val activeRuns = if (existing == null) 0 else dao.countActiveRunsOfTemplate(templateId)
+        val totalRuns = if (existing == null) 0 else dao.countRunsOfTemplate(templateId)
+        when (val d = WorkflowTemplateDeletion.decide(existing != null, activeRuns, totalRuns)) {
+            is WorkflowTemplateDeletion.Decision.Refuse -> return Result.Rejected(d.reason)
+            is WorkflowTemplateDeletion.Decision.Proceed -> {
+                return try {
+                    // 顺序由 DELETE_STEPS 定义：子表先、父表后。
+                    dao.deleteResultsOfTemplate(templateId)
+                    dao.deleteAttemptsOfTemplate(templateId)
+                    dao.deleteRunsOfTemplate(templateId)
+                    dao.deleteChecksOfTemplate(templateId)
+                    dao.deleteVersionsOfTemplate(templateId)
+                    dao.deleteTemplate(templateId)
+                    Result.Ok(d.finishedRuns)
+                } catch (e: Exception) {
+                    Result.Rejected(e.message ?: "删除模板失败")
+                }
+            }
+        }
+    }
+
+    /**
      * 模板定义里的检查落到 `acceptance_checks`。为什么还要存一份：运行时要
      * 按 `template_version` 取检查清单，从 definition_json 每次解码既慢又
      * 容易和数据行对不上；这里是投影，definition 仍是唯一真值。

@@ -638,6 +638,14 @@ object ExecutionCoordinator {
             mounts[linuxPath] = hostDir.absolutePath
             PRootKernel.addBindMount(linuxPath, hostDir.absolutePath)
         }
+        // [P2-project-space-fix] 项目根：全局、跨会话共享。
+        // 必须进这个 map（PersistentShell 用它拼 PRoot 的 -b argv），
+        // 否则 `/var/minis/projects/<id>` 落到 rootfs 的空占位目录上 ——
+        // 模型写进去的东西下一个会话就看不见了。
+        val projectsDir = File(globalBase, "projects").also { it.mkdirs() }
+        val projectsLinuxPath = com.openminis.app.project.ProjectPolicy.PROJECT_LINUX_ROOT
+        mounts[projectsLinuxPath] = projectsDir.absolutePath
+        PRootKernel.addBindMount(projectsLinuxPath, projectsDir.absolutePath)
 
         // [T-logs-bind-android] AppLogger writes daily logs to files/logs/
         // (minis-YYYY-MM-DD.log). Bind them into /var/minis/logs so the agent's

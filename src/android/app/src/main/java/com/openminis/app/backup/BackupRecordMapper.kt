@@ -85,6 +85,42 @@ internal object BackupRecordMapper {
 
     // -- Folders --------------------------------------------------------------
 
+    /**
+     * [P2-project-space-fix] 项目行。和 folder 同一条合并规则：旧包不覆盖
+     * 本地更新的改名/改配置。
+     *
+     * `workspaceSubdir` 缺失时按 id 重新推导 —— 老包（或不认识这个字段的
+     * 导出方）不该让项目恢复成一个没有目录名的行。
+     */
+    fun project(
+        p: JsonObject,
+        existing: com.openminis.app.data.db.ProjectEntity?,
+    ): Decoded<com.openminis.app.data.db.ProjectEntity> {
+        val id = p.str("id") ?: return Decoded.Unreadable
+        val incomingUpdated = p.millis("updatedAt") ?: 0
+        if (!incomingWins(existing?.updatedAt, incomingUpdated)) return Decoded.Stale(id)
+        val subdir = p.str("workspaceSubdir")
+            ?: com.openminis.app.project.ProjectPolicy.workspaceSubdir(id)
+            ?: return Decoded.Unreadable
+        return Decoded.Apply(
+            id,
+            com.openminis.app.data.db.ProjectEntity(
+                id = id,
+                name = p.str("name") ?: "",
+                description = p.str("description"),
+                workspaceSubdir = subdir,
+                defaultModelBinding = p.str("defaultModelBinding"),
+                // 缺字段时默认"记忆开"，与会话级默认一致。
+                memoryEnabled = if (p.bool("memoryEnabled") == false) 0 else 1,
+                skillsAllowJson = p.str("skillsAllowJson"),
+                createdAt = p.millis("createdAt") ?: incomingUpdated,
+                updatedAt = incomingUpdated,
+                archivedAt = p.millis("archivedAt"),
+            ),
+            isNew = existing == null,
+        )
+    }
+
     fun folder(f: JsonObject, existing: FolderEntity?): Decoded<FolderEntity> {
         val id = f.str("id") ?: return Decoded.Unreadable
         val incomingUpdated = f.millis("updatedAt") ?: 0

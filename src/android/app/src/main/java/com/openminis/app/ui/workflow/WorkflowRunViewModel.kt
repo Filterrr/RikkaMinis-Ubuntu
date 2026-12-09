@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.UUID
 
 /**
@@ -45,6 +46,7 @@ class WorkflowTemplateDetailViewModel(
         val error: String? = null,
         val message: String? = null,
         val starting: Boolean = false,
+        val saving: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -93,19 +95,49 @@ class WorkflowTemplateDetailViewModel(
         }
     }
 
+    /**
+     * [P4-workflow-fix] 编辑模板的**唯一**入口。
+     *
+     * 原来这个方法在整棵树里零调用 —— 模板页只读，用户永远改不了内置模板
+     * 的步骤/检查，"可复用模板"实际只能用那一个写死的默认模板。
+     *
+     * 编辑永远产生新版本（[WorkflowTemplateStore.saveNewVersion] 保证），
+     * 在途 run 固定引用旧版本，所以改模板不会影响已经跑起来的运行。
+     */
     fun saveDefinition(definition: WorkflowModel.Definition) {
         viewModelScope.launch {
+            _state.value = _state.value.copy(saving = true, error = null, message = null)
             val outcome = withContext(Dispatchers.IO) {
                 store.saveNewVersion(templateId, definition)
             }
             _state.value = when (outcome) {
                 is WorkflowTemplateStore.Result.Ok ->
-                    _state.value.copy(message = "已保存为 v${outcome.value.currentVersion}")
+                    _state.value.copy(
+                        saving = false,
+                        message = "已保存为 v${outcome.value.currentVersion}",
+                    )
                 is WorkflowTemplateStore.Result.Rejected ->
-                    _state.value.copy(error = outcome.reason)
+                    _state.value.copy(saving = false, error = outcome.reason)
             }
             refresh()
         }
+    }
+
+    /** 把某一步的任务模板改成新文本，存成新版本。 */
+    fun updateStepQuery(stepId: String, query: String) {
+        val definition = _state.value.definition ?: return
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            _state.value = _state.value.copy(error = "步骤 ${stepId} 的任务不能为空")
+            return
+        }
+        saveDefinition(
+            definition.copy(
+                steps = definition.steps.map {
+                    if (it.id == stepId) it.copy(queryTemplate = trimmed) else it
+                },
+            ),
+        )
     }
 
     /**
@@ -285,9 +317,17 @@ class WorkflowRunViewModel(
                 step = step,
                 execution = latest?.let { WorkflowModel.RunState.fromWire(it.state) }
                     ?: WorkflowModel.RunState.PENDING,
-                // 验收结论以**最后一条结果**为准；没有结果就是 NOT_RUN（不是 PASS）。
-                acceptance = stepResults.lastOrNull()?.let { acceptanceOf(it.verdict) }
-                    ?: WorkflowModel.AcceptanceState.NOT_RUN,
+                // [P4-workflow-fix] 验收结论按**本次 attempt 的全部检查**聚合，
+                // 不能取"最后一条结果"。
+                //
+                // 原来取 lastOrNull()：一条 FAIL + 一条 PASS 的步骤，第二次
+                // 点"执行这一步"会读到那行 PASS 直接放行下游 —— 必需检查的
+                // FAIL 被静默吞掉。现在：任一 FAIL > 任一 ERROR > 有结果才算
+                // 有结论 > 没结果 = NOT_RUN（不是 PASS）。
+                acceptance = aggregateAcceptance(
+                    stepResults.filter { latest == null || it.attemptNo == null || it.attemptNo == latest.attemptNo }
+                        .ifEmpty { stepResults },
+                ),
                 attempts = stepAttempts.size,
                 resultDetails = stepResults.map {
                     "${it.checkId}: ${it.verdict}" + (it.detail?.let { d -> " — $d" } ?: "")
@@ -296,6 +336,27 @@ class WorkflowRunViewModel(
             )
         }
         return Triple(run, definition, rows)
+    }
+
+    /**
+     * 把一个 attempt 的全部验收行聚合成一个结论。
+     *
+     * 优先级：FAIL > ERROR > PASS > NOT_RUN。FAIL 优先于 ERROR 是刻意的：
+     * 用户先要知道"产物不达标"，而不是"有条检查没测成"。
+     */
+    private fun aggregateAcceptance(
+        results: List<AcceptanceResultEntity>,
+    ): WorkflowModel.AcceptanceState {
+        if (results.isEmpty()) return WorkflowModel.AcceptanceState.NOT_RUN
+        val verdicts = results.map { acceptanceOf(it.verdict) }
+        return when {
+            verdicts.any { it == WorkflowModel.AcceptanceState.FAIL } -> WorkflowModel.AcceptanceState.FAIL
+            verdicts.any { it == WorkflowModel.AcceptanceState.ERROR } -> WorkflowModel.AcceptanceState.ERROR
+            // 有 PASS 且没有 FAIL/ERROR 就是通过；SKIPPED（非必需规则）不挡。
+            verdicts.any { it == WorkflowModel.AcceptanceState.PASS } -> WorkflowModel.AcceptanceState.PASS
+            // 全是 SKIPPED：一条都没真跑，不能算通过。
+            else -> WorkflowModel.AcceptanceState.NOT_RUN
+        }
     }
 
     private fun acceptanceOf(verdict: String): WorkflowModel.AcceptanceState =
@@ -321,6 +382,15 @@ class WorkflowRunViewModel(
     fun advanceOneStep() {
         val run = _state.value.run ?: return
         if (_state.value.busy) return
+        // [P4-workflow-fix] 终态 run 不许再推进。没有这道门，一次 FAILED 之后
+        // 再点一次就会拿旧的 acceptance 行重新算，把已经失败的 run 续下去。
+        val state = WorkflowModel.RunState.fromWire(run.state)
+        if (state.isTerminal) {
+            _state.value = _state.value.copy(
+                error = "这次运行已经结束（${state.wire}），不能再执行下一步",
+            )
+            return
+        }
         val factory = executorFactory
         if (factory == null) {
             _state.value = _state.value.copy(
@@ -336,14 +406,14 @@ class WorkflowRunViewModel(
                 _state.value = _state.value.copy(busy = false, error = "模板定义不可用")
                 return@launch
             }
-            val outcomes = _state.value.steps.map {
+            val stepOutcomes = _state.value.steps.map {
                 WorkflowModel.StepOutcome(it.step.id, it.execution, it.acceptance)
             }
             val approved = _state.value.steps
                 .filter { it.step.manual && it.execution == WorkflowModel.RunState.SUCCEEDED }
                 .map { it.step.id }
                 .toSet()
-            val step = when (val next = WorkflowModel.advance(definition, outcomes, approved)) {
+            val step = when (val next = WorkflowModel.advance(definition, stepOutcomes, approved)) {
                 is WorkflowModel.Advance.Next -> next.step
                 is WorkflowModel.Advance.WaitUser -> {
                     _state.value = _state.value.copy(busy = false, message = "这一步需要你确认")
@@ -387,26 +457,89 @@ class WorkflowRunViewModel(
                 ),
             )
             val params = run.paramsJson?.let { parseParams(it) } ?: emptyMap()
+            val root = ArtifactRecorder.sessionWorkspaceRoot(context, run.ownerSessionId)
             val runner = WorkflowRunner(
                 definition = definition,
                 executor = executor,
+                // 按 sha 从 blob 读：那是执行当时登记的内容，和磁盘后来被
+                // 改成什么样无关。
                 readArtifact = { sha ->
                     runCatching {
                         ArtifactBlobStore(ArtifactRecorder.blobRoot(context)).read(sha)
                     }.getOrNull()
                 },
-                managedRoot = ArtifactRecorder.sessionWorkspaceRoot(context, run.ownerSessionId),
-            ) { checks ->
-                val root = ArtifactRecorder.sessionWorkspaceRoot(context, run.ownerSessionId)
-                AcceptanceEngine.run(
-                    checks,
-                    root,
-                    AcceptanceEngine.Reader { rel ->
-                        ArtifactPathPolicy.resolveWithin(root, rel)?.takeIf { it.isFile }?.readBytes()
-                    },
-                )
+                managedRoot = root,
+                // [P4-workflow-fix] 子代理把交付物写在 workspace/subagents/<runId>/，
+                // 而验收根是会话 workspace —— 模板里写 `notes.md` 时两边对不上，
+                // 检查永远 FAIL。这里把子代理目录也交给 reader 做回落。
+                // [P1-artifacts-fix] C 级来源：执行前后扫一次受管树，
+                // 把 shell/终端/后台 job 写出来的文件补成成果。
+                snapshotTree = {
+                    com.openminis.app.artifacts.ArtifactTreeScan.scan(root)
+                },
+                captureChangeSet = { stepRunId, from, to, before, after ->
+                    if (before != null && after != null) {
+                        val repo = com.openminis.app.artifacts.ArtifactRepository(
+                            db.artifactDao(),
+                            ArtifactBlobStore(ArtifactRecorder.blobRoot(context)),
+                        )
+                        repo.recordScanDiff(
+                            sessionId = run.ownerSessionId,
+                            projectId = run.projectId,
+                            rootKind = com.openminis.app.artifacts.ArtifactRootKind.SESSION_WORKSPACE,
+                            root = root,
+                            diff = com.openminis.app.artifacts.ArtifactTreeScan.diff(before, after),
+                            runId = stepRunId,
+                            observedFrom = from,
+                            observedTo = to,
+                        )
+                    }
+                },
+                subagentRoot = { subagentRunId ->
+                    subagentRunId?.takeIf { it.isNotBlank() }?.let {
+                        File(root, "subagents/$it")
+                    }
+                },
+                // 执行器只给相对路径；这里算 sha、把内容落进 blob，并登记成
+                // 成果（来源 SUBAGENT_REGISTER，不冒充"工具写的"）。
+                resolveArtifacts = { relPaths ->
+                    val blobs = ArtifactBlobStore(ArtifactRecorder.blobRoot(context))
+                    val repo = com.openminis.app.artifacts.ArtifactRepository(
+                        db.artifactDao(),
+                        blobs,
+                    )
+                    relPaths.mapNotNull { raw ->
+                        val rel = com.openminis.app.artifacts.ArtifactPathPolicy
+                            .normalizeRelative(raw)
+                            ?: return@mapNotNull null
+                        val file = ArtifactPathPolicy.resolveWithin(root, rel)
+                            ?.takeIf { it.isFile }
+                            ?: return@mapNotNull null
+                        val sha = runCatching { blobs.sha256(file) }.getOrNull()
+                            ?: return@mapNotNull null
+                        // 登记失败不影响本次验收输入：sha 已经算出来了，
+                        // 少一条成果记录比让整步失败要好。
+                        try {
+                            repo.recordRegisteredPath(
+                                sessionId = run.ownerSessionId,
+                                projectId = run.projectId,
+                                rootKind = com.openminis.app.artifacts.ArtifactRootKind.SESSION_WORKSPACE,
+                                relPath = rel,
+                                file = file,
+                                runId = runId,
+                            )
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            AppLogger.warning(TAG, "artifact register failed for $rel: ${e.message}")
+                        }
+                        StepExecutor.Artifact(rel, sha, file.length())
+                    }
+                },
+            ) { checks, reader ->
+                AcceptanceEngine.run(checks, root, reader)
             }
-            val result = runner.runStep(step, params, runId)
+            val result = runner.runStep(step, params, runId, attemptNo)
             val finished = System.currentTimeMillis()
             // 执行结果先落 attempt。
             dao.finishAttempt(
@@ -415,10 +548,42 @@ class WorkflowRunViewModel(
                 finishedAt = finished,
                 error = result.error,
                 subagentRunId = result.subagentRunId,
-                manifest = null,
+                // 产物清单落库：事后能回答"这次 attempt 到底产出了什么"，
+                // 而不是只能重新扫一遍磁盘。
+                manifest = result.artifacts.takeIf { it.isNotEmpty() }?.let { list ->
+                    org.json.JSONArray().apply {
+                        for (a in list) {
+                            put(
+                                org.json.JSONObject()
+                                    .put("relPath", a.relPath)
+                                    .put("sha256", a.sha256)
+                                    .put("size", a.size),
+                            )
+                        }
+                    }.toString()
+                },
             )
             // 验收结论逐条落库（不覆盖：重验要多行，历史要留得住）。
-            result.report?.outcomes?.forEach { outcome ->
+            // [P4-workflow-fix] 没配检查的步骤也要落一行，否则页面上"这一步
+            // 跑完了"和"这一步没验收"完全没法区分（两列都空着）。
+            val outcomes = result.report?.outcomes.orEmpty()
+            if (outcomes.isEmpty()) {
+                dao.insertResult(
+                    AcceptanceResultEntity(
+                        id = UUID.randomUUID().toString(),
+                        runId = runId,
+                        stepId = step.id,
+                        attemptNo = attemptNo,
+                        checkId = "__no_checks__",
+                        checkVersion = run.templateVersion,
+                        verdict = AcceptanceEngine.Verdict.SKIPPED.name,
+                        evidenceSha256 = null,
+                        detail = "这一步没有配置验收规则：跑完 ≠ 通过",
+                        checkedAt = finished,
+                    ),
+                )
+            }
+            outcomes.forEach { outcome ->
                 dao.insertResult(
                     AcceptanceResultEntity(
                         id = UUID.randomUUID().toString(),
@@ -485,6 +650,27 @@ class WorkflowRunViewModel(
     }
 
     fun approveManual(stepId: String) {
+        // [P4-workflow-fix] 只有"真的是人工节点、且当前轮到它等用户"才能放行。
+        // 原来无条件插一条 SUCCEEDED 的 MANUAL attempt：任何步骤都能被这样
+        // 跳过，被跳过的那步没有验收行 → NOT_RUN → 下游照跑。
+        val step = _state.value.steps.firstOrNull { it.step.id == stepId }
+        if (step == null) {
+            _state.value = _state.value.copy(error = "没有这个步骤：$stepId")
+            return
+        }
+        if (!step.step.manual) {
+            _state.value = _state.value.copy(error = "步骤 $stepId 不是人工节点，不能放行")
+            return
+        }
+        if (_state.value.next !is WorkflowModel.Advance.WaitUser) {
+            _state.value = _state.value.copy(error = "当前不是等待用户确认的状态")
+            return
+        }
+        val waiting = _state.value.next as WorkflowModel.Advance.WaitUser
+        if (waiting.step.id != stepId) {
+            _state.value = _state.value.copy(error = "当前等待的是 ${waiting.step.id}，不是 $stepId")
+            return
+        }
         viewModelScope.launch {
             _state.value = _state.value.copy(busy = true, error = null, message = null)
             val result = runCatching {

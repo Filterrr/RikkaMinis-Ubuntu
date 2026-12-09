@@ -151,7 +151,12 @@ object Routes {
      * working, and so all 20+ existing `Routes.chat(id)` call sites compile
      * untouched.
      */
-    const val CHAT = "chat/{sessionId}?focusMessageId={focusMessageId}"
+    /**
+     * [P2-project-space-fix] 多一个可选 `projectId`：从项目页开的新会话靠它
+     * 把归属带进 ChatScreen。旧调用 `Routes.chat(id)` 不受影响（nullable +
+     * defaultValue）。
+     */
+    const val CHAT = "chat/{sessionId}?focusMessageId={focusMessageId}&projectId={projectId}"
     const val SETTINGS = "settings"
     const val PROVIDER_LIST = "providers"
     const val ADD_PROVIDER = "add_provider"
@@ -238,8 +243,20 @@ object Routes {
     const val PROJECT_PICKER = "project_picker/{sessionId}"
     fun projectPicker(sessionId: String) = "project_picker/$sessionId"
 
-    /** [P3-workflow] 模板列表（设置 → 工作流）。 */
-    const val WORKFLOWS = "workflows"
+    /**
+     * [P3-workflow] 模板列表。`sessionId` 是产物归属会话 —— **必填**。
+     *
+     * 为什么不带参不行：启动一个 run 必须知道产物归哪个会话（验收根 =
+     * 该会话 workspace）。之前这里是无参路由，`onOpenTemplate` 也不传，
+     * 于是 `ownerSessionId` 恒为空串、`startRun` 直接拒绝 —— 生产环境
+     * 一个 `workflow_runs` 行都产生不出来，整条 P3/P4 链对用户不存在。
+     * 从设置进（没有会话上下文）时显式传空，让页面说清"先去开会话"。
+     */
+    const val WORKFLOWS = "workflows?sessionId={sessionId}"
+    fun workflows(sessionId: String? = null): String {
+        val sid = java.net.URLEncoder.encode(sessionId ?: "", "UTF-8").replace("+", "%20")
+        return "workflows?sessionId=$sid"
+    }
     /** [P3-workflow] 模板详情 + 启动。`sessionId` 是产物归属会话。 */
     const val WORKFLOW_TEMPLATE = "workflow_template/{templateId}?sessionId={sessionId}"
     fun workflowTemplate(templateId: String, sessionId: String? = null): String {
@@ -315,11 +332,21 @@ object Routes {
      * `%20`. Message ids are UUID-ish today, but encoding costs nothing and
      * protects against ids that ever carry reserved characters.
      */
-    fun chat(sessionId: String, focusMessageId: String? = null): String {
+    fun chat(
+        sessionId: String,
+        focusMessageId: String? = null,
+        projectId: String? = null,
+    ): String {
         val base = "chat/$sessionId"
-        if (focusMessageId.isNullOrBlank()) return base
-        val enc = java.net.URLEncoder.encode(focusMessageId, "UTF-8").replace("+", "%20")
-        return "$base?focusMessageId=$enc"
+        val params = ArrayList<String>(2)
+        focusMessageId?.takeIf { it.isNotBlank() }?.let {
+            params += "focusMessageId=" + java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20")
+        }
+        projectId?.takeIf { it.isNotBlank() }?.let {
+            params += "projectId=" + java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20")
+        }
+        if (params.isEmpty()) return base
+        return base + "?" + params.joinToString("&")
     }
     fun providerDetail(instanceId: String) = "provider/$instanceId"
     fun providerConnection(instanceId: String) = "provider_connection/$instanceId"
@@ -336,6 +363,59 @@ object Routes {
     fun modelEntryDetail(instanceId: String, entryId: String) =
         "model_entry/${android.net.Uri.encode(instanceId)}/${android.net.Uri.encode(entryId)}"
     fun addCustomModel(instanceId: String) = "add_custom_model/$instanceId"
+}
+
+/**
+ * [P1-artifacts-fix] 把子代理登记的产物写进成果库（B 级来源）。
+ *
+ * 子代理跑完时 `Run.artifacts` 是它自己声明"我写了这些"的路径（相对
+ * `/var/minis/workspace`）。这里解析成 host 文件、算哈希、登记成
+ * `SUBAGENT_REGISTER` —— 状态是 UNVERIFIED，因为"路径存在"不等于"内容可信"。
+ *
+ * 失败不抛：登记是旁路，不能让一次成功的执行因为记账失败变成失败。
+ */
+private suspend fun registerSubagentArtifacts(
+    context: android.content.Context,
+    sessionId: String,
+    subagentRunId: String,
+    relPaths: List<String>,
+) {
+    try {
+        val app = context.applicationContext
+        val root = com.openminis.app.artifacts.ArtifactRecorder.sessionWorkspaceRoot(app, sessionId)
+        val dao = com.openminis.app.data.db.AppDatabase.getInstance(app).artifactDao()
+        val repo = com.openminis.app.artifacts.ArtifactRepository(
+            dao,
+            com.openminis.app.artifacts.ArtifactBlobStore(
+                com.openminis.app.artifacts.ArtifactRecorder.blobRoot(app),
+            ),
+        )
+        for (raw in relPaths) {
+            // 子代理给的路径可能是 `/var/minis/workspace/subagents/<run>/x.md`
+            // 或相对形式，统一按受管根归一化。
+            val rel = raw.trim()
+                .removePrefix("/var/minis/workspace/")
+                .removePrefix("workspace/")
+                .trimStart('/')
+            val normalized = com.openminis.app.artifacts.ArtifactPathPolicy
+                .normalizeRelative(rel) ?: continue
+            val file = com.openminis.app.artifacts.ArtifactPathPolicy
+                .resolveWithin(root, normalized)?.takeIf { it.isFile } ?: continue
+            repo.recordRegisteredPath(
+                sessionId = sessionId,
+                projectId = null,
+                rootKind = com.openminis.app.artifacts.ArtifactRootKind.SESSION_WORKSPACE,
+                relPath = normalized,
+                file = file,
+                runId = subagentRunId,
+            )
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // 旁路登记，失败只记日志。
+        android.util.Log.w("AppNavigation", "subagent artifact register failed: ${e.message}")
+    }
 }
 
 /** Holder for file preview navigation state (not serializable via nav args). */
@@ -692,15 +772,27 @@ fun AppNavigation(
                     nullable = true
                     defaultValue = null
                 },
+                // [P2-project-space-fix] 从项目页开的新会话带归属。
+                navArgument("projectId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
             ),
         ) { backStackEntry ->
             val sessionId = backStackEntry.arguments?.getString("sessionId") ?: return@composable
             val focusMessageId = backStackEntry.arguments
                 ?.getString("focusMessageId")
                 ?.takeIf { it.isNotBlank() }
+            val routeProjectId = backStackEntry.arguments
+                ?.getString("projectId")
+                ?.takeIf { it.isNotBlank() }
             ChatScreen(
                 sessionId = sessionId,
                 focusMessageId = focusMessageId,
+                // [P2-project-space-fix] 从项目页进来的新会话：把归属交给
+                // ChatViewModel，草稿落库时写进 sessions.project_id。
+                initialProjectId = routeProjectId,
                 chatRepository = chatRepository,
                 providerRepository = providerRepository,
                 memoryRepository = memoryRepository,
@@ -756,9 +848,15 @@ fun AppNavigation(
                 onPickProject = {
                     navController.safeNavigate(Routes.projectPicker(sessionId))
                 },
+                // [P2-project-space-fix] 抽屉直达项目列表。
+                onOpenProjects = {
+                    navController.safeNavigate(Routes.PROJECTS)
+                },
                 // [P3-workflow] 工作流模板列表，产物归本会话。
+                // 必须带 sessionId：不带的话 startRun 拿到的 ownerSessionId 是空串，
+                // 直接拒绝启动 —— 整条工作流链在生产里就不可达。
                 onOpenWorkflows = {
-                    navController.safeNavigate(Routes.WORKFLOWS)
+                    navController.safeNavigate(Routes.workflows(sessionId))
                 },
                 onPreviewAttachment = { item ->
                     FilePreviewHolder.currentItem = item
@@ -794,7 +892,8 @@ fun AppNavigation(
                 // [P2-project-space]
                 onProjectsClick = { navController.safeNavigate(Routes.PROJECTS) },
                 // [P3-workflow]
-                onWorkflowsClick = { navController.safeNavigate(Routes.WORKFLOWS) },
+                // 从设置进来没有会话上下文：显式传空，由页面提示"先去开会话"。
+                onWorkflowsClick = { navController.safeNavigate(Routes.workflows()) },
                 onEnvVarsClick = { navController.safeNavigate(Routes.ENV_VARS) },
                 onSkillsClick = { navController.safeNavigate(Routes.SKILLS) },
                 // [feat/subagent-roster-routing] P0-A — reach the roster
@@ -1377,8 +1476,13 @@ fun AppNavigation(
         ) { backStackEntry ->
             val context = androidx.compose.ui.platform.LocalContext.current
             val sessionId = backStackEntry.arguments?.getString("sessionId") ?: return@composable
+            // [P2-project-space-fix] 带上会话所属项目，扫描才会覆盖项目根。
+            // 会话行可能在后台被改过项目，所以这里现查一次而不是靠路由参数。
             val vm = remember(sessionId) {
                 ArtifactsViewModel(context.applicationContext, sessionId)
+            }
+            androidx.compose.runtime.LaunchedEffect(sessionId) {
+                vm.reloadProjectBinding()
             }
             ArtifactsScreen(
                 viewModel = vm,
@@ -1427,7 +1531,13 @@ fun AppNavigation(
             val vm = remember(sessionId, artifactId) {
                 EditCanvasViewModel(context.applicationContext, sessionId, artifactId)
             }
-            EditCanvasScreen(viewModel = vm, onBack = { navController.safePopBackStack() })
+            EditCanvasScreen(
+                viewModel = vm,
+                onBack = { navController.safePopBackStack() },
+                // [P4-edit-canvas-fix] 局部改写：选中一段 → 请模型改 → 看
+                // before/after → 接受。模型调用在 VM 里走 :modelservice 网关。
+                onRequestRewrite = { instruction -> vm.requestRewrite(instruction) },
+            )
         }
 
         // [P2-project-space] 项目列表（设置 → 项目）。
@@ -1459,14 +1569,27 @@ fun AppNavigation(
             )
         }
 
-        // [P3-workflow] 模板列表。
-        composable(Routes.WORKFLOWS) {
+        // [P3-workflow] 模板列表。sessionId 一路透传到详情页的"启动"按钮：
+        // 丢一次就等于整条链不可达（见 Routes.WORKFLOWS 的注释）。
+        composable(
+            route = Routes.WORKFLOWS,
+            arguments = listOf(
+                navArgument("sessionId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { backStackEntry ->
             val context = androidx.compose.ui.platform.LocalContext.current
+            val ownerSessionId = backStackEntry.arguments?.getString("sessionId").orEmpty()
             val vm = remember { WorkflowTemplatesViewModel(context.applicationContext) }
             WorkflowTemplatesScreen(
                 viewModel = vm,
                 onBack = { navController.safePopBackStack() },
-                onOpenTemplate = { id -> navController.safeNavigate(Routes.workflowTemplate(id)) },
+                onOpenTemplate = { id ->
+                    navController.safeNavigate(Routes.workflowTemplate(id, ownerSessionId))
+                },
             )
         }
 
@@ -1525,6 +1648,16 @@ fun AppNavigation(
                                     dispatch(ownerSessionId, argsJson, blockId)
                                 },
                                 runs = runs,
+                                // [P1-artifacts-fix] B 级来源：子代理自己登记过的
+                                // 产物写进成果库，来源标 SUBAGENT_REGISTER。
+                                onArtifactsProduced = { subagentRunId, relPaths ->
+                                    registerSubagentArtifacts(
+                                        context = context,
+                                        sessionId = ownerSessionId,
+                                        subagentRunId = subagentRunId,
+                                        relPaths = relPaths,
+                                    )
+                                },
                             )
                         }
                     },
@@ -1547,6 +1680,16 @@ fun AppNavigation(
                 viewModel = vm,
                 onBack = { navController.safePopBackStack() },
                 onOpenSession = { id -> navController.safeNavigate(Routes.chat(id)) },
+                // [P2-project-space-fix] 新会话带上项目归属：路由参数一路带到
+                // ChatScreen，草稿落库时写进 sessions.project_id。
+                onNewSession = { pid ->
+                    navController.safeNavigate(
+                        Routes.chat(
+                            com.openminis.app.data.ComposerDraftStore.nextDraftId(context),
+                            projectId = pid,
+                        ),
+                    )
+                },
             )
         }
 

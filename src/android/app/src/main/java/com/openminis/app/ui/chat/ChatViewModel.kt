@@ -829,6 +829,26 @@ class ChatViewModel(
      */
     private val _projectFragment = MutableStateFlow<String?>(null)
 
+    /**
+     * [P2-project-space-fix] 草稿会话上暂存的项目归属。
+     *
+     * 草稿（`__new__…`）在数据库里还没有行，`bindSession` 会命中 0 行。
+     * 用户在草稿上选了项目，这里先记下来，`ensureSession()` 落库时一并写入 ——
+     * 否则"在项目里开新会话"永远是空的，用户还以为选上了。
+     */
+    @Volatile
+    private var pendingProjectId: String? = null
+
+    /**
+     * [P2-project-space-fix] 草稿上解析出来的项目默认模型绑定。
+     *
+     * 项目设置里配的 `default_model_binding` 以前只存不读 —— "默认模型"
+     * 是个摆设。新会话落库时把它写进 `sessions.model_binding`，
+     * `loadSession` 里已有的 `restoreFromBinding` 就会用上。
+     */
+    @Volatile
+    private var pendingProjectModelBinding: String? = null
+
     val isStreaming: StateFlow<Boolean> = _isStreaming.asStateFlow()
 
     /**
@@ -1171,6 +1191,39 @@ class ChatViewModel(
         kotlinx.coroutines.SupervisorJob(viewModelScope.coroutineContext[kotlinx.coroutines.Job])
             + kotlinx.coroutines.Dispatchers.IO,
     )
+
+    /**
+     * [P4-workflow-fix] 工作流"执行一步"用的作用域。
+     *
+     * 为什么不能直接用 [subagentOrchestrationScope] 或 UI 的
+     * `rememberCoroutineScope()`：
+     *  - UI 那个属于 ChatScreen，而执行一步必须先离开 ChatScreen 进运行页，
+     *    scope 会被取消 —— 实测取消后的 `launch` 返回但 body 不执行；
+     *  - orchestration 那个是给 detached 后台 run 的，语义上不该被工作流借用。
+     *
+     * 这里绑在 viewModelScope 上（会话存活期间有效），并加 SupervisorJob：
+     * 一步失败不能连坐下一步。suspend 调用方在自己的协程里 await，所以
+     * 即便发起它的页面已经销毁，这一步也会跑到终点。
+     */
+    /**
+     * [P4-workflow-fix] 这个会话现在有没有活跃写者。
+     *
+     * 回滚/编辑用它做闸门：流式回复、正在跑的子代理都算"有人在写"。
+     * 终端里手敲的写入这里看不到（终端是独立进程，没有共享状态），
+     * 所以 UI 侧还会提示"终端在跑时别回滚"。
+     */
+    fun hasActiveWriters(): Boolean {
+        if (_isStreaming.value) return true
+        if (_isCompacting.value) return true
+        return subagentRunRegistry.runs.value.any { it.isActive }
+    }
+
+    val workflowExecutionScope: kotlinx.coroutines.CoroutineScope by lazy {
+        kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob(viewModelScope.coroutineContext[kotlinx.coroutines.Job])
+                + kotlinx.coroutines.Dispatchers.IO,
+        )
+    }
 
     /**
      * [T-subagent-approval] Pending spawn approvals for THIS chat — the
@@ -4753,6 +4806,11 @@ class ChatViewModel(
         val session = chatRepository.createSession(
             modelId = modelId,
             memoryEnabled = _memoryEnabled.value,
+            // [P2-project-space-fix] 草稿上选过的项目随首次落库写进去。
+            projectId = pendingProjectId,
+            // 项目的默认模型绑定也一起写：这是"项目设置"里唯一会实际改变
+            // 行为的字段，落库后 loadSession 的 restoreFromBinding 会认。
+            modelBinding = pendingProjectModelBinding,
             // [T-empty-session-residue] Same reasoning for the thinking
             // override: fold it into the insert so flipping /thinking on a
             // draft no longer needs a pre-materialising write of its own.
@@ -12819,10 +12877,35 @@ class ChatViewModel(
      * ProjectBindingBridge 调用（它拿不到 VM 引用）。
      */
     fun onProjectBound(projectId: String?) {
+        // [P2-project-space-fix] 草稿会话还没落库，先把归属记在内存里，
+        // ensureSession() 时一并写入；否则绑定会静默丢失。
+        pendingProjectId = projectId
         viewModelScope.launch {
             _projectFragment.value = resolveProjectFragment(projectId)
+            val binding = resolveProjectModelBinding(projectId)
+            pendingProjectModelBinding = binding
+            // 项目默认模型只影响**还没有**模型选择的新会话。
+            // 判据用 `_activeEntryId`：用户手动挑过模型它就有值，
+            // 项目设置不该覆盖一个明确的人工选择。
+            if (binding != null && isDraft && _activeEntryId.value.isNullOrBlank()) {
+                runCatching { restoreFromBinding(binding) }
+            }
         }
     }
+
+    /** 项目默认模型绑定；项目不存在或没配返回 null。 */
+    private suspend fun resolveProjectModelBinding(projectId: String?): String? {
+        if (projectId == null) return null
+        return try {
+            chatRepository.projectDao?.get(projectId)?.defaultModelBinding
+        } catch (e: Exception) {
+            Log.w(TAG, "project model binding failed: ${e.message}")
+            null
+        }
+    }
+
+    /** 当前会话（或草稿）归属的项目 id；没归属返回 null。 */
+    fun currentProjectId(): String? = pendingProjectId
 
     /**
      * [P2-project-space] 解析会话所属项目的提示词片段。suspend：要读项目行。

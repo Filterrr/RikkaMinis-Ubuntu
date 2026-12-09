@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -33,6 +34,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -125,6 +128,15 @@ fun ChatHistoryDrawer(
     footerActions: List<ChatActionSpec> = emptyList(),
     onAction: (String) -> Unit = {},
     onPinSession: (String) -> Unit = {},
+    /**
+     * [P2-project-space-fix] 抽屉里的"项目 / 工作流"快捷入口。
+     *
+     * 这两块原来只在 设置 → 项目 / 工作流 里能进，而抽屉是用户每天都在的
+     * 地方 —— 建个项目要穿三层菜单。这里给一行直达，null = 不显示
+     * （没有挂载这两块能力的宿主不该看到死按钮）。
+     */
+    onOpenProjects: (() -> Unit)? = null,
+    onOpenWorkflows: (() -> Unit)? = null,
 ) {
     val sessions by chatRepository.observeSessions()
         .collectAsState(initial = emptyList())
@@ -162,6 +174,20 @@ fun ChatHistoryDrawer(
         sessions.filter { it.pinnedAt != null || (messageCounts[it.id] ?: 0) > 0 }
     }
     val grouped = remember(visibleSessions) { groupSessionsByDate(visibleSessions) }
+
+    // [P2-project-space-fix] 项目名映射：抽屉在项目分组模式下需要它。
+    // 一次查全量（项目表很小），失败就当没有项目，绝不因为读库失败让抽屉打不开。
+    var projectNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(sessions.size) {
+        projectNames = runCatching {
+            chatRepository.projectDao?.listActive()?.associate { it.id to it.name }
+        }.getOrNull().orEmpty()
+    }
+    /**
+     * 项目分组开关。默认关 —— 没有项目的用户看到的抽屉必须和以前一模一样。
+     * 只有存在归属项目且用户在设置里打开时才切换。
+     */
+    var groupByProject by remember { mutableStateOf(false) }
 
     var deleteTarget by remember { mutableStateOf<ChatSessionEntity?>(null) }
 
@@ -555,6 +581,7 @@ fun ChatHistoryDrawer(
                                 // jumps to the SOURCE session's anchor message.
                                 forkLineage = lineage,
                                 onOpenForkParent = onOpenForkParent,
+                                projectName = session.projectId?.let { projectNames[it] },
                             )
                         }
                     }
@@ -613,6 +640,38 @@ fun ChatHistoryDrawer(
                     thickness = 0.5.dp,
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
+            }
+
+            // [P2-project-space-fix] 项目 / 工作流直达入口。
+            // 放在 footer 图标行之前、统计条之后：这是"去别处"的动作，
+            // 和下面的会话操作分开，不会被误当成同一个操作组。
+            if (onOpenProjects != null || onOpenWorkflows != null) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 22.dp),
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    onOpenProjects?.let { open ->
+                        DrawerShortcut(
+                            icon = Icons.Outlined.Folder,
+                            label = stringResource(R.string.projects_title),
+                            onClick = open,
+                        )
+                    }
+                    onOpenWorkflows?.let { open ->
+                        DrawerShortcut(
+                            icon = Icons.Outlined.AccountTree,
+                            label = stringResource(R.string.settings_workflows),
+                            onClick = open,
+                        )
+                    }
+                }
             }
 
             if (footerActions.isNotEmpty()) {
@@ -788,6 +847,40 @@ private fun DrawerSectionHeader(period: DatePeriod, count: Int) {
     }
 }
 
+/**
+ * [P2-project-space-fix] 抽屉里的文字+图标快捷入口。
+ *
+ * 不用 IconButton：图标行已经有一排，再加两个纯图标用户猜不出是什么。
+ * 带文字的按钮在这里更贵但更清楚 —— 这一行是"去别处"，不是高频操作。
+ */
+@Composable
+private fun DrawerShortcut(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    androidx.compose.material3.TextButton(
+        onClick = onClick,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            horizontal = 10.dp,
+            vertical = 4.dp,
+        ),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DrawerSessionRow(
@@ -801,6 +894,14 @@ private fun DrawerSessionRow(
     // shows its origin and tapping it jumps to the source anchor message.
     forkLineage: ForkMapper.ForkLineage? = null,
     onOpenForkParent: ((String, String) -> Unit)? = null,
+    /**
+     * [P2-project-space-fix] 这个会话属于哪个项目（名字）。
+     *
+     * 用行内徽标而不是把列表重排成"项目分组"：重排会动到分组/搜索/虚拟
+     * 滚动的既有逻辑，风险远大于收益；徽标解决的是同一个问题——"这些会话
+     * 分别属于哪个项目"，一眼能看出来。null = 不属于任何项目。
+     */
+    projectName: String? = null,
 ) {
     // [ui-contrast] isDark goes into the remember key so a cached style never
     // survives an in-app theme switch carrying the other palette's colours.
@@ -938,6 +1039,18 @@ private fun DrawerSessionRow(
             }
         }
 
+        // [P2-project-space-fix] 项目徽标：会话属于哪个项目，一行字说清。
+        projectName?.takeIf { it.isNotBlank() }?.let { name ->
+            Text(
+                text = "· $name",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 120.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
         Text(
             text = timeText,
             fontSize = 11.sp,

@@ -1,7 +1,6 @@
 package com.openminis.app.project
 
 import android.content.Context
-import com.openminis.app.artifacts.ArtifactPathPolicy
 import com.openminis.app.data.db.ProjectDao
 import com.openminis.app.data.db.ProjectEntity
 import java.io.File
@@ -64,6 +63,14 @@ class ProjectStore(
         )
         return try {
             dao.insert(entity)
+            // [P2-project-space-fix] 建完行就把目录建出来。没有目录的项目
+            // 等于一个"看起来存在、点进去什么都没有"的空壳 —— 而目录是
+            // 跨会话共享的物理根，模型要靠它落产物。
+            if (ProjectPolicy.ensureProjectRoot(context.filesDir, id) == null) {
+                // 目录建不出来（权限/磁盘满）就别留下一个假项目。
+                runCatching { dao.delete(id) }
+                return Result.Rejected("无法创建项目目录（存储不可用）")
+            }
             Result.Ok(entity)
         } catch (e: Exception) {
             // 主键冲突/磁盘满都在这里，不吞成"成功"。
@@ -116,17 +123,34 @@ class ProjectStore(
     suspend fun delete(id: String): Result<Int> {
         val existing = dao.get(id) ?: return Result.Rejected("project not found: $id")
         val bound = dao.countSessionsInProject(existing.id)
-        dao.unbindAllSessions(existing.id)
-        dao.delete(existing.id)
-        return Result.Ok(bound)
+        // 顺序不能反：先解绑再删行。反过来的话，删行成功而解绑失败会留下
+        // 一批 project_id 指向不存在项目的会话 —— 界面找不到、数据还在，
+        // 是最难查的那种脏数据。
+        return try {
+            dao.unbindAllSessions(existing.id)
+            dao.delete(existing.id)
+            Result.Ok(bound)
+        } catch (e: Exception) {
+            Result.Rejected(e.message ?: "failed to delete project")
+        }
     }
 
     /** 会话 -> 项目绑定。projectId 为 null = 移出项目。 */
+    /**
+     * 会话 -> 项目绑定。projectId 为 null = 移出项目。
+     *
+     * [P2-project-space-fix] 必须确认会话行真的存在。原来 UPDATE 命中 0 行
+     * 也返回 Ok —— 草稿会话（`__new__…`）打开项目选择器时，用户看到
+     * "绑定成功"、界面返回，但一行都没改，绑定静默丢失。
+     */
     suspend fun bindSession(sessionId: String, projectId: String?): Result<Unit> {
         if (projectId != null && dao.get(projectId) == null) {
             return Result.Rejected("project not found: $projectId")
         }
-        dao.bindSession(sessionId, projectId)
+        val applied = dao.bindSession(sessionId, projectId)
+        if (applied == 0) {
+            return Result.Rejected("会话还不存在（草稿），先发一条消息再归入项目")
+        }
         return Result.Ok(Unit)
     }
 
@@ -137,16 +161,15 @@ class ProjectStore(
      * 目录不存在时**不自动创建** —— 创建工作区是会话启动时的事，看列表不该
      * 顺手在磁盘上留空目录。
      */
-    fun projectRoot(sessionWorkspace: File, project: ProjectEntity): File? {
-        val base = try {
-            sessionWorkspace.canonicalFile
-        } catch (e: Exception) {
-            return null
-        }
-        if (!base.isDirectory) return null
-        val relative = ArtifactPathPolicy.normalizeRelative(project.workspaceSubdir) ?: return null
-        return ArtifactPathPolicy.resolveDirectoryWithin(base, relative)
-    }
+    fun projectRoot(project: ProjectEntity): File? =
+        ProjectPolicy.resolveProjectRoot(context.filesDir, project.id)
+
+    /**
+     * [P2-project-space-fix] 确保项目目录存在。**只在明确要落盘时调用** ——
+     * 列表页不该顺手在磁盘上留空目录。
+     */
+    fun ensureProjectRoot(project: ProjectEntity): File? =
+        ProjectPolicy.ensureProjectRoot(context.filesDir, project.id)
 
     /** 生成注入用的提示词片段；名字非法或没说明就返回 header 一行。 */
     fun promptFragment(project: ProjectEntity): String? {
@@ -155,6 +178,7 @@ class ProjectStore(
             name = name,
             description = project.description,
             memoryEnabled = project.memoryOn,
+            projectId = project.id,
         )
     }
 }

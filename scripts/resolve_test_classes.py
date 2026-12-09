@@ -87,10 +87,21 @@ EXTRA_TEST_NAMES = {
     "ArtifactMimeTest",
     "EditCanvasDraftTest",
     "ArtifactWiringTest",
+    # [P0-artifacts-fix] PARTIAL 扫描不得产出删除。
+    "ArtifactPartialScanTest",
+    # [P2-project-space-fix] 项目根下的产物必须被识别为受管。
+    "ArtifactProjectRootTest",
+    # [P0/P4 fix] 空文件是合法内容；局部改写只动选区。
+    "ArtifactBlobStoreEmptyFileTest",
+    "SelectiveEditDiffTest",
     # [P2-project-space] 项目空间。同样不带 Subagent 前缀。
     "ProjectPolicyTest",
     "ProjectMigrationTest",
     "ProjectStoreTest",
+    # [P2-project-space-fix] 项目根跨会话共享。
+    "ProjectSharedRootTest",
+    # [P2-project-space-fix] 项目 Skills 白名单语义。
+    "ProjectSkillsAllowTest",
     "ProjectPromptBudgetTest",
     # [P3-workflow] 验收器 / 模板 / 运行状态机 / 编解码 / 迁移。
     "AcceptanceEngineTest",
@@ -99,6 +110,11 @@ EXTRA_TEST_NAMES = {
     "WorkflowMigrationTest",
     "WorkflowWiringTest",
     "WorkflowRunnerTest",
+    # [P3-workflow] 删除模板：在途 run 必须拒绝 + 删除顺序固定。
+    "WorkflowTemplateDeleteTest",
+    # [P4-workflow-fix] 执行器等终态/按 attempt 区分的行为测试。
+    "SubagentStepExecutorTest",
+    "WorkflowArtifactBindingTest",
 }
 
 

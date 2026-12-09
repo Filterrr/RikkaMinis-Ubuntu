@@ -86,9 +86,12 @@ class ArtifactPathPolicyTest {
     }
 
     @Test
-    fun `project root kind only accepts projects prefix`() {
-        assertTrue(ArtifactPathPolicy.matchesRootKind(ArtifactRootKind.PROJECT_ROOT, "projects/p1/a.txt"))
-        assertFalse(ArtifactPathPolicy.matchesRootKind(ArtifactRootKind.PROJECT_ROOT, "other/a.txt"))
+    fun `project root kind requires the project id segment`() {
+        // [P2-project-space-fix] 全局项目根的相对路径是 `<projectId>/<rest>`，
+        // 单段（只有 id、没有文件名）不算合法产物路径。
+        assertTrue(ArtifactPathPolicy.matchesRootKind(ArtifactRootKind.PROJECT_ROOT, "p1/a.txt"))
+        assertTrue(ArtifactPathPolicy.matchesRootKind(ArtifactRootKind.PROJECT_ROOT, "p1/sub/a.txt"))
+        assertFalse(ArtifactPathPolicy.matchesRootKind(ArtifactRootKind.PROJECT_ROOT, "p1"))
         assertTrue(ArtifactPathPolicy.matchesRootKind(ArtifactRootKind.SESSION_WORKSPACE, "other/a.txt"))
     }
 

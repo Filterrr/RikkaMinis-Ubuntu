@@ -73,11 +73,19 @@ class ArtifactBlobStore(
         return File(File(blobsRoot, normalized.substring(0, 2)), normalized)
     }
 
+    /**
+     * blob 是否在库里。
+     *
+     * [P0-artifacts-fix] 判据是 `isFile`，**不是** `length() > 0`。
+     * 原来要求长度大于 0，于是空文件（0 字节）永远被判成"内容不可用"：
+     * 空文件版本不能回滚、不能预览，而且 `store()` 每次都当没存过重写一遍。
+     * 空文件是合法内容（新建的空日志、空占位符），SHA-256 也照常算得出。
+     */
     fun has(sha: String): Boolean {
         val normalized = normalizeSha(sha) ?: return false
         if (normalized in known) return true
         val f = fileFor(normalized)
-        if (f.isFile && f.length() > 0) {
+        if (f.isFile) {
             known += normalized
             return true
         }

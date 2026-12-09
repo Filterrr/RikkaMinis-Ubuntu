@@ -41,6 +41,28 @@ class ArtifactCenter(
     fun workspaceRoot(sessionId: String): File =
         ArtifactRecorder.sessionWorkspaceRoot(context, sessionId)
 
+    /** [P2-project-space-fix] 全局项目根目录。 */
+    fun projectsRoot(): File = ArtifactRecorder.globalProjectsRoot(context)
+
+    /**
+     * 某个会话**可见的**受管根：会话 workspace + 它所属项目的目录。
+     *
+     * 项目根是全局的，同一项目的所有会话共享同一个物理目录 —— 这正是
+     * "项目固定绑定工作目录"要的效果。
+     */
+    fun rootsFor(sessionId: String, projectId: String?): List<Pair<ArtifactRootKind, File>> {
+        val out = ArrayList<Pair<ArtifactRootKind, File>>(2)
+        workspaceRoot(sessionId).takeIf { it.isDirectory }?.let {
+            out += ArtifactRootKind.SESSION_WORKSPACE to it
+        }
+        projectId?.let { id ->
+            com.openminis.app.project.ProjectPolicy
+                .resolveProjectRoot(context.filesDir, id)
+                ?.let { out += ArtifactRootKind.PROJECT_ROOT to it }
+        }
+        return out
+    }
+
     suspend fun list(sessionId: String): List<ArtifactEntity> = dao.listArtifacts(sessionId)
 
     suspend fun versions(artifactId: String): List<ArtifactVersionEntity> = dao.versionsDesc(artifactId)
@@ -64,49 +86,94 @@ class ArtifactCenter(
      * 对 shell 写文件这个场景已经够用：文件工具写过的路径基线是对的，
      * 纯 shell 写的路径此前不存在，会以 ADD 出现。
      *
-     * 删除只能从"库里记录过、现在文件不在"推出来，所以删掉从未登记过的
-     * 文件不会被发现 —— 这是已知边界，UI 必须按 `completeness` 展示。
+     * [P0-artifacts-fix] **PARTIAL 扫描不许产出 DELETE。**
+     * 扫描被预算/权限/深度截断时，"本次清单里没有"只能说明"没扫到"，
+     * 不能说明"文件被删了"。原来照样产出 DELETE 并 `markDeleted`，
+     * 一次大 workspace 扫描就能把几千条成果标成已删除，UI 还显示
+     * "N deleted" —— 这正是本模块自己写在文档里禁止的事。
+     * 现在 PARTIAL 时把这类路径记为"未知"（不进变更集、不动 artifact 行）。
      */
     suspend fun scanNow(
         sessionId: String,
         runId: String? = null,
+        projectId: String? = null,
         now: Long = System.currentTimeMillis(),
     ): ScanReport? {
         val root = workspaceRoot(sessionId)
-        if (!root.isDirectory) return null
-        val snapshot = ArtifactTreeScan.scan(root)
+        val projectRoot = projectId?.let {
+            com.openminis.app.project.ProjectPolicy.resolveProjectRoot(context.filesDir, it)
+        }
+        if (!root.isDirectory && projectRoot == null) return null
         val known = dao.listArtifacts(sessionId).associateBy { it.relPath }
-
         data class Found(
             val relPath: String,
             val before: String?,
             val after: String?,
             val size: Long,
+            val rootKind: ArtifactRootKind,
+            val root: File,
         )
 
+        // [P2-project-space-fix] 两个根分别扫：会话 workspace 和项目根。
+        // 项目根是全局目录，相对路径以项目 id 开头，和会话根不会撞。
+        val scans = ArrayList<ArtifactTreeScan.Snapshot>(2)
         val found = ArrayList<Found>()
-        for ((path, entry) in snapshot.entries) {
-            val existing = known[path]
-            when {
-                existing == null -> found += Found(path, null, entry.sha256, entry.size)
-                !existing.sha256.equals(entry.sha256, ignoreCase = true) ->
-                    found += Found(path, existing.sha256, entry.sha256, entry.size)
-                else -> Unit
+        var unknown = 0
+        val rootList = ArrayList<Pair<ArtifactRootKind, File>>(2)
+        if (root.isDirectory) rootList += ArtifactRootKind.SESSION_WORKSPACE to root
+        if (projectRoot != null) rootList += ArtifactRootKind.PROJECT_ROOT to projectRoot
+
+        for ((rootKind, scanRoot) in rootList) {
+            val snapshot = ArtifactTreeScan.scan(scanRoot)
+            scans += snapshot
+            // 只有**完整**扫描才敢把"没扫到"判成删除。
+            val complete = ArtifactTreeScan.missingMeansDeleted(snapshot.completeness)
+            val knownInRoot = known.filterValues {
+                ArtifactRootKind.fromWire(it.managedRoot) == rootKind
             }
-        }
-        for ((path, entity) in known) {
-            if (path !in snapshot.entries) {
-                found += Found(path, entity.sha256, null, 0L)
+            val prefix = if (rootKind == ArtifactRootKind.PROJECT_ROOT) {
+                // 项目根的相对路径是 `<projectId>/<rest>`，扫描是相对项目目录的，
+                // 所以要补回 id 这一段。
+                val id = projectId ?: ""
+                if (id.isBlank()) "" else "$id/"
+            } else {
+                ""
+            }
+            for ((path, entry) in snapshot.entries) {
+                val full = prefix + path
+                val existing = knownInRoot[full]
+                when {
+                    existing == null -> found += Found(full, null, entry.sha256, entry.size, rootKind, scanRoot)
+                    !existing.sha256.equals(entry.sha256, ignoreCase = true) ->
+                        found += Found(full, existing.sha256, entry.sha256, entry.size, rootKind, scanRoot)
+                    else -> Unit
+                }
+            }
+            for ((path, entity) in knownInRoot) {
+                val short = if (prefix.isEmpty()) path else path.removePrefix(prefix)
+                if (short !in snapshot.entries) {
+                    if (complete) {
+                        found += Found(path, entity.sha256, null, 0L, rootKind, scanRoot)
+                    } else {
+                        // 没扫到 ≠ 被删除。宁可少报一条变化，也不能误标删除。
+                        unknown += 1
+                    }
+                }
             }
         }
 
-        val completeness = when (snapshot.completeness) {
-            ArtifactTreeScan.Completeness.COMPLETE -> ArtifactCompleteness.COMPLETE
-            ArtifactTreeScan.Completeness.PARTIAL -> ArtifactCompleteness.PARTIAL
+        // 多个根只要有一个没扫全，整份报告就是 PARTIAL。
+        val allComplete = scans.all {
+            it.completeness == ArtifactTreeScan.Completeness.COMPLETE
+        }
+        val completeness = if (allComplete) {
+            ArtifactCompleteness.COMPLETE
+        } else {
+            ArtifactCompleteness.PARTIAL
         }
         val changeSet = ArtifactChangeSetEntity(
             id = UUID.randomUUID().toString(),
-            projectId = null,
+            projectId = projectId,
             sessionId = sessionId,
             runId = runId,
             source = ArtifactSource.SCAN_DIFF.wire,
@@ -134,7 +201,13 @@ class ArtifactCenter(
             }
             if (kind != ArtifactChangeKind.DELETE) {
                 // 内容入库；失败就跳过该条，绝不让扫描整体失败。
-                val file = ArtifactPathPolicy.resolveWithin(root, item.relPath) ?: continue
+                // 项目根的相对路径带 `<projectId>/` 前缀，解析时要先剥掉。
+                val short = if (item.rootKind == ArtifactRootKind.PROJECT_ROOT) {
+                    item.relPath.removePrefix("${projectId.orEmpty()}/")
+                } else {
+                    item.relPath
+                }
+                val file = ArtifactPathPolicy.resolveWithin(item.root, short) ?: continue
                 runCatching {
                     repo.recordScannedPath(
                         sessionId = sessionId,
@@ -144,6 +217,8 @@ class ArtifactCenter(
                         size = item.size,
                         runId = runId,
                         now = now,
+                        projectId = projectId,
+                        rootKind = item.rootKind,
                     )
                 }
             } else {
@@ -167,7 +242,11 @@ class ArtifactCenter(
             modified = modified,
             deleted = deleted,
             completeness = completeness,
-            notes = snapshot.notes,
+            notes = scans.flatMap { it.notes } + if (unknown > 0) {
+                listOf("$unknown known path(s) were not reached by this partial scan; not treated as deleted")
+            } else {
+                emptyList()
+            },
         )
     }
 }

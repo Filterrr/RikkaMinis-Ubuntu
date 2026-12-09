@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,6 +62,8 @@ fun ArtifactsScreen(
     onOpenArtifact: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
+    // [P1-artifacts-fix] 导出后要 startActivity 弹分享面板。
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     Scaffold(
         topBar = {
@@ -80,6 +83,21 @@ fun ArtifactsScreen(
                     }
                 },
                 actions = {
+                    // [P1-artifacts-fix] 打包导出：把本会话成果打成一个 zip
+                    // 交给系统分享。库里有、磁盘没了的会写进 _skipped.txt。
+                    IconButton(
+                        onClick = {
+                            viewModel.exportZip { chooser ->
+                                runCatching { context.startActivity(chooser) }
+                            }
+                        },
+                        enabled = !state.exporting && state.rows.isNotEmpty(),
+                    ) {
+                        Icon(
+                            Icons.Default.Share,
+                            contentDescription = stringResource(R.string.artifacts_export),
+                        )
+                    }
                     IconButton(onClick = { viewModel.scan() }, enabled = !state.scanning) {
                         if (state.scanning) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)

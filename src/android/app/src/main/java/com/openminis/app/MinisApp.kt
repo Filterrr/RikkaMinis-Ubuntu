@@ -475,6 +475,31 @@ class MinisApp : Application(), ImageLoaderFactory {
             backgroundSettingsRepositoryEarly = it
         }
         skillRepository = SkillRepository(this)
+        // [P2-project-space-fix] 项目 Skills 白名单。
+        //
+        // 在 `isEnabledForSession` 这个唯一出口上接一层：项目配了白名单就
+        // 只允许列表内的 skill，会话级开关不能反向放开。读库走 Room 的
+        // suspend DAO 不合适（这里是同步上下文），所以直接查一次 SQLite —— 
+        // 一张小表、按主键取，成本可以忽略，且失败时保守拒绝。
+        skillRepository.projectSkillsAllow = { sessionId ->
+            runCatching {
+                val db = database.openHelper.readableDatabase
+                db.query(
+                    "SELECT p.skills_allow_json FROM sessions s " +
+                        "JOIN projects p ON p.id = s.project_id WHERE s.id = ?",
+                    arrayOf<Any>(sessionId),
+                ).use { c ->
+                    if (!c.moveToFirst() || c.isNull(0)) {
+                        null
+                    } else {
+                        com.openminis.app.project.ProjectSkillsAllow.parse(c.getString(0))
+                    }
+                }
+            }.getOrElse { e ->
+                android.util.Log.w("MinisApp", "project skills allow failed: ${e.message}")
+                emptySet()
+            }
+        }
         mcpRepository = MCPRepository(this)
         memoryRepository = MemoryRepository(java.io.File(filesDir, "minis-global/memory"))
 

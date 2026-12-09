@@ -34,8 +34,17 @@ interface StepExecutor {
      *
      * 实现方必须保证：返回 settled=true 只表示"子代理把活干完了"，不代表
      * 产物合格；判断产物是引擎的职责。
+     *
+     * [attemptNo] 是本次尝试的序号（从 1 起）。实现方**必须**把它纳入执行
+     * 标识（例如子代理的 blockId）：同一步重试时不能认领上一轮的产物，
+     * 否则"上一次成功"会被当成本次成功。
      */
-    suspend fun execute(step: WorkflowModel.Step, query: String, runId: String): Result
+    suspend fun execute(
+        step: WorkflowModel.Step,
+        query: String,
+        runId: String,
+        attemptNo: Int,
+    ): Result
 
     /** 人工节点被用户放行后，什么都不执行，直接返回 settled。 */
     object Manual : StepExecutor {
@@ -43,6 +52,7 @@ interface StepExecutor {
             step: WorkflowModel.Step,
             query: String,
             runId: String,
+            attemptNo: Int,
         ): Result = Result(
             subagentRunId = null,
             settled = true,
@@ -70,13 +80,55 @@ class WorkflowRunner(
     private val readArtifact: (sha256: String) -> ByteArray?,
     /** 验收判定时的"受管根"，规则里的相对路径相对它解析。 */
     private val managedRoot: java.io.File,
-    private val checkRunner: (List<AcceptanceEngine.Check>) -> AcceptanceEngine.Report = { checks ->
-        AcceptanceEngine.run(
-            checks,
-            managedRoot,
-            AcceptanceEngine.Reader { rel -> null }, // 由调用方覆盖
-        )
-    },
+    /**
+     * [P4-workflow-fix] 子代理自己的产物目录（`workspace/subagents/<runId>/`）。
+     *
+     * 子代理被明确要求把交付物写在这里（`SubagentSkill.artifactsDirFor`），
+     * 而验收根是会话 workspace —— 模板里写 `notes.md` 时，文件其实在
+     * `subagents/<runId>/notes.md`，检查永远 FAIL。这不是用户配错，是
+     * 两套根不一致。reader 先试受管根、再试这里，两边都能解析。
+     *
+     * null = 这一步没有子代理产物目录（人工节点、纯分析步骤）。
+     */
+    private val subagentRoot: (subagentRunId: String?) -> java.io.File? = { null },
+    /**
+     * [P1-artifacts-fix] C 级来源：执行前后各扫一次受管树，把"这次运行到底
+     * 改了什么"落成变更集。
+     *
+     * 为什么必须有它：文件工具写会走 A 级登记，但 shell / 终端 / 后台 job
+     * 写文件时事务层完全不知情。没有前后 diff，那些产物在成果中心里根本
+     * 不存在 —— 用户只能自己 `ls`。
+     *
+     * 扫描有预算，被截断时结果标 PARTIAL，**不**声称"没有其它变化"。
+     */
+    private val captureChangeSet: (suspend (
+        runId: String,
+        from: Long,
+        to: Long,
+        before: com.openminis.app.artifacts.ArtifactTreeScan.Snapshot?,
+        after: com.openminis.app.artifacts.ArtifactTreeScan.Snapshot?,
+    ) -> Unit)? = null,
+    /**
+     * 扫一次受管树（由调用方实现，需要 Context）。null = 不做 C 级观测。
+     *
+     * 和 [captureChangeSet] 分开：这个只负责"看一眼现在的树长什么样"，
+     * 落库是另一个回调的事。分开之后"执行前扫一次、执行后扫一次"才是
+     * 两次真实观测，而不是把同一份结果 diff 自己（那样永远是空）。
+     */
+    private val snapshotTree: (() -> com.openminis.app.artifacts.ArtifactTreeScan.Snapshot?)? = null,
+    /**
+     * [P4-workflow-fix] 把执行器回报的产物路径解析成 (sha256, size)。
+     *
+     * 执行器是纯逻辑层，不碰文件系统；哈希和 blob 落盘由调用方（有 Context
+     * 的那一侧）做。返回 null 的条目表示"路径不可用"，直接丢掉 —— 宁可
+     * 让验收少一条输入（会 FAIL/ERROR），也不能拿一个假 sha 去比对。
+     */
+    private val resolveArtifacts: suspend (List<String>) -> List<StepExecutor.Artifact> = { emptyList() },
+    /** 默认判定：直接对受管根跑引擎。调用方可覆盖（例如换成 manifest 读取）。 */
+    private val checkRunner: (List<AcceptanceEngine.Check>, AcceptanceEngine.Reader) -> AcceptanceEngine.Report =
+        { checks, reader ->
+            AcceptanceEngine.run(checks, managedRoot, reader)
+        },
 ) {
 
     /** 一步的完整结果，供调用方落库。 */
@@ -87,6 +139,11 @@ class WorkflowRunner(
         val report: AcceptanceEngine.Report?,
         val subagentRunId: String?,
         val error: String?,
+        /**
+         * [P4-workflow-fix] 本次 attempt 实际产出并登记过的产物（路径 + sha）。
+         * 调用方用它落 `output_manifest_json`，也用来回答"这一步产出了什么"。
+         */
+        val artifacts: List<StepExecutor.Artifact> = emptyList(),
     ) {
         fun toOutcome() = WorkflowModel.StepOutcome(step.id, execution, acceptance)
     }
@@ -97,7 +154,12 @@ class WorkflowRunner(
      * 关键的诚实性：执行成功但验收 FAIL，返回的 acceptance 就是 FAIL，
      * 绝不因为"子代理说成功了"改写成 PASS。
      */
-    suspend fun runStep(step: WorkflowModel.Step, params: Map<String, String>, runId: String): StepRun {
+    suspend fun runStep(
+        step: WorkflowModel.Step,
+        params: Map<String, String>,
+        runId: String,
+        attemptNo: Int = 1,
+    ): StepRun {
         if (step.manual) {
             // 人工节点没被执行器处理就到这里 = 调用方没等用户放行，明确报错。
             return StepRun(
@@ -110,8 +172,20 @@ class WorkflowRunner(
             )
         }
         val query = WorkflowModel.render(step.queryTemplate, params)
+        // [P1-artifacts-fix] C 级来源的观测窗口：执行前记一个时间点，
+        // 执行后再扫一次做 diff。扫描本身由调用方实现（要 Context）。
+        val observedFrom = System.currentTimeMillis()
+        val beforeSnapshot = snapshotTree?.let {
+            try {
+                it()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
         val result = try {
-            executor.execute(step, query, runId)
+            executor.execute(step, query, runId, attemptNo)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -124,6 +198,26 @@ class WorkflowRunner(
                 error = e.message ?: "execution threw",
             )
         }
+        // 无论 settled 与否都记一次观测：失败的那一步也可能写出了半成品，
+        // 用户有权知道磁盘上多了什么。
+        captureChangeSet?.let { capture ->
+            try {
+                val afterSnapshot = snapshotTree?.let {
+                    try {
+                        it()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+                capture(runId, observedFrom, System.currentTimeMillis(), beforeSnapshot, afterSnapshot)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 观测失败不影响执行结论 —— 它只是"事后能回答改了什么"。
+            }
+        }
         if (!result.settled) {
             return StepRun(
                 step = step,
@@ -135,6 +229,13 @@ class WorkflowRunner(
             )
         }
         // 执行跑完了 —— 现在才轮到验收。没有检查 = NOT_RUN（不是 PASS）。
+        // [P4-workflow-fix] 先把本次产物解析出来（算 sha / 落 blob 由调用方做），
+        // 无论这一步有没有配检查都要落清单：用户问的是"跑出了什么"。
+        val resolved = result.artifacts.map { declared ->
+            if (declared.sha256.isNotBlank()) declared
+            else resolveArtifacts(listOf(declared.relPath)).firstOrNull()
+                ?: StepExecutor.Artifact(declared.relPath, "", 0L)
+        }.filter { it.sha256.isNotBlank() }
         if (step.checks.isEmpty()) {
             return StepRun(
                 step = step,
@@ -143,9 +244,29 @@ class WorkflowRunner(
                 report = null,
                 subagentRunId = result.subagentRunId,
                 error = null,
+                artifacts = resolved,
             )
         }
-        val report = checkRunner(step.checks)
+        // [P4-workflow-fix] 验收读**本次 attempt 登记的产物**，不是"当前磁盘
+        // 上随便一个同名文件"。执行器回报的 artifacts 带 sha+size，reader 优先
+        // 按 sha 从 blob 取内容；取不到才退回按路径读（且仍走路径策略）。
+        // 这样重跑、别的 attempt、外部写同名文件都不会让检查误判 PASS。
+        val manifest = resolved.associateBy { it.relPath }
+        val defaultReader = AcceptanceEngine.Reader { rel ->
+            com.openminis.app.artifacts.ArtifactPathPolicy
+                .resolveWithin(managedRoot, rel)?.takeIf { it.isFile }?.readBytes()
+                // [P4-workflow-fix] 回落到子代理自己的产物目录：模板写
+                // `notes.md` 时文件在 `subagents/<runId>/notes.md`。
+                ?: subagentRoot(result.subagentRunId)?.let { root ->
+                    com.openminis.app.artifacts.ArtifactPathPolicy
+                        .resolveWithin(root, rel)?.takeIf { it.isFile }?.readBytes()
+                }
+        }
+        val report = if (manifest.isEmpty()) {
+            checkRunner(step.checks, defaultReader)
+        } else {
+            checkRunner(step.checks) { rel -> readManifestBytes(rel, manifest) ?: defaultReader.read(rel) }
+        }
         val acceptance = when (report.verdict) {
             AcceptanceEngine.Verdict.PASS -> WorkflowModel.AcceptanceState.PASS
             AcceptanceEngine.Verdict.FAIL -> WorkflowModel.AcceptanceState.FAIL
@@ -159,7 +280,23 @@ class WorkflowRunner(
             report = report,
             subagentRunId = result.subagentRunId,
             error = null,
+            artifacts = resolved,
         )
+    }
+
+    /**
+     * 从本次 attempt 的产物清单里取内容。
+     *
+     * 优先按 sha 从 blob 读 —— 那是执行当时登记的内容，和磁盘后来被改成
+     * 什么样无关。blob 不可用（EXPIRED/没存）时返回 null，由调用方决定
+     * 是否退回按路径读。
+     */
+    private fun readManifestBytes(
+        relPath: String,
+        manifest: Map<String, StepExecutor.Artifact>,
+    ): ByteArray? {
+        val entry = manifest[relPath] ?: return null
+        return readArtifact(entry.sha256)
     }
 
     /** 决策：下一步做什么。纯委托，方便调用方在 UI 里预览。 */

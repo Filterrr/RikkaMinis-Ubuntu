@@ -50,8 +50,9 @@ interface ProjectDao {
 
     // ---- sessions.project_id（MIGRATION_17_18）--------------------------
 
+    /** 返回受影响行数：0 = 会话行不存在（草稿），调用方必须据此拒绝。 */
     @Query("UPDATE sessions SET project_id = :projectId WHERE id = :sessionId")
-    suspend fun bindSession(sessionId: String, projectId: String?)
+    suspend fun bindSession(sessionId: String, projectId: String?): Int
 
     @Query("SELECT * FROM sessions WHERE project_id = :projectId ORDER BY updated_at DESC")
     suspend fun sessionsInProject(projectId: String): List<ChatSessionEntity>

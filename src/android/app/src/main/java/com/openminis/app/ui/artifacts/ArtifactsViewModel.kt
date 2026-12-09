@@ -37,6 +37,11 @@ import kotlinx.coroutines.withContext
 class ArtifactsViewModel(
     private val context: Context,
     private val sessionId: String,
+    /**
+     * [P2-project-space-fix] 会话所属项目。有值时扫描会把项目根也算进去，
+     * 并给成果带上 projectId —— 项目视图才查得到东西。
+     */
+    private val projectId: String? = null,
 ) : ViewModel() {
 
     data class Row(
@@ -59,6 +64,8 @@ class ArtifactsViewModel(
         val rows: List<Row> = emptyList(),
         val error: String? = null,
         val scan: ScanSummary? = null,
+        val message: String? = null,
+        val exporting: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -76,6 +83,31 @@ class ArtifactsViewModel(
     init {
         refresh()
     }
+
+    /**
+     * [P2-project-space-fix] 现查会话所属项目并刷新。
+     *
+     * 为什么不直接把 projectId 当构造参数从路由传：用户可能在后台改了归属
+     * （聊天菜单 → 项目），路由参数会过期。这里读一次库，拿到最新值。
+     */
+    fun reloadProjectBinding() {
+        viewModelScope.launch {
+            val resolved = withContext(Dispatchers.IO) {
+                runCatching {
+                    AppDatabase.getInstance(context.applicationContext)
+                        .chatDao().getSession(sessionId)?.projectId
+                }.getOrNull()
+            }
+            if (resolved != projectIdNow) {
+                projectIdNow = resolved
+                refresh()
+            }
+        }
+    }
+
+    /** 当前扫描用的项目归属；null = 只扫会话 workspace。 */
+    @Volatile
+    private var projectIdNow: String? = projectId
 
     fun refresh() {
         viewModelScope.launch {
@@ -109,7 +141,7 @@ class ArtifactsViewModel(
         viewModelScope.launch {
             _state.value = _state.value.copy(scanning = true, error = null)
             val result = runCatching {
-                withContext(Dispatchers.IO) { center.scanNow(sessionId) }
+                withContext(Dispatchers.IO) { center.scanNow(sessionId, projectId = projectIdNow) }
             }
             result.fold(
                 onSuccess = { report ->
@@ -135,6 +167,73 @@ class ArtifactsViewModel(
                     )
                 },
             )
+        }
+    }
+
+    /**
+     * [P1-artifacts-fix] 把当前会话的成果打包成 zip 并交给系统分享。
+     *
+     * 只打包内容真的在磁盘上的；库里有、磁盘没了的会写进 `_skipped.txt`，
+     * 不让用户以为"全都在包里"。
+     */
+    fun exportZip(onReady: (android.content.Intent) -> Unit) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(exporting = true, error = null, message = null)
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    val artifacts = center.list(sessionId)
+                    if (artifacts.isEmpty()) {
+                        return@withContext null to "还没有成果可以导出"
+                    }
+                    val roots = center.rootsFor(sessionId, projectIdNow)
+                    val summary = com.openminis.app.artifacts.ArtifactExporter.exportToZip(
+                        context = context.applicationContext,
+                        artifacts = artifacts,
+                        resolveRoot = { artifact ->
+                            val kind = com.openminis.app.artifacts.ArtifactRootKind
+                                .fromWire(artifact.managedRoot)
+                            // 相对路径第一段是项目 id，真实根是那棵项目树。
+                            val projectDirName =
+                                if (kind == com.openminis.app.artifacts.ArtifactRootKind.PROJECT_ROOT) {
+                                    artifact.relPath.substringBefore('/').takeIf { n -> n.isNotBlank() }
+                                } else {
+                                    null
+                                }
+                            // 解构 lambda 没有隐式的 it，必须给第二个参数起名。
+                            roots.firstOrNull { (rootKind, dir) ->
+                                rootKind == kind &&
+                                    (projectDirName == null || dir.path.endsWith("/$projectDirName"))
+                            }?.second
+                                ?: roots.firstOrNull { (rootKind, _) -> rootKind == kind }?.second
+                        },
+                        nameHint = "artifacts",
+                    )
+                    val text = buildString {
+                        append("已打包 ${summary.files} 个文件（${summary.bytes} 字节）")
+                        if (summary.skipped > 0) {
+                            append("；${summary.skipped} 个未包含（内容不在磁盘或不可用）")
+                        }
+                    }
+                    summary to text
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null to (e.message ?: "打包失败")
+            }
+            val (summary, text) = result
+            if (summary == null) {
+                _state.value = _state.value.copy(exporting = false, error = text)
+                return@launch
+            }
+            _state.value = _state.value.copy(exporting = false, message = text)
+            // 交给系统分享面板；调用方（Screen）负责 startActivity。
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "application/zip"
+                putExtra(android.content.Intent.EXTRA_STREAM, summary.uri)
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            onReady(android.content.Intent.createChooser(send, "分享成果包"))
         }
     }
 
@@ -199,7 +298,7 @@ class ArtifactVersionsViewModel(
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     val dao = AppDatabase.getInstance(context.applicationContext).artifactDao()
-                    val artifact = dao.getArtifact(artifactId)
+                    val artifact = dao.getArtifactInSession(sessionId, artifactId)
                     val versions = center.versions(artifactId)
                     val rows = versions.map { version ->
                         VersionRow(
@@ -264,8 +363,8 @@ class ArtifactVersionsViewModel(
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     val dao = AppDatabase.getInstance(context.applicationContext).artifactDao()
-                    val artifact = dao.getArtifact(artifactId)
-                        ?: return@withContext "成果记录不存在"
+                    val artifact = dao.getArtifactInSession(sessionId, artifactId)
+                        ?: return@withContext "成果记录不存在或不属于本会话"
                     if (!center.isVersionContentAvailable(version)) {
                         return@withContext "该版本内容不可用（EXPIRED/未入库），不能回滚"
                     }
@@ -283,7 +382,11 @@ class ArtifactVersionsViewModel(
                             targetSha = version.sha256,
                             targetContentAvailable = true,
                             pathSafe = true,
-                            sessionBusy = false,
+                            // [P4-workflow-fix] 真实闸门，不再硬编码 false。
+                            // 硬编码等于这条拒绝理由在生产里永不命中：agent
+                            // 正在流式写文件时点回滚会直接覆盖，两边互不知情。
+                            sessionBusy = com.openminis.app.ui.chat.SessionWriteGate
+                                .isBusy(sessionId),
                         ),
                     )
                     if (decision.verdict != SelectiveRollback.Verdict.ALLOW &&
@@ -299,32 +402,42 @@ class ArtifactVersionsViewModel(
                     }
                     val bytes = center.readVersionContent(version)
                         ?: return@withContext "版本内容读取失败"
-                    val before = if (target.exists()) target.readBytes() else null
-                    target.parentFile?.mkdirs()
-                    val temp = File.createTempFile(".minis-rb-", ".tmp", target.parentFile)
-                    try {
-                        temp.writeBytes(bytes)
-                        if (!temp.renameTo(target)) {
-                            target.writeBytes(bytes)
-                        }
-                    } finally {
-                        if (temp.exists()) temp.delete()
+                    // [P4-workflow-fix] 落盘前**再查一次**闸门。第一次查完到
+                    // 真正写之间还有一段协程调度时间，agent 可能刚好开始写。
+                    if (com.openminis.app.ui.chat.SessionWriteGate.isBusy(sessionId)) {
+                        return@withContext "会话正在写入，已中止回滚；等它停下再试"
                     }
+                    val before = if (target.exists()) target.readBytes() else null
+                    writeAtomically(target, bytes)
                     // 回滚也是一次内容写入：登记成新版本，历史不会被覆盖。
+                    // 来源标 ROLLBACK —— 原来记成 TOOL_WRITE，等于冒充 agent 写的。
                     val repo = ArtifactRepository(
                         dao,
                         ArtifactBlobStore(ArtifactRecorder.blobRoot(context.applicationContext)),
                     )
-                    repo.recordToolWrite(
-                        sessionId = sessionId,
-                        projectId = artifact.projectId,
-                        rootKind = ArtifactRootKind.fromWire(artifact.managedRoot),
-                        relPath = artifact.relPath,
-                        before = before,
-                        after = bytes,
-                        runId = null,
-                    )
-                    "已回滚到 v${version.seq}"
+                    val recorded = runCatching {
+                        repo.recordToolWrite(
+                            sessionId = sessionId,
+                            projectId = artifact.projectId,
+                            rootKind = ArtifactRootKind.fromWire(artifact.managedRoot),
+                            relPath = artifact.relPath,
+                            before = before,
+                            after = bytes,
+                            runId = null,
+                            source = com.openminis.app.artifacts.ArtifactSource.ROLLBACK,
+                        )
+                    }
+                    // 登记失败不反噬"已经回滚成功"：文件确实写回去了，
+                    // 说成失败只会让用户再点一次。
+                    if (recorded.isFailure) {
+                        AppLogger.warning(
+                            TAG,
+                            "rollback version record failed: ${recorded.exceptionOrNull()?.message}",
+                        )
+                        "已回滚到 v${version.seq}（版本记录失败）"
+                    } else {
+                        "已回滚到 v${version.seq}"
+                    }
                 }
             }
             result.fold(
@@ -337,6 +450,38 @@ class ArtifactVersionsViewModel(
                     _state.value = _state.value.copy(error = it.message ?: "rollback failed")
                 },
             )
+        }
+    }
+
+    /**
+     * [P4-workflow-fix] 同目录临时文件 + 原子改名，并保留原文件权限位。
+     *
+     * 原来 renameTo 失败就退回 `writeBytes`（截断式写）：掉电或写失败会
+     * 留下半个文件；新建临时文件是 0600，覆盖 `+x` 脚本会吃掉可执行位。
+     */
+    private fun writeAtomically(target: File, bytes: ByteArray) {
+        val parent = target.parentFile ?: throw java.io.IOException("no parent for ${target.path}")
+        parent.mkdirs()
+        val temp = File.createTempFile(".minis-rb-", ".tmp", parent)
+        try {
+            temp.writeBytes(bytes)
+            runCatching {
+                val perms = java.nio.file.Files.getPosixFilePermissions(target.toPath())
+                java.nio.file.Files.setPosixFilePermissions(temp.toPath(), perms)
+            }
+            val moved = runCatching {
+                java.nio.file.Files.move(
+                    temp.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
+            }.isSuccess
+            if (!moved && !temp.renameTo(target)) {
+                throw java.io.IOException("cannot replace ${target.path}")
+            }
+        } finally {
+            if (temp.exists()) temp.delete()
         }
     }
 

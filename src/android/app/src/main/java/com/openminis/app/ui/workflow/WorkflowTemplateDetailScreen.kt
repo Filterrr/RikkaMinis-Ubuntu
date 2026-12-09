@@ -150,7 +150,12 @@ fun WorkflowTemplateDetailScreen(
                     }
                     val definition = state.definition ?: return@LazyColumn
                     items(definition.steps, key = { it.id }) { step ->
-                        StepCard(step)
+                        StepCard(
+                            step = step,
+                            onEditQuery = if (step.manual) null else { text ->
+                                viewModel.updateStepQuery(step.id, text)
+                            },
+                        )
                     }
                 }
             }
@@ -159,7 +164,10 @@ fun WorkflowTemplateDetailScreen(
 }
 
 @Composable
-internal fun StepCard(step: WorkflowModel.Step) {
+internal fun StepCard(
+    step: WorkflowModel.Step,
+    onEditQuery: ((String) -> Unit)? = null,
+) {
     val palette = MaterialTheme.colorScheme
     Column(
         modifier = Modifier
@@ -199,6 +207,51 @@ internal fun StepCard(step: WorkflowModel.Step) {
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,
         )
+        if (onEditQuery != null) {
+            // [P4-workflow-fix] 改任务模板 = 存成新版本（在途 run 引用旧版）。
+            // 没有这个入口，"可复用模板"实际只能用写死的那一份。
+            // 显式 .value，不用 by 委托：那个要 getValue/setValue 的 import，
+            // 少一个就是编译错误（CI 抓到的就是这条）。
+            val editing = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            val draft = androidx.compose.runtime.remember(step.queryTemplate) {
+                androidx.compose.runtime.mutableStateOf(step.queryTemplate)
+            }
+            if (!editing.value) {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        draft.value = step.queryTemplate
+                        editing.value = true
+                    },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.workflow_edit_step),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            } else {
+                androidx.compose.material3.OutlinedTextField(
+                    value = draft.value,
+                    onValueChange = { draft.value = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    minLines = 3,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.TextButton(onClick = { editing.value = false }) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            editing.value = false
+                            onEditQuery(draft.value)
+                        },
+                    ) {
+                        Text(stringResource(R.string.workflow_save_as_version))
+                    }
+                }
+            }
+        }
         if (step.checks.isNotEmpty()) {
             Text(
                 text = stringResource(R.string.workflow_checks_header),

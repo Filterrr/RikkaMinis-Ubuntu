@@ -267,6 +267,12 @@ class BackupExporter(
             BackupJsonlWriter(dataDir, "messages").use { messages ->
                 BackupJsonlWriter(dataDir, "compact_markers").use { markers ->
                     BackupJsonlWriter(dataDir, "folders").use { folders ->
+                    // [P2-project-space-fix] 项目表也要导出。
+                    //
+                    // 以前只把 session 的 projectId 写进包里、却不导 projects
+                    // 表 —— 恢复后会话带着一个不存在的 project_id：项目列表
+                    // 查不到、成果按项目筛永远空、选择器没有选中项。
+                    BackupJsonlWriter(dataDir, "projects").use { projects ->
                         // [port/upstream-subagent-child-session] Hidden child
                         // sessions (sub-agent runs) are NOT exported: they are
                         // a by-product of a conversation, not a conversation,
@@ -309,8 +315,12 @@ class BackupExporter(
                         for (folder in dao.listFolders()) {
                             folders.write("FolderV2", 1, folderRecord(folder))
                         }
+                        for (project in db.projectDao().listAll()) {
+                            projects.write("ProjectV2", 1, projectRecord(project))
+                        }
                         jsonlBytes = sessions.totalBytes + messages.totalBytes +
-                            markers.totalBytes + folders.totalBytes
+                            markers.totalBytes + folders.totalBytes + projects.totalBytes
+                    }
                     }
                 }
             }
@@ -952,6 +962,24 @@ class BackupExporter(
          * `description ?: desc` fallback still reads it. Both importers ignore
          * the name they do not use.
          */
+        /**
+         * [P2-project-space-fix] 项目行。iOS 不认识这个类型，会按"未知记录"
+         * 跳过 —— 与 folderRecord 同样的跨端约定：多写的记录不会破坏对方。
+         */
+        internal fun projectRecord(p: com.openminis.app.data.db.ProjectEntity): JsonElement =
+            buildJsonObject {
+                put("id", JsonPrimitive(p.id))
+                put("name", JsonPrimitive(p.name))
+                put("description", p.description?.let(::JsonPrimitive) ?: JsonNull)
+                put("workspaceSubdir", JsonPrimitive(p.workspaceSubdir))
+                put("defaultModelBinding", p.defaultModelBinding?.let(::JsonPrimitive) ?: JsonNull)
+                put("memoryEnabled", JsonPrimitive(p.memoryEnabled != 0))
+                put("skillsAllowJson", p.skillsAllowJson?.let(::JsonPrimitive) ?: JsonNull)
+                put("createdAt", JsonPrimitive(iso8601(p.createdAt)))
+                put("updatedAt", JsonPrimitive(iso8601(p.updatedAt)))
+                put("archivedAt", p.archivedAt?.let { JsonPrimitive(iso8601(it)) } ?: JsonNull)
+            }
+
         internal fun folderRecord(f: FolderEntity): JsonElement = buildJsonObject {
             put("id", JsonPrimitive(f.id))
             put("name", JsonPrimitive(f.name))

@@ -1291,6 +1291,21 @@
     <string name="workflow_next_step">下一步：%s</string>
     <string name="workflow_attempts_count">%d 次尝试</string>
     <string name="workflow_approve_step">放行并继续</string>
+    <!-- [P4-workflow-fix] 模板步骤可编辑：保存永远产生新版本 -->
+    <string name="workflow_edit_step">改任务</string>
+    <string name="workflow_save_as_version">存为新版本</string>
+    <!-- [P2-project-space-fix] 项目页新建会话 -->
+    <string name="projects_new_session">在项目里新建会话</string>
+    <!-- [P4-edit-canvas-fix] 局部选区改写 -->
+    <string name="artifacts_edit_rewrite_selection">改写选中段</string>
+    <string name="artifacts_edit_proposal_header">候选改写（%1$s）</string>
+    <string name="artifacts_edit_proposal_before">原文</string>
+    <string name="artifacts_edit_proposal_after">改成</string>
+    <string name="artifacts_edit_proposal_accept">接受</string>
+    <string name="artifacts_export">打包导出</string>
+    <!-- [P3-workflow] 删除模板 -->
+    <string name="workflow_delete_template">删除模板</string>
+    <string name="workflow_delete_body">删除「%1$s」（%2$d 步）？它的所有版本、验收规则和已结束的运行记录会一并删除。还有运行没结束的模板不能删。</string>
     <string name="chat_menu_workflow">工作流</string>
     <string name="workflow_run_next_step">执行这一步</string>
     <!-- [P4-edit-canvas] -->

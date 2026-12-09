@@ -46,6 +46,14 @@ class ArtifactRepository(
         after: ByteArray,
         runId: String?,
         now: Long = System.currentTimeMillis(),
+        /**
+         * [P0-artifacts-fix] 这条版本是谁写的。
+         *
+         * 原来这里硬编码 TOOL_WRITE，于是用户在编辑画布里改的、用户点回滚
+         * 恢复的，全都被标成"agent 工具写的"。来源可信度是本模块的核心承诺，
+         * 标错等于承诺失效。
+         */
+        source: ArtifactSource = ArtifactSource.TOOL_WRITE,
     ): RecordResult {
         val normalized = ArtifactPathPolicy.normalizeRelative(relPath)
             ?: throw IllegalArgumentException("unsafe artifact path: $relPath")
@@ -86,7 +94,7 @@ class ArtifactRepository(
                     sha256 = sha,
                     size = after.size.toLong(),
                     blobRef = if (state == ArtifactState.VERIFIED) blobs.refFor(sha) else null,
-                    capturedBy = ArtifactSource.TOOL_WRITE.wire,
+                    capturedBy = source.wire,
                     capturedAt = now,
                     state = state.wire,
                 )
@@ -110,11 +118,14 @@ class ArtifactRepository(
         size: Long,
         runId: String?,
         now: Long = System.currentTimeMillis(),
+        /** [P2-project-space-fix] 项目根下的产物要带 projectId，否则按项目筛不到。 */
+        projectId: String? = null,
+        rootKind: ArtifactRootKind = ArtifactRootKind.SESSION_WORKSPACE,
     ): RecordResult {
         val normalized = ArtifactPathPolicy.normalizeRelative(relPath)
             ?: throw IllegalArgumentException("unsafe artifact path: $relPath")
         val artifact = ensureArtifact(
-            sessionId, null, ArtifactRootKind.SESSION_WORKSPACE, normalized, sha256, size, runId, now,
+            sessionId, projectId, rootKind, normalized, sha256, size, runId, now,
         )
         val existing = dao.findVersionBySha(artifact.id, sha256)
         if (existing != null) {
@@ -238,6 +249,13 @@ class ArtifactRepository(
             )
         }
         for ((beforeEntry, afterEntry) in diff.modified) {
+            // [P1-artifacts-fix] 修改也要登记版本。原来这里只写变更行，
+            // 于是 shell 改过的文件在版本链里没有新版本 —— 用户看到
+            // "已修改"，点进去却回滚不到那一版。
+            val file = ArtifactPathPolicy.resolveWithin(root, afterEntry.relPath)
+            if (file != null) {
+                recordScanVersion(sessionId, projectId, rootKind, afterEntry, file, runId, now)
+            }
             dao.upsertChange(
                 ArtifactChangeEntity(
                     changeSetId = changeSet.id,
@@ -319,7 +337,20 @@ class ArtifactRepository(
     ): ArtifactEntity {
         val existing = dao.findArtifact(sessionId, relPath)
         if (existing != null) {
-            if (existing.deletedAt != null) {
+            // [P2-project-space-fix] 同一个 relPath 在"会话根"和"项目根"下是
+            // 两个不同的文件（项目根的相对路径以 projectId 开头，理论上不会撞，
+            // 但 managed_root 变了就必须更新，否则后续按根筛选会错）。
+            val storedKind = ArtifactRootKind.fromWire(existing.managedRoot)
+            if (storedKind != rootKind || existing.projectId != projectId) {
+                dao.updateArtifactRoot(
+                    id = existing.id,
+                    managedRoot = rootKind.wire,
+                    projectId = projectId,
+                    sha256 = sha,
+                    size = size,
+                    updatedAt = now,
+                )
+            } else if (existing.deletedAt != null) {
                 dao.updateArtifactHead(existing.id, sha, size, now, runId)
             }
             return existing

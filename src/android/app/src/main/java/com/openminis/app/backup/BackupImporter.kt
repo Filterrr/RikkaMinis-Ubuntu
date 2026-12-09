@@ -348,6 +348,23 @@ class BackupImporter(
             }
         }
 
+        // [P2-project-space-fix] Projects before sessions: a session row
+        // carries project_id, so the reference must resolve first. Restoring
+        // sessions first would leave every session pointing at a project that
+        // only appears later in the same run (and the UI reads immediately).
+        readJsonl(dataDir, "projects") { rec ->
+            val p = rec.obj ?: return@readJsonl
+            val id = p.str("id") ?: return@readJsonl
+            when (val d = BackupRecordMapper.project(p, db.projectDao().get(id))) {
+                is BackupRecordMapper.Decoded.Apply -> {
+                    db.projectDao().insert(d.entity)
+                    if (d.isNew) report.imported += 1 else report.updated += 1
+                }
+                is BackupRecordMapper.Decoded.Stale -> report.skipped += 1
+                BackupRecordMapper.Decoded.Unreadable -> Unit
+            }
+        }
+
         // Sessions before messages — a message row needs its parent to exist,
         // and the schema enforces it with a foreign key.
         val restoredSessionIds = mutableSetOf<String>()

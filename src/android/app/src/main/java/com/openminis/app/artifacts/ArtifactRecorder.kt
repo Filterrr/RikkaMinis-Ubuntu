@@ -39,9 +39,46 @@ object ArtifactRecorder {
     fun sessionWorkspaceRoot(context: Context, sessionId: String): File =
         File(context.filesDir, "minis-sessions/$sessionId/workspace")
 
+    /** 全局项目根目录（host）：`filesDir/minis-global/projects`。 */
+    fun globalProjectsRoot(context: Context): File =
+        File(context.filesDir, com.openminis.app.project.ProjectPolicy.GLOBAL_PROJECTS_SUBDIR)
+
+    /**
+     * [P2-project-space-fix] 把 host 文件换算成"受管根 + 相对路径"。
+     *
+     * 为什么需要这个：项目根是**全局**目录（跨会话共享），工具往
+     * `/var/minis/projects/<id>/x.md` 写的时候，文件不在会话 workspace 里。
+     * 原来只认会话根，于是项目里所有产物都被静默丢弃 —— 成果中心永远看不到
+     * 项目产出。
+     *
+     * 先试会话根，再试项目根；都不在返回 null（挂载目录/shared 不登记）。
+     */
+    fun locateManaged(context: Context, sessionId: String, hostFile: File): Located? {
+        relativeInSession(context, sessionId, hostFile)?.let {
+            return Located(ArtifactRootKind.SESSION_WORKSPACE, it)
+        }
+        val projectsRoot = try {
+            globalProjectsRoot(context).canonicalFile
+        } catch (e: Exception) {
+            return null
+        }
+        val fileCanonical = try {
+            hostFile.canonicalFile
+        } catch (e: Exception) {
+            return null
+        }
+        val prefix = projectsRoot.path + File.separator
+        if (!fileCanonical.path.startsWith(prefix)) return null
+        val rel = fileCanonical.path.removePrefix(prefix).replace(File.separatorChar, '/')
+        // 相对路径的第一段就是项目 id。
+        return Located(ArtifactRootKind.PROJECT_ROOT, rel)
+    }
+
+    /** [locateManaged] 的结果：受管根种类 + 相对路径。 */
+    data class Located(val rootKind: ArtifactRootKind, val relPath: String)
+
     /**
      * 把 host 文件换算成受管根内的相对路径；不在根内返回 null。
-     * `rootKind` 目前只支持 SESSION_WORKSPACE（项目根 P2 再接）。
      */
     fun relativeInSession(context: Context, sessionId: String, hostFile: File): String? {
         val root = sessionWorkspaceRoot(context, sessionId)
@@ -77,7 +114,8 @@ object ArtifactRecorder {
             try {
                 val host = PRootKernel.resolveSessionHostPath(sessionId, linuxPath, appContext)
                     ?: return@launch
-                val relPath = relativeInSession(appContext, sessionId, host) ?: return@launch
+                // [P2-project-space-fix] 会话根之外还要认全局项目根。
+                val located = locateManaged(appContext, sessionId, host) ?: return@launch
                 val dao = AppDatabase.getInstance(appContext).artifactDao()
                 val repo = ArtifactRepository(
                     dao,
@@ -85,9 +123,14 @@ object ArtifactRecorder {
                 )
                 repo.recordToolWrite(
                     sessionId = sessionId,
-                    projectId = null,
-                    rootKind = ArtifactRootKind.SESSION_WORKSPACE,
-                    relPath = relPath,
+                    // 项目根下的产物把第一段当 projectId（目录名就是 id）。
+                    projectId = if (located.rootKind == ArtifactRootKind.PROJECT_ROOT) {
+                        located.relPath.substringBefore('/')
+                    } else {
+                        null
+                    },
+                    rootKind = located.rootKind,
+                    relPath = located.relPath,
                     before = before,
                     after = after,
                     runId = runId,

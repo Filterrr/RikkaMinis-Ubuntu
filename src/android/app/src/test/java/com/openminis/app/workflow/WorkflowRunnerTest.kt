@@ -35,6 +35,7 @@ class WorkflowRunnerTest {
             step: WorkflowModel.Step,
             query: String,
             runId: String,
+            attemptNo: Int,
         ): StepExecutor.Result {
             calls += 1
             lastQuery = query
@@ -60,16 +61,9 @@ class WorkflowRunnerTest {
             executor = executor,
             readArtifact = { null },
             managedRoot = root,
-        ) { _ ->
+        ) { _, reader ->
             // 用真实引擎 + 真实文件系统，让 FAIL/ERROR 的区分是真的。
-            AcceptanceEngine.run(
-                checks,
-                root,
-                AcceptanceEngine.Reader { rel ->
-                    com.openminis.app.artifacts.ArtifactPathPolicy
-                        .resolveWithin(root, rel)?.takeIf { it.isFile }?.readBytes()
-                },
-            )
+            AcceptanceEngine.run(checks, root, reader)
         }
     }
 
@@ -86,14 +80,7 @@ class WorkflowRunnerTest {
             FakeExecutor(),
             { null },
             root,
-        ) { checks ->
-            AcceptanceEngine.run(
-                checks, root,
-                AcceptanceEngine.Reader { rel ->
-                    com.openminis.app.artifacts.ArtifactPathPolicy.resolveWithin(root, rel)?.takeIf { it.isFile }?.readBytes()
-                },
-            )
-        }
+        ) { checks, reader -> AcceptanceEngine.run(checks, root, reader) }
         val result = r.runStep(step, mapOf("x" to "7"), "run-1")
         assertEquals(WorkflowModel.RunState.SUCCEEDED, result.execution)
         assertEquals(WorkflowModel.AcceptanceState.PASS, result.acceptance)
@@ -112,14 +99,7 @@ class WorkflowRunnerTest {
             FakeExecutor(),
             { null },
             root,
-        ) { checks ->
-            AcceptanceEngine.run(
-                checks, root,
-                AcceptanceEngine.Reader { rel ->
-                    com.openminis.app.artifacts.ArtifactPathPolicy.resolveWithin(root, rel)?.takeIf { it.isFile }?.readBytes()
-                },
-            )
-        }
+        ) { checks, reader -> AcceptanceEngine.run(checks, root, reader) }
         val result = r.runStep(step, emptyMap(), "run-1")
         assertEquals("execution DID settle", WorkflowModel.RunState.SUCCEEDED, result.execution)
         assertEquals("but acceptance failed", WorkflowModel.AcceptanceState.FAIL, result.acceptance)
@@ -137,9 +117,7 @@ class WorkflowRunnerTest {
             FakeExecutor(),
             { null },
             root,
-        ) { checks ->
-            AcceptanceEngine.run(checks, root, AcceptanceEngine.Reader { null })
-        }
+        ) { checks, reader -> AcceptanceEngine.run(checks, root, reader) }
         val result = r.runStep(step, emptyMap(), "run-1")
         assertEquals(WorkflowModel.AcceptanceState.ERROR, result.acceptance)
     }
@@ -157,9 +135,9 @@ class WorkflowRunnerTest {
             FakeExecutor(settled = false, error = "budget exhausted"),
             { null },
             root,
-        ) { checks ->
+        ) { checks, reader ->
             checked = true
-            AcceptanceEngine.run(checks, root, AcceptanceEngine.Reader { null })
+            AcceptanceEngine.run(checks, root, reader)
         }
         val result = r.runStep(step, emptyMap(), "run-1")
         assertEquals(WorkflowModel.RunState.FAILED, result.execution)
@@ -177,7 +155,7 @@ class WorkflowRunnerTest {
             FakeExecutor(),
             { null },
             root,
-        ) { AcceptanceEngine.run(it, root, AcceptanceEngine.Reader { null }) }
+        ) { checks, reader -> AcceptanceEngine.run(checks, root, reader) }
         val result = r.runStep(step, emptyMap(), "run-1")
         assertEquals(WorkflowModel.RunState.SUCCEEDED, result.execution)
         assertEquals(WorkflowModel.AcceptanceState.NOT_RUN, result.acceptance)
@@ -193,7 +171,7 @@ class WorkflowRunnerTest {
             FakeExecutor(throwOnRun = true),
             { null },
             root,
-        ) { AcceptanceEngine.run(it, root, AcceptanceEngine.Reader { null }) }
+        ) { checks, reader -> AcceptanceEngine.run(checks, root, reader) }
         val result = r.runStep(step, emptyMap(), "run-1")
         assertEquals(WorkflowModel.RunState.FAILED, result.execution)
         assertEquals("executor blew up", result.error)
@@ -209,7 +187,7 @@ class WorkflowRunnerTest {
             executor,
             { null },
             root,
-        ) { AcceptanceEngine.run(it, root, AcceptanceEngine.Reader { null }) }
+        ) { checks, reader -> AcceptanceEngine.run(checks, root, reader) }
         r.runStep(step, mapOf("topic" to "rust", "depth" to "3"), "run-1")
         assertEquals("研究 rust 深度 3", executor.lastQuery)
     }
@@ -224,7 +202,7 @@ class WorkflowRunnerTest {
             executor,
             { null },
             root,
-        ) { AcceptanceEngine.run(it, root, AcceptanceEngine.Reader { null }) }
+        ) { checks, reader -> AcceptanceEngine.run(checks, root, reader) }
         val result = r.runStep(step, emptyMap(), "run-1")
         assertEquals(WorkflowModel.RunState.WAITING_USER, result.execution)
         assertEquals(0, executor.calls)
@@ -236,8 +214,8 @@ class WorkflowRunnerTest {
         val definition = WorkflowModel.Definition(
             listOf(WorkflowModel.Step("s1", "S1", "a"), WorkflowModel.Step("s2", "S2", "b")),
         )
-        val r = WorkflowRunner(definition, FakeExecutor(), { null }, root) {
-            AcceptanceEngine.run(it, root, AcceptanceEngine.Reader { null })
+        val r = WorkflowRunner(definition, FakeExecutor(), { null }, root) { checks, reader ->
+            AcceptanceEngine.run(checks, root, reader)
         }
         val blocked = r.next(
             listOf(

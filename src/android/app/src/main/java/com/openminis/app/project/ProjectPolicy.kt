@@ -21,6 +21,21 @@ object ProjectPolicy {
      */
     const val MAX_PROMPT_BYTES = 8 * 1024
 
+    /**
+     * [P2-project-space-fix] 项目根是**全局**目录，不是会话 workspace 的子目录。
+     *
+     * 原来的设计把项目根放在 `<session workspace>/projects/<id>`，而每个会话
+     * 的 workspace 是独立目录 —— 同一个项目在两个会话里指向两个不同物理目录，
+     * "项目固定绑定工作目录"这条根本不成立，跨会话看不到任何东西。
+     *
+     * 现在项目根落在 `<filesDir>/minis-global/projects/<id>`，并在 PRoot 里
+     * 挂成 `/var/minis/projects/<id>`，所有会话共享同一个物理目录。
+     */
+    const val GLOBAL_PROJECTS_SUBDIR = "minis-global/projects"
+
+    /** PRoot 里的项目根前缀。 */
+    const val PROJECT_LINUX_ROOT = "/var/minis/projects"
+
     /** 项目名：非空、去首尾空白后不超过上限、不含换行。 */
     fun normalizeName(raw: String): String? {
         val trimmed = raw.trim()
@@ -41,35 +56,57 @@ object ProjectPolicy {
     }
 
     /**
-     * 工作目录子路径。v1 只允许 `projects/<id>` 这种单层名字，**不接受**
-     * 调用方传任意路径：方案已定 v1 不新增 bind mount，项目根就是会话
-     * workspace 下的一个子目录，路径由 id 推导而不是由用户输入。
+     * 项目目录名（就是 id）。id 由 UUID 生成，这里再做一次白名单校验：
+     * 它会被拼进路径，出现点号或斜杠就意味着调用方在拼路径 —— 那正是越界
+     * 的起点。
      *
-     * 返回值是相对路径（`projects/<id>`），交给
-     * [com.openminis.app.artifacts.ArtifactPathPolicy] 复核。
+     * 返回值是**单段目录名**，不是 `projects/<id>`。跨会话共享的语义要求
+     * 目录直接挂在全局根下，多一层 `projects/` 只会让 PRoot 挂载点变复杂。
      */
     fun workspaceSubdir(projectId: String): String? {
         val cleaned = projectId.trim()
         if (cleaned.isEmpty()) return null
-        // id 只接受字母数字和短横线/下划线：它是目录名的一部分，出现点号或
-        // 斜杠就意味着调用方在拼路径 —— 这正是越界的起点。
         if (!cleaned.all { it.isLetterOrDigit() || it == '-' || it == '_' }) return null
         if (cleaned.length > 64) return null
-        return "projects/$cleaned"
+        return cleaned
     }
 
-    /** 项目根解析：会话 workspace 之内的 `projects/<id>`。 */
-    fun resolveProjectRoot(sessionWorkspace: File, projectId: String): File? {
+    /** 全局项目根（host File），不创建目录 —— 创建是显式动作。 */
+    fun projectRootDir(filesDir: File, projectId: String): File? {
         val subdir = workspaceSubdir(projectId) ?: return null
-        val base = try {
-            sessionWorkspace.canonicalFile
-        } catch (e: Exception) {
-            return null
-        }
+        return File(File(filesDir, GLOBAL_PROJECTS_SUBDIR), subdir)
+    }
+
+    /** PRoot 里看到的项目根路径，例如 `/var/minis/projects/<id>`。 */
+    fun projectLinuxPath(projectId: String): String? {
+        val subdir = workspaceSubdir(projectId) ?: return null
+        return "$PROJECT_LINUX_ROOT/$subdir"
+    }
+
+    /**
+     * 项目根解析：**必须已存在**才返回（路径策略逐段禁符号链接）。
+     *
+     * 和 [projectRootDir] 的区别：那个只拼路径，这个做安全复核。调用方
+     * 要读/写项目里的文件，一律走这个。
+     */
+    fun resolveProjectRoot(filesDir: File, projectId: String): File? {
+        val base = File(filesDir, GLOBAL_PROJECTS_SUBDIR)
+        val subdir = workspaceSubdir(projectId) ?: return null
+        return com.openminis.app.artifacts.ArtifactPathPolicy
+            .resolveDirectoryWithin(base, subdir)
+    }
+
+    /**
+     * 确保项目目录存在并返回它。**只**在明确需要落盘时调用
+     * （新建项目、第一次往项目里写东西）—— 列表页不该顺手建空目录。
+     */
+    fun ensureProjectRoot(filesDir: File, projectId: String): File? {
+        val dir = projectRootDir(filesDir, projectId) ?: return null
+        val base = File(filesDir, GLOBAL_PROJECTS_SUBDIR).also { it.mkdirs() }
         if (!base.isDirectory) return null
-        // 项目根是**目录**，用目录语义的解析器：文件语义的 resolveWithin
-        // 会把"最后一段是目录"判成不安全（那条判断是给回滚用的，不能放宽）。
-        return com.openminis.app.artifacts.ArtifactPathPolicy.resolveDirectoryWithin(base, subdir)
+        if (!dir.isDirectory && !dir.mkdirs()) return null
+        // 建完再走一次安全复核：确认没有人在中间放了个符号链接。
+        return resolveProjectRoot(filesDir, projectId)
     }
 
     /**
@@ -87,6 +124,7 @@ object ProjectPolicy {
         name: String,
         description: String?,
         memoryEnabled: Boolean,
+        projectId: String? = null,
     ): String? {
         val desc = description?.trim()
         val header = buildString {
@@ -98,6 +136,9 @@ object ProjectPolicy {
                 append("（本会话记忆已关闭）")
             }
             append("\n")
+            // [P2-project-space-fix] 告诉模型项目根在哪。不写这一行，模型
+            // 只会往当前会话 workspace 里写，同一项目的另一个会话看不见。
+            projectId?.let { id -> projectLinuxPath(id)?.let { append("工作目录：$it\n") } }
         }
         if (desc.isNullOrEmpty()) return header.trimEnd()
 

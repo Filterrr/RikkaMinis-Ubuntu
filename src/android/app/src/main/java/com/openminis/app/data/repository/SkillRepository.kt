@@ -300,7 +300,30 @@ class SkillRepository(private val context: Context) {
 
     // -- Session Overrides --
 
+    /**
+     * [P2-project-space-fix] 项目 Skills 白名单提供者。
+     *
+     * 为什么在这里接而不是在每个调用点：`isEnabledForSession` 是"这个
+     * skill 现在能不能用"的**唯一**出口（prompt 片段、slash 补全、子代理
+     * 名册、定时任务、工具闸门都走它）。在一处收口，白名单自动覆盖全部
+     * 路径；散在各处接线迟早漏一个，而漏的那个就是越权。
+     *
+     * 返回 null = 该项目不限；返回空集 = 一个都不许。
+     */
+    @Volatile
+    var projectSkillsAllow: ((sessionId: String) -> Set<String>?)? = null
+
     fun isEnabledForSession(skillId: String, sessionId: String): Boolean {
+        // 项目白名单优先于一切：项目明确收紧了能力，会话级开关不能反向放开。
+        val allow = try {
+            projectSkillsAllow?.invoke(sessionId)
+        } catch (e: Exception) {
+            // 白名单读失败时**保守拒绝**：不确定能不能用就当不能用。
+            Log.w(TAG, "project skills allow lookup failed: ${e.message}")
+            emptySet()
+        }
+        if (allow != null && skillId !in allow) return false
+
         val cursor = db.rawQuery(
             "SELECT is_enabled FROM session_skill_overrides WHERE session_id=? AND skill_id=?",
             arrayOf(sessionId, skillId)

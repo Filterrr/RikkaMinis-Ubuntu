@@ -168,11 +168,14 @@ for f in \
   artifacts/ArtifactMime.kt \
   project/ProjectSchema.kt \
   project/ProjectPolicy.kt \
+  project/ProjectSkillsAllow.kt \
   workflow/WorkflowSchema.kt \
   workflow/AcceptanceEngine.kt \
   workflow/WorkflowModel.kt \
   workflow/WorkflowCodec.kt \
   workflow/WorkflowRunner.kt \
+  workflow/WorkflowTemplateDeletion.kt \
+  workflow/SubagentStepExecutor.kt \
   ; do
   if [ -f "$SRC/$f" ]; then PROD="$PROD $SRC/$f"; fi
 done
