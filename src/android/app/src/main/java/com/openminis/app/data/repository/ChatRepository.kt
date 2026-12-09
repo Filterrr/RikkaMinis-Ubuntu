@@ -35,6 +35,8 @@ class ChatRepository(
     // [T-session-search-fts] FTS 索引 DAO。Null 时搜索自动退回旧的 LIKE
     // 实现——legacy 单测和只构造 ChatDao 的调用方不需要改。
     private val searchDao: MessageSearchDao? = null,
+    // [P0-artifacts] 成果库 DAO。Null 时删除会话跳过成果清理（老单测兼容）。
+    private val artifactDao: ArtifactDao? = null,
 ) {
 
     /**
@@ -279,6 +281,14 @@ class ChatRepository(
         for (sessionId in subtree) {
             dao.deleteMessages(sessionId)
             dao.deleteSession(sessionId)
+            // [P0-artifacts] 会话没了，它的成果行也必须跟着走：留着的行会
+            // 指向一个已删除的 session，成果中心按会话筛选时永远查不到它，
+            // 但存储统计/版本链又还在。blob 按内容寻址，别的会话可能还在用，
+            // 所以只删元数据，不做 blob 回收（回收是独立的孤儿清理任务）。
+            artifactDao?.deleteChangesForSession(sessionId)
+            artifactDao?.deleteChangeSetsForSession(sessionId)
+            artifactDao?.deleteVersionsForSession(sessionId)
+            artifactDao?.deleteArtifactsForSession(sessionId)
             sessionFiles?.deleteSessionFiles(sessionId)
         }
         if (sessionFiles == null) {

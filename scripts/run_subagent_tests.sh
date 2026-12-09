@@ -49,11 +49,16 @@ SER=$(jar1 'kotlinx-serialization-core-jvm-*.jar')
 SERJ=$(jar1 'kotlinx-serialization-json-jvm-*.jar')
 JUNIT=$(jar1 'junit-4.13.2.jar')
 HAM=$(jar1 'hamcrest-core-1.3.jar')
+# [P0-artifacts] sqlite-jdbc 是 build.gradle.kts 里的 testImplementation；
+# 本地 harness 必须带上它，否则 ArtifactMigrationTest 在真 SQLite 上跑的
+# 断言会变成 ClassNotFoundException —— 看着像测试写错，其实是 classpath 缺。
+SQLITE=$(jar1 'sqlite-jdbc-*.jar')
+SLF4J=$(jar1 'slf4j-api-*.jar')
 
 ANDROID=$(rg --files -uuu /opt/android-sdk /root/.gradle/caches -g 'android.jar' 2>/dev/null | sort -V | tail -1)
 if [ -z "$ANDROID" ]; then echo "android.jar not found" >&2; exit 1; fi
 
-CP="$JSON:$COR:$SER:$SERJ:$JUNIT:$HAM:$ANDROID:/tmp/kotlinc/lib/kotlin-stdlib.jar:/tmp/kotlinc/lib/kotlin-stdlib-jdk8.jar:/tmp/kotlinc/lib/kotlin-stdlib-jdk7.jar"
+CP="$JSON:$COR:$SER:$SERJ:$JUNIT:$HAM:$SQLITE:$SLF4J:$ANDROID:/tmp/kotlinc/lib/kotlin-stdlib.jar:/tmp/kotlinc/lib/kotlin-stdlib-jdk8.jar:/tmp/kotlinc/lib/kotlin-stdlib-jdk7.jar"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -152,6 +157,15 @@ for f in \
   tools/SubagentPartialRecovery.kt \
   notification/NotificationDecisionRouter.kt \
   notification/NotificationCuePolicy.kt \
+  artifacts/ArtifactSchema.kt \
+  artifacts/ArtifactModels.kt \
+  artifacts/ArtifactPathPolicy.kt \
+  artifacts/ArtifactBlobStore.kt \
+  artifacts/ArtifactTreeScan.kt \
+  artifacts/VersionDiff.kt \
+  artifacts/SelectiveRollback.kt \
+  artifacts/EditDraftPolicy.kt \
+  artifacts/ArtifactMime.kt \
   ; do
   if [ -f "$SRC/$f" ]; then PROD="$PROD $SRC/$f"; fi
 done

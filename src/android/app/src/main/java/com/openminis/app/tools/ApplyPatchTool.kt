@@ -1,6 +1,7 @@
 package com.openminis.app.tools
 
 import android.content.Context
+import com.openminis.app.artifacts.ArtifactRecorder
 import com.openminis.app.data.model.AgentToolDefinition
 import com.openminis.app.data.model.AgentToolParam
 import com.openminis.app.data.model.AgentToolSchema
@@ -74,6 +75,15 @@ object ApplyPatchTool {
             }
             val dryRun = args.optBoolean("dry_run", false)
             val result = if (dryRun) null else FileTransactions.commit(changes)
+            // [P0-artifacts] A 级来源：每个 patch 目标在 commit 成功后单独登记。
+            // dry-run 一个都不登记 —— 没写盘的"成果"是假成果。
+            if (!dryRun) {
+                changes.forEachIndexed { index, change ->
+                    ArtifactRecorder.recordToolWrite(
+                        context, sessionId, patches[index].path, change.before, change.after,
+                    )
+                }
+            }
             val summary = applied.joinToString("\n") {
                 "  ${it.path}: +${it.added} -${it.removed}" + if (dryRun) " (dry run, not written)" else ""
             }
