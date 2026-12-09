@@ -98,6 +98,49 @@ class ArtifactRepository(
     }
 
     /**
+     * C 级：扫描发现的一条路径。与 [recordRegisteredPath] 的区别是调用方
+     * 已经算好哈希（扫描时算过一次，不重复读），并把"新增/修改"统一当
+     * 一次内容快照登记。状态仍是 UNVERIFIED —— 我们没看到写入动作本身。
+     */
+    suspend fun recordScannedPath(
+        sessionId: String,
+        relPath: String,
+        file: File,
+        sha256: String,
+        size: Long,
+        runId: String?,
+        now: Long = System.currentTimeMillis(),
+    ): RecordResult {
+        val normalized = ArtifactPathPolicy.normalizeRelative(relPath)
+            ?: throw IllegalArgumentException("unsafe artifact path: $relPath")
+        val artifact = ensureArtifact(
+            sessionId, null, ArtifactRootKind.SESSION_WORKSPACE, normalized, sha256, size, runId, now,
+        )
+        val existing = dao.findVersionBySha(artifact.id, sha256)
+        if (existing != null) {
+            return RecordResult(artifact, existing, reused = true, degradedState = null)
+        }
+        val head = dao.headVersion(artifact.id)
+        val outcome = runCatching { blobs.storeFile(file) }.getOrNull()
+        val stored = outcome is ArtifactBlobStore.Outcome.Stored || outcome is ArtifactBlobStore.Outcome.Duplicate
+        val version = ArtifactVersionEntity(
+            id = UUID.randomUUID().toString(),
+            artifactId = artifact.id,
+            seq = (head?.seq ?: 0) + 1,
+            parentVersionId = head?.id,
+            sha256 = sha256,
+            size = size,
+            blobRef = if (stored) blobs.refFor(sha256) else null,
+            capturedBy = ArtifactSource.SCAN_DIFF.wire,
+            capturedAt = now,
+            state = if (stored) ArtifactState.UNVERIFIED.wire else ArtifactState.EXPIRED.wire,
+        )
+        dao.insertVersion(version)
+        dao.updateArtifactHead(artifact.id, sha256, size, now, runId)
+        return RecordResult(artifact, version, reused = false, degradedState = if (stored) null else ArtifactState.EXPIRED)
+    }
+
+    /**
      * B 级：子代理登记的路径。只确认"文件存在 + 内容哈希"，**不**声称
      * 是本次运行产生的；captured_by 明确写 SUBAGENT_REGISTER。
      */

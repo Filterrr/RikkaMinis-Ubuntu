@@ -1192,6 +1192,7 @@
     <string name="session_search_result_count">%1$d 条命中</string>
     <string name="chat_menu_agent_traces">智能体追踪</string>
     <string name="trace_title">智能体追踪</string>
+    <string name="chat_menu_artifacts">成果</string>
     <string name="trace_detail_title">追踪详情</string>
     <string name="trace_empty">此会话暂无追踪记录</string>
     <string name="trace_empty_hint">智能体每次执行都会写入一条追踪记录。先发一条消息再回来查看。</string>
@@ -1215,6 +1216,31 @@
     <string name="trace_meta_size">大小</string>
     <string name="trace_meta_file">文件</string>
     <string name="trace_stop_reason">停止原因</string>
+
+    <!-- [P1-artifact-center] 成果中心：列表 / 版本 / diff / 回滚。 -->
+    <string name="artifacts_title">成果</string>
+    <string name="artifacts_scan">扫描工作区</string>
+    <string name="artifacts_scan_summary">扫描结果：新增 %1$d，修改 %2$d，删除 %3$d</string>
+    <string name="artifacts_scan_partial">扫描被预算截断——这份清单不是全部。</string>
+    <string name="artifacts_empty">此会话还没有成果记录</string>
+    <string name="artifacts_empty_hint">文件工具写入的文件会自动出现在这里。点右上角扫描按钮，可把 shell 命令写出的文件也补进来。</string>
+    <string name="artifacts_load_failed">无法读取成果索引</string>
+    <string name="artifacts_versions_count">%d 个版本</string>
+    <string name="artifacts_state_verified">已验证</string>
+    <string name="artifacts_state_unverified">未验证</string>
+    <string name="artifacts_state_partial">部分</string>
+    <string name="artifacts_state_expired">已过期</string>
+    <string name="artifacts_versions_title">版本</string>
+    <string name="artifacts_versions_empty">该成果还没有版本记录</string>
+    <string name="artifacts_version_head_suffix"> · 当前</string>
+    <string name="artifacts_version_unavailable">内容未入库，无法恢复</string>
+    <string name="artifacts_diff_title">差异 %1$s → %2$s</string>
+    <string name="artifacts_diff_binary">二进制文件：只比较大小和哈希。</string>
+    <string name="artifacts_diff_clipped">另有 %d 行未显示</string>
+    <string name="artifacts_rollback_action">恢复到此版本</string>
+    <string name="artifacts_rollback_title">恢复旧版本？</string>
+    <string name="artifacts_rollback_body">文件将被 v%d 的内容覆盖，当前内容仍保留在版本链里。执行前必须先停掉正在写入的任务。</string>
+    <string name="artifacts_rollback_confirm">恢复</string>
     <!-- T-selection-add-to-input — 长按选择菜单"添加到输入框"动作 -->
     <string name="selection_add_to_chat_input">添加到输入框</string>
     <string name="selection_quote">引用</string>

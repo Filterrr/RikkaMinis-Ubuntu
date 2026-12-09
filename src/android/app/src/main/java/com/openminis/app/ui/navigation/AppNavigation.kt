@@ -51,6 +51,10 @@ import com.openminis.app.ui.sandbox.FileBrowserViewModel
 import com.openminis.app.ui.trace.TraceDetailScreen
 import com.openminis.app.ui.trace.TraceListScreen
 import com.openminis.app.ui.trace.TraceViewModel
+import com.openminis.app.ui.artifacts.ArtifactVersionsScreen
+import com.openminis.app.ui.artifacts.ArtifactVersionsViewModel
+import com.openminis.app.ui.artifacts.ArtifactsScreen
+import com.openminis.app.ui.artifacts.ArtifactsViewModel
 import com.openminis.app.ui.sandbox.FileItem
 import com.openminis.app.ui.sandbox.FilePreviewScreen
 import com.openminis.app.ui.sandbox.RootfsManagementScreen
@@ -200,6 +204,15 @@ object Routes {
     /** [T-android-trace-viewer] Agent traces for one session (list → detail). */
     const val AGENT_TRACES = "agent_traces/{sessionId}"
     fun agentTraces(sessionId: String) = "agent_traces/$sessionId"
+
+    /** [P1-artifact-center] 本会话成果清单（list → versions/diff）。 */
+    const val ARTIFACTS = "artifacts/{sessionId}"
+    fun artifacts(sessionId: String) = "artifacts/$sessionId"
+
+    /** [P1-artifact-center] 单个成果的版本链 / diff / 回滚。 */
+    const val ARTIFACT_VERSIONS = "artifact_versions/{sessionId}/{artifactId}"
+    fun artifactVersions(sessionId: String, artifactId: String) =
+        "artifact_versions/$sessionId/$artifactId"
 
     /** [T-android-trace-viewer] One trace file's detail. */
     const val TRACE_DETAIL = "trace_detail/{sessionId}/{traceId}"
@@ -693,6 +706,10 @@ fun AppNavigation(
                 // [T-android-trace-viewer] Agent traces for this chat.
                 onOpenAgentTraces = {
                     navController.safeNavigate(Routes.agentTraces(sessionId))
+                },
+                // [P1-artifact-center] 本会话成果。
+                onOpenArtifacts = {
+                    navController.safeNavigate(Routes.artifacts(sessionId))
                 },
                 onPreviewAttachment = { item ->
                     FilePreviewHolder.currentItem = item
@@ -1296,6 +1313,46 @@ fun AppNavigation(
                 onOpenTrace = { traceId ->
                     navController.safeNavigate(Routes.traceDetail(sessionId, traceId))
                 },
+            )
+        }
+
+        // [P1-artifact-center] 本会话成果清单。数据来自 artifacts 底座，
+        // 不是现场扫目录：列表只读 DB，扫描是用户显式点的动作。
+        composable(
+            route = Routes.ARTIFACTS,
+            arguments = listOf(navArgument("sessionId") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val sessionId = backStackEntry.arguments?.getString("sessionId") ?: return@composable
+            val vm = remember(sessionId) {
+                ArtifactsViewModel(context.applicationContext, sessionId)
+            }
+            ArtifactsScreen(
+                viewModel = vm,
+                onBack = { navController.safePopBackStack() },
+                onOpenArtifact = { artifactId ->
+                    navController.safeNavigate(Routes.artifactVersions(sessionId, artifactId))
+                },
+            )
+        }
+
+        // [P1-artifact-center] 版本链 + diff + 回滚。
+        composable(
+            route = Routes.ARTIFACT_VERSIONS,
+            arguments = listOf(
+                navArgument("sessionId") { type = NavType.StringType },
+                navArgument("artifactId") { type = NavType.StringType },
+            ),
+        ) { backStackEntry ->
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val sessionId = backStackEntry.arguments?.getString("sessionId") ?: return@composable
+            val artifactId = backStackEntry.arguments?.getString("artifactId") ?: return@composable
+            val vm = remember(sessionId, artifactId) {
+                ArtifactVersionsViewModel(context.applicationContext, sessionId, artifactId)
+            }
+            ArtifactVersionsScreen(
+                viewModel = vm,
+                onBack = { navController.safePopBackStack() },
             )
         }
 

@@ -1356,6 +1356,7 @@
     <string name="session_search_role_assistant">Assistant</string>
     <string name="session_search_result_count">%1$d matches</string>
     <string name="chat_menu_agent_traces">Agent traces</string>
+    <string name="chat_menu_artifacts">Artifacts</string>
     <string name="trace_title">Agent Traces</string>
     <string name="trace_detail_title">Trace Detail</string>
     <string name="trace_empty">No traces for this chat yet</string>
@@ -1383,6 +1384,32 @@
          之前这个字段被 fromRaw 丢掉、界面上也没有位置，用户看到的永远只有
          terminal_reason，而那条路径会把"预算耗尽"谎报成"所有模型都失败"。 -->
     <string name="trace_stop_reason">why it stopped</string>
+
+    <!-- [P1-artifact-center] 成果中心：列表 / 版本 / diff / 回滚。
+         状态词直接写"已验证/未验证/部分/已过期"，不许用模糊的"可用"。 -->
+    <string name="artifacts_title">Artifacts</string>
+    <string name="artifacts_scan">Scan workspace</string>
+    <string name="artifacts_scan_summary">Scan: +%1$d ~%2$d -%3$d</string>
+    <string name="artifacts_scan_partial">Scan was cut short — this list is NOT the whole picture.</string>
+    <string name="artifacts_empty">No artifacts recorded for this chat yet</string>
+    <string name="artifacts_empty_hint">Files written by the file tools show up here automatically. Tap the scan button to also pick up files written by shell commands.</string>
+    <string name="artifacts_load_failed">Couldn\'t read the artifact index</string>
+    <string name="artifacts_versions_count">%d version(s)</string>
+    <string name="artifacts_state_verified">Verified</string>
+    <string name="artifacts_state_unverified">Unverified</string>
+    <string name="artifacts_state_partial">Partial</string>
+    <string name="artifacts_state_expired">Expired</string>
+    <string name="artifacts_versions_title">Versions</string>
+    <string name="artifacts_versions_empty">No versions recorded for this artifact</string>
+    <string name="artifacts_version_head_suffix"> · current</string>
+    <string name="artifacts_version_unavailable">content not stored — cannot restore</string>
+    <string name="artifacts_diff_title">Diff %1$s → %2$s</string>
+    <string name="artifacts_diff_binary">Binary file: only size and hash are compared.</string>
+    <string name="artifacts_diff_clipped">%d more line(s) not shown</string>
+    <string name="artifacts_rollback_action">Restore this version</string>
+    <string name="artifacts_rollback_title">Restore older version?</string>
+    <string name="artifacts_rollback_body">The file will be overwritten with the content of v%d. The current content stays in the version chain. Active writers must be stopped first.</string>
+    <string name="artifacts_rollback_confirm">Restore</string>
 
     <!-- T-selection-add-to-input — long-press text selection menu action -->
     <string name="selection_add_to_chat_input">Add to Chat Input</string>

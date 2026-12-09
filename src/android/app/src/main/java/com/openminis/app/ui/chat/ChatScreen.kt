@@ -497,6 +497,8 @@ fun ChatScreen(
     onBrowseChatFiles: () -> Unit = {},
     /** [T-android-trace-viewer] Open the agent-trace list for this session. */
     onOpenAgentTraces: () -> Unit = {},
+    /** [P1-artifact-center] 本会话成果清单（版本 diff / 单文件回滚在下一级页）。 */
+    onOpenArtifacts: () -> Unit = {},
     /** T150: open FilePreviewScreen for a non-image attachment in a user bubble. */
     onPreviewAttachment: (com.openminis.app.ui.sandbox.FileItem) -> Unit = {},
     /** [T-android-modelpicker-group-edit] Navigate to the Model Groups
@@ -808,6 +810,7 @@ fun ChatScreen(
             ChatMenuPrefs.BROWSER -> viewModel.toggleBrowserSheet()
             ChatMenuPrefs.CHAT_FILES -> onBrowseChatFiles()
             ChatMenuPrefs.AGENT_TRACES -> onOpenAgentTraces()
+            ChatMenuPrefs.ARTIFACTS -> onOpenArtifacts()
             ChatMenuPrefs.COMPACT -> viewModel.runCompactNow()
             ChatMenuPrefs.THINKING -> viewModel.toggleThinking()
             ChatMenuPrefs.SESSION_SKILLS -> showSkillsSheet = true
@@ -2601,6 +2604,21 @@ fun ChatScreen(
                                                 },
                                                 leadingIcon = {
                                                     Icon(Icons.Outlined.Timeline, contentDescription = null)
+                                                },
+                                            )
+                                        }
+                                        ChatMenuPrefs.ARTIFACTS -> {
+                                            // [P1-artifact-center] 本会话的成果、版本
+                                            // diff 与单文件回滚。入口和 trace 并列，
+                                            // 因为回答的是同一种问题："这次跑出了什么"。
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.chat_menu_artifacts)) },
+                                                onClick = {
+                                                    showChatMenu = false
+                                                    dispatchChatAction(ChatMenuPrefs.ARTIFACTS)
+                                                },
+                                                leadingIcon = {
+                                                    Icon(Icons.Outlined.Inventory2, contentDescription = null)
                                                 },
                                             )
                                         }

@@ -57,6 +57,8 @@ object ChatActionCatalog {
         // [T-android-trace-viewer] Read side of the agent traces the runtime
         // writes each run — the "why did this run fail?" screen.
         ChatActionSpec(ChatMenuPrefs.AGENT_TRACES, R.string.chat_menu_agent_traces, Icons.Outlined.Timeline, true, false),
+        // [P1-artifact-center] 本会话成果 + 版本 diff + 单文件回滚。
+        ChatActionSpec(ChatMenuPrefs.ARTIFACTS, R.string.chat_menu_artifacts, Icons.Outlined.Inventory2, true, false),
         // [T-session-search] Search the whole persisted transcript of this
         // session (not just the loaded window) and jump to a hit.
         ChatActionSpec(ChatMenuPrefs.SEARCH_SESSION, R.string.chat_menu_search_session, Icons.Outlined.Search, true, false),

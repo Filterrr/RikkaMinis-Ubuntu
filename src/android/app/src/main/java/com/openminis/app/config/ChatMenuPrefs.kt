@@ -52,6 +52,12 @@ object ChatMenuPrefs {
      * and a hit jumps straight to that message via focusMessageId.
      */
     const val SEARCH_SESSION = "menu_search_session"
+    /**
+     * [P1-artifact-center] 本会话的成果清单（文件/报告/代码 + 版本 + 单文件
+     * 回滚）。追加在池尾，理由同 AGENT_TRACES：旧持久化顺序缺这个 key 时
+     * 会追加到末尾，不会打乱用户已排好的菜单。
+     */
+    const val ARTIFACTS = "menu_artifacts"
     const val EXPORT = "menu_export"
     const val SLASH_COMMANDS = "menu_slash_commands"
     const val SESSION_SKILLS = "menu_session_skills"
@@ -84,6 +90,8 @@ object ChatMenuPrefs {
         // a persisted order written before this key existed hydrates by
         // appending what it is missing, so nobody's arrangement shifts.
         SEARCH_SESSION,
+        // [P1-artifact-center] Same append-only rule.
+        ARTIFACTS,
     )
 
     /** The full action pool: menu entries first (default order), then the two
