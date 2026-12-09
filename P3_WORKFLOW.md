@@ -161,3 +161,60 @@ dex 里 `AcceptanceEngine` 的**全部字面量都查不到**
 这个坑已经是第三次了（P0 的扫描层、P1 之前的 diff/回滚层、现在的验收器）。
 规律很清楚：**没有 UI 入口的业务层，R8 一律连字符串裁掉**。以后每批都要在
 交付前跑一次 dex 字符串核对，不能只看 CI。
+
+---
+
+## 12. P4 交付（同分支，commit 8ecfaaa / ad4301b）
+
+**P4 第一件事就是把 P3 的验收链接活。** 交付验证（CI 48254488389 @ ad4301b）：
+上一轮 dex 里全 missing 的 AcceptanceEngine 字面量，这次**全部 FOUND**：
+
+```
+"missing file: "            FOUND
+"digest matches"            FOUND
+"unknown check kind"        FOUND
+"invalid JSON"              FOUND
+"quoted CSV headers…"       FOUND
+"sha256_equals needs a path" FOUND
+"unsafe path: "             FOUND
+"could not locate the sub-agent run…" FOUND
+"sub-agent did not finish"  FOUND
+```
+
+### 接通结构（不复制装配）
+```
+WorkflowRunScreen「执行这一步」
+  → WorkflowRunViewModel.advanceOneStep()
+      → WorkflowRunner.runStep()
+          → StepExecutor (SubagentStepExecutor)
+              → ChatSubagentRunsHolder.workflowStepRunner
+                  → ChatViewModel.subagentRunner.executeSpawnAgent()
+          → AcceptanceEngine.run()   ← 现在真的会跑
+      → dao.insertAttempt / insertResult / updateRun
+```
+
+### 执行器的完成判定
+不看 `executeSpawnAgent` 的返回值（那只说明工具调用没抛异常），回读 registry
+的最终 `RunStatus`；只有 `SUCCESS` 才算 settled。守卫测试钉：`settled = true`
+出现次数必须等于 `RunStatus.SUCCESS ->` 分支数。
+
+### 编辑画布
+- 二进制 / 超 512KB 拒绝编辑（只预览）——给一个能打开再覆盖原文件的空编辑器是最坏的
+- 草稿带 base_sha256；保存前**两次**复核（决策时 + 落盘前）
+- 临时文件 + rename；成功后登记新版本，历史不覆盖
+
+产物验证（arsc + dex 字节匹配）：`artifacts_edit_title/dirty/action`、
+`workflow_run_next_step` 及中文「编辑文本 / 执行这一步 / 有未保存的改动」全部 FOUND；
+dex 里 `.minis-edit-`、`保存前复核`、`没有改动`、`已保存（新版本已登记）` 均 FOUND。
+
+### 踩过的坑（P4 新增）
+1. **`coroutineScope` 声明在使用点之后**。CI 报 `Unresolved reference`。Kotlin
+   局部 val 必须先声明后使用 —— 我把它插在 SideEffect 里，而声明在 150 行之后。
+2. **漏 import `ArtifactPathPolicy`**，后接两条 `Cannot infer type` / `isFile`
+   是连锁。本地 harness 只编 workflow/ 纯逻辑，Android 层只能靠 CI 抓。
+3. **`strings -a` 默认不认 MUTF-8 中文**。查中文文案用 `strings` 会误判 missing，
+   要么用 `resources.arsc`（文案真的在那），要么直接在 dex 字节里 `in` 匹配。
+   这次差点把"编辑画布没进包"当成结论。
+
+APK `RikkaMinis-p0-p4-ad4301b.apk`，68,878,874 B，
+SHA256 `653eda7a…c80c`，证书 `12242bd0…fbb`。分支 15 commits。
