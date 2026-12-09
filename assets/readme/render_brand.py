@@ -33,12 +33,12 @@ def render(dark):
         for y in range(36, 440, 48):
             d.ellipse((x, y, x + 2, y + 2), fill=line)
     d.line((1050, 48, 1050, 430), fill=line, width=1)
-    d.text((92, 51), 'ANDROID  /  UBUNTU  /  PERSONAL AI', font=font(19, True), fill=accent)
+    d.text((92, 51), 'ANDROID  /  DEBIAN  /  PERSONAL AI', font=font(19, True), fill=accent)
     d.text((88, 90), 'RikkaMinis', font=font(79, True), fill=ink)
     d.text((92, 203), 'Your AI. A real workspace.', font=font(39), fill=ink)
     d.text((94, 272), 'Models · Linux tools · Browser · Sub-agents', font=font(24), fill=mute)
     x = 94
-    for label in ('Ubuntu 24.04', 'Android 8.0+', 'Bring your own model'):
+    for label in ('Debian 13', 'Android 8.0+', 'Bring your own model'):
         face = font(18, True)
         w = int(d.textlength(label, font=face)) + 36
         d.rounded_rectangle((x, 356, x + w, 401), radius=15, fill=card, outline=line, width=1)

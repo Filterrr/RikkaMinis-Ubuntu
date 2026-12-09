@@ -40,9 +40,20 @@ MAIN_DIR="$REPO_ROOT/src/android/app/src/main"
 JNI_DIR="$MAIN_DIR/jniLibs/arm64-v8a"
 ASSETS_DIR="$MAIN_DIR/assets"
 
-# The exact set this fork vendors. Keep in sync with build.gradle.kts.
-# proot (libproot.so, libproot-loader*.so, assets/proot-aarch64) is NOT here:
-# it is built from source via deps/build_proot.sh, not extracted.
+# The exact set this fork vendors, copied out of an upstream release APK.
+# Keep in sync with build.gradle.kts.
+#
+# EMPTY ON PURPOSE: this list used to hold `ubuntu-base.tar.gz`, the rootfs the
+# upstream release APK ships in `assets/`. Upstream only ever publishes an
+# *Ubuntu* rootfs, and this fork now runs **Debian 13 (trixie)**, so no rootfs
+# can be synced from upstream any more. `assets/debian-base.tar.gz` is generated
+# locally by scripts/prepare_android_sandbox.sh (fetched from the official
+# `library/debian:trixie-slim` arm64 layer blob, post-processed and re-gzipped),
+# and the offline packages under `assets/deb-offline/` are downloaded by hand
+# from Debian mirrors. Leave this empty unless upstream starts shipping an asset
+# that is distribution-independent.
+# proot (libproot.so, libproot-loader*.so, assets/proot-aarch64) is NOT here
+# either: it is built from source via deps/build_proot.sh, not extracted.
 JNI_LIBS="
 libandroidx.graphics.path.so
 libc++_shared.so
@@ -51,9 +62,7 @@ libjieba_jni.so
 libminis_crash_handler.so
 libpty_bridge.so
 "
-ASSET_FILES="
-ubuntu-base.tar.gz
-"
+ASSET_FILES=""
 
 auth_header() {
   if [ -n "${GITHUB_TOKEN:-}" ]; then

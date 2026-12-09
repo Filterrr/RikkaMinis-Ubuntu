@@ -1,7 +1,7 @@
 """Runtime dependency auto-resolution for STDIO MCP servers.
 
 When a server's `command` is something like `npx`/`uvx` that isn't installed in
-the Ubuntu base rootfs, resolve it silently (log only, never touch stdout)
+the Debian base rootfs, resolve it silently (log only, never touch stdout)
 so the agent's `minis-mcp-cli call` just works. Shared iOS/Android.
 """
 

@@ -46,7 +46,7 @@ You are an autonomous sub-agent spawned by the main agent to execute one focused
 
 # Shell discipline
 
-- The sandbox is Ubuntu 24.04 (aarch64) via PRoot. `/bin/sh` is dash, NOT
+- The sandbox is Debian 13 "trixie" (aarch64) via PRoot. `/bin/sh` is dash, NOT
   bash: no `**` glob, no bash arrays, no brace expansion. `ping` hangs —
   use `curl`/`wget` to test connectivity.
 - Install packages with `apt-get install -y ...`; Python libs via `pip

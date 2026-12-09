@@ -11,7 +11,7 @@
 
 Bring your own models. Put Ubuntu, a browser, sub-agents and device tools in the same conversation.
 
-[![Android](https://img.shields.io/badge/Android-8.0%2B%20%7C%20arm64--v8a-2E7A82?style=flat-square&logo=android&logoColor=white)](#quick-start) [![Build](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/workflows/build-apk.yml/badge.svg?branch=main)](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/workflows/build-apk.yml) [![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04-E95420?style=flat-square&logo=ubuntu&logoColor=white)](#why-the-ubuntu-edition) [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-16343F?style=flat-square)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-8.0%2B%20%7C%20arm64--v8a-2E7A82?style=flat-square&logo=android&logoColor=white)](#quick-start) [![Build](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/workflows/build-apk.yml/badge.svg?branch=main)](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/workflows/build-apk.yml) [![Debian](https://img.shields.io/badge/Debian-13%20trixie-A81D33?style=flat-square&logo=debian&logoColor=white)](#why-the-debian-edition) [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-16343F?style=flat-square)](LICENSE)
 
 **[Download APK](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest)** · [UI preview](#ui-preview) · [Quick start](#quick-start) · [Build guide](BUILDING.md) · [Report an issue](https://github.com/Filterrr/RikkaMinis-Ubuntu/issues)
 
@@ -90,7 +90,7 @@ Go to **[Releases](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/an
 
 - **OS:** Android **8.0+** (API 26).
 - **Architecture:** **arm64-v8a** only; no 32-bit or x86 APK.
-- **Storage:** Leave room for the bundled Ubuntu rootfs to unpack and for additional tools.
+- **Storage:** Leave room for the bundled Debian rootfs to unpack and for additional tools.
 
 `android-latest` is the **latest successfully published build**, not necessarily the newest source commit. README and image-only changes do not trigger an APK build.
 
@@ -118,13 +118,13 @@ If the release asset provides a SHA-256 digest, verify that too. The certificate
 
 </details>
 
-## Why the Ubuntu edition?
+## Why the Debian edition?
 
-The tool environment uses **Ubuntu Base 24.04 + PRoot**, managed separately from the Android app. This is user-space Linux, not a virtual machine, full system boot or host root access.
+The tool environment uses **Debian 13 (trixie) + PRoot**, managed separately from the Android app. This is user-space Linux, not a virtual machine, full system boot or host root access.
 
 - **Familiar packages:** `apt` / `dpkg` and common glibc-based tooling.
 - **Mirror recovery:** `minis-mirror` probes and switches mirrors, with fallback on failures.
-- **Environment maintenance:** The bundled `ubuntu-companion` skill helps check tools, mirrors, time zone and networking.
+- **Environment maintenance:** The bundled `debian-companion` skill helps check tools, mirrors, time zone and networking.
 - **Package recovery after rebuilds:** Tracks apt / pip installation intent and attempts restoration; it is not a version-pinned system snapshot.
 - **An integrated terminal:** Uses Termux's `terminal-view` rendering engine without requiring the Termux app.
 
@@ -164,7 +164,7 @@ cd RikkaMinis-Ubuntu
 ```text
 src/android/       Kotlin / Jetpack Compose Android app
   app/src/main/
-    assets/        Ubuntu rootfs, bundled skills and resources
+    assets/        Debian rootfs, bundled skills and resources
     jniLibs/       Native helpers and build outputs
 src/shared/        Resources and rules shared with upstream
 deps/              PRoot, rclone and native build scripts
@@ -186,7 +186,7 @@ This is a personal fork, primarily for self-use, without a promised maintenance 
 - **[OpenMinis](https://github.com/OpenMinis/OpenMinis):** Agent engine and codebase.
 - **[RikkaMinis](https://github.com/logicflow-GYW/RikkaMinis):** The fork this edition builds upon.
 - **[RikkaHub](https://github.com/rikkahub/rikkahub):** Chat interface and interaction inspiration.
-- **[PRoot](https://github.com/OpenMinis/proot)**, [Ubuntu Base](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/) and [Termux terminal-view](https://github.com/termux/termux-app): Tool environment and terminal foundations.
+- **[PRoot](https://github.com/OpenMinis/proot)**, [Debian 13 base rootfs](https://hub.docker.com/_/debian) and [Termux terminal-view](https://github.com/termux/termux-app): Tool environment and terminal foundations.
 
 Released under **[GNU GPL v3.0](LICENSE)**. Third-party components retain their respective licenses; see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Thanks to every open-source author and contributor.
 

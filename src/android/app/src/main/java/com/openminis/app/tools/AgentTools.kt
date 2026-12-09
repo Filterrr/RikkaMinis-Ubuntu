@@ -148,7 +148,7 @@ object AgentTools {
     // Aligned with iOS AIChatViewModel.swift:4982-4993
     private fun shellExecuteDefinition(): AgentToolDefinition = AgentToolDefinition(
         name = "shell_execute",
-        description = "Execute a command in an isolated Linux process (Ubuntu 24.04 via PRoot). " +
+        description = "Execute a command in an isolated Linux process (Debian 13 "trixie" via PRoot). " +
             "The command runs via /bin/sh -c with stdout and stderr merged. " +
             "Each invocation spawns a fresh process — there is no shared terminal session. " +
             "Default timeout is 15 minutes.",

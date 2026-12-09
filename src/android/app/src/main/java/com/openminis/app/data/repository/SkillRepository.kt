@@ -1507,12 +1507,13 @@ class SkillRepository(private val context: Context) {
             if (!reqFile.exists()) return null
             val json = JSONObject(reqFile.readText())
             SkillRequirements(
-                // [T-ubuntu-sandbox] Preferred key is "apt" (the sandbox is
-                // Ubuntu Base 24.04 since the feat/ubuntu-sandbox rootfs
-                // migration). Legacy skills may still declare "apk" — the
-                // Alpine-world vocabulary this fork shipped before the
-                // migration — so fall back to it rather than silently
-                // dropping the declared deps.
+                // [T-ubuntu-sandbox tag kept] Preferred key is "apt" (the
+                // sandbox has been a glibc/apt distro since the original
+                // feat/ubuntu-sandbox rootfs migration; it is Debian 13 now,
+                // which is apt/dpkg all the same). Legacy skills may still
+                // declare "apk" — the Alpine-world vocabulary this fork
+                // shipped before the migration — so fall back to it rather
+                // than silently dropping the declared deps.
                 apt = (json.optJSONArray("apt") ?: json.optJSONArray("apk"))?.let { arr ->
                     (0 until arr.length()).map { arr.getString(it) }
                 } ?: emptyList(),

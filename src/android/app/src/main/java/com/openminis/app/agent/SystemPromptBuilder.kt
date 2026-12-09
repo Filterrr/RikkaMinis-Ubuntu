@@ -55,7 +55,7 @@ object SystemPromptBuilder {
      * Android chat hits this line.
      */
     private const val IDENTITY_TEMPLATE =
-        "You are {name}, a capable AI assistant running on an Android device with a fully functional Linux sandbox (Ubuntu 24.04 via PRoot, aarch64). "
+        "You are {name}, a capable AI assistant running on an Android device with a fully functional Linux sandbox (Debian 13 "trixie" via PRoot, aarch64). "
 
     /**
      * Render the identity sentence (template + name) and optionally
@@ -367,7 +367,7 @@ File creation guidelines:
 - shell_execute supports multi-line commands directly — quoting and special characters are handled automatically. However, commands MUST NOT exceed 1000 characters. If longer, write a script file with file_write first, then run it.
 - ICMP is blocked by the PRoot sandbox — `ping` will hang indefinitely. Use `curl` or `wget` to test network connectivity instead.
 - Also (/bin/sh is dash, NOT bash): `**` recursive glob (globstar) is NOT supported. Use `find <dir> -name '*.ext'` for recursive file search, and pipe to `xargs` for tools like `wc`. Brace expansion ({a,b,c}) and bash arrays (arr=(...), ${'$'}{arr[@]}) are also unsupported — use space-separated strings with a for loop or multiple arguments instead.
-- Python packages: the sandbox is glibc-based (Ubuntu 24.04), so prebuilt manylinux aarch64 wheels (numpy, pandas, scipy, pillow, etc.) install directly via `pip install`. For matplotlib, always set `matplotlib.use('Agg')` before importing pyplot — there is no display server in the sandbox.
+- Python packages: the sandbox is glibc-based (Debian 13), so prebuilt manylinux aarch64 wheels (numpy, pandas, scipy, pillow, etc.) install directly via `pip install`. For matplotlib, always set `matplotlib.use('Agg')` before importing pyplot — there is no display server in the sandbox.
 - Background services: each shell_execute runs in an isolated process. When starting a background server (e.g. `python3 -m http.server &`), you MUST redirect stdout/stderr to avoid SIGPIPE when the shell exits: `python3 -m http.server 8765 > /dev/null 2>&1 &`. Without redirection the server dies silently after the command finishes.
 - File search: when looking for user files, do NOT scan the whole filesystem. Search under /var/minis/ first (workspace/attachments/shared for the current session, mounts/* for user-provided external folders). Only widen the scope if the file is clearly not under /var/minis/.
 

@@ -6,18 +6,22 @@ import org.junit.Test
 
 /**
  * [Refactor-dpkg-world] Pure-JVM tests for the dpkg world snapshot pipeline:
- * parsing Ubuntu's `/var/lib/dpkg/status` on the host side, serializing to
+ * parsing the sandbox's `/var/lib/dpkg/status` on the host side, serializing to
  * the host snapshot file (`name=version` lines), and parsing it back.
+ *
+ * The fixtures below use real Debian 13 (trixie) version strings, because the
+ * sandbox rootfs is `library/debian:trixie-slim` (see
+ * scripts/prepare_android_sandbox.sh).
  */
 class DpkgWorldSnapshotTest {
 
     // ── parseDpkgStatus ─────────────────────────────────────────────────
 
-    /** A realistic slice of Ubuntu 24.04 `/var/lib/dpkg/status`. */
+    /** A realistic slice of Debian 13 (trixie) `/var/lib/dpkg/status`. */
     private val dpkgStatusSample = """
         Package: base-files
         Status: install ok installed
-        Version: 13ubuntu10.4
+        Version: 13.8+deb13u8
         Section: admin
         Priority: required
         Description: Debian base system miscellaneous files
@@ -25,26 +29,26 @@ class DpkgWorldSnapshotTest {
         Package: bash
         Essential: yes
         Status: install ok installed
-        Version: 5.2.21-2ubuntu4
+        Version: 5.2.37-2+b10
         Section: shells
         Priority: required
         Description: GNU Bourne Again SHell
 
         Package: libc6
         Status: install ok installed
-        Version: 2.39-0ubuntu8.6
+        Version: 2.41-12+deb13u5
         Section: libs
         Priority: optional
 
         Package: zsh
         Status: deinstall ok config-files
-        Version: 5.9-6build1
+        Version: 5.9-6+b1
         Section: shells
         Priority: optional
 
         Package: python3-minimal
         Status: install ok half-configured
-        Version: 3.12.3-0ubuntu2
+        Version: 3.13.7-1
         Section: python
     """.trimIndent()
 
@@ -53,7 +57,7 @@ class DpkgWorldSnapshotTest {
         val pkgs = parseDpkgStatus(dpkgStatusSample)
         assertEquals(listOf("base-files", "bash", "libc6", "python3-minimal"), pkgs.map { it.name })
         assertEquals(
-            listOf("13ubuntu10.4", "5.2.21-2ubuntu4", "2.39-0ubuntu8.6", "3.12.3-0ubuntu2"),
+            listOf("13.8+deb13u8", "5.2.37-2+b10", "2.41-12+deb13u5", "3.13.7-1"),
             pkgs.map { it.version },
         )
     }
@@ -63,14 +67,14 @@ class DpkgWorldSnapshotTest {
         val text = """
             Package: dash
             Status: install ok installed
-            Version: 0.5.12-9ubuntu1
+            Version: 0.5.12-12
 
             Package: findutils
             Status: install ok installed
-            Version: 2:8.4.0-1
+            Version: 2:4.10.0-3
         """.trimIndent()
         val pkgs = parseDpkgStatus(text)
-        assertEquals(ApkPackage("findutils", "2:8.4.0-1"), pkgs.last())
+        assertEquals(ApkPackage("findutils", "2:4.10.0-3"), pkgs.last())
     }
 
     @Test
@@ -169,10 +173,10 @@ class DpkgWorldSnapshotTest {
         // break the new restore path: `=` is stripped, name survives.
         val text = """
             # dpkg-world snapshot — <name>=<version> per line
-            curl=8.5.0-2ubuntu10
+            curl=8.14.1-2+deb13u1
 
-            python3=3.12.3-0ubuntu2
-            vim=2:9.1.0016-1ubuntu7
+            python3=3.13.7-1
+            vim=2:9.1.1230-2
         """.trimIndent()
         assertEquals(
             listOf("curl", "python3", "vim"),

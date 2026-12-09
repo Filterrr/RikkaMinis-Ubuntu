@@ -433,7 +433,7 @@ class TerminalSession(private val context: Context) {
         // to dash when bash or its dynamic deps are missing/corrupt.
         // A broken bash must never take the whole terminal down — dash's
         // plain prompt is a minor UX regression vs a terminal that can't
-        // start. Note: Ubuntu resolves /bin/bash -> /usr/bin/bash via the
+        // start. Note: merged-/usr distros resolve /bin/bash -> /usr/bin/bash via the
         // bin -> usr/bin symlink, so bin/bash still stats correctly.
         val bashFile = File(rootfsManager.rootfsDir, "bin/bash")
         val shell = if (bashFile.exists() && bashFile.canExecute()) {

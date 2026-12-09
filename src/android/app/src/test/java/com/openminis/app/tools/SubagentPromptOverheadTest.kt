@@ -117,7 +117,7 @@ class SubagentPromptOverheadTest {
         // an allowlist, this test starts failing and someone has to look
         // at whether the number still means what it meant.
         val skillDirs = listOf(
-            "general-agent", "github-ops", "ubuntu-companion", "skill-creator",
+            "general-agent", "github-ops", "debian-companion", "skill-creator",
             "semantic-memory", "cloudflare-fullright-ops", "read-only-researcher",
         )
         var withAllowlist = 0

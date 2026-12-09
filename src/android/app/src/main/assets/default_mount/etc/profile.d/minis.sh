@@ -1,7 +1,7 @@
 # MinisApp shell configuration
 # Loaded by /etc/profile via the profile.d mechanism (login shells only).
 
-# Locale: Ubuntu base ships only the C.utf8 locale — declare it explicitly so
+# Locale: the base image ships only the C.utf8 locale — declare it explicitly so
 # glibc programs stop warning about an unset LANG.
 export LANG=C.UTF-8
 export LC_ALL=C.UTF-8
@@ -22,7 +22,7 @@ export HISTSIZE=1000
 # picks up the shipped aliases and prompt on non-login shells.
 export BASH_ENV="$HOME/.bashrc"
 
-# Default pager — less is NOT in the Ubuntu base rootfs; more is installed.
+# Default pager — less is NOT in the base rootfs; more is installed.
 # Keep explicit for scripts that probe $PAGER.
 export PAGER=more
 

@@ -11,7 +11,7 @@
 
 接入你选择的模型，把 Ubuntu、浏览器、子智能体与设备工具放进同一段对话。
 
-[![Android](https://img.shields.io/badge/Android-8.0%2B%20%7C%20arm64--v8a-2E7A82?style=flat-square&logo=android&logoColor=white)](#快速开始) [![Build](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/workflows/build-apk.yml/badge.svg?branch=main)](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/workflows/build-apk.yml) [![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04-E95420?style=flat-square&logo=ubuntu&logoColor=white)](#为什么是-ubuntu-版) [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-16343F?style=flat-square)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-8.0%2B%20%7C%20arm64--v8a-2E7A82?style=flat-square&logo=android&logoColor=white)](#快速开始) [![Build](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/workflows/build-apk.yml/badge.svg?branch=main)](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/workflows/build-apk.yml) [![Debian](https://img.shields.io/badge/Debian-13%20trixie-A81D33?style=flat-square&logo=debian&logoColor=white)](#为什么是-debian-版) [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-16343F?style=flat-square)](LICENSE)
 
 **[下载 APK](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest)** · [界面预览](#界面预览) · [快速开始](#快速开始) · [开发构建](BUILDING.md) · [反馈问题](https://github.com/Filterrr/RikkaMinis-Ubuntu/issues)
 
@@ -88,7 +88,7 @@ RikkaMinis Ubuntu 是一个面向 **Android 的个人 AI 智能体工作台**：
 
 - **系统**：Android **8.0+**（API 26）。
 - **架构**：仅 **arm64-v8a**，不提供 32 位或 x86 安装包。
-- **存储**：预留 Ubuntu 环境解包及后续安装工具所需空间；rootfs 已随 APK 附带。
+- **存储**：预留 Debian 环境解包及后续安装工具所需空间；rootfs 已随 APK 附带。
 
 `android-latest` 指向**最新成功发布的构建**，不保证与主线最新提交同步。纯 README / 图片改动不触发 APK 构建。
 
@@ -116,13 +116,13 @@ python3 scripts/apk_cert_sha256.py RikkaMinis-arm64-v8a.apk
 
 </details>
 
-## 为什么是 Ubuntu 版
+## 为什么是 Debian 版
 
-工具环境采用 **Ubuntu Base 24.04 + PRoot**，与 Android 应用分开管理。它是用户 Linux 环境，不是虚拟机，也不提供完整系统启动或宿主 root 权限。
+工具环境采用 **Debian 13 (trixie) + PRoot**，与 Android 应用分开管理。它是用户 Linux 环境，不是虚拟机，也不提供完整系统启动或宿主 root 权限。
 
 - **熟悉的包管理**：使用 `apt` / `dpkg` 和常见 glibc 工具链。
 - **镜像自愈**：内置 `minis-mirror`，支持镜像探测、切换及失败回退。
-- **环境维护**：内置 `ubuntu-companion` 技能，帮助检查工具、镜像、时区与网络。
+- **环境维护**：内置 `debian-companion` 技能，帮助检查工具、镜像、时区与网络。
 - **重建后的包恢复**：记录 apt / pip 安装意图并尝试恢复；不是锁定版本的完整系统快照。
 - **应用内终端**：使用 Termux 的 `terminal-view` 引擎处理终端渲染，并不依赖用户安装 Termux 应用。
 
@@ -162,7 +162,7 @@ cd RikkaMinis-Ubuntu
 ```text
 src/android/       Kotlin / Jetpack Compose Android 应用
   app/src/main/
-    assets/        Ubuntu rootfs、内置技能与资源
+    assets/        Debian rootfs、内置技能与资源
     jniLibs/       原生辅助库及构建产物
 src/shared/        与上游共享的资源与规则
 deps/              PRoot、rclone 及原生组件构建脚本
@@ -184,7 +184,7 @@ scripts/           验证、扫描和开发辅助工具
 - **[OpenMinis](https://github.com/OpenMinis/OpenMinis)**：智能体引擎与代码基础。
 - **[RikkaMinis](https://github.com/logicflow-GYW/RikkaMinis)**：本分支的派生基础。
 - **[RikkaHub](https://github.com/rikkahub/rikkahub)**：聊天界面与交互设计灵感。
-- **[PRoot](https://github.com/OpenMinis/proot)**、[Ubuntu Base](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/) 与 [Termux terminal-view](https://github.com/termux/termux-app)：工具环境及终端基础。
+- **[PRoot](https://github.com/OpenMinis/proot)**、[Debian 13 base rootfs](https://hub.docker.com/_/debian) 与 [Termux terminal-view](https://github.com/termux/termux-app)：工具环境及终端基础。
 
 项目使用 **[GNU GPL v3.0](LICENSE)**，第三方组件遵循各自许可，详见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。感谢所有开源作者与贡献者。
 

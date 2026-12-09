@@ -84,7 +84,7 @@ enum class MirrorCategory(
     val displayName: String,
     val configPath: String,
 ) {
-    APT("apt", "Ubuntu APT", "etc/apt/sources.list.d/minis.sources"),
+    APT("apt", "Debian APT", "etc/apt/sources.list.d/minis.sources"),
     PIP("pip", "Python pip", "etc/pip/pip.conf"),
     NPM("npm", "Node.js npm", "root/.npmrc");
 
@@ -124,7 +124,7 @@ data class MirrorTestResult(
 // ─── Mirror Definitions ──────────────────────────────────────────────────────
 
 object MirrorCatalog {
-    private const val APT_PROBE = "dists/noble/Release"
+    private const val APT_PROBE = "dists/trixie/Release"
 
     private fun apt(id: String, name: String, url: String, region: String, official: Boolean = false) =
         MirrorEntry("apt.$id", name, url, url + APT_PROBE, MirrorCategory.APT, region, official)
@@ -141,14 +141,14 @@ object MirrorCatalog {
         // verify TLS before the trust store exists). Package integrity is
         // still enforced by apt's GPG signature checks; HTTP protects nothing
         // less here. Users can switch to HTTPS mirrors after the CA bootstrap.
-        apt("official", "Ubuntu Ports", "http://ports.ubuntu.com/ubuntu-ports/", "Global", official = true),
-        apt("tuna", "Tsinghua TUNA", "https://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports/", "China"),
-        apt("aliyun", "Alibaba", "https://mirrors.aliyun.com/ubuntu-ports/", "China"),
-        apt("ustc", "USTC", "https://mirrors.ustc.edu.cn/ubuntu-ports/", "China"),
-        apt("huawei", "Huawei", "https://mirrors.huaweicloud.com/ubuntu-ports/", "China"),
-        apt("tencent", "Tencent", "https://mirrors.cloud.tencent.com/ubuntu-ports/", "China"),
-        apt("nju", "Nanjing Univ.", "https://mirrors.nju.edu.cn/ubuntu-ports/", "China"),
-        apt("bfsu", "BFSU", "https://mirrors.bfsu.edu.cn/ubuntu-ports/", "China"),
+        apt("official", "Debian (official)", "http://deb.debian.org/debian/", "Global", official = true),
+        apt("tuna", "Tsinghua TUNA", "https://mirrors.tuna.tsinghua.edu.cn/debian/", "China"),
+        apt("aliyun", "Alibaba", "https://mirrors.aliyun.com/debian/", "China"),
+        apt("ustc", "USTC", "https://mirrors.ustc.edu.cn/debian/", "China"),
+        apt("huawei", "Huawei", "https://mirrors.huaweicloud.com/debian/", "China"),
+        apt("tencent", "Tencent", "https://mirrors.cloud.tencent.com/debian/", "China"),
+        apt("nju", "Nanjing Univ.", "https://mirrors.nju.edu.cn/debian/", "China"),
+        apt("bfsu", "BFSU", "https://mirrors.bfsu.edu.cn/debian/", "China"),
     )
 
     val pipMirrors = listOf(
@@ -447,21 +447,29 @@ object MirrorSpeedTestViewModel {
 
         val content = when (category) {
             MirrorCategory.APT -> {
-                // deb822 format, mirroring the shipped ubuntu.sources so apt
-                // tooling treats both uniformly. arm64 builds always come from
-                // the ports archive (amd64 uses archive.ubuntu.com instead).
+                // deb822 format, mirroring the shipped debian.sources so apt
+                // tooling treats both uniformly. Debian serves the security
+                // archive from a SIBLING path, so one URI cannot cover
+                // trixie-security — the second stanza points at
+                // <host>/debian-security/, exactly like [security_for] does
+                // inside the guest-side minis-mirror script.
+                val securityURL = if (mirror.baseURL.endsWith("/debian/")) {
+                    mirror.baseURL.removeSuffix("/debian/") + "/debian-security/"
+                } else {
+                    mirror.baseURL
+                }
                 """
                 Types: deb
                 URIs: ${mirror.baseURL}
-                Suites: noble noble-updates noble-backports
-                Components: main universe restricted multiverse
-                Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+                Suites: trixie trixie-updates
+                Components: main
+                Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp
 
                 Types: deb
-                URIs: ${mirror.baseURL}
-                Suites: noble-security
-                Components: main universe restricted multiverse
-                Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+                URIs: $securityURL
+                Suites: trixie-security
+                Components: main
+                Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp
 
                 """.trimIndent() + "\n"
             }

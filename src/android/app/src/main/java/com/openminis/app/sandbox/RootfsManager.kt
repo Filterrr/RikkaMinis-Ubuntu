@@ -94,7 +94,8 @@ data class RootfsHealth(
 }
 
 /**
- * Manages Ubuntu Base rootfs installation and PRoot binary extraction.
+ * Manages the bundled Linux rootfs installation (Debian 13 "trixie") and
+ * PRoot binary extraction.
  * Corresponds to iOS RootfsManager.swift.
  */
 class RootfsManager private constructor(private val context: Context) {
@@ -109,6 +110,11 @@ class RootfsManager private constructor(private val context: Context) {
      */
     private val aptMutex = Mutex()
 
+    // NOTE: the directory name is historical and deliberately NOT renamed.
+    // Every path that touches the rootfs (Storage screen scanner, mirror
+    // settings, PRoot -r) keys off this literal; renaming it would orphan
+    // existing installs on disk instead of letting the distro-migration
+    // gate below reclaim them.
     val rootfsDir: File = File(context.filesDir, "ubuntu-rootfs")
     val prootBinary: File = File(context.applicationInfo.nativeLibraryDir, "libproot.so")
 
@@ -118,6 +124,34 @@ class RootfsManager private constructor(private val context: Context) {
     val isInstalled: Boolean
         get() = rootfsDir.exists() && archFile.exists() &&
                 archFile.readText().trim() == ARCH
+
+    /**
+     * Read the guest's `ID=` from `etc/os-release`, or null when the file is
+     * missing/unreadable (a truncated or pre-os-release rootfs).
+     *
+     * Deliberately parses os-release by hand instead of shelling into the
+     * guest: this gate runs BEFORE the first shell exists.
+     */
+    internal fun rootfsOsId(dir: File = rootfsDir): String? {
+        val f = File(dir, "etc/os-release")
+        if (!f.isFile) return null
+        return runCatching {
+            f.readLines()
+                .firstOrNull { it.startsWith("ID=") }
+                ?.removePrefix("ID=")
+                ?.trim()
+                ?.trim('"')
+                ?.takeIf { it.isNotEmpty() }
+        }.getOrNull()
+    }
+
+    /**
+     * True when [rootfsDir] actually holds the distro this build bundles
+     * (Debian 13). A rootfs left over from an older build (Ubuntu Base) is
+     * "installed" by every other measure but must be re-extracted once.
+     */
+    val isCurrentDistro: Boolean
+        get() = rootfsOsId() == ROOTFS_OS_ID
 
     /**
      * Observable install progress. UI layers (OnboardingScreen,
@@ -131,8 +165,8 @@ class RootfsManager private constructor(private val context: Context) {
     val installState: StateFlow<RootfsInstallState> = _installState.asStateFlow()
 
     /**
-     * Install the Ubuntu Base rootfs from assets if not already present.
-     * Extracts ubuntu-base.tar.gz using manual POSIX tar parsing.
+     * Install the Debian 13 rootfs from assets if not already present.
+     * Extracts debian-base.tar.gz using manual POSIX tar parsing.
      * Progress is published to [installState] (Preparing → Extracting(f) →
      * Finalizing → Installed / Failed).
      */
@@ -146,10 +180,32 @@ class RootfsManager private constructor(private val context: Context) {
      * and must not overlap another mutation.
      */
     private suspend fun installIfNeededUnlocked() {
-        if (isInstalled) {
+        if (isInstalled && isCurrentDistro) {
             Log.d(TAG, "Rootfs already installed at $rootfsDir")
             _installState.value = RootfsInstallState.Installed
             return
+        }
+
+        // [Distro-migration] This build bundles Debian 13 (the previous one
+        // bundled Ubuntu Base). Any rootfs on disk is therefore older, but
+        // probe instead of assuming: os-release is the only authority, and a
+        // rootfs whose os-release is missing/truncated is just as unusable.
+        //
+        // The dpkg/pip world snapshots are deliberately DROPPED here: they
+        // record package names resolved against Ubuntu's archive, and
+        // restoring them on Debian enqueues a pile of names that either don't
+        // exist or carry different versions — noise in the retry queue for
+        // zero user value. Cross-distro user packages are not portable.
+        if (isInstalled) {
+            Log.w(
+                TAG,
+                "[Distro-migration] existing rootfs is not '$ROOTFS_OS_ID' " +
+                    "(os id=${rootfsOsId() ?: "unknown"}) — reinstalling from bundled asset",
+            )
+            runCatching { apkWorldFile.delete() }
+            runCatching { pipWorldFile.delete() }
+            runCatching { apkWorldFailedFile.delete() }
+            runCatching { pipWorldFailedFile.delete() }
         }
 
         try {
@@ -159,7 +215,7 @@ class RootfsManager private constructor(private val context: Context) {
             // corrupt rootfs when storage runs out mid-extract (a silent_kill
             // situation that otherwise only surfaces on the next boot as
             // "installed but broken"). Conservative estimate: compressed asset
-            // × 4 (observed Ubuntu base expansion) + 64 MiB margin.
+            // × 4 (measured on Debian 13: 28.8 MB -> 104.3 MB) + 64 MiB margin.
             val spaceGateAssetName = try {
                 context.assets.open(ROOTFS_ASSET).close()
                 ROOTFS_ASSET
@@ -182,7 +238,7 @@ class RootfsManager private constructor(private val context: Context) {
             }
 
             _installState.value = RootfsInstallState.Preparing
-            Log.i(TAG, "Installing Ubuntu rootfs...")
+            Log.i(TAG, "Installing Debian 13 rootfs...")
 
             // Clean up any partial install
             if (rootfsDir.exists()) {
@@ -291,7 +347,7 @@ class RootfsManager private constructor(private val context: Context) {
                 }
             }
 
-            // [T-ca-bootstrap] The Ubuntu base rootfs ships NO ca-certificates:
+            // [T-ca-bootstrap] The Debian rootfs ships NO ca-certificates:
             // every HTTPS source fails TLS verification on the very first apt
             // run (chicken-and-egg — you cannot apt-get install the certs over
             // the TLS transport you cannot verify). Bundled debs close the gap
@@ -300,7 +356,7 @@ class RootfsManager private constructor(private val context: Context) {
             installOfflineDebs()
 
             // [T-ubuntu-migration] One-time cleanup of the legacy Alpine
-            // rootfs from pre-migration installs. Runs only AFTER the Ubuntu
+            // rootfs from pre-migration installs. Runs only AFTER the new
             // rootfs is fully extracted, verified, and overlaid — a low-disk
             // device never loses the old rootfs before the new one works.
             // /var/minis/* data is host-side (bind-mounted) and unaffected.
@@ -661,7 +717,7 @@ class RootfsManager private constructor(private val context: Context) {
 
     // ── Dpkg world snapshot (user-package persistence) ─────────────────────
     //
-    // The factory Ubuntu base rootfs ships 91 packages but no user packages —
+    // The factory Debian rootfs ships 78 packages but no user packages —
     // everything a user `apt-get install`s lives only inside the rootfs. A
     // full rebuild (manual reset, or [autoRepair]'s Stage 3 after an unusable
     // dpkg database) wipes it all. The snapshot makes user packages a
@@ -680,7 +736,7 @@ class RootfsManager private constructor(private val context: Context) {
      * (filesDir/dpkg-world.txt) as plain package NAMES — one `apt-get
      * install` line, no version pins.
      *
-     * Deliberately NOT a full `dpkg status` dump: the factory Ubuntu base
+     * Deliberately NOT a full `dpkg status` dump: the factory Debian
      * rootfs ships ~91 packages, and snapshotting all of them pinned to
      * exact versions would (a) save system packages the next extraction
      * provides anyway, and (b) break on the first bundled-rootfs point
@@ -754,8 +810,15 @@ class RootfsManager private constructor(private val context: Context) {
     }
 
     /**
-     * Factory `apt-mark showmanual` baseline of the bundled Ubuntu base
-     * rootfs (24.04.4 arm64). User packages = showmanual minus this set.
+     * Factory `apt-mark showmanual` baseline of the bundled Debian 13
+     * (trixie, 13.8 arm64) rootfs. User packages = showmanual minus this set.
+     *
+     * The Debian rootfs ships every one of its packages marked manual (the
+     * container layer's `extended_states` is stripped at packaging time), so
+     * this set is exactly the 78 factory packages listed in the image's
+     * `dpkg` status — 90 on Ubuntu Base, whose package set differs outright
+     * (ubuntu-keyring/ucf/lsb-base have no Debian counterpart, and Debian
+     * has debian-archive-keyring/libapt-pkg7.0/perl-base/libsystemd0).
      *
      * Kept as a hard-coded set rather than a manifest file: it changes only
      * when the bundled rootfs asset changes, and a tiny drift (a package
@@ -764,25 +827,23 @@ class RootfsManager private constructor(private val context: Context) {
      * as a dependency anyway.
      */
     private val FACTORY_MANUAL_BASELINE = setOf(
-        "apt", "apt-utils", "base-files", "base-passwd", "bash", "bsdutils",
-        "coreutils", "dash", "debconf", "debianutils", "diffutils", "dpkg",
-        "e2fsprogs", "findutils", "gcc-14-base", "gpgv", "grep", "gzip",
-        "hostname", "init-system-helpers", "libacl1", "libapt-pkg6.0t64",
-        "libattr1", "libaudit-common", "libaudit1", "libbase-files",
-        "libblkid1", "libbsd0", "libbz2-1.0", "libc-bin", "libcom-err2",
-        "libcrypt1", "libdebconfclient0", "libexpat1", "libext2fs2t64",
-        "libffi8", "libgcc-s1", "libgcrypt20", "libgmp10", "libgnutls30t64",
-        "libgpg-error0", "libhogweed6t64", "libidn2-0", "liblz4-1",
-        "liblzma5", "libmd0", "libmount1", "libnettle8t64", "libnghttp2-14",
-        "libp11-kit0", "libpam-modules", "libpam-modules-bin", "libpam-runtime",
-        "libpam0g", "libproc2-0", "libpsl5t64", "libseccomp2", "libselinux1",
-        "libsemanage-common", "libsemanage2", "libsepol2", "libsmartcols1",
-        "libss2", "libssl3t64", "libstdc++6", "libtasn1-6", "libtinfo6",
-        "libudev1", "libunistring5", "libuuid1", "libxxhash0", "libzstd1",
-        "login", "logsave", "lsb-base", "mawk", "mount", "ncurses-base",
-        "ncurses-bin", "p11-kit", "passwd", "procps", "sed", "sensible-utils",
-        "sysvinit-utils", "tar", "ubuntu-keyring", "ucf", "util-linux",
-        "zlib1g",
+        "apt", "base-files", "base-passwd", "bash", "bsdutils", "coreutils",
+        "dash", "debconf", "debian-archive-keyring", "debianutils",
+        "diffutils", "dpkg", "findutils", "gcc-14-base", "grep", "gzip",
+        "hostname", "init-system-helpers", "libacl1", "libapt-pkg7.0",
+        "libattr1", "libaudit-common", "libaudit1", "libblkid1", "libbsd0",
+        "libbz2-1.0", "libc-bin", "libc6", "libcap-ng0", "libcap2",
+        "libcrypt1", "libdb5.3t64", "libdebconfclient0", "libgcc-s1",
+        "libgmp10", "libhogweed6t64", "liblastlog2-2", "liblz4-1",
+        "liblzma5", "libmd0", "libmount1", "libnettle8t64", "libpam-modules",
+        "libpam-modules-bin", "libpam-runtime", "libpam0g", "libpcre2-8-0",
+        "libseccomp2", "libselinux1", "libsemanage-common", "libsemanage2",
+        "libsepol2", "libsmartcols1", "libsqlite3-0", "libssl3t64",
+        "libstdc++6", "libsystemd0", "libtinfo6", "libudev1", "libuuid1",
+        "libxxhash0", "libzstd1", "login", "login.defs", "mawk", "mount",
+        "ncurses-base", "ncurses-bin", "openssl-provider-legacy", "passwd",
+        "perl-base", "sed", "sqv", "sysvinit-utils", "tar", "tzdata",
+        "util-linux", "zlib1g",
     )
 
     /**
@@ -1014,7 +1075,7 @@ class RootfsManager private constructor(private val context: Context) {
     // ── pip-world ([T-pip-world]) ─────────────────────────────────────────────
     //
     // Same recoverable-state pattern as dpkg-world, for USER pip packages.
-    // The Ubuntu Base rootfs ships python3 with an EMPTY /usr/local — every
+    // The Debian rootfs ships python3 with an EMPTY /usr/local — every
     // pip package on a device is user intent, and a reset/rebuild/reinstall
     // used to wipe it silently. Rootfs reset/restore paths now snapshot
     // before the wipe and re-install after a fresh extraction, serialized on
@@ -1262,7 +1323,7 @@ class RootfsManager private constructor(private val context: Context) {
     }
 
     /**
-     * Factory pip baseline of the bundled Ubuntu base rootfs. The base
+     * Factory pip baseline of the bundled Debian rootfs. The base
      * image ships /usr/lib/python3/dist-packages with ONLY pip+wheel (and
      * setuptools via the python3-venv-ish layer); pip's leaf list always
      * includes pip itself and usually wheel — subtract so they are never
@@ -1280,7 +1341,7 @@ class RootfsManager private constructor(private val context: Context) {
      *    (proot's embedded-loader fallback writes to PROOT_TMP_DIR and
      *    fails under Android noexec — without these proot aborts ~20ms in
      *    with status=1 and no output)
-     *  - `PATH` → the Ubuntu guest PATH. ProcessBuilder inherits the app
+     *  - `PATH` → the guest PATH. ProcessBuilder inherits the app
      *    process env, whose PATH is Android's (`/sbin:/vendor/bin:...`) —
      *    the guest `/bin/sh` then can't find `apt-get` (exit 127). This was
      *    the real reason the old apk-world restore silently failed on
@@ -1482,7 +1543,7 @@ class RootfsManager private constructor(private val context: Context) {
      * [installOfflineDebs]), re-run the offline install, which re-executes
      * the postinst over the half-configured package.
      *
-     * When the bundle exists but is suspiciously small — the factory Ubuntu
+     * When the bundle exists but is suspiciously small — the factory Debian
      * base image ships a stub with ~2 certificates — run
      * update-ca-certificates inside the guest once (best-effort; usually
      * no-op for a healthy install) so upgrades of the base image that lost
@@ -1547,12 +1608,12 @@ class RootfsManager private constructor(private val context: Context) {
 
     // ── [T-bundled-python] Python runtime, shipped as debs ───────────────────
     //
-    // The bundled Ubuntu base rootfs ships NO python at all. Before this, the
+    // The bundled Debian rootfs ships NO python at all. Before this, the
     // first `python3` call in a fresh sandbox either failed or triggered a live
     // `apt-get install` (the MCP CLI wrapper did exactly that on first use), so
     // an offline/first-boot device simply had no Python until it reached the
     // network. These are the same debs `apt-get install python3 python3-pip
-    // python3-venv` resolves on noble arm64, installed from the local archive:
+    // python3-venv` resolves on trixie arm64, installed from the local archive:
     // dpkg records them, so a later `apt` treats them as installed instead of
     // unpacking over an overlay tarball.
     //
@@ -1625,7 +1686,7 @@ class RootfsManager private constructor(private val context: Context) {
                 // inherit the app's host-side TMPDIR.
                 //
                 // --force-depends is required, not laziness: python3 and
-                // python3-minimal PRE-DEPEND on python3.12[-minimal], and
+                // python3-minimal PRE-DEPEND on python3.13[-minimal], and
                 // dpkg -i only configures AFTER the whole unpack pass — so a
                 // plain `dpkg -i` can never satisfy that Pre-Depends in one
                 // invocation (measured: it took three passes, each failing on
@@ -1667,13 +1728,13 @@ class RootfsManager private constructor(private val context: Context) {
      * agree with the TZ env var injected by PRootKernel.posixTz().
      *
      * Why: PRootKernel injects `TZ=LCL-8` (POSIX format, host device zone)
-     * into every process — but the factory Ubuntu Base rootfs ships
+     * into every process — but the factory Debian rootfs ships
      * /etc/localtime -> Etc/UTC. Date formatting (java.time-style libs,
      * `ls -l`, python datetime.astimezone()) follows TZ, while file
      * timestamps and anything consulting /etc/localtime directly followed
      * UTC — an 8-hour split-brain on a UTC+8 device (observed live).
      *
-     * How: the Ubuntu Base rootfs ships /usr/share/zoneinfo (tzdata
+     * How: the Debian rootfs ships /usr/share/zoneinfo (tzdata
      * directory present even without the tzdata deb), so this is a pure
      * copy — no tzdata apt install needed. When the zone file is missing
      * (unusual zone id) we leave UTC in place: a consistent UTC beats a
@@ -1785,7 +1846,7 @@ class RootfsManager private constructor(private val context: Context) {
 
     /**
      * Read system DNS servers and search domains from ConnectivityManager,
-     * then write resolv.conf into the Ubuntu rootfs.
+     * then write resolv.conf into the guest rootfs.
      * Mirrors iOS ISHKernel.configureDns / refreshDns.
      * Falls back to 8.8.8.8 / 8.8.4.4 if no system DNS available.
      */
@@ -1892,7 +1953,7 @@ class RootfsManager private constructor(private val context: Context) {
         }
 
         // Mirror iOS removeExternallyManagedMarker() — drop PEP 668 marker so
-        // `pip install` Just Works inside this embedded Ubuntu rootfs even
+        // `pip install` Just Works inside this embedded Debian rootfs even
         // when the shipped pip.conf isn't being read (e.g. pip invoked with
         // --isolated or via a venv). Safe: this is a single-tenant sandbox.
         val markerRemoved = removeExternallyManagedMarker()
@@ -2047,12 +2108,19 @@ class RootfsManager private constructor(private val context: Context) {
     companion object {
         private const val TAG = "RootfsManager"
         private const val ARCH = "aarch64"
-        private const val ROOTFS_ASSET = "ubuntu-base.tar.gz"
-        private const val ROOTFS_ASSET_TAR = "ubuntu-base.tar"
+        private const val ROOTFS_ASSET = "debian-base.tar.gz"
+        private const val ROOTFS_ASSET_TAR = "debian-base.tar"
+        /**
+         * `/etc/os-release` 的 `ID=` 值，用来判定 rootfs 里装的是不是当前
+         * 捆绑的发行版。老用户从 Ubuntu 版本升级上来时 [rootfsDir] 里还是
+         * Ubuntu，只按 `rootfsDir.exists()` 判定会让安装流程直接 return，
+         * 沙盒就永远卡在上一个发行版上，只能靠用户手动 Reset。
+         */
+        private const val ROOTFS_OS_ID = "debian"
         /**
          * Worst-case expansion factor for the compressed rootfs asset.
-         * Ubuntu base compresses to roughly 1/3–1/4 of its extracted size
-         * (29.9 MB → 105 MB measured on 24.04.4 arm64), so
+         * Debian base compresses to roughly 1/3–1/4 of its extracted size
+         * (28.8 MB → 104.3 MB measured on trixie 13.8 arm64), so
          * `compressed × ROOTFS_EXPANSION_FACTOR` is a conservative estimate
          * of the space extraction will actually need.
          */
@@ -2083,17 +2151,26 @@ class RootfsManager private constructor(private val context: Context) {
         /**
          * Offline CA bootstrap debs (assets/deb-offline/), installed via
          * dpkg on every fresh extraction. SHA256s verified against the
-         * noble archive manifest at packaging time.
+         * trixie archive manifests at packaging time.
+         *
+         * `openssl-provider-legacy` is NOT optional padding here: libssl3t64
+         * 3.5.x Depends on it, and the bundled rootfs ships 3.5.9 — pulling
+         * the new libssl3t64 without it leaves an ABI-mismatched legacy
+         * provider behind. The remaining constraints (libc6 >= 2.38,
+         * libzstd1 >= 1.5.5, zlib1g >= 1:1.1.4) are already satisfied by the
+         * rootfs, so they are deliberately NOT bundled — an offline libc6
+         * upgrade is the single mistake that bricks a rootfs for zero gain.
          */
         private val OFFLINE_DEBS = listOf(
-            "libssl3t64_3.0.13-0ubuntu3_arm64.deb",
-            "openssl_3.0.13-0ubuntu3_arm64.deb",
-            "ca-certificates_20240203_all.deb",
+            "libssl3t64_3.5.10-1~deb13u1_arm64.deb",
+            "openssl_3.5.10-1~deb13u1_arm64.deb",
+            "openssl-provider-legacy_3.5.10-1~deb13u1_arm64.deb",
+            "ca-certificates_20250419+deb13u1_all.deb",
         )
 
         /**
          * [T-bundled-python] Asset folder of the bundled Python runtime debs
-         * (python3 + pip + venv and their dependency closure for noble arm64).
+         * (python3 + pip + venv and their dependency closure for trixie arm64).
          * Enumerated from the APK at runtime — the list is not hardcoded, so
          * adding a package to the bundle never requires editing Kotlin.
          */
@@ -2109,8 +2186,8 @@ class RootfsManager private constructor(private val context: Context) {
 
         /**
          * [T-ca-bootstrap-heal] Minimum PEM certificates a healthy trust
-         * bundle carries. The factory Ubuntu base image ships NO
-         * ca-certificates at all (verified against ubuntu-base 24.04.4:
+         * bundle carries. The factory Debian image ships NO
+         * ca-certificates at all (verified against debian 13.8:
          * no /etc/ssl/certs/ca-certificates.crt in the tarball), so any
          * bundle present came from our bootstrap (100+ certs) or a user
          * install. The floor exists to catch a truncated/zeroed bundle
@@ -2570,11 +2647,14 @@ internal fun ensureDashShellSymlink(rootfsDir: File): Boolean {
 // ── Dpkg world snapshot — pure functions (JVM-testable) ─────────────────
 
 /**
- * The Ubuntu guest PATH, matching what PRootKernel sets for session shells.
+ * The guest PATH, matching what PRootKernel sets for session shells.
  * proot child processes inherit the app process env (Android PATH:
  * /sbin:/vendor/bin:/system/sbin:...) — without an explicit override,
  * `/bin/sh -c "apt-get ..."` fails with `not found` (exit 127).
  */
+// Name kept from the Ubuntu-base era: it is referenced from several call
+// sites; the value itself is distro-neutral (merged-/usr layout, identical
+// on Debian 13).
 private const val UBUNTU_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/opt/bin"
 
 /**

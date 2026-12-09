@@ -203,7 +203,7 @@ Refresh them from the repository root:
 ```
 
 The sync script requires curl, unzip and Python 3. It updates the helper `.so`
-files **including the crash handler**, plus `assets/ubuntu-base.tar.gz`, and
+files **including the crash handler**, plus `assets/debian-base.tar.gz`, and
 prints their hashes. It leaves `versionName` / `versionCode` unchanged and
 does **not** touch PRoot or its loaders. Rebuilding the crash handler after a
 sync matches CI and ensures local source changes are not replaced by the

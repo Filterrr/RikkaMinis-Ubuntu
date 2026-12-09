@@ -9,8 +9,8 @@
 #     `status` when present and silently falls back to a raw JSON print
 #     otherwise; the minbase rootfs does not ship jq by default.
 #   * Writes only /etc/apt/sources.list.d/minis.sources (the app-managed
-#     file). Never touches ubuntu.sources. The stock file is archived once
-#     as minis.sources.stock so the chain can always be reset.
+#     file). Never touches the stock debian.sources. The stock minis.sources
+#     is archived once as minis.sources.stock so the chain can always be reset.
 #
 # Usage:
 #   minis-mirror auto                 # probe chain, apply fastest working mirror
@@ -35,19 +35,25 @@ APPLY_USER="${SUDO_USER:-$(id -un)}"
 APPLY_GROUP="$(id -gn "$APPLY_USER" 2>/dev/null || echo "$APPLY_USER")"
 
 # Ordered fallback chain. First entry = preferred (default: TUNA, matching
-# the stock rootfs). Mirrors must serve /dists/noble/Release over HTTPS
+# the stock rootfs). Mirrors must serve /dists/trixie/Release over HTTPS
 # (HTTP is acceptable pre-CA-bootstrap but this selector always has CA trust
 # available via the offline bootstrap debs, so we probe HTTPS directly).
-MIRRORS="tuna:https://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports/ \
-ustc:https://mirrors.ustc.edu.cn/ubuntu-ports/ \
-aliyun:https://mirrors.aliyun.com/ubuntu-ports/ \
-huawei:https://mirrors.huaweicloud.com/ubuntu-ports/ \
-tencent:https://mirrors.cloud.tencent.com/ubuntu-ports/ \
-nju:https://mirrors.nju.edu.cn/ubuntu-ports/ \
-bfsu:https://mirrors.bfsu.edu.cn/ubuntu-ports/ \
-official:http://ports.ubuntu.com/ubuntu-ports/"
+#
+# One entry per logical mirror. The security archive is derived from it by
+# [security_for] — Debian serves security from a sibling path
+# (<host>/debian-security/) instead of folding it into the main archive the
+# way ubuntu-ports did, and a single-URI template would 404 on
+# trixie-security, which [apt_update_ok] then counts as a dead mirror.
+MIRRORS="tuna:https://mirrors.tuna.tsinghua.edu.cn/debian/ \
+ustc:https://mirrors.ustc.edu.cn/debian/ \
+aliyun:https://mirrors.aliyun.com/debian/ \
+huawei:https://mirrors.huaweicloud.com/debian/ \
+tencent:https://mirrors.cloud.tencent.com/debian/ \
+nju:https://mirrors.nju.edu.cn/debian/ \
+bfsu:https://mirrors.bfsu.edu.cn/debian/ \
+official:http://deb.debian.org/debian/"
 
-PROBE_PATH="dists/noble/Release"
+PROBE_PATH="dists/trixie/Release"
 PROBE_TIMEOUT=5
 UPDATE_TIMEOUT=120
 APT_HELPER="/usr/local/lib/minis-mirror/apt-helper"
@@ -84,26 +90,38 @@ ensure_stock() {
     else
         # Synthetic stock from the default chain head (tuna) — matches what
         # the app's MirrorSettings writes and what the rootfs ships.
-        gen_sources "https://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports/" > "$STOCK_FILE"
+        gen_sources "https://mirrors.tuna.tsinghua.edu.cn/debian/" \
+            "$(security_for "https://mirrors.tuna.tsinghua.edu.cn/debian/")" > "$STOCK_FILE"
     fi
     chown_apply "$STOCK_FILE"
 }
 
 # ── template writer ──────────────────────────────────────────────────────────
+security_for() {
+    # Debian keeps the security archive on a sibling path:
+    #   https://mirror/debian/  ->  https://mirror/debian-security/
+    # Anything that does not match is passed through unchanged.
+    case "$1" in
+        */debian/) printf '%s' "${1%/debian/}/debian-security/" ;;
+        *)        printf '%s' "$1" ;;
+    esac
+}
+
 gen_sources() {
-    # $1 = mirror base URI (no trailing newline issues; callers append)
+    # $1 = archive URI, $2 = security URI (no trailing newline issues;
+    # callers append). Two URIs, not one: see the MIRRORS note above.
     cat <<EOF
 Types: deb
 URIs: $1
-Suites: noble noble-updates noble-backports
-Components: main universe restricted multiverse
-Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+Suites: trixie trixie-updates
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp
 
 Types: deb
-URIs: $1
-Suites: noble-security
-Components: main universe restricted multiverse
-Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+URIs: $2
+Suites: trixie-security
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp
 EOF
 }
 
@@ -123,7 +141,7 @@ id_for_uri() {
         *cloud.tencent.com*) echo "tencent" ;;
         *nju.edu.cn*)        echo "nju" ;;
         *bfsu.edu.cn*)       echo "bfsu" ;;
-        *ports.ubuntu.com*)  echo "official" ;;
+        *deb.debian.org*)    echo "official" ;;
         *)                   echo "unknown" ;;
     esac
 }
@@ -209,7 +227,7 @@ release_lock() {
 apply_uri() {
     # $1 = uri; rewrite minis.sources atomically.
     _tmp="$SOURCES_FILE.tmp.$$"
-    gen_sources "$1" > "$_tmp"
+    gen_sources "$1" "$(security_for "$1")" > "$_tmp"
     chown_apply "$_tmp"
     mv "$_tmp" "$SOURCES_FILE"
     chown_apply "$SOURCES_FILE"
@@ -222,7 +240,7 @@ apt_update_ok() {
     #
     # apt's exit code alone is NOT a truth signal: a mirror that fails to
     # download only produces `W:`/`Err:` lines and apt still exits 0
-    # (observed on noble). Treat error lines in the output as failure too.
+    # (observed on trixie). Treat error lines in the output as failure too.
     _out="$(mktemp)"
     if [ -x "$APT_HELPER" ]; then
         timeout "$UPDATE_TIMEOUT" "$APT_HELPER" update > "$_out" 2>&1
@@ -257,7 +275,7 @@ cmd_auto() {
     ensure_stock
     require_state_dir
     cur="$(current_uri)"
-    [ -n "$cur" ] || cur="https://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports/"
+    [ -n "$cur" ] || cur="https://mirrors.tuna.tsinghua.edu.cn/debian/"
 
     # Current mirror healthy? Probe; if 200 within timeout we are done.
     if mirror_ok "$cur"; then

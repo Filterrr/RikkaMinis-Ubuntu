@@ -77,10 +77,10 @@ class RootfsManagerInstrumentedTest {
 
     @Test
     fun installIfNeededExtractsRootfsFromAssets() = runBlocking {
-        // This test requires ubuntu-base.tar.gz in assets.
+        // This test requires debian-base.tar.gz in assets.
         // Skip if not present (CI or pre-asset-download)
-        if (!hasAsset("ubuntu-base.tar.gz")) {
-            println("SKIP: ubuntu-base.tar.gz not in assets")
+        if (!hasAsset("debian-base.tar.gz")) {
+            println("SKIP: debian-base.tar.gz not in assets")
             return@runBlocking
         }
 
@@ -111,8 +111,8 @@ class RootfsManagerInstrumentedTest {
 
     @Test
     fun installIfNeededIsIdempotent() = runBlocking {
-        if (!hasAsset("ubuntu-base.tar.gz")) {
-            println("SKIP: ubuntu-base.tar.gz not in assets")
+        if (!hasAsset("debian-base.tar.gz")) {
+            println("SKIP: debian-base.tar.gz not in assets")
             return@runBlocking
         }
 
@@ -130,8 +130,8 @@ class RootfsManagerInstrumentedTest {
 
     @Test
     fun installIfNeededCleansPartialInstall() = runBlocking {
-        if (!hasAsset("ubuntu-base.tar.gz")) {
-            println("SKIP: ubuntu-base.tar.gz not in assets")
+        if (!hasAsset("debian-base.tar.gz")) {
+            println("SKIP: debian-base.tar.gz not in assets")
             return@runBlocking
         }
 
@@ -213,8 +213,8 @@ class RootfsManagerInstrumentedTest {
 
     @Test
     fun resetDeletesAndReinstalls() = runBlocking {
-        if (!hasAsset("ubuntu-base.tar.gz")) {
-            println("SKIP: ubuntu-base.tar.gz not in assets")
+        if (!hasAsset("debian-base.tar.gz")) {
+            println("SKIP: debian-base.tar.gz not in assets")
             return@runBlocking
         }
 

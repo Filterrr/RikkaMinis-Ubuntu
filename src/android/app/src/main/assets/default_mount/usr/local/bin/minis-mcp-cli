@@ -4,7 +4,7 @@
 # Thin sh wrapper: ensures the python3 + httpx runtime is present, then execs
 # the shared Python implementation. The Python under
 # /usr/local/lib/minis-mcp-cli is platform-neutral and is shipped identically
-# on iOS (iSH) and Android (PRoot/Ubuntu) — keep it POSIX + dependency-light.
+# on iOS (iSH) and Android (PRoot/Debian) — keep it POSIX + dependency-light.
 #
 # Data file: /var/minis/mcp-servers/servers.json (mcpServers object format,
 # Claude-Desktop compatible). Logs: /var/minis/mcp-servers/mcp-cli.log.
