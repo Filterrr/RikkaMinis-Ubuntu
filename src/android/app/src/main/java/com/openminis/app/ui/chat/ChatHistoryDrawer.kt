@@ -4,13 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -166,27 +159,6 @@ fun ChatHistoryDrawer(
      * 但输入框本身不必常驻。
      */
     var searchExpanded by remember { mutableStateOf(false) }
-
-    /**
-     * 会话列表筛选：全部 / 项目 / 最近。
-     *
-     * 放在原来常驻搜索框的位置 —— 搜索收进按钮之后那一行的预算还在，
-     * 用来筛比再放一个输入框有用。
-     */
-    var filter by remember { mutableStateOf(DrawerFilter.ALL) }
-
-    /**
-     * 搜索格子的宽度权重：收起 1f、展开 1.85f。
-     *
-     * 用 animateFloatAsState 驱动布局，而不是把 weight 写在 AnimatedContent
-     * 上 —— AnimatedContent 只做内容过渡，不驱动父容器的测量，写在那儿
-     * 宽度会瞬变。
-     */
-    val searchWeightState = androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (searchExpanded) 1.85f else 1f,
-        animationSpec = tween(durationMillis = 220),
-        label = "search-weight",
-    )
     var searchResults by remember { mutableStateOf<List<ChatSessionEntity>>(emptyList()) }
     var searchActive by remember { mutableStateOf(false) }
     LaunchedEffect(searchQuery) {
@@ -213,23 +185,7 @@ fun ChatHistoryDrawer(
     val visibleSessions = remember(sessions, messageCounts) {
         sessions.filter { it.pinnedAt != null || (messageCounts[it.id] ?: 0) > 0 }
     }
-    // [drawer-filter] 筛选只影响"显示哪些"，不影响搜索（搜索有自己的结果列表）。
-    // 计数条也用它 —— 用户看到 "3 个会话" 时那是筛选后的数量，不是全量。
-    val filteredSessions = remember(visibleSessions, filter) {
-        when (filter) {
-            DrawerFilter.ALL -> visibleSessions
-            // 「项目」= 已归属项目的会话。没有项目的会话是"未归档"，
-            // 单独留在「全部」里，不混进来。
-            DrawerFilter.PROJECTS -> visibleSessions.filter { it.projectId != null }
-            // 「最近」= 最近 7 天动过的。用时间而不是条数：条数会随使用
-            // 频率漂移，"一周内"是用户能自己验证的定义。
-            DrawerFilter.RECENT -> {
-                val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
-                visibleSessions.filter { it.updatedAt >= cutoff }
-            }
-        }
-    }
-    val grouped = remember(filteredSessions) { groupSessionsByDate(filteredSessions) }
+    val grouped = remember(visibleSessions) { groupSessionsByDate(visibleSessions) }
 
     // [P2-project-space-fix] 项目名映射：抽屉在项目分组模式下需要它。
     // 一次查全量（项目表很小），失败就当没有项目，绝不因为读库失败让抽屉打不开。
@@ -270,6 +226,32 @@ fun ChatHistoryDrawer(
                         width = 128.dp,
                         alphaOverride = if (palette.isDark) 0.05f else 0.07f,
                     )
+                    // [drawer-search-consolidate] 标题栏右侧：搜索（展开输入框）
+                    // + 新建。新建从原来的整行按钮降级成图标 —— 抽屉里
+                    // "右上角一个 +" 是最标准的做法，省下的那一行给会话列表。
+                    Row(
+                        modifier = Modifier.align(Alignment.TopEnd),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PorcelainIconButton(
+                            icon = if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
+                            label = if (searchExpanded) {
+                                stringResource(R.string.action_cancel)
+                            } else {
+                                stringResource(R.string.drawer_search_action)
+                            },
+                            onClick = {
+                                searchExpanded = !searchExpanded
+                                if (!searchExpanded) searchQuery = ""
+                            },
+                        )
+                        PorcelainIconButton(
+                            icon = Icons.Default.Add,
+                            label = stringResource(R.string.drawer_new_chat),
+                            filled = true,
+                            onClick = onNewChat,
+                        )
+                    }
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = "RikkaMinis",
@@ -291,11 +273,11 @@ fun ChatHistoryDrawer(
                             text = if (latestUpdate != null) {
                                 stringResource(
                                     R.string.porcelain_drawer_summary,
-                                    filteredSessions.size,
+                                    visibleSessions.size,
                                     relativeDate(context, latestUpdate),
                                 )
                             } else {
-                                "${filteredSessions.size} ${stringResource(R.string.drawer_stat_sessions)}"
+                                "${visibleSessions.size} ${stringResource(R.string.drawer_stat_sessions)}"
                             },
                             fontSize = 11.sp,
                             color = palette.secondaryText,
@@ -319,183 +301,152 @@ fun ChatHistoryDrawer(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                     )
+                    // [drawer-search-consolidate] 和瓷羽同一套动作，视觉跟随
+                    // 默认主题（圆角方块 + 图标），不引入瓷羽的装饰。
+                    IconButton(
+                        onClick = {
+                            searchExpanded = !searchExpanded
+                            if (!searchExpanded) searchQuery = ""
+                        },
+                    ) {
+                        Icon(
+                            imageVector = if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
+                            contentDescription = stringResource(R.string.drawer_search_action),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = onNewChat) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = stringResource(R.string.drawer_new_chat),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
 
-            // ── 双按钮行：新建（实心） + 搜索（描边） ──────────────────
-            // 搜索按钮**原地**变成输入框：点它，同一个格子从"按钮"动画
-            // 展开成"输入框"，而不是在下面另开一行。这样按钮和输入框是
-            // 同一个东西的两种状态，不再有"两个搜索控件"的观感。
-            if (porcelain) {
-                Row(
+            // [drawer-search-consolidate] 展开后自动聚焦：用户点放大镜的
+            // 意图就是"我要打字"，不该再点一次输入框。
+            LaunchedEffect(searchExpanded) {
+                if (searchExpanded) {
+                    // 等一帧，让输入框先进入组合树再请求焦点。
+                    kotlinx.coroutines.delay(50)
+                    runCatching { searchFocus.requestFocus() }
+                }
+            }
+            // [drawer-search-consolidate] 输入框只在展开时出现。收起状态下
+            // 标题栏那个放大镜就是入口，不再额外占一行。
+            if (searchExpanded && porcelain) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = 20.dp, vertical = 4.dp)
+                        .heightIn(min = 48.dp)
+                        .clickable { searchFocus.requestFocus() },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Row(
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                            color = palette.primaryText,
+                        ),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.primaryText),
                         modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(MaterialTheme.colorScheme.primary)
-                            .clickable { onNewChat() }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.drawer_new_chat),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    }
-                    // 搜索：宽度从 1f 动画到 1.85f，同时内容从"图标+文字"
-                    // 交叉淡入到输入框。
-                    androidx.compose.animation.AnimatedContent(
-                        targetState = searchExpanded,
-                        transitionSpec = {
-                            (fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.94f))
-                                .togetherWith(fadeOut(tween(120)))
-                        },
-                        modifier = Modifier
-                            .weight(searchWeightState.value)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(
-                                if (palette.isDark) PorcelainColors.nightSearch else PorcelainColors.search,
-                            )
-                            .border(0.5.dp, palette.inputBorder, RoundedCornerShape(11.dp)),
-                        label = "drawer-search",
-                    ) { expanded ->
-                        if (expanded) {
-                            SearchInlineEditor(
-                                query = searchQuery,
-                                onQueryChange = { searchQuery = it },
-                                searchFocus = searchFocus,
-                                textColor = palette.primaryText,
-                                hintColor = palette.secondaryText,
-                                onCollapse = {
-                                    searchExpanded = false
-                                    searchQuery = ""
-                                },
-                            )
-                        } else {
+                            .fillMaxWidth()
+                            .focusRequester(searchFocus),
+                        decorationBox = { innerTextField ->
                             Row(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .clickable { searchExpanded = true }
-                                    .padding(horizontal = 8.dp),
+                                    .fillMaxWidth()
+                                    .heightIn(min = 32.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (palette.isDark) PorcelainColors.nightSearch else PorcelainColors.search)
+                                    .border(0.5.dp, palette.inputBorder, RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Search,
                                     contentDescription = null,
-                                    tint = palette.secondaryText,
                                     modifier = Modifier.size(16.dp),
+                                    tint = palette.secondaryText,
                                 )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.drawer_search_action),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.secondaryText,
-                                )
+                                Spacer(Modifier.width(8.dp))
+                                Box(modifier = Modifier.weight(1f)) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            text = stringResource(R.string.drawer_search_hint),
+                                            fontSize = 13.sp,
+                                            lineHeight = 20.sp,
+                                            color = palette.secondaryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                                if (searchQuery.isNotEmpty()) Spacer(Modifier.width(32.dp))
                             }
+                        },
+                    )
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier.align(Alignment.CenterEnd).size(48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.action_cancel),
+                                modifier = Modifier.size(18.dp),
+                                tint = palette.secondaryText,
+                            )
                         }
                     }
                 }
-            } else {
-                // 默认主题：同一套动作，视觉跟随 Material。
-                Row(
+            } else if (searchExpanded) {
+                // Default material retains its original OutlinedTextField.
+                androidx.compose.material3.OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.drawer_search_hint),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.action_cancel),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    androidx.compose.material3.Button(
-                        onClick = onNewChat,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            horizontal = 8.dp,
-                            vertical = 6.dp,
-                        ),
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.drawer_new_chat), fontSize = 12.sp)
-                    }
-                    androidx.compose.animation.AnimatedContent(
-                        targetState = searchExpanded,
-                        transitionSpec = {
-                            (fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.94f))
-                                .togetherWith(fadeOut(tween(120)))
-                        },
-                        modifier = Modifier.weight(searchWeightState.value),
-                        label = "drawer-search",
-                    ) { expanded ->
-                        if (expanded) {
-                            SearchInlineEditor(
-                                query = searchQuery,
-                                onQueryChange = { searchQuery = it },
-                                searchFocus = searchFocus,
-                                textColor = MaterialTheme.colorScheme.onSurface,
-                                hintColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                onCollapse = {
-                                    searchExpanded = false
-                                    searchQuery = ""
-                                },
-                            )
-                        } else {
-                            androidx.compose.material3.OutlinedButton(
-                                onClick = { searchExpanded = true },
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                    horizontal = 8.dp,
-                                    vertical = 6.dp,
-                                ),
-                            ) {
-                                Icon(
-                                    Icons.Default.Search,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.drawer_search_action), fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 展开后自动聚焦。等一帧让输入框先进入组合树，否则
-            // requestFocus 打在一个还没挂载的节点上是空操作。
-            LaunchedEffect(searchExpanded) {
-                if (searchExpanded) {
-                    kotlinx.coroutines.delay(60)
-                    runCatching { searchFocus.requestFocus() }
-                }
-            }
-
-            // ── 筛选片：全部 / 项目 / 最近 ────────────────────────────
-            // 这一行占的是原来那个常驻搜索框的位置 —— 搜索收进按钮之后，
-            // 那一行的预算还在，用来做筛选比再放一个输入框有用。
-            if (!searchExpanded) {
-                DrawerFilterChips(
-                    selected = filter,
-                    onSelect = { filter = it },
-                    hasProjects = projectNames.isNotEmpty(),
-                    porcelain = porcelain,
+                        .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)
+                        .focusRequester(searchFocus),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
+                    shape = RoundedCornerShape(12.dp),
                 )
             }
 
@@ -589,7 +540,7 @@ fun ChatHistoryDrawer(
                     }
                     item { Spacer(modifier = Modifier.height(8.dp)) }
                 }
-            } else if (filteredSessions.isEmpty()) {
+            } else if (visibleSessions.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -653,7 +604,7 @@ fun ChatHistoryDrawer(
             // 这是设计稿里「画册扉页」的那一笔。只报真实数据 —— 设计稿上的
             // token 用量在这个作用域拿不到，不编。
             if (porcelain) {
-                val totalMessages = filteredSessions.sumOf { messageCounts[it.id] ?: 0 }
+                val totalMessages = visibleSessions.sumOf { messageCounts[it.id] ?: 0 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -661,7 +612,7 @@ fun ChatHistoryDrawer(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = filteredSessions.size.toString(),
+                            text = visibleSessions.size.toString(),
                             fontFamily = FontFamily.Serif,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
@@ -901,158 +852,53 @@ private fun DrawerSectionHeader(period: DatePeriod, count: Int) {
 }
 
 /**
- * [drawer-filter] 抽屉列表的筛选维度。
+ * [drawer-search-consolidate] 标题栏里的方形图标按钮。
  *
- * 三档刻意做少：会话列表是"找到那条对话"，不是数据分析，筛选项一多
- * 就变成另一套导航。
- */
-enum class DrawerFilter(val labelRes: Int) {
-    ALL(R.string.drawer_filter_all),
-    PROJECTS(R.string.drawer_filter_projects),
-    RECENT(R.string.drawer_filter_recent),
-}
-
-/**
- * [drawer-filter] 「全部 / 项目 / 最近」筛选片。
- *
- * 只在搜索收起时显示：搜索展开时那一行被输入框接管，两套东西同时出现
- * 会让顶部堆成三层。
+ * [filled] = 主操作（新建），用主色实心；否则是次要操作，描边 + 浅底。
+ * 尺寸 30dp 是拇指能稳点的下限，外面还留了 6dp 间距。
  */
 @Composable
-private fun DrawerFilterChips(
-    selected: DrawerFilter,
-    onSelect: (DrawerFilter) -> Unit,
-    hasProjects: Boolean,
-    porcelain: Boolean,
+private fun PorcelainIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    filled: Boolean = false,
 ) {
     val palette = LocalChatPalette.current
-    Row(
+    val shape = RoundedCornerShape(9.dp)
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = if (porcelain) 20.dp else 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        DrawerFilter.entries.forEach { option ->
-            // 没有任何项目时"项目"筛选永远是空列表 —— 不显示死选项。
-            if (option == DrawerFilter.PROJECTS && !hasProjects) return@forEach
-            val on = option == selected
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 26.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(
-                        if (on) {
-                            if (porcelain && palette.isDark) {
-                                PorcelainColors.nightUser
-                            } else if (porcelain) {
-                                PorcelainColors.celadon
-                            } else {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            }
-                        } else {
-                            if (porcelain && palette.isDark) {
-                                PorcelainColors.nightChip
-                            } else if (porcelain) {
-                                PorcelainColors.chip
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            }
-                        },
-                    )
-                    .border(
-                        0.5.dp,
-                        if (on) {
-                            if (porcelain && palette.isDark) PorcelainColors.nightUserLine else palette.inputBorder
-                        } else {
-                            Color.Transparent
-                        },
-                        RoundedCornerShape(13.dp),
-                    )
-                    .clickable { onSelect(option) }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(option.labelRes),
-                    fontSize = 11.sp,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (on) {
-                        if (porcelain) palette.primaryText else MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        palette.secondaryText
-                    },
-                )
-            }
-        }
-    }
-}
-
-/**
- * [drawer-search] 展开态的行内搜索编辑器。
- *
- * 单独抽出来是因为两套主题（瓷羽 / 默认）都要用，只有颜色不同。
- * 内嵌在按钮那个格子里 —— 从"搜索按钮"动画变成"输入框"，而不是在
- * 下面另开一行。
- */
-@Composable
-private fun SearchInlineEditor(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    searchFocus: androidx.compose.ui.focus.FocusRequester,
-    textColor: Color,
-    hintColor: Color,
-    onCollapse: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .size(30.dp)
+            .clip(shape)
+            .background(
+                if (filled) {
+                    MaterialTheme.colorScheme.primary
+                } else if (palette.isDark) {
+                    PorcelainColors.nightSearch
+                } else {
+                    PorcelainColors.search
+                },
+            )
+            .then(
+                if (filled) {
+                    Modifier
+                } else {
+                    Modifier.border(0.5.dp, palette.inputBorder, shape)
+                },
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.Default.Search,
-            contentDescription = null,
-            modifier = Modifier.size(15.dp),
-            tint = hintColor,
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (filled) {
+                MaterialTheme.colorScheme.onPrimary
+            } else {
+                palette.secondaryText
+            },
+            modifier = Modifier.size(16.dp),
         )
-        Spacer(Modifier.width(6.dp))
-        Box(modifier = Modifier.weight(1f)) {
-            if (query.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.drawer_search_hint),
-                    fontSize = 12.sp,
-                    color = hintColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(
-                    fontSize = 12.sp,
-                    color = textColor,
-                ),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(textColor),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(searchFocus),
-            )
-        }
-        // 收起：清空查询并退回按钮态。留着一个不可见的查询会让下次
-        // 展开看到上一次的残留结果，用户以为列表坏了。
-        IconButton(
-            onClick = onCollapse,
-            modifier = Modifier.size(28.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Default.Close,
-                contentDescription = stringResource(R.string.action_cancel),
-                modifier = Modifier.size(15.dp),
-                tint = hintColor,
-            )
-        }
     }
 }
 
