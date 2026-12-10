@@ -149,6 +149,7 @@ for f in \
   tools/SubagentChildTranscript.kt \
   data/session/SessionTree.kt \
   ui/chat/StopScope.kt \
+  ui/chat/DrawerSessionFilter.kt \
   tools/SubagentModelChoice.kt \
   backup/BackupFormat.kt \
   backup/BackupSubAgents.kt \
