@@ -1145,8 +1145,20 @@ internal fun classifyCommand(command: String): CommandClass {
         // allocations live in the app native heap, invisible to GC — always
         // isolate it from shared shells.
         trimmed.startsWith("minis-model-use") -> CommandClass.LEAKY
-        trimmed.startsWith("python3") || trimmed.startsWith("python ") ||
+        // [T-ubuntu-migration] The sandbox has been Ubuntu Base 24.04 (apt /
+        // dpkg) since feat/ubuntu-sandbox. The old list only knew `apk`, so
+        // every real package operation in this fork classified as LIGHT —
+        // no heavy-gate serialization, no pressure-driven shell recycle,
+        // which is exactly the class of command that needs both (it forks
+        // dpkg, mmaps debs, and grows the PRoot tracer). Prefix-match the
+        // package managers actually present in the image; `apk` is kept
+        // because a user can still drop the old binary under /opt/bin and
+        // nothing about it got cheaper.
+        trimmed.startsWith("apt ") || trimmed == "apt" ||
+            trimmed.startsWith("apt-get") || trimmed.startsWith("apt-cache") ||
+            trimmed.startsWith("apt-mark") || trimmed.startsWith("dpkg") ||
             trimmed.startsWith("apk ") || trimmed == "apk" ||
+            trimmed.startsWith("python3") || trimmed.startsWith("python ") ||
             trimmed.startsWith("pip ") || trimmed.startsWith("pip3 ") ||
             trimmed.startsWith("npm ") || trimmed.startsWith("go ") ||
             trimmed.startsWith("cargo ") || trimmed.startsWith("node ") ->

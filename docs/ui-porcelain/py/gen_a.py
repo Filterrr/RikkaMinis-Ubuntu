@@ -133,7 +133,7 @@ def settings():
     {row('spark', '#2C6A79', '#E3EEED', '子智能体', '4 个角色 · 2 个在跑', badge='2')}
     {row('clock', '#4A6360', '#EAEFEC', '定时任务', '每天 08:30 巡检')}
     {row('memory', '#7A5A72', '#F0E9EE', '记忆', 'GLOBAL.md · 今日日志')}
-    {row('terminal', '#3F5A63', '#E9EEEF', '沙箱与终端', 'Alpine · aarch64')}
+    {row('terminal', '#3F5A63', '#E9EEEF', '沙箱与终端', 'Ubuntu · aarch64')}
   </div></div>
   <div class="sect"><div class="lbl">外观</div><div class="panel">
     {row('palette', '#2C6A79', '#E3EEED', '主题', '潮白', val='跟随系统')}

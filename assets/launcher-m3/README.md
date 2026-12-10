@@ -39,7 +39,7 @@ PNG 编码与 ZIP 压缩均无损；Android 各密度资源从母版按目标像
 需要 Python 3、Pillow、numpy。字体、联网服务、生成式图像模型均不是渲染依赖。
 
 ```sh
-# 仓库根目录；Alpine 可用 apk add py3-pillow py3-numpy 安装依赖
+# 仓库根目录；沙箱是 Ubuntu 24.04，缺依赖用 apt-get install -y python3-pil python3-numpy
 python3 assets/launcher-m3/render_m3.py
 python3 scripts/generate_m3_launcher.py
 python3 scripts/generate_m3_launcher.py --check

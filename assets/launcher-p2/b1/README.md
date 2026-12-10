@@ -38,7 +38,7 @@ python3 scripts/generate_p2_launcher.py
 python3 scripts/generate_p2_launcher.py --check
 
 # 完整母版重渲染需另装 NumPy、rsvg-convert
-# Alpine: apk add py3-pillow py3-numpy librsvg
+# Ubuntu/Debian: sudo apt-get install -y python3-pil python3-numpy librsvg2-bin
 python3 assets/launcher-p2/b1/render_b1.py --check
 ```
 

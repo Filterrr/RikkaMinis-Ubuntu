@@ -14,7 +14,6 @@ captures/
 .cxx/
 *.aab
 *.apk
-!src/android/app/src/main/assets/apk-offline/*.apk
 output-metadata.json
 
 # IntelliJ
@@ -115,7 +114,7 @@ src/android/app/src/debug/assets/debug-skill/
 # Prebuilt Android sandbox binaries (extracted from official APK, already
 # contain W^X bypass needed on Android 10+). CI skips NDK compilation.
 # src/android/app/src/main/assets/proot-aarch64
-# src/android/app/src/main/assets/alpine-minirootfs.tar.gz
+# src/android/app/src/main/assets/ubuntu-base.tar.gz
 # src/android/app/src/main/jniLibs/arm64-v8a/*.so
 deps/lame-build/
 deps/lame-3.100/**/.libs/

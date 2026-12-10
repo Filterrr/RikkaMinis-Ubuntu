@@ -33,7 +33,8 @@ privately without publishing those sources.
 ## Regenerate
 
 Use Python 3 with Pillow installed. Open Sans is required for the banner
-(`fonts-open-sans` on many distributions, `font-opensans` on Alpine). If the
+(`fonts-open-sans` on most distributions, `fonts-open-sans` /
+`fonts-liberation` on Alpine if you build there). If the
 fonts live elsewhere, pass their directory with `--font-dir`.
 
 ```sh

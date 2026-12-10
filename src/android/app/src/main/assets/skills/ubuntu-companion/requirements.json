@@ -1,5 +1,5 @@
 {
-  "apk": [],
+  "apt": ["curl"],
   "pip": [],
   "env": {},
   "tiers": {

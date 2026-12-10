@@ -59,9 +59,37 @@ class ExecutionCoordinatorSchedulerTest {
 
     @Test
     fun `classify apk as heavy`() {
+        // apk is no longer the image's package manager (Ubuntu Base 24.04
+        // ships apt/dpkg), but a user-installed apk under /opt/bin still
+        // forks and grows the tracer exactly like before — keep it HEAVY.
         assertEquals(CommandClass.HEAVY, classifyCommand("apk add py3-numpy"))
         assertEquals(CommandClass.HEAVY, classifyCommand("apk"))
         assertEquals(CommandClass.HEAVY, classifyCommand("apk update"))
+    }
+
+    @Test
+    fun `classify apt and dpkg as heavy`() {
+        // [T-ubuntu-migration] Regression guard: the classifier forgot to
+        // learn apt/dpkg when the rootfs switched from Alpine to Ubuntu, so
+        // every real package operation in this fork was classified LIGHT —
+        // skipping the heavy gate AND pressure-driven recycling.
+        assertEquals(CommandClass.HEAVY, classifyCommand("apt install -y jq"))
+        assertEquals(CommandClass.HEAVY, classifyCommand("apt"))
+        assertEquals(CommandClass.HEAVY, classifyCommand("apt-get update"))
+        assertEquals(CommandClass.HEAVY, classifyCommand("apt-get install -y --no-install-recommends curl"))
+        assertEquals(CommandClass.HEAVY, classifyCommand("apt-cache search jq"))
+        assertEquals(CommandClass.HEAVY, classifyCommand("apt-mark showmanual"))
+        assertEquals(CommandClass.HEAVY, classifyCommand("dpkg -i /tmp/x.deb"))
+        assertEquals(CommandClass.HEAVY, classifyCommand("dpkg --configure -a"))
+    }
+
+    @Test
+    fun `classify apt lookalikes as light`() {
+        // Prefix matching must not swallow unrelated binaries that merely
+        // start with the same letters (aptitude is not apt, apkfile is not apk).
+        assertEquals(CommandClass.LIGHT, classifyCommand("aptitude search jq"))
+        assertEquals(CommandClass.LIGHT, classifyCommand("apkfile --version"))
+        assertEquals(CommandClass.LIGHT, classifyCommand("cat /etc/apt/sources.list.d/minis.sources"))
     }
 
     @Test
