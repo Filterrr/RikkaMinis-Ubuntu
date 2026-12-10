@@ -149,6 +149,15 @@ class RootfsManager private constructor(private val context: Context) {
         if (isInstalled) {
             Log.d(TAG, "Rootfs already installed at $rootfsDir")
             _installState.value = RootfsInstallState.Installed
+            // [T-ubuntu-migration] The early return used to skip the legacy
+            // cleanup below, so an OVERWRITE install (old Alpine build ->
+            // Ubuntu build, rootfs already present) kept filesDir/alpine-
+            // rootfs, apk-world.txt and the dead `*.alpine` mirror keys
+            // forever — the cleanup only ever ran on a fresh extraction that
+            // this branch makes impossible on the common upgrade path. It is
+            // idempotent and cheap (a few stats + one prefs read), so run it
+            // here too.
+            cleanupLegacyAlpineRootfs()
             return
         }
 
@@ -1778,21 +1787,79 @@ class RootfsManager private constructor(private val context: Context) {
     }
 
     /**
-     * Delete the legacy `filesDir/alpine-rootfs` left behind by pre-Ubuntu
-     * installs. Called only from the success tail of [installIfNeeded], so a
-     * failed/mid-install run never removes the old rootfs before the new one
-     * is usable. Failed cleanup is logged, non-fatal — storage reclaim also
-     * happens through Settings → Storage.
+     * Delete every Alpine-era artifact left in filesDir / prefs by pre-Ubuntu
+     * installs: the old `alpine-rootfs` tree plus the apk-era migration side
+     * files that now have no reader. Idempotent and cheap (a few stats + one
+     * prefs read), so it runs on the installed fast path as well as the
+     * success tail of the fresh extraction. A failed/mid-install run never
+     * removes the old rootfs before the new one is usable, because the call
+     * sites bracket exactly that. Failed cleanup is logged, non-fatal —
+     * storage reclaim also happens through Settings → Storage.
+     *
+     * [T-ubuntu-migration] The world snapshot was renamed apk-world.txt ->
+     * dpkg-world.txt with the switch to dpkg. An overwrite install from the
+     * Alpine build keeps the OLD files forever: nothing reads them any more,
+     * so nothing ever deletes them either. Same for the mirror selection
+     * keys — MirrorCategory.ALPINE became APT, so `mirror.selected.alpine`
+     * and `mirror.useCustom.alpine` in the `mirror_settings` prefs are dead
+     * weight that never gets rewritten (keys are per-category now).
      */
     private fun cleanupLegacyAlpineRootfs() {
+        // 1. The old rootfs tree itself.
         val legacy = File(context.filesDir, "alpine-rootfs")
-        if (!legacy.exists()) return
+        if (legacy.exists()) {
+            try {
+                val freedMb = legacy.walkBottomUp().filter { it.isFile }.sumOf { it.length() } / (1024L * 1024L)
+                legacy.deleteRecursively()
+                Log.i(TAG, "[Migration] legacy alpine-rootfs removed (~${freedMb} MiB freed)")
+            } catch (t: Throwable) {
+                Log.w(TAG, "[Migration] legacy alpine-rootfs cleanup failed: ${t.message}")
+            }
+        }
+
+        // 2. apk-era world snapshots (superseded by dpkg-world.txt /
+        //    dpkg-world-failed.txt). The package LIST itself is worth keeping:
+        //    it is the only record of what the user had installed in the old
+        //    Alpine rootfs, and apk names (py3-numpy) do not map 1:1 onto apt
+        //    names, so auto-reinstalling them would be guesswork. Parked as a
+        //    `.migrated` sibling — never read by parseDpkgWorld — so a human
+        //    (or the agent) can migrate the list deliberately.
+        val apkWorld = File(context.filesDir, "apk-world.txt")
+        if (apkWorld.exists()) {
+            val parked = File(context.filesDir, "apk-world.migrated.txt")
+            val bytes = apkWorld.length()
+            try {
+                java.nio.file.Files.move(
+                    apkWorld.toPath(),
+                    parked.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
+                Log.i(TAG, "[Migration] apk-world.txt parked as ${parked.name} ($bytes B, pre-Ubuntu package list)")
+            } catch (t: Throwable) {
+                Log.w(TAG, "[Migration] apk-world.txt park failed: ${t.message}")
+            }
+        }
+        val apkWorldFailed = File(context.filesDir, "apk-world-failed.txt")
+        if (apkWorldFailed.exists()) {
+            val deleted = apkWorldFailed.delete()
+            if (deleted) Log.i(TAG, "[Migration] legacy apk-world-failed.txt removed") else Log.w(TAG, "[Migration] legacy apk-world-failed.txt removal failed")
+        }
+
+        // 3. Dead mirror keys from the ALPINE -> APT category rename. Only the
+        //    `alpine` category keys are touched — pip/npm selections carry
+        //    over untouched, and the APT category starts unset, which means
+        //    "no custom mirror", i.e. the shipped minis.sources stays valid.
         try {
-            val freedMb = legacy.walkBottomUp().filter { it.isFile }.sumOf { it.length() } / (1024L * 1024L)
-            legacy.deleteRecursively()
-            Log.i(TAG, "[Migration] legacy alpine-rootfs removed (~${freedMb} MiB freed)")
+            val prefs = context.getSharedPreferences("mirror_settings", Context.MODE_PRIVATE)
+            val stale = legacyMirrorKeysToDrop(prefs.all.keys)
+            if (stale.isNotEmpty()) {
+                val editor = prefs.edit()
+                for (key in stale) editor.remove(key)
+                editor.commit()
+                Log.i(TAG, "[Migration] dropped ${stale.size} legacy mirror key(s): ${stale.joinToString()}")
+            }
         } catch (t: Throwable) {
-            Log.w(TAG, "[Migration] legacy alpine-rootfs cleanup failed: ${t.message}")
+            Log.w(TAG, "[Migration] legacy mirror key cleanup failed: ${t.message}")
         }
     }
 
@@ -2118,6 +2185,29 @@ class RootfsManager private constructor(private val context: Context) {
         private const val ARCH = "aarch64"
         private const val ROOTFS_ASSET = "ubuntu-base.tar.gz"
         private const val ROOTFS_ASSET_TAR = "ubuntu-base.tar"
+
+        /**
+         * [T-ubuntu-migration] Which `mirror_settings` keys belong to the
+         * retired `MirrorCategory.ALPINE`. Pure so a JVM test can pin it: the
+         * category key became `apt`, so `mirror.selected.alpine` /
+         * `mirror.useCustom.alpine` are never rewritten again and just sit
+         * there. Suffix-matched on the category segment only — `*.pip` and
+         * `*.npm` selections must survive the upgrade untouched.
+         */
+        internal fun legacyMirrorKeysToDrop(keys: Set<String>): List<String> =
+            keys.filter { it in LEGACY_ALPINE_MIRROR_KEYS }.sorted()
+
+        /**
+         * The exact keys the retired `MirrorCategory.ALPINE` wrote. The
+         * prefs writer builds them as `mirror.selected.${category.key}` and
+         * `mirror.useCustom.${category.key}`, so with `key = "alpine"` these
+         * are the only two possible strings — exact matching keeps a future
+         * `mirror.alpine*` key from being swept by accident.
+         */
+        private val LEGACY_ALPINE_MIRROR_KEYS = setOf(
+            "mirror.selected.alpine",
+            "mirror.useCustom.alpine",
+        )
         /**
          * Worst-case expansion factor for the compressed rootfs asset.
          * Ubuntu base compresses to roughly 1/3–1/4 of its extracted size

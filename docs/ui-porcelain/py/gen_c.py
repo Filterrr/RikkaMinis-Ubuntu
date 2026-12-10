@@ -157,7 +157,7 @@ def settings(t):
     {row('key', t['tile_sand'], '环境变量', '2 个已设置')}
   </div></div>
   <div class="sect"><div class="lbl">关于<s></s></div><div class="card">
-    {row('shield', t['tile_slate'], '隐私与沙箱', '本地 Alpine · 无遥测')}
+    {row('shield', t['tile_slate'], '隐私与沙箱', '本地 Ubuntu · 无遥测')}
     {row('download', t['tile_plum'], '更新', 'v2.4.0 · 已是最新', val='检查')}
   </div></div>
 </div>

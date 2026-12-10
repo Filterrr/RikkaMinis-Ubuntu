@@ -130,7 +130,7 @@ def settings():
     {row('bot', '#6EC0C3', '#14272D', '子智能体', '4 个角色 · 1 个在跑', badge='1')}
     {row('clock', '#94A9AC', '#182A2F', '定时任务', '每天 08:30 巡检')}
     {row('memory', '#C495B8', '#2B2027', '记忆', 'GLOBAL.md · 今日日志')}
-    {row('terminal', '#9FB6B8', '#192B30', '沙箱与终端', 'Alpine · aarch64')}
+    {row('terminal', '#9FB6B8', '#192B30', '沙箱与终端', 'Ubuntu · aarch64')}
   </div></div>
   <div class="sect"><div class="lbl">模型与连接</div><div class="panel">
     {row('layers', '#6EC0C3', '#14272D', '服务商', 'OpenRouter · 3 个可用', badge='3')}
