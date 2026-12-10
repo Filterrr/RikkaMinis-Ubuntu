@@ -240,9 +240,24 @@ class SubagentRunner(
         fun subagentBudgetGuard(): SubagentBudgetGuard? = null
 
         /**
+         * [feat/subagent-no-spawn-confirm] 派发前要不要人工确认。
+         *
+         * 默认 false —— 主 agent 派发子 agent 是用户自己要的协作（"你去查
+         * 一下"），不该每次都卡一道弹窗；一次批量派发还会连问 N 次，答不
+         * 及时就被判 DENY。需要把关的人在设置里打开，恢复逐次确认。
+         *
+         * 注意这条**不是**"是否信任某个 skill"：信任是确认打开时才用得上
+         * 的细分（免问证书），确认关掉的时候整个判定都不发生。
+         */
+        fun requiresSpawnApproval(): Boolean = false
+
+        /**
          * [T-subagent-approval] True when "always allow" is granted for this
          * skill — the fast path that skips the dialog entirely. Default false:
          * an implementation without persistence still ASKS (safe direction).
+         *
+         * [feat/subagent-no-spawn-confirm] 只在 [requiresSpawnApproval] 为
+         * true 时有意义。
          */
         fun isSkillAlwaysAllowed(skillId: String, scopeFingerprint: String? = null): Boolean = false
 
@@ -1081,7 +1096,16 @@ class SubagentRunner(
             config.allowedTools,
             config.disallowedTools,
         )
-        if (!deps.isSkillAlwaysAllowed(skill.id, scopeFingerprint)) {
+        // [feat/subagent-no-spawn-confirm] 默认根本不问。
+        //
+        // 原来这里每次派发都无条件过一道人工闸门：park 5 分钟、不点就
+        // DENY、批量派发连问 N 次。主 agent 派发子 agent 是用户在消息里
+        // 自己要的协作，不是自主升级权限——把确认做成默认关闭的可选项，
+        // 谁想逐次把关谁自己开。确认关掉时 always-allow 授权表整段都不
+        // 参与判定（那张表是"问过一次之后别再问"，连问都不问时没有意义）。
+        if (deps.requiresSpawnApproval() &&
+            !deps.isSkillAlwaysAllowed(skill.id, scopeFingerprint)
+        ) {
             when (deps.awaitSpawnApproval(
                 skillId = skill.id,
                 skillName = skill.name,

@@ -500,10 +500,10 @@ internal object ScheduledAgentRunner {
         override fun orchestrationScope(): CoroutineScope = scope
 
         /**
-         * The user authorised this run by scheduling it — a headless host has
-         * no dialog to show, and silently refusing would make every scheduled
-         * agent task fail. The refusal path (default false) would ask for an
-         * approval nobody can give.
+         * 定时任务由用户自己排程授权，headless 宿主没有弹窗可问。派发确认本来就
+         * 默认关闭（[com.openminis.app.data.SubagentSpawnConfirmationPrefs]），
+         * 这条覆写保证：就算用户以后打开了派发确认，定时任务这条路径也照样免问，
+         * 不会卡在一个没人能点的弹窗上直到超时被判 DENY。
          */
         override fun isSkillAlwaysAllowed(skillId: String, scopeFingerprint: String?): Boolean = true
     }

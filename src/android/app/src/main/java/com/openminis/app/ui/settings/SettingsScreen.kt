@@ -290,6 +290,10 @@ fun SettingsScreen(
                 // lowered; it can never be raised past the scheduler's
                 // designed ceiling.
                 SubagentConcurrencySetting()
+                // [feat/subagent-no-spawn-confirm] 派发前要不要人工确认。
+                // 默认关：主 agent 派发子 agent 是用户自己要的协作，不该
+                // 每次卡一道弹窗；需要逐次把关的人自己打开。
+                SubagentSpawnConfirmationSetting()
                 // [T-token-budget-warning] 花费提醒的阈值入口。之前只有常量，
                 // 用户既看不到也不知道能改。
                 TokenBudgetSetting()
@@ -659,7 +663,7 @@ private fun SubagentEnabledSetting() {
         },
         icon = Icons.Outlined.Psychology,
         iconColor = Color(0xFFAF52DE),
-        showDivider = false,
+        showDivider = true,
     )
 }
 
@@ -686,7 +690,7 @@ private fun SubagentConcurrencySetting() {
             com.openminis.app.data.SubagentConcurrencyPrefs.globalLimit(),
         ),
         onClick = { showDialog = true },
-        showDivider = false,
+        showDivider = true,
     )
 
     if (showDialog) {
@@ -737,6 +741,39 @@ private fun SubagentConcurrencySetting() {
             },
         )
     }
+}
+
+/**
+ * [feat/subagent-no-spawn-confirm] 派发子 agent 前要不要人工确认。
+ *
+ * 默认关闭。开着的时候恢复旧行为：每个 spawn 弹一次窗（展示模型、前台/
+ * 后台、工具权限），5 分钟不答按拒绝处理，批量派发要逐个答。关着的时候
+ * 派发直接过，不弹窗也不发通知。
+ *
+ * 和上面的「子智能体委派」总开关是两件事：那个关了连工具都从模型里删掉；
+ * 这个只决定派发前问不问。
+ */
+@Composable
+private fun SubagentSpawnConfirmationSetting() {
+    val context = LocalContext.current
+    var enabled by remember {
+        mutableStateOf(com.openminis.app.data.SubagentSpawnConfirmationPrefs.isEnabled())
+    }
+    SettingsSwitchRow(
+        title = stringResource(R.string.settings_subagent_confirm_spawn),
+        subtitle = stringResource(
+            if (enabled) R.string.settings_subagent_confirm_spawn_on_subtitle
+            else R.string.settings_subagent_confirm_spawn_off_subtitle,
+        ),
+        checked = enabled,
+        onCheckedChange = { next ->
+            enabled = next
+            com.openminis.app.data.SubagentSpawnConfirmationPrefs.setEnabled(context, next)
+        },
+        icon = Icons.Outlined.Shield,
+        iconColor = Color(0xFFFF9500),
+        showDivider = true,
+    )
 }
 
 /**
