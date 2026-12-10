@@ -128,6 +128,13 @@ object PRootKernel {
         // cost; afterwards this is two stats. Non-fatal on failure.
         rootfsManager.ensurePythonRuntime()
 
+        // [T-bundled-download-tools] Old installations need the same offline
+        // upgrade as fresh extraction/reset. Execute both --version probes so
+        // a leftover executable with missing shared libraries does not pass.
+        if (!rootfsManager.ensureDownloadTools()) {
+            Log.w(TAG, "Bundled curl/wget unavailable; sandbox remains usable, retry next boot")
+        }
+
         // [T-tz-consistency] Point the guest's /etc/localtime at the device
         // zone so file mtimes and localtime readers agree with the TZ env
         // var injected below (posixTz). Before this, a UTC+8 device showed

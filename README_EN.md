@@ -123,6 +123,7 @@ If the release asset provides a SHA-256 digest, verify that too. The certificate
 The tool environment uses **Ubuntu Base 24.04 + PRoot**, managed separately from the Android app. This is user-space Linux, not a virtual machine, full system boot or host root access.
 
 - **Familiar packages:** `apt` / `dpkg` and common glibc-based tooling.
+- **Downloads out of the box:** `curl`, `wget` and their arm64 dependencies ship in the APK and install locally on initialization, upgrade repair and rebuild; no initial apt download is required.
 - **Mirror recovery:** `minis-mirror` probes and switches mirrors, with fallback on failures.
 - **Environment maintenance:** The bundled `ubuntu-companion` skill helps check tools, mirrors, time zone and networking.
 - **Package recovery after rebuilds:** Tracks apt / pip installation intent and attempts restoration; it is not a version-pinned system snapshot.

@@ -69,6 +69,7 @@ mkdir -p "$OUT"
 # covered by CI, not by this script.
 PROD=""
 for f in \
+  sandbox/BundledDownloadTools.kt \
   data/TokenEstimator.kt \
   data/model/AgentToolDefinition.kt \
   data/model/ThinkingLevel.kt \

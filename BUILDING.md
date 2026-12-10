@@ -88,6 +88,40 @@ run. The APK lands in
 The bundled rootfs and offline packages are already in the tree; no separate
 rootfs generation is required for this path.
 
+### Bundled curl / wget
+
+`assets/deb-offline/download-tools/` ships native Ubuntu noble arm64 `curl`
+and `wget` plus the dependency closure missing from `ubuntu-base.tar.gz`.
+`manifest.json` records archive-verified SHA-256, size, version, URL and the
+factory-rootfs hash. HTTPS trust comes from the existing offline CA bootstrap.
+The raw rootfs tarball is unchanged; RootfsManager installs these debs locally
+on fresh extraction/reset and on boot for existing installations. A successful
+`--version` run of both absolute `/usr/bin` binaries is the health gate, not
+file presence. There is no network or apt call in this installer, no dependency
+override and no global `dpkg --configure -a`. Newer installed packages and user
+conffiles are preserved. A failed install is logged and retried on the next boot
+without making the terminal unusable. An already-newer but broken package may
+still need user-directed repair; the installer will not downgrade it.
+
+From the repository root:
+
+```sh
+python3 scripts/test_bundled_download_tools.py
+python3 scripts/check_bundled_download_tools.py
+# After assembleRelease: checks the APK manifest and every deb byte too.
+python3 scripts/check_bundled_download_tools.py \
+  --apk src/android/app/build/outputs/apk/release/app-release.apk
+```
+
+CI runs these source checks before compilation and the APK check before upload.
+When refreshing the bundle, resolve against the **original tarball's** dpkg
+status, not the developer machine; use signed Ubuntu apt metadata to verify the
+archives. Recheck the full install in an isolated arm64 rootfs with CA bootstrap,
+`dpkg --refuse-downgrade --force-confdef --force-confold -i /tmp/deb-download-tools/*.deb`,
+then `curl --version`, `wget --version` and `dpkg --audit`. A hash gate alone
+does not prove that dependencies or ELF libraries work. Smoke-test script and
+details: [bundled-download-tools.md](docs/bundled-download-tools.md).
+
 ---
 
 ## Debug vs release
