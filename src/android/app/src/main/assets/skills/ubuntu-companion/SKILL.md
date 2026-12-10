@@ -45,6 +45,9 @@ minis-mirror status           # JSON 状态
 ```
 
 ### 3. 常用包速查（minbase 缺省未装，按需一条命令）
+
+`curl`、`wget` 已随 APK 内置（含 Ubuntu arm64 依赖），初始化、升级补装和重建均从本地 deb 安装，不需要先联网装下载器。先跑 `curl --version` / `wget --version`；若失败，重新启动沙箱触发补装，再查看日志中的 `DownloadBootstrap`，别把“二进制文件存在”当成运行正常。
+
 ```bash
 apt-get update && apt-get install -y <包>
 ```

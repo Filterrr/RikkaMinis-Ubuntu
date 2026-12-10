@@ -44,6 +44,20 @@ Transitive packages (pinned in `Package.resolved`), all **Apache-2.0**, maintain
 
 Test-only dependencies: JUnit 4.13.2 (**EPL-1.0**), MockWebServer 4.12.0 (**Apache-2.0**), kotlinx-coroutines-test 1.9.0 (**Apache-2.0**), org.json 20231013 (**Public Domain / JSON License**), sqlite-jdbc 3.45.1.0 (**Apache-2.0**), slf4j-nop 2.0.13 (**MIT**).
 
+## Android — bundled Ubuntu download tools
+
+`src/android/app/src/main/assets/deb-offline/download-tools/manifest.json`
+records exact Ubuntu noble arm64 binary-package versions, archive URLs and
+SHA-256 hashes. Deb packages are redistributed unmodified and retain their
+copyright/license notices under `/usr/share/doc/<package>/copyright` in the
+sandbox.
+
+| Component | License | Source |
+|---|---|---|
+| curl / libcurl | **curl license** (MIT/X-style); Debian packaging and bundled files carry the notices in the package | [curl](https://curl.se/), [Ubuntu source](https://launchpad.net/ubuntu/+source/curl) |
+| GNU Wget | **GPL-3.0-or-later** with the package's OpenSSL linking exception; manuals under GFDL | [GNU Wget](https://www.gnu.org/software/wget/), [Ubuntu source](https://launchpad.net/ubuntu/+source/wget) |
+| Bundled dependency libraries | Their individual Ubuntu package licenses (copyright notices retained in each unmodified deb) | See the manifest package names and the corresponding Ubuntu source packages |
+
 ## Bundled web/UI assets
 
 | Asset | Location | License |

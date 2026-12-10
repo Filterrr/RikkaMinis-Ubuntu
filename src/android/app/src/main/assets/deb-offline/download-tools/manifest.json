@@ -1,0 +1,154 @@
+{
+  "schema": 1,
+  "distribution": "Ubuntu 24.04 (noble)",
+  "architecture": "arm64",
+  "rootfs_sha256": "04207713ece899c3740823d33690441ad3a7f0ded1101aca744e2b0f37ac7ff2",
+  "verification": "SHA256 and Size from local apt metadata after apt-get update with signed Ubuntu InRelease verification enabled; dependency resolution uses the original ubuntu-base.tar.gz dpkg status, --no-install-recommends.",
+  "ca_trust": "Provided by the existing deb-offline CA bootstrap before download-tool installation.",
+  "packages": [
+    {
+      "package": "curl",
+      "version": "8.5.0-2ubuntu10.16",
+      "architecture": "arm64",
+      "filename": "curl_8.5.0-2ubuntu10.16_arm64.deb",
+      "sha256": "b3f66040e895d5a2bb9eb3fca5d98766997348080e445c209a29b1819a9a7d60",
+      "size": 221812,
+      "url": "https://mirrors.aliyun.com/ubuntu-ports/pool/main/c/curl/curl_8.5.0-2ubuntu10.16_arm64.deb"
+    },
+    {
+      "package": "libbrotli1",
+      "version": "1.1.0-2ubuntu0.1",
+      "architecture": "arm64",
+      "filename": "libbrotli1_1.1.0-2ubuntu0.1_arm64.deb",
+      "sha256": "911411fb6fdfb4ab91dd4242f5a0a5e1f47b38e003a25c8dc7730238cb323e18",
+      "size": 339950,
+      "url": "https://mirrors.aliyun.com/ubuntu-ports/pool/main/b/brotli/libbrotli1_1.1.0-2ubuntu0.1_arm64.deb"
+    },
+    {
+      "package": "libcurl4t64",
+      "version": "8.5.0-2ubuntu10.16",
+      "architecture": "arm64",
+      "filename": "libcurl4t64_8.5.0-2ubuntu10.16_arm64.deb",
+      "sha256": "41fa5964da7f422e0729d2355317254e3ee1a28eda9eba70423ed43f77cc7477",
+      "size": 337276,
+      "url": "https://mirrors.aliyun.com/ubuntu-ports/pool/main/c/curl/libcurl4t64_8.5.0-2ubuntu10.16_arm64.deb"
+    },
+    {
+      "package": "libgssapi-krb5-2",
+      "version": "1.20.1-6ubuntu2.12",
+      "architecture": "arm64",
+      "filename": "libgssapi-krb5-2_1.20.1-6ubuntu2.12_arm64.deb",
+      "sha256": "5e44d0198cac575e4b21bc95a43a91194749ae5717d4934b64f6e3aa1695dd16",
+      "size": 141732,
+      "url": "https://mirrors.aliyun.com/ubuntu-ports/pool/main/k/krb5/libgssapi-krb5-2_1.20.1-6ubuntu2.12_arm64.deb"
+    },
+    {
+      "package": "libk5crypto3",
+      "version": "1.20.1-6ubuntu2.12",
+      "architecture": "arm64",
+      "filename": "libk5crypto3_1.20.1-6ubuntu2.12_arm64.deb",
+      "sha256": "f2ef096f8df6923b140d20d480a34d1727c1afe85b735cec51e2a8b1900d85a8",
+      "size": 85782,
+      "url": "https://mirrors.aliyun.com/ubuntu-ports/pool/main/k/krb5/libk5crypto3_1.20.1-6ubuntu2.12_arm64.deb"
+    },
+    {
+      "package": "libkeyutils1",
+      "version": "1.6.3-3build1",
+      "architecture": "arm64",
+      "filename": "libkeyutils1_1.6.3-3build1_arm64.deb",
+      "sha256": "d141e94ed3b32ea6540f2e927a83b3d42cd4378256a1aad60cda583ffdbd78af",
+      "size": 9654,
+      "url": "https://mirrors.aliyun.com/ubuntu-ports/pool/main/k/keyutils/libkeyutils1_1.6.3-3build1_arm64.deb"
+    },
+    {
+      "package": "libkrb5-3",
+      "version": "1.20.1-6ubuntu2.12",
+      "architecture": "arm64",
+      "filename": "libkrb5-3_1.20.1-6ubuntu2.12_arm64.deb",
+      "sha256": "606a14a1ae216d02c4e1bdb326547ed3f2742a035fbed3924a23e89125f1cfdc",
+      "size": 349572,
+      "url": "https://mirrors.aliyun.com/ubuntu-ports/pool/main/k/krb5/libkrb5-3_1.20.1-6ubuntu2.12_arm64.deb"
+    },
+    {
+      "package": "libkrb5support0",
+      "version": "1.20.1-6ubuntu2.12",
+      "architecture": "arm64",
+      "filename": "libkrb5support0_1.20.1-6ubuntu2.12_arm64.deb",
+      "sha256": "8baf4d50b3777b44d8d29124850893110dcabe33574e747d51dc17d48b01c478",
+      "size": 36492,
+      "url": "https://mirrors.aliyun.com/ubuntu-ports/pool/main/k/krb5/libkrb5support0_1.20.1-6ubuntu2.12_arm64.deb"
+    },
+    {
+      "package": "libldap2",
+      "version": "2.6.10+dfsg-0ubuntu0.24.04.1",
+      "architecture": "arm64",
+      "filename": "libldap2_2.6.10+dfsg-0ubuntu0.24.04.1_arm64.deb",
+      "sha256": "60893ca2782c2e52dc3b7b192be0169228beb91f7c87e93abaeca5871c5f16ee",
+      "size": 195858,
+      "url": "https://mirrors.aliyun.com/ubuntu-ports/pool/main/o/openldap/libldap2_2.6.10+dfsg-0ubuntu0.24.04.1_arm64.deb"
+    },
+    {
+      "package": "libnghttp2-14",
+      "version": "1.59.0-1ubuntu0.5",
+      "architecture": "arm64",
+      "filename": "libnghttp2-14_1.59.0-1ubuntu0.5_arm64.deb",
+      "sha256": "53358ea3e806c43b858c47b035137755cececb050cf059a6fa60b8ff438aa5fe",
+      "size": 74852,
+      "url": "https://mirrors.aliyun.com/ubuntu-ports/pool/main/n/nghttp2/libnghttp2-14_1.59.0-1ubuntu0.5_arm64.deb"
+    },
+    {
+      "package": "libpsl5t64",
+      "version": "0.21.2-1.1build1",
+      "architecture": "arm64",
+      "filename": "libpsl5t64_0.21.2-1.1build1_arm64.deb",
+      "sha256": "886d485c74567b855bcd19b6f353a769a08b58c111b2d8275a908a469c15d4bf",
+      "size": 57436,
+      "url": "https://mirrors.aliyun.com/ubuntu-ports/pool/main/libp/libpsl/libpsl5t64_0.21.2-1.1build1_arm64.deb"
+    },
+    {
+      "package": "librtmp1",
+      "version": "2.4+20151223.gitfa8646d.1-2build7",
+      "architecture": "arm64",
+      "filename": "librtmp1_2.4+20151223.gitfa8646d.1-2build7_arm64.deb",
+      "sha256": "fb771b2743120d9d44ee9989fd485205680976f7bf89f2f1ac5df50238ea1db7",
+      "size": 57804,
+      "url": "https://mirrors.aliyun.com/ubuntu-ports/pool/main/r/rtmpdump/librtmp1_2.4+20151223.gitfa8646d.1-2build7_arm64.deb"
+    },
+    {
+      "package": "libsasl2-2",
+      "version": "2.1.28+dfsg1-5ubuntu3.2",
+      "architecture": "arm64",
+      "filename": "libsasl2-2_2.1.28+dfsg1-5ubuntu3.2_arm64.deb",
+      "sha256": "47366c8736850a4d661da6eba2d99cb0bcb88d379739cbfd1730190f1d16ccd8",
+      "size": 54678,
+      "url": "https://mirrors.aliyun.com/ubuntu-ports/pool/main/c/cyrus-sasl2/libsasl2-2_2.1.28+dfsg1-5ubuntu3.2_arm64.deb"
+    },
+    {
+      "package": "libsasl2-modules-db",
+      "version": "2.1.28+dfsg1-5ubuntu3.2",
+      "architecture": "arm64",
+      "filename": "libsasl2-modules-db_2.1.28+dfsg1-5ubuntu3.2_arm64.deb",
+      "sha256": "12c83b8cb3964c983f2bfe17b204c19595c9c26a8e51f3cfe5f41b1dea999601",
+      "size": 21710,
+      "url": "https://mirrors.aliyun.com/ubuntu-ports/pool/main/c/cyrus-sasl2/libsasl2-modules-db_2.1.28+dfsg1-5ubuntu3.2_arm64.deb"
+    },
+    {
+      "package": "libssh-4",
+      "version": "0.10.6-2ubuntu0.6",
+      "architecture": "arm64",
+      "filename": "libssh-4_0.10.6-2ubuntu0.6_arm64.deb",
+      "sha256": "bacd0de7be7b3ae2a623be826b3b1cfd31bff603d2cc9fd09ae11af1b1694205",
+      "size": 192794,
+      "url": "https://mirrors.aliyun.com/ubuntu-ports/pool/main/libs/libssh/libssh-4_0.10.6-2ubuntu0.6_arm64.deb"
+    },
+    {
+      "package": "wget",
+      "version": "1.21.4-1ubuntu4.5",
+      "architecture": "arm64",
+      "filename": "wget_1.21.4-1ubuntu4.5_arm64.deb",
+      "sha256": "ed71643b8873240cce1ac905b7993f3372436d39410894f413968f43839f84e6",
+      "size": 330776,
+      "url": "https://mirrors.aliyun.com/ubuntu-ports/pool/main/w/wget/wget_1.21.4-1ubuntu4.5_arm64.deb"
+    }
+  ]
+}

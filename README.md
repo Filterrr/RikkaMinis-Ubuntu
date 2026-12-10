@@ -121,6 +121,7 @@ python3 scripts/apk_cert_sha256.py RikkaMinis-arm64-v8a.apk
 工具环境采用 **Ubuntu Base 24.04 + PRoot**，与 Android 应用分开管理。它是用户 Linux 环境，不是虚拟机，也不提供完整系统启动或宿主 root 权限。
 
 - **熟悉的包管理**：使用 `apt` / `dpkg` 和常见 glibc 工具链。
+- **下载工具开箱即用**：`curl`、`wget` 与所需 arm64 依赖随 APK 内置，环境初始化、升级补装及重建时从本地安装，不需要先联网执行 apt。
 - **镜像自愈**：内置 `minis-mirror`，支持镜像探测、切换及失败回退。
 - **环境维护**：内置 `ubuntu-companion` 技能，帮助检查工具、镜像、时区与网络。
 - **重建后的包恢复**：记录 apt / pip 安装意图并尝试恢复；不是锁定版本的完整系统快照。

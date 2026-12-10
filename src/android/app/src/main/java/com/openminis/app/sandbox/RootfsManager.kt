@@ -261,6 +261,14 @@ class RootfsManager private constructor(private val context: Context) {
                 .putBoolean("rootfs.freshInstall", true)
                 .apply()
 
+            // [T-bundled-download-tools] Install before queuing any network
+            // restore, while install/reset already owns aptMutex. A reset can
+            // happen with PRootKernel.isBooted=true, so boot-only wiring misses it.
+            // [T-ca-bootstrap] CA trust is also local: no first-boot apt or
+            // HTTPS chicken-and-egg before the bundled download tools.
+            installOfflineDebs()
+            ensureDownloadToolsUnlocked()
+
             // [Refactor-dpkg-world] A fresh extraction ships only the factory
             // packages. Re-apply the host-side snapshot of user packages
             // (recorded by dumpDpkgWorld) so a reset / rebuild doesn't wipe
@@ -290,14 +298,6 @@ class RootfsManager private constructor(private val context: Context) {
                     }
                 }
             }
-
-            // [T-ca-bootstrap] The Ubuntu base rootfs ships NO ca-certificates:
-            // every HTTPS source fails TLS verification on the very first apt
-            // run (chicken-and-egg — you cannot apt-get install the certs over
-            // the TLS transport you cannot verify). Bundled debs close the gap
-            // offline, BEFORE anything else needs the network; dpkg needs no
-            // network for a local install.
-            installOfflineDebs()
 
             // [T-ubuntu-migration] One-time cleanup of the legacy Alpine
             // rootfs from pre-migration installs. Runs only AFTER the Ubuntu
@@ -763,7 +763,7 @@ class RootfsManager private constructor(private val context: Context) {
      * package is just never snapshotted as "user" because apt installs it
      * as a dependency anyway.
      */
-    private val FACTORY_MANUAL_BASELINE = setOf(
+    private val FACTORY_MANUAL_BASELINE = BundledDownloadTools.PACKAGE_NAMES + setOf(
         "apt", "apt-utils", "base-files", "base-passwd", "bash", "bsdutils",
         "coreutils", "dash", "debconf", "debianutils", "diffutils", "dpkg",
         "e2fsprogs", "findutils", "gcc-14-base", "gpgv", "grep", "gzip",
@@ -1544,6 +1544,75 @@ class RootfsManager private constructor(private val context: Context) {
         }
         r.exitCode == 0
     }
+
+    // ── [T-bundled-download-tools] Native curl/wget, local debs only ──────
+
+    /** Upgrade/repair gate; fresh extraction/reset uses the unlocked core. */
+    suspend fun ensureDownloadTools(): Boolean = withContext(Dispatchers.IO) {
+        aptMutex.withLock { ensureDownloadToolsUnlocked() }
+    }
+
+    /** Caller owns aptMutex. A missing library must not pass an existence-only check. */
+    private suspend fun ensureDownloadToolsUnlocked(): Boolean {
+        if (!isInstalled || !prootBinary.exists()) return false
+        var debDir: File? = null
+        try {
+            if (downloadToolsWork()) return true
+            val names = context.assets.list(BundledDownloadTools.ASSET_DIR)
+                ?.filter { it.endsWith(".deb") }
+                ?.sorted()
+                .orEmpty()
+            // Validate before writing paths or invoking a shell. An incomplete
+            // asset set fails without a marker, so the next boot retries.
+            val script = BundledDownloadTools.installCommand(names)
+            val stage = File(rootfsDir, "tmp/deb-download-tools")
+            debDir = stage
+            check(stage.mkdirs() || stage.isDirectory) { "Cannot stage download-tool debs" }
+            for (name in names) {
+                context.assets.open("${BundledDownloadTools.ASSET_DIR}/$name").use { input ->
+                    File(stage, name).outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+            val install = runDownloadToolsCommand(script, timeoutSec = 180)
+            Log.i(TAG, "[DownloadBootstrap] dpkg exit=${install.exitCode} output=${install.output.takeLast(400)}")
+            // Newer installed packages may be intentionally skipped by dpkg.
+            // The final runtime probe, not a marker/filename/dpkg rc, is the gate.
+            val works = downloadToolsWork()
+            if (works) {
+                Log.i(TAG, "[DownloadBootstrap] bundled curl/wget ready (${names.size} debs)")
+            } else {
+                Log.w(TAG, "[DownloadBootstrap] curl/wget incomplete — will retry next boot")
+            }
+            return works
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "[DownloadBootstrap] offline install failed — will retry next boot", e)
+            return false
+        } finally {
+            debDir?.deleteRecursively()
+        }
+    }
+
+    private fun downloadToolsWork(): Boolean {
+        if (!File(rootfsDir, "usr/bin/curl").isFile ||
+            !File(rootfsDir, "usr/bin/wget").isFile
+        ) return false
+        val probe = runDownloadToolsCommand(BundledDownloadTools.PROBE, timeoutSec = 15)
+        if (probe.exitCode != 0) Log.w(TAG, "[DownloadBootstrap] runtime probe exit=${probe.exitCode}")
+        return probe.exitCode == 0
+    }
+
+    private fun runDownloadToolsCommand(script: String, timeoutSec: Long): AptResult =
+        runProotWithDeadline(
+            listOf(
+                prootBinary.absolutePath, "-0", "--link2symlink", "--kill-on-exit",
+                "-r", rootfsDir.absolutePath,
+                "-b", "/dev", "-b", "/proc", "-b", "/sys", "-w", "/root",
+                "/bin/sh", "-c", script,
+            ),
+            prootLoaderEnv(), timeoutSec,
+        )
 
     // ── [T-bundled-python] Python runtime, shipped as debs ───────────────────
     //
