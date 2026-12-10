@@ -14,6 +14,12 @@
     <string name="drawer_search_hint">Search conversations…</string>
     <string name="drawer_new_chat">New</string>
     <string name="drawer_search_action">Search</string>
+    <string name="drawer_search_close">Close search and clear keywords</string>
+    <string name="drawer_filter_all">All</string>
+    <string name="drawer_filter_project">Projects</string>
+    <string name="drawer_filter_recent">Recent</string>
+    <string name="drawer_filter_recent_description">Updated in the last 7 days</string>
+    <string name="drawer_filter_empty">No conversations match this filter</string>
     <string name="drawer_stat_sessions">conversations</string>
     <string name="drawer_stat_messages">messages</string>
     <string name="drawer_search_empty">No matches</string>

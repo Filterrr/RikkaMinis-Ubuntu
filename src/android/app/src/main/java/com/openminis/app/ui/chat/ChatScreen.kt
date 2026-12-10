@@ -1990,6 +1990,7 @@ fun ChatScreen(
     // works anywhere the chat body would otherwise not consume a horizontal
     // drag.
     val historyDrawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val historySearchState = remember { DrawerSearchState() }
     // Reuse the screen's existing coroutineScope (declared above) to drive
     // open/close animations.
     val historyDrawerScope = coroutineScope
@@ -2055,6 +2056,8 @@ fun ChatScreen(
             ChatHistoryDrawer(
                 chatRepository = chatRepository,
                 currentSessionId = sessionId,
+                searchState = historySearchState,
+                drawerOpen = historyDrawerState.targetValue == DrawerValue.Open,
                 draft = draftSnapshot
                     ?.takeIf { it.text.isNotBlank() && it.id != sessionId },
                 onOpenDraft = {
@@ -4991,9 +4994,10 @@ fun ChatScreen(
     // [P0-0-drawer-fix] Always enabled BackHandler (registered AFTER
     // ModalNavigationDrawer so it outranks the drawer's predictive-back
     // handler). Priority order:
-    //   1. history drawer open        -> close drawer, consume back
-    //   2. slash/mention menu open    -> dismiss menu, consume back
-    //   3. otherwise                  -> double-press-to-exit: first press
+    //   1. history search expanded   -> collapse search, keep filter
+    //   2. history drawer open       -> close drawer, consume back
+    //   3. slash/mention menu open    -> dismiss menu, consume back
+    //   4. otherwise                  -> double-press-to-exit: first press
     //      shows a toast, second press within 2s backgrounds the task.
     //      The drawer is the ONLY history interface — back gesture must
     //      never land on the stock SESSION_LIST below ChatScreen on the
@@ -5003,7 +5007,13 @@ fun ChatScreen(
     androidx.activity.compose.BackHandler(enabled = true) {
         when {
             historyDrawerState.isOpen -> {
-                historyDrawerScope.launch { historyDrawerState.close() }
+                if (historySearchState.expanded) {
+                    historySearchState.close()
+                    focusManager.clearFocus(force = true)
+                    keyboardController?.hide()
+                } else {
+                    historyDrawerScope.launch { historyDrawerState.close() }
+                }
             }
             slashMenuOpen || mentionMenuOpenForSpy -> {
                 if (slashMenuOpen) {

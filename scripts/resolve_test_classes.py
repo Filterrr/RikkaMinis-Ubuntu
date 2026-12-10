@@ -115,6 +115,11 @@ EXTRA_TEST_NAMES = {
     # [P4-workflow-fix] 执行器等终态/按 attempt 区分的行为测试。
     "SubagentStepExecutorTest",
     "WorkflowArtifactBindingTest",
+    # 抽屉原位搜索与七天筛选，同一条本地回归链必须能跑到。
+    "DrawerSessionFilterTest",
+    "DrawerSearchWiringTest",
+    "PorcelainLayoutWiringTest",
+    "PorcelainDrawerPresentationTest",
 }
 
 
