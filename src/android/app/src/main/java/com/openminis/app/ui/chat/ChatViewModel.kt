@@ -1664,6 +1664,11 @@ class ChatViewModel(
             //    "claim streaming flag, build provider, stream" discipline.
             // sendMessage() is NOT used: send-is-preempt would CANCEL the
             // in-flight turn and it drags `_attachments` along with it.
+            // [feat/subagent-no-spawn-confirm] 派发前要不要人工确认，读设置。
+            // 默认 false：不弹窗、不发通知、不 park 5 分钟。
+            override fun requiresSpawnApproval(): Boolean =
+                com.openminis.app.data.SubagentSpawnConfirmationPrefs.isEnabled()
+
             // [T-subagent-approval] Per-skill always-allow, persisted in
             // SubagentApprovalStore (global, survives chats & restarts).
             override fun isSkillAlwaysAllowed(skillId: String, scopeFingerprint: String?) =

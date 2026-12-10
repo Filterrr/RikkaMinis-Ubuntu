@@ -328,6 +328,9 @@ class MinisApp : Application(), ImageLoaderFactory {
         com.openminis.app.data.SubagentConcurrencyPrefs.prime(this)
         // [feat/subagent-master-switch] The whole-subsystem on/off switch.
         com.openminis.app.data.SubagentFeaturePrefs.prime(this)
+        // [feat/subagent-no-spawn-confirm] 派发前要不要人工确认。默认关闭；
+        // 在第一次 spawn 之前必须预热，否则读到的还是默认值。
+        com.openminis.app.data.SubagentSpawnConfirmationPrefs.prime(this)
 
         // [P2-9-conditional-etag] FilesDir-backed ETag store for the
         // update checker's conditional GETs (304 → UpToDate without

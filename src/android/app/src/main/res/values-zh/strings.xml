@@ -439,8 +439,8 @@
     <string name="skill_section_footer">Skill 通过专门的指令和工作流扩展 AI agent。启用后会被载入 system prompt。</string>
     <string name="skill_empty_title">未安装 Skill</string>
     <string name="skill_subagent_trust_header">已信任的子 agent</string>
-    <string name="skill_subagent_trust_footer">你点过“始终允许”的 Skill。它们可以不再询问就启动子 agent（拥有自己的 shell、文件与浏览器循环）。撤销授权后，下次启动会重新询问。</string>
-    <string name="skill_subagent_trust_empty">当前没有长期授权——每次启动子 agent 都会先询问。</string>
+    <string name="skill_subagent_trust_footer">你点过“始终允许”的 Skill。这些授权只在「派发前确认」打开时才有意义——那时它们可以不再询问就启动子 agent（拥有自己的 shell、文件与浏览器循环）。撤销授权后，下次启动会重新询问。</string>
+    <string name="skill_subagent_trust_empty">当前没有长期授权。</string>
     <string name="skill_subagent_trust_revoke">撤销</string>
     <string name="skill_empty_action">点击 + 导入 SKILL.md 或浏览 RikkaMinis Skills。</string>
     <string name="skill_import_modal_title">导入技能</string>
@@ -1082,6 +1082,9 @@
     <string name="settings_subagent_max_concurrent">并发子智能体上限</string>
     <string name="settings_subagent_enabled">子智能体委派</string>
     <string name="settings_subagent_enabled_subtitle">允许主智能体派生后台子智能体。关闭后 spawn_agent 与编排工具会从模型中完全移除。</string>
+    <string name="settings_subagent_confirm_spawn">派发前确认</string>
+    <string name="settings_subagent_confirm_spawn_on_subtitle">每次派发子智能体前询问：用哪个模型、前台还是后台、拿到哪些工具。批量派发会逐个询问，五分钟内没答就按拒绝处理。</string>
+    <string name="settings_subagent_confirm_spawn_off_subtitle">已关闭——主智能体直接派发，不再询问。打开后会在每次派发前先让你看模型、运行方式和工具权限。</string>
     <string name="settings_subagent_disabled_subtitle">已关闭——spawn_agent 与编排工具不会提供给模型。</string>
     <string name="settings_subagent_max_concurrent_dialog_title">并发子智能体</string>
     <string name="settings_subagent_max_concurrent_subtitle">最多同时运行 %1$d 个子智能体</string>
