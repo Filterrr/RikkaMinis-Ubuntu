@@ -6,6 +6,7 @@ ABI/runtime test; reproduce offline installation as documented in BUILDING.md.
 """
 import argparse
 from collections import Counter
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -86,7 +87,19 @@ def verify(assets, apk=None):
             require(actual == expected, 'APK deb set mismatch; missing=' + str(sorted(expected - actual)) + ' extra=' + str(sorted(actual - expected)))
             for package in packages:
                 check_bytes(z.read(prefix + package['filename']), package)
-            require(hashlib.sha256(z.read('assets/' + ROOTFS)).hexdigest() == manifest['rootfs_sha256'], 'APK factory rootfs mismatch')
+            gz_name = 'assets/' + ROOTFS
+            tar_name = gz_name.removesuffix('.gz')
+            present = [name for name in (gz_name, tar_name) if name in counts]
+            require(len(present) == 1, 'APK must contain exactly one factory rootfs asset')
+            if present[0] == gz_name:
+                expected_hash = manifest['rootfs_sha256']
+            else:
+                # AAPT may gunzip the asset; compare tar bytes, not just its name.
+                with gzip.open(assets / ROOTFS, 'rb') as original:
+                    expected_hash = hashlib.file_digest(original, 'sha256').hexdigest()
+            with z.open(present[0]) as packed:
+                actual_hash = hashlib.file_digest(packed, 'sha256').hexdigest()
+            require(actual_hash == expected_hash, 'APK factory rootfs mismatch')
     return len(packages), sum(p['size'] for p in packages)
 
 
