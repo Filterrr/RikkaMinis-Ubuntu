@@ -97,6 +97,11 @@ jobs:
           # gomobile@latest (x/mobile) requires go >= 1.26 — pin a current
           # toolchain, not the older 1.23 LTS.
           go-version: '1.26'
+          # The Go module lives in deps/rclone-mobile, NOT at the repo root.
+          # Without this, setup-go looks for ./go.mod, finds nothing, and logs
+          # "Restore cache failed: Dependencies file is not found" on every
+          # build (noise, and the module cache is never restored -> slower).
+          cache-dependency-path: deps/rclone-mobile/go.sum
 
       - name: Build rclone aar (backup remote destinations)
         run: |
