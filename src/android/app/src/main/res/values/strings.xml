@@ -1441,6 +1441,8 @@
     <string name="chat_menu_project">Project</string>
     <string name="chat_project_none">No project</string>
     <string name="chat_project_bind_title">File this chat under</string>
+    <string name="drawer_session_long_press_actions">Choose “Add to project” to manage its project, or delete this chat.</string>
+    <string name="drawer_session_add_to_project">Add to project</string>
     <string name="projects_sessions_empty">No chats in this project yet</string>
     <string name="projects_sessions_empty_hint">Open a chat and file it under this project from the chat menu.</string>
     <string name="projects_untitled_session">Untitled chat</string>

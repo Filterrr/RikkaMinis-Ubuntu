@@ -79,6 +79,41 @@ class DrawerSearchWiringTest {
             Regex("pinnedAt\\s*!=\\s*null\\s*\\|\\|.*?messageCounts.*?>\\s*0").containsMatchIn(source))
     }
 
+    @Test fun `session long press offers project assignment and keeps deletion confirmed`() {
+        val source = drawer().compact()
+        assertTrue("长按先打开目标会话操作菜单", source.contains("onLongClick = { longPressTarget = session }"))
+        assertTrue("加入项目操作使用对应目标会话 id", source.contains("pickProject(target.id)"))
+        assertTrue("删除仍经过显式确认", source.contains("deleteTarget = target") && source.contains("deleteSessionAndCleanup(chatRepository, id)"))
+        assertTrue("搜索结果与常规列表都支持长按", Regex("onLongClick = \\{ longPressTarget = session \\}").findAll(source).count() == 2)
+    }
+
+    @Test fun `project assignment routes the long pressed id after closing the drawer`() {
+        val screen = SubagentSourceText.stripComments(ProductionSources.read("ui/chat/ChatScreen.kt")).compact()
+        val navigation = SubagentSourceText.stripComments(ProductionSources.read("ui/navigation/AppNavigation.kt")).compact()
+        val start = screen.indexOf("onPickProjectSession = { targetSessionId ->")
+        assertTrue("抽屉回调需要保留目标 id", start >= 0)
+        val callback = screen.substring(start, screen.indexOf("onOpenProjects =", start))
+        val close = callback.indexOf("historyDrawerState.close()")
+        val pick = callback.indexOf("onPickProjectSession(targetSessionId)")
+        assertTrue("必须先关抽屉再导航，不能改用当前会话", close >= 0 && pick > close)
+        assertTrue("导航不能把目标 id 换成当前屏幕 id",
+            navigation.contains("onPickProjectSession = { targetSessionId -> navController.safeNavigate(Routes.projectPicker(targetSessionId)) }"))
+    }
+
+    @Test fun `returning to a cached chat reloads its persisted project without overriding drafts`() {
+        val screen = SubagentSourceText.stripComments(ProductionSources.read("ui/chat/ChatScreen.kt")).compact()
+        assertTrue("在别的抽屉里改归属后，已缓存的 VM 不能继续用旧项目提示词",
+            screen.contains("LaunchedEffect(sessionId, viewModel) { viewModel.loadSessionEntity()?.let { session -> viewModel.onProjectBound(session.projectId) } }"))
+    }
+
+    @Test fun `dismissing the session actions dialog never performs a project or delete action`() {
+        val dialog = SubagentSourceText.stripComments(ProductionSources.read("ui/chat/DrawerSessionActionsDialog.kt")).compact()
+        assertTrue("返回和点外面只关闭菜单", dialog.contains("onDismissRequest = onDismissRequest,"))
+        assertTrue("显式点击项目才执行回调", dialog.contains("onDismiss = onPickProject ?: onDismissRequest,"))
+        assertTrue("删除只分派到确认弹窗", dialog.contains("onConfirm = onDelete,"))
+        assertFalse("菜单本身不能直接删库", dialog.contains("deleteSessionAndCleanup("))
+    }
+
     @Test fun `asynchronous query cancellation is rethrown rather than swallowed`() {
         val source = drawer().compact()
         assertTrue(source.contains("LaunchedEffect("))

@@ -179,6 +179,8 @@ fun ChatHistoryDrawer(
      */
     onOpenProjects: (() -> Unit)? = null,
     onOpenWorkflows: (() -> Unit)? = null,
+    /** 打开指定会话的项目选择器；null 时长按菜单隐藏项目动作。 */
+    onPickProjectSession: ((String) -> Unit)? = null,
     searchState: DrawerSearchState = remember { DrawerSearchState() },
     drawerOpen: Boolean = true,
 ) {
@@ -254,6 +256,7 @@ fun ChatHistoryDrawer(
     }
     // 项目筛选使用上方 chips，不再留一个没有入口的分组开关。
 
+    var longPressTarget by remember { mutableStateOf<ChatSessionEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<ChatSessionEntity?>(null) }
 
     // 材质仅控制颜色和装饰；两种主题共用搜索行和筛选逻辑。
@@ -462,7 +465,7 @@ fun ChatHistoryDrawer(
                             session = session,
                             selected = session.id == currentSessionId,
                             onClick = { onSessionClick(session.id) },
-                            onLongClick = { deleteTarget = session },
+                            onLongClick = { longPressTarget = session },
                             isPinned = session.pinnedAt != null,
                             onTogglePin = { onPinSession(session.id) },
                             forkLineage = lineage,
@@ -509,7 +512,7 @@ fun ChatHistoryDrawer(
                                 session = session,
                                 selected = session.id == currentSessionId,
                                 onClick = { onSessionClick(session.id) },
-                                onLongClick = { deleteTarget = session },
+                                onLongClick = { longPressTarget = session },
                                 isPinned = session.pinnedAt != null,
                                 onTogglePin = { onPinSession(session.id) },
                                 // [T-message-fork-polish] Branch lineage badge:
@@ -636,6 +639,23 @@ fun ChatHistoryDrawer(
                 }
             }
         }
+    }
+
+    longPressTarget?.let { target ->
+        DrawerSessionActionsDialog(
+            onDismissRequest = { longPressTarget = null },
+            title = target.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.projects_untitled_session),
+            onDelete = {
+                longPressTarget = null
+                deleteTarget = target
+            },
+            onPickProject = onPickProjectSession?.let { pickProject ->
+                {
+                    longPressTarget = null
+                    pickProject(target.id)
+                }
+            },
+        )
     }
 
     deleteTarget?.let { target ->
