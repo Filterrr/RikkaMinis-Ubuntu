@@ -139,13 +139,26 @@ class ProviderRepository(private val context: Context) {
          * [T-key-affinity] Prefs key holding the sticky-credential map.
          *
          * Entries are encoded `"entryId:index"`. Parsing uses the LAST colon
-         * (not the first) because a composite entry id is
-         * `"{instanceId}/{modelId}"` and model ids legitimately contain colons
-         * on some providers (OpenRouter style: `model:variant`). With a
+         * (not the first) because entry ids, instance ids and model ids may
+         * themselves contain colons (OpenRouter style `model:variant`). With a
          * trailing-colon-digit id the split is still unambiguous: the index is
          * appended last, so the rightmost colon always separates it.
          */
         private const val KEY_STICKY_KEYS = "stickyCredentialIndices"
+
+        /**
+         * [T-key-affinity-instance] Instance-addressed projection of
+         * [KEY_STICKY_KEYS]: `instanceId:index`.
+         *
+         * The entry-scoped map cannot answer an instance-addressed question.
+         * Entry ids are model-entry uuids, so looking one up with an instance
+         * id never hit — [loadAnyUsableApiKey] therefore always fell through to
+         * slot 0 and every restart restarted the rotation from the first key,
+         * re-testing keys that had already spent their quota. This map exists
+         * to make "the key that worked last time" reachable from the paths that
+         * only know the provider instance.
+         */
+        private const val KEY_STICKY_INSTANCE_KEYS = "stickyInstanceCredentialIndices"
 
         /**
          * [T-android-provider-voice] Normalize a base URL for shadow-voice
@@ -890,6 +903,11 @@ class ProviderRepository(private val context: Context) {
 
         saveConfig(config)
         deleteApiKey(instanceId)
+        // [T-key-affinity-instance] Drop the sticky memory along with the
+        // secrets. Keeping an index for a removed instance would let a
+        // re-created provider (same id after a restore) start from a slot the
+        // new key list never established.
+        forgetStickyKeysForInstance(instanceId, removedEntryIds)
     }
 
     /**
@@ -1010,22 +1028,73 @@ class ProviderRepository(private val context: Context) {
         }
 
     /**
+     * [T-key-affinity-instance] instanceId → the credential index that last
+     * served that provider successfully. Separate from [stickyKeyIndices]
+     * because the two are keyed by different ids (entry vs instance) and an
+     * entry id never equals an instance id.
+     */
+    var stickyInstanceKeyIndices: Map<String, Int>
+        get() = decodeStickyKeyEntries(prefs.getStringSet(KEY_STICKY_INSTANCE_KEYS, null))
+        set(value) {
+            val encoded = encodeStickyKeyEntries(value)
+            prefs.edit().apply {
+                if (encoded.isEmpty()) remove(KEY_STICKY_INSTANCE_KEYS)
+                else putStringSet(KEY_STICKY_INSTANCE_KEYS, encoded)
+            }.apply()
+        }
+
+    /**
      * [T-key-affinity-sync-exclusion] Persist one entry's sticky credential.
      * Written on every successful turn and every rotation, so it is on a hot
      * path — a full-map rebuild is fine (the map is small and bounded by the
      * entry count), but it stays off the config-mutation lock because nothing
      * else reads config-consistent state here.
+     *
+     * [T-key-affinity-instance] The instance-addressed map is written in the
+     * SAME prefs edit as the entry-addressed one. Keeping them in one commit
+     * means a crash can never leave the instance map pointing at a key the
+     * entry map disagrees about, which is exactly the drift that made
+     * [loadAnyUsableApiKey] restart the rotation from key #1.
+     *
+     * @param instanceId the provider instance `entryId` belongs to; pass null
+     *   when the caller cannot resolve it (the instance map is then skipped).
      */
-    fun rememberStickyKey(entryId: String, keyIndex: Int, keyCount: Int) {
+    fun rememberStickyKey(entryId: String, keyIndex: Int, keyCount: Int, instanceId: String? = null) {
         // Scoped to multi-key instances — see [GroupRouter.rememberCredential].
         if (keyCount <= 1) return
-        prefs.edit()
-            .putStringSet(
-                KEY_STICKY_KEYS,
-                stickyKeyIndices.toMutableMap().apply { put(entryId, keyIndex) }
+        val edit = prefs.edit()
+        edit.putStringSet(
+            KEY_STICKY_KEYS,
+            stickyKeyIndices.toMutableMap().apply { put(entryId, keyIndex) }
+                .map { (id, idx) -> "$id:$idx" }.toSet(),
+        )
+        if (!instanceId.isNullOrEmpty()) {
+            edit.putStringSet(
+                KEY_STICKY_INSTANCE_KEYS,
+                stickyInstanceKeyIndices.toMutableMap().apply { put(instanceId, keyIndex) }
                     .map { (id, idx) -> "$id:$idx" }.toSet(),
             )
-            .apply()
+        }
+        edit.apply()
+    }
+
+    /**
+     * [T-key-affinity-instance] Drop every sticky record that addresses this
+     * instance — removing a provider must not leave a memory behind that a
+     * re-created instance with the same id would inherit.
+     */
+    fun forgetStickyKeysForInstance(instanceId: String, entryIds: Collection<String> = emptyList()) {
+        val removedEntries = entryIds.toSet()
+        val instanceEntries = stickyInstanceKeyIndices.filterKeys { it != instanceId }
+        val entryEntries = stickyKeyIndices.filterKeys { it !in removedEntries }
+        val encodedEntries = encodeStickyKeyEntries(entryEntries)
+        val encodedInstances = encodeStickyKeyEntries(instanceEntries)
+        val edit = prefs.edit()
+        if (encodedEntries.isEmpty()) edit.remove(KEY_STICKY_KEYS)
+        else edit.putStringSet(KEY_STICKY_KEYS, encodedEntries)
+        if (encodedInstances.isEmpty()) edit.remove(KEY_STICKY_INSTANCE_KEYS)
+        else edit.putStringSet(KEY_STICKY_INSTANCE_KEYS, encodedInstances)
+        edit.apply()
     }
 
     /**
@@ -2170,6 +2239,14 @@ class ProviderRepository(private val context: Context) {
             edit.remove(apiKeySlot(instanceId, index))
         }
         edit.commit()
+        // [T-key-affinity-instance] Dropping keys can strand the remembered
+        // index outside the new list. Clearing it here (rather than relying on
+        // the read-time range check) keeps the persisted blob honest, so the
+        // next save does not resurrect an index the user just deleted.
+        val remembered = stickyInstanceKeyIndices[instanceId]
+        if (remembered != null && remembered >= keys.size) {
+            stickyInstanceKeyIndices = stickyInstanceKeyIndices - instanceId
+        }
     }
 
     /**
@@ -2190,9 +2267,18 @@ class ProviderRepository(private val context: Context) {
     fun loadAnyUsableApiKey(instanceId: String): String? {
         val instance = instance(instanceId)
         val count = instance?.credentialCount ?: 1
-        val sticky = stickyKeyIndices[instance?.id ?: instanceId]
-        if (sticky != null && sticky in 0 until count) {
-            loadApiKeyAt(instanceId, sticky)?.let { return it }
+        // [T-key-affinity-instance] Ask the INSTANCE-addressed memory first.
+        // The old lookup used `stickyKeyIndices[instanceId]` even though that
+        // map is keyed by entry id ("{instanceId}/{modelId}"), so it never hit
+        // and this method always returned slot 0 — the exact bug that made a
+        // restarted app re-walk the rotation from the first key. A legacy
+        // entry-keyed record (written by that older build) is still honoured
+        // when it points inside this instance, so an upgrade keeps the memory
+        // the user already earned.
+        val remembered = stickyInstanceKeyIndices[instanceId]
+            ?: legacyStickyIndexForInstance(instanceId)
+        if (remembered != null && remembered in 0 until count) {
+            loadApiKeyAt(instanceId, remembered)?.takeIf { it.isNotBlank() }?.let { return it }
         }
         for (i in 0 until count) {
             loadApiKeyAt(instanceId, i)?.takeIf { it.isNotBlank() }?.let { return it }
@@ -2200,6 +2286,27 @@ class ProviderRepository(private val context: Context) {
         // Legacy fallback: an instance with no metadata list at all (older
         // build / never configured) still answers through the index-0 slot.
         return loadApiKey(instanceId)
+    }
+
+    /**
+     * [T-key-affinity-instance] Best-effort bridge for prefs written before the
+     * instance-addressed map existed: those records are keyed by model-entry
+     * uuid, so the entry is resolved through the config to learn which instance
+     * it belongs to. Only a unique value is adopted — several entries of one
+     * instance can disagree, and picking arbitrarily would make the memory look
+     * random — otherwise the caller falls through to the population scan.
+     */
+    private fun legacyStickyIndexForInstance(instanceId: String): Int? {
+        val entryIdsOfInstance = _config.value.modelEntries
+            .filter { it.providerInstanceId == instanceId }
+            .map { it.id }
+            .toSet()
+        if (entryIdsOfInstance.isEmpty()) return null
+        return stickyKeyIndices
+            .filterKeys { it in entryIdsOfInstance }
+            .values
+            .distinct()
+            .singleOrNull()
     }
 
     /**

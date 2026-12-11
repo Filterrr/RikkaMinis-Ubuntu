@@ -12,12 +12,15 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -75,6 +78,7 @@ private data class CredentialRow(
 fun CredentialListEditor(
     metas: List<ProviderCredentialMeta>,
     storedKeys: Map<Int, String?>,
+    bulkAddEnabled: Boolean = true,
     onSave: (metas: List<ProviderCredentialMeta>, drafts: List<String?>, previousCount: Int) -> Unit,
 ) {
     val rows = remember(metas) {
@@ -91,6 +95,17 @@ fun CredentialListEditor(
     }
     var expandedIndex by remember { mutableStateOf(-1) }
     var visibleIndex by remember { mutableStateOf(-1) }
+    var showBulkAddDialog by remember { mutableStateOf(false) }
+    var bulkKeysText by remember { mutableStateOf("") }
+    var bulkKeysVisible by remember { mutableStateOf(false) }
+    val parsedBulkKeys = parseApiKeyBatch(bulkKeysText)
+    // Keys this instance already holds — stored slots plus drafts the user has
+    // typed but not saved yet. Pasting one of these again would just create a
+    // second rotation slot pointing at the same account, so they are dropped
+    // at save time instead of only inside the pasted text.
+    val knownKeys = storedKeys.values.filterNotNull().toSet() + rows.mapNotNull { it.draft }
+    val newBulkKeys = parsedBulkKeys.filterNot { it in knownKeys }
+    val duplicateBulkKeys = parsedBulkKeys.size - newBulkKeys.size
 
     Column(modifier = Modifier.fillMaxWidth()) {
         rows.forEachIndexed { index, row ->
@@ -125,15 +140,24 @@ fun CredentialListEditor(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        MinisSmallOutlinedButton(
-            onClick = {
-                rows.add(CredentialRow(ProviderCredentialMeta(label = ""), draft = null))
-                expandedIndex = rows.lastIndex
-            },
-        ) {
-            Icon(Icons.Default.Add, contentDescription = null)
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(stringResource(R.string.provider_credential_add))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MinisSmallOutlinedButton(
+                onClick = {
+                    rows.add(CredentialRow(ProviderCredentialMeta(label = ""), draft = null))
+                    expandedIndex = rows.lastIndex
+                },
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.provider_credential_add))
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            MinisSmallOutlinedButton(
+                onClick = { showBulkAddDialog = true },
+                enabled = bulkAddEnabled,
+            ) {
+                Text(stringResource(R.string.provider_credential_bulk_add))
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -152,6 +176,98 @@ fun CredentialListEditor(
         ) {
             Text(stringResource(R.string.provider_detail_save_key))
         }
+    }
+
+    if (showBulkAddDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showBulkAddDialog = false
+                bulkKeysText = ""
+                bulkKeysVisible = false
+            },
+            title = { Text(stringResource(R.string.provider_credential_bulk_title)) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = bulkKeysText,
+                        onValueChange = { bulkKeysText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 4,
+                        maxLines = 8,
+                        placeholder = { Text(stringResource(R.string.provider_credential_bulk_hint)) },
+                        visualTransformation = if (bulkKeysVisible) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { bulkKeysVisible = !bulkKeysVisible }) {
+                                Icon(
+                                    if (bulkKeysVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = null,
+                                )
+                            }
+                        },
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.provider_credential_bulk_count, newBulkKeys.size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (duplicateBulkKeys > 0) {
+                        Text(
+                            text = stringResource(
+                                R.string.provider_credential_bulk_duplicates,
+                                duplicateBulkKeys,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newBulkKeys.isNotEmpty(),
+                    onClick = {
+                        val useInitialEmptySlot = metas.isEmpty() &&
+                            rows.size == 1 &&
+                            storedKeys[0].isNullOrBlank() &&
+                            rows[0].draft == null
+                        val addedRows = newBulkKeys.map { key ->
+                            CredentialRow(ProviderCredentialMeta(label = ""), draft = key)
+                        }
+                        val allRows = if (useInitialEmptySlot) {
+                            listOf(addedRows.first()) + addedRows.drop(1)
+                        } else {
+                            rows.toList() + addedRows
+                        }
+                        onSave(
+                            allRows.map { it.meta },
+                            allRows.map { it.draft },
+                            metas.size.coerceAtLeast(1),
+                        )
+                        showBulkAddDialog = false
+                        bulkKeysText = ""
+                        bulkKeysVisible = false
+                    },
+                ) {
+                    Text(stringResource(R.string.provider_credential_bulk_save, newBulkKeys.size))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showBulkAddDialog = false
+                        bulkKeysText = ""
+                        bulkKeysVisible = false
+                    },
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 }
 
