@@ -2083,6 +2083,11 @@
     <string name="provider_credential_empty">尚未保存 Key</string>
     <string name="provider_credential_label_placeholder">名称(可选)</string>
     <string name="provider_credential_note_placeholder">备注(可选)</string>
+    <string name="provider_credential_bulk_add">快速添加</string>
+    <string name="provider_credential_bulk_title">批量添加 API Key</string>
+    <string name="provider_credential_bulk_hint">每行粘贴一个 API Key</string>
+    <string name="provider_credential_bulk_count">识别到 %1$d 个 Key</string>
+    <string name="provider_credential_bulk_save">保存 %1$d 个 Key</string>
     <!-- [T-subagent-chat-stream] 子 agent 二级页：顶栏工具计数 -->
     <string name="subagent_tools_label">工具调用</string>
     <string name="subagent_stream_waiting">等待首个输出…</string>

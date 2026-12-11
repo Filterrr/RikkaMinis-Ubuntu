@@ -78,11 +78,16 @@ fun ProviderConnectionScreen(
     // index. Loaded once here (not per-row) so the editor renders without N
     // EncryptedSharedPreferences reads on every recomposition.
     var storedKeys by remember { mutableStateOf<Map<Int, String?>>(emptyMap()) }
+    var storedKeysLoaded by remember { mutableStateOf(false) }
     LaunchedEffect(instanceId) {
+        storedKeysLoaded = false
+        storedKeys = emptyMap()
+        storedKey = null
         storedKeys = withContext(Dispatchers.IO) {
             providerRepository.loadApiKeys(instanceId).toMap()
         }
         storedKey = storedKeys[0]
+        storedKeysLoaded = true
     }
     var isEditingKey by remember { mutableStateOf(false) }
     var editKeyValue by remember { mutableStateOf("") }
@@ -211,6 +216,7 @@ fun ProviderConnectionScreen(
                         CredentialListEditor(
                             metas = instance.credentials,
                             storedKeys = storedKeys,
+                            bulkAddEnabled = storedKeysLoaded,
                             onSave = { metas, drafts, previousCount ->
                                 // Order matters: persist the metadata FIRST so
                                 // the slot count the secrets are cleaned up

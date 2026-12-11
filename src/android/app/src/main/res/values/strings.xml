@@ -2180,6 +2180,11 @@
     <string name="provider_credential_label_placeholder">Name (optional)</string>
     <string name="provider_credential_note_placeholder">Note (optional)</string>
     <string name="provider_credential_replace_placeholder">Paste a new key to replace</string>
+    <string name="provider_credential_bulk_add">Quick add</string>
+    <string name="provider_credential_bulk_title">Add multiple API keys</string>
+    <string name="provider_credential_bulk_hint">Paste one API key per line</string>
+    <string name="provider_credential_bulk_count">%1$d key(s) detected</string>
+    <string name="provider_credential_bulk_save">Save %1$d key(s)</string>
     <!-- [T-subagent-chat-stream] Sub-agent detail page: top-bar tool counter -->
     <string name="subagent_tools_label">Tool calls</string>
     <string name="subagent_stream_waiting">waiting for first output…</string>
