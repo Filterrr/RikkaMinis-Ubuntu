@@ -2183,7 +2183,8 @@
     <string name="provider_credential_bulk_add">Quick add</string>
     <string name="provider_credential_bulk_title">Add multiple API keys</string>
     <string name="provider_credential_bulk_hint">Paste one API key per line</string>
-    <string name="provider_credential_bulk_count">%1$d key(s) detected</string>
+    <string name="provider_credential_bulk_count">%1$d new key(s) detected</string>
+    <string name="provider_credential_bulk_duplicates">%1$d duplicate key(s) skipped</string>
     <string name="provider_credential_bulk_save">Save %1$d key(s)</string>
     <!-- [T-subagent-chat-stream] Sub-agent detail page: top-bar tool counter -->
     <string name="subagent_tools_label">Tool calls</string>

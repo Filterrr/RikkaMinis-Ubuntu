@@ -99,6 +99,13 @@ fun CredentialListEditor(
     var bulkKeysText by remember { mutableStateOf("") }
     var bulkKeysVisible by remember { mutableStateOf(false) }
     val parsedBulkKeys = parseApiKeyBatch(bulkKeysText)
+    // Keys this instance already holds — stored slots plus drafts the user has
+    // typed but not saved yet. Pasting one of these again would just create a
+    // second rotation slot pointing at the same account, so they are dropped
+    // at save time instead of only inside the pasted text.
+    val knownKeys = storedKeys.values.filterNotNull().toSet() + rows.mapNotNull { it.draft }
+    val newBulkKeys = parsedBulkKeys.filterNot { it in knownKeys }
+    val duplicateBulkKeys = parsedBulkKeys.size - newBulkKeys.size
 
     Column(modifier = Modifier.fillMaxWidth()) {
         rows.forEachIndexed { index, row ->
@@ -204,21 +211,31 @@ fun CredentialListEditor(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = stringResource(R.string.provider_credential_bulk_count, parsedBulkKeys.size),
+                        text = stringResource(R.string.provider_credential_bulk_count, newBulkKeys.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (duplicateBulkKeys > 0) {
+                        Text(
+                            text = stringResource(
+                                R.string.provider_credential_bulk_duplicates,
+                                duplicateBulkKeys,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             },
             confirmButton = {
                 TextButton(
-                    enabled = parsedBulkKeys.isNotEmpty(),
+                    enabled = newBulkKeys.isNotEmpty(),
                     onClick = {
                         val useInitialEmptySlot = metas.isEmpty() &&
                             rows.size == 1 &&
                             storedKeys[0].isNullOrBlank() &&
                             rows[0].draft == null
-                        val addedRows = parsedBulkKeys.map { key ->
+                        val addedRows = newBulkKeys.map { key ->
                             CredentialRow(ProviderCredentialMeta(label = ""), draft = key)
                         }
                         val allRows = if (useInitialEmptySlot) {
@@ -236,7 +253,7 @@ fun CredentialListEditor(
                         bulkKeysVisible = false
                     },
                 ) {
-                    Text(stringResource(R.string.provider_credential_bulk_save, parsedBulkKeys.size))
+                    Text(stringResource(R.string.provider_credential_bulk_save, newBulkKeys.size))
                 }
             },
             dismissButton = {

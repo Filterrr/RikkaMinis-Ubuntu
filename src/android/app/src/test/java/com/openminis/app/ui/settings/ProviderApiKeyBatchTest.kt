@@ -5,10 +5,18 @@ import org.junit.Test
 
 class ProviderApiKeyBatchTest {
     @Test
-    fun trimsBlankLinesAndPreservesOrderAndDuplicates() {
+    fun trimsBlankLinesAndRemovesDuplicateKeys() {
         assertEquals(
-            listOf("alpha", "beta", "alpha", "gamma"),
+            listOf("alpha", "beta", "gamma"),
             parseApiKeyBatch("  alpha  \r\n\nbeta\nalpha\ngamma  \n"),
+        )
+    }
+
+    @Test
+    fun keepsFirstOccurrenceOrder() {
+        assertEquals(
+            listOf("b", "a"),
+            parseApiKeyBatch("b\na\nb\na\n"),
         )
     }
 

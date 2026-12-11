@@ -1652,7 +1652,8 @@
     <string name="provider_credential_bulk_add">快速新增</string>
     <string name="provider_credential_bulk_title">批次新增 API Key</string>
     <string name="provider_credential_bulk_hint">每行貼上一個 API Key</string>
-    <string name="provider_credential_bulk_count">偵測到 %1$d 個 Key</string>
+    <string name="provider_credential_bulk_count">偵測到 %1$d 個新 Key</string>
+    <string name="provider_credential_bulk_duplicates">已略過 %1$d 個重複 Key</string>
     <string name="provider_credential_bulk_save">儲存 %1$d 個 Key</string>
 
     <!-- [backup-upstream-1.14] backup UI translations -->
