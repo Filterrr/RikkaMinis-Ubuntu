@@ -512,6 +512,8 @@ fun ChatScreen(
      * ChatScreen 不碰数据库；提示词每轮重建，选完下一轮就生效。
      */
     onPickProject: () -> Unit = {},
+    /** 从历史抽屉长按指定会话后，打开该会话的项目选择器。 */
+    onPickProjectSession: (String) -> Unit = {},
     /** [P3-workflow] 打开工作流模板列表（产物归本会话）。 */
     onOpenWorkflows: () -> Unit = {},
     /** T150: open FilePreviewScreen for a non-image attachment in a user bubble. */
@@ -556,6 +558,13 @@ fun ChatScreen(
     androidx.compose.runtime.LaunchedEffect(sessionId, initialProjectId) {
         if (initialProjectId != null && sessionId.startsWith("__new__")) {
             viewModel.onProjectBound(initialProjectId)
+        }
+    }
+    // 在别的会话抽屉里改归属时，这个会话的 VM 可能仍缓存着旧项目。
+    // 重新进入从持久化行刷新；真正的草稿没有行，绝不能覆盖 pending 归属。
+    androidx.compose.runtime.LaunchedEffect(sessionId, viewModel) {
+        viewModel.loadSessionEntity()?.let { session ->
+            viewModel.onProjectBound(session.projectId)
         }
     }
     // [T-android-larky-longsession-followup] Consume the tail-windowed
@@ -2141,6 +2150,14 @@ fun ChatScreen(
                 // composer underneath), so it alone waits on close().
                 // [P2-project-space-fix] 抽屉直达项目 / 工作流。
                 // 先关抽屉再导航：不关的话新页面盖在抽屉上，返回时抽屉还开着。
+                onPickProjectSession = { targetSessionId ->
+                    historyDrawerScope.launch {
+                        try {
+                            historyDrawerState.close()
+                        } catch (_: kotlinx.coroutines.CancellationException) {}
+                        onPickProjectSession(targetSessionId)
+                    }
+                },
                 onOpenProjects = {
                     historyDrawerScope.launch {
                         try {

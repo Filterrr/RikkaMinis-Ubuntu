@@ -848,6 +848,9 @@ fun AppNavigation(
                 onPickProject = {
                     navController.safeNavigate(Routes.projectPicker(sessionId))
                 },
+                onPickProjectSession = { targetSessionId ->
+                    navController.safeNavigate(Routes.projectPicker(targetSessionId))
+                },
                 // [P2-project-space-fix] 抽屉直达项目列表。
                 onOpenProjects = {
                     navController.safeNavigate(Routes.PROJECTS)
