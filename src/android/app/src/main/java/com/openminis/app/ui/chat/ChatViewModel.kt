@@ -9831,9 +9831,20 @@ class ChatViewModel(
                         // rotation rescued it. Preferred key = last key that
                         // actually worked, so a dead key costs exactly one
                         // failure ever, not one per request.
-                        failedEntryForRotation?.let {
-                            groupRouter.rememberCredential(it, credentialIndex, credentialCount)
-                            providerRepository.rememberStickyKey(it, credentialIndex, credentialCount)
+                        failedEntryForRotation?.let { rotatedEntryId ->
+                            groupRouter.rememberCredential(rotatedEntryId, credentialIndex, credentialCount)
+                            // [T-key-affinity-instance] Pass the instance id so
+                            // the rotation that just found a working key is
+                            // written to the INSTANCE-addressed map too. Without
+                            // it, loadAnyUsableApiKey (which only knows the
+                            // instance) would restart from key #0 after every
+                            // app restart and re-test keys that already failed.
+                            providerRepository.rememberStickyKey(
+                                rotatedEntryId,
+                                credentialIndex,
+                                credentialCount,
+                                instanceId = rotationInstance?.id,
+                            )
                         }
                         // Same provider object, same model — only the worker's
                         // prefs slot changes. Nothing user-visible needs to
@@ -10193,12 +10204,20 @@ class ChatViewModel(
                     groupRouter.routeId(entryId, credentialIndex),
                     com.openminis.app.data.routing.RouteOutcome.Success,
                 )
-                val servedKeyCount = providerRepository.config.value.modelEntries
+                val servedInstance = providerRepository.config.value.modelEntries
                     .find { it.id == entryId }
-                    ?.let { providerRepository.instance(it.providerInstanceId)?.credentialCount }
-                    ?: 1
+                    ?.let { providerRepository.instance(it.providerInstanceId) }
+                val servedKeyCount = servedInstance?.credentialCount ?: 1
                 groupRouter.rememberCredential(entryId, credentialIndex, servedKeyCount)
-                providerRepository.rememberStickyKey(entryId, credentialIndex, servedKeyCount)
+                // [T-key-affinity-instance] Same write, instance-addressed leg:
+                // this success is what loadAnyUsableApiKey reads on the next
+                // app start, so the key that just worked is the one tried first.
+                providerRepository.rememberStickyKey(
+                    entryId,
+                    credentialIndex,
+                    servedKeyCount,
+                    instanceId = servedInstance?.id,
+                )
             }
 
             // T307: materialise the per-turn StringBuilder ONCE at the
