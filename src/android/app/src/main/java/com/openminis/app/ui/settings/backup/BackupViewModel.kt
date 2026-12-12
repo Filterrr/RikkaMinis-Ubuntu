@@ -160,6 +160,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString(
             KEY_CATEGORIES, _selected.value.joinToString(",") { it.key }
         ).apply()
+        rememberSeenCategories()
     }
 
     fun setEncrypt(on: Boolean) {
@@ -916,7 +917,31 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
         val raw = prefs.getString(KEY_CATEGORIES, null) ?: return BackupCategory.backupable.toSet()
         val restored = raw.split(",").mapNotNull(BackupCategory::fromKey)
             .filter { it in BackupCategory.backupable }.toSet()
-        return restored.ifEmpty { BackupCategory.backupable.toSet() }
+        if (restored.isEmpty()) return BackupCategory.backupable.toSet()
+        // [feat/extended-backup] A saved selection predates the fork-owned
+        // categories (projects / workflows / sub agents / scheduled tasks), so
+        // none of them is in the stored string. Treating "absent because it
+        // did not exist yet" as "user turned it off" would silently exclude
+        // them from every backup made by an upgrading user — they would tick
+        // nothing, restore, and find their projects missing.
+        //
+        // `KEY_SEEN_CATEGORIES` records which keys the user has actually been
+        // shown; anything new since then defaults ON, exactly like the fresh
+        // install default. Once the user toggles anything, all current keys are
+        // recorded and this stops adding anything.
+        val seen = prefs.getString(KEY_SEEN_CATEGORIES, null)
+            ?.split(",")?.mapNotNull(BackupCategory::fromKey)?.toSet()
+            .orEmpty()
+        val unseen = BackupCategory.backupable.filter { it !in seen }
+        return restored + unseen
+    }
+
+    /** Called on every toggle so the "new since last launch" set shrinks to nothing. */
+    private fun rememberSeenCategories() {
+        prefs.edit().putString(
+            KEY_SEEN_CATEGORIES,
+            BackupCategory.backupable.joinToString(",") { it.key },
+        ).apply()
     }
 
 
@@ -936,6 +961,13 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
         const val STOPPED_MARKER = BackupRunController.STOPPED_MARKER
 
         private const val KEY_CATEGORIES = "selectedCategories"
+
+        /**
+         * [feat/extended-backup] Categories the user has been SHOWN at least
+         * once. Anything not in here is new since their last launch and
+         * defaults ON (see loadSelectedCategories).
+         */
+        private const val KEY_SEEN_CATEGORIES = "seenCategories"
         private const val KEY_ENCRYPT = "encrypt"
         private const val KEY_MAX_FILE_MB = "maxFileSizeMB"
     }

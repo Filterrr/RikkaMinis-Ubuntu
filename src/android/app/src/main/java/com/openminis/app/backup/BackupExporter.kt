@@ -159,12 +159,42 @@ class BackupExporter(
                 if (BackupCategory.PROVIDERS in options.categories) {
                     onProgress?.invoke("Exporting providers…")
                     stats[BackupCategory.PROVIDERS.key] =
-                        exportProviders(dataDir, options.includeCredentials)
+                        exportProviders(
+                            dataDir, options.includeCredentials,
+                            includeSubAgents = BackupCategory.SUB_AGENTS in options.categories,
+                        )
                 }
                 if (BackupCategory.ENVIRONMENT_VARIABLES in options.categories) {
                     onProgress?.invoke("Exporting environment variables…")
                     exportEnvironmentVariables(dataDir)?.let {
                         stats[BackupCategory.ENVIRONMENT_VARIABLES.key] = it
+                    }
+                }
+                // [feat/extended-backup] Fork-owned sections. Each one is
+                // independent so the user can carry projects without carrying
+                // the workflow library, and vice versa.
+                if (BackupCategory.PROJECTS in options.categories) {
+                    onProgress?.invoke("Exporting projects…")
+                    exportProjects(dataDir, trees)?.let {
+                        stats[BackupCategory.PROJECTS.key] = it
+                    }
+                }
+                if (BackupCategory.WORKFLOWS in options.categories) {
+                    onProgress?.invoke("Exporting workflows…")
+                    exportWorkflows(dataDir)?.let {
+                        stats[BackupCategory.WORKFLOWS.key] = it
+                    }
+                }
+                if (BackupCategory.SUB_AGENTS in options.categories) {
+                    onProgress?.invoke("Exporting sub agents…")
+                    exportSubAgentSection(dataDir)?.let {
+                        stats[BackupCategory.SUB_AGENTS.key] = it
+                    }
+                }
+                if (BackupCategory.SCHEDULED_TASKS in options.categories) {
+                    onProgress?.invoke("Exporting scheduled tasks…")
+                    exportScheduledTasks(dataDir)?.let {
+                        stats[BackupCategory.SCHEDULED_TASKS.key] = it
                     }
                 }
             }
@@ -472,9 +502,16 @@ class BackupExporter(
     private suspend fun exportProviders(
         dataDir: File,
         includeCredentials: Boolean,
+        includeSubAgents: Boolean = true,
     ): BackupManifest.CategoryStat {
         val repo = app?.providerRepositoryOrNull
-        val config = repo?.config?.value ?: com.openminis.app.data.model.ProviderConfig()
+        val live = repo?.config?.value ?: com.openminis.app.data.model.ProviderConfig()
+        // [feat/extended-backup] 子智能体现在有独立分类。没勾选它时必须真的
+        // 不带走 —— 以前名单无条件塞在 provider_config.json 里，"取消勾选
+        // 子智能体"只是 UI 上的一个谎。
+        val config = if (includeSubAgents) live else live.copy(
+            subAgents = mutableListOf(),
+        )
         val url = File(dataDir, "provider_config.json")
         url.writeText(
             BackupFormat.json.encodeToString(
@@ -487,17 +524,20 @@ class BackupExporter(
         if (ruleCount > 0) {
             bytes += File(dataDir, "thinking_rules.jsonl").length()
         }
-        // [T-android-backup-subagents] Custom sub agents ALSO go to
-        // data/sub_agents.jsonl, the only place iOS reads them from (they left
-        // its ProviderConfig). They stay in provider_config.json too, which is
-        // what older Android builds restore from.
+        // [T-android-backup-subagents] `data/sub_agents.jsonl` is the only
+        // place iOS reads agents from, so when the user DOES include agents
+        // this category writes it — but the file itself is written by
+        // [exportSubAgentSection], not here, or two writers would truncate
+        // the same path when both categories are selected.
+        //
         // [feat/backup-subagents] Count them for the manifest, not just the
         // byte total: "8 providers" alone never told the user their agents
         // were in the package, so people re-entered them by hand after a
         // restore that had actually carried them.
-        val agentCount = exportSubAgents(dataDir, config.subAgents)
-        if (agentCount > 0) {
-            bytes += File(dataDir, "${BackupSubAgentMapping.FILE_BASE}.jsonl").length()
+        val agentCount = if (includeSubAgents) {
+            BackupSubAgentMapping.exportable(config.subAgents).size
+        } else {
+            0
         }
         // `entries` is PROVIDERS only. Custom thinking rules AND custom sub
         // agents ride in this category (neither has a category of its own, and
@@ -543,6 +583,164 @@ class BackupExporter(
         }
         AppLogger.info(TAG, "[Backup] exported ${custom.size} custom sub agent(s)")
         return custom.size
+    }
+
+    // MARK: - Projects / Workflows / Sub agents / Scheduled tasks
+    //
+    // [feat/extended-backup] Fork-owned sections. They ride in the same
+    // minisbak/1 package and reuse the same blob store / file index, so the
+    // size cap, encryption and integrity passes apply unchanged. Older readers
+    // ignore unknown category keys; iOS ignores unknown record types.
+
+    /**
+     * 项目：元数据 + **工作区文件树**。
+     *
+     * 为什么不复用 chats 里那份 `projects.jsonl`：那份只为让会话的
+     * projectId 有归属，是"最小行"；用户勾了"项目"要的是完整项目 ——
+     * 说明、模型绑定、Skills 白名单、归档状态，以及最重要的项目目录里
+     * 那堆跨会话共享的产物。两者都写，恢复时按 id 合并（新覆盖旧）。
+     */
+    private suspend fun exportProjects(
+        dataDir: File,
+        trees: BackupFileTreeExporter,
+    ): BackupManifest.CategoryStat? {
+        val projects = db.projectDao().listAll()
+        if (projects.isEmpty()) return null
+        var files = 0
+        var fileBytes = 0L
+        BackupJsonlWriter(dataDir, BackupExtendedSections.PROJECTS_FILE).use { writer ->
+            for (p in projects) {
+                writer.write(
+                    BackupExtendedSections.PROJECT_RECORD, 1,
+                    BackupExtendedSections.projectRecord(
+                        BackupExtendedSections.ProjectRow(
+                            id = p.id,
+                            name = p.name,
+                            description = p.description,
+                            workspaceSubdir = p.workspaceSubdir,
+                            defaultModelBinding = p.defaultModelBinding,
+                            memoryEnabled = p.memoryOn,
+                            skillsAllowJson = p.skillsAllowJson,
+                            createdAt = p.createdAt,
+                            updatedAt = p.updatedAt,
+                            archivedAt = p.archivedAt,
+                        ),
+                    ),
+                )
+                // 目录可能不存在（项目建了但没落过盘）—— 那不是错误。
+                val root = com.openminis.app.project.ProjectPolicy
+                    .resolveProjectRoot(context.filesDir, p.id)
+                if (root != null) {
+                    val r = trees.export(
+                        root, "projects/${p.id}", BackupCategory.PROJECTS,
+                    )
+                    files += r.filesIncluded
+                    fileBytes += r.bytesIncluded
+                }
+            }
+            return BackupManifest.CategoryStat(
+                entries = projects.size,
+                bytes = writer.totalBytes + fileBytes,
+                encrypted = false,
+                files = files.takeIf { it > 0 },
+            )
+        }
+    }
+
+    /**
+     * 工作流：模板 + 全部历史版本。**不含 run，也不单独导验收规则**。
+     *
+     * run 引用 owner_session_id / project_id，跨设备可能不存在；搬过去只会
+     * 留下一批查不到归属、界面也点不开的运行记录。用户真正要带走的是流程
+     * 定义本身（以及它的版本历史 —— 编辑模板 = 新建版本，丢掉历史就等于
+     * 丢了"上一版长什么样"）。
+     *
+     * 验收规则不单独搬：`acceptance_checks` 只是 definition_json 的投影，
+     * 且按**版本号**存（不带模板 id），跨模板同号版本会撞唯一键。恢复时由
+     * 版本行里的 definition_json 重建，才不会污染别的模板。
+     */
+    private suspend fun exportWorkflows(dataDir: File): BackupManifest.CategoryStat? {
+        val dao = db.workflowDao()
+        val templates = dao.listTemplates()
+        if (templates.isEmpty()) return null
+        BackupJsonlWriter(dataDir, BackupExtendedSections.WORKFLOW_TEMPLATES_FILE).use { t ->
+            BackupJsonlWriter(dataDir, BackupExtendedSections.WORKFLOW_VERSIONS_FILE).use { v ->
+                for (template in templates) {
+                    t.write(
+                        BackupExtendedSections.WORKFLOW_TEMPLATE_RECORD, 1,
+                        BackupExtendedSections.workflowTemplateRecord(
+                            BackupExtendedSections.WorkflowTemplateRow(
+                                id = template.id,
+                                name = template.name,
+                                description = template.description,
+                                currentVersion = template.currentVersion,
+                                createdAt = template.createdAt,
+                                updatedAt = template.updatedAt,
+                            ),
+                        ),
+                    )
+                    for (version in dao.versions(template.id)) {
+                        v.write(
+                            BackupExtendedSections.WORKFLOW_VERSION_RECORD, 1,
+                            BackupExtendedSections.workflowVersionRecord(
+                                BackupExtendedSections.WorkflowVersionRow(
+                                    id = version.id,
+                                    templateId = version.templateId,
+                                    version = version.version,
+                                    definitionJson = version.definitionJson,
+                                    contentSha256 = version.contentSha256,
+                                    createdAt = version.createdAt,
+                                    createdBy = version.createdBy,
+                                    permissionFingerprint = version.permissionFingerprint,
+                                ),
+                            ),
+                        )
+                    }
+                }
+                return BackupManifest.CategoryStat(
+                    entries = templates.size,
+                    bytes = t.totalBytes + v.totalBytes,
+                    encrypted = false,
+                )
+            }
+        }
+    }
+
+    /**
+     * 子智能体独立分类。以前它们只搭 `providers` 的车，导致"我只想同步
+     * agent 配置"必须先连 API Key 一起打包。这里写同一个
+     * `data/sub_agents.jsonl` 文件名 —— 但只在该分类被选中时写，且
+     * `exportProviders` 在没选 SUB_AGENTS 时会把名单从 provider_config 里
+     * 剔掉，两处配合才让勾选真正生效。
+     */
+    private fun exportSubAgentSection(dataDir: File): BackupManifest.CategoryStat? {
+        val roster = app?.providerRepositoryOrNull?.config?.value?.subAgents.orEmpty()
+        val count = exportSubAgents(dataDir, roster)
+        if (count == 0) return null
+        return BackupManifest.CategoryStat(
+            entries = count,
+            bytes = File(dataDir, "${BackupSubAgentMapping.FILE_BASE}.jsonl").length(),
+            encrypted = false,
+        )
+    }
+
+    /** 定时任务：只导配置，不导运行结果（见 BackupExtendedSections）。 */
+    private fun exportScheduledTasks(dataDir: File): BackupManifest.CategoryStat? {
+        val tasks = com.openminis.app.data.ScheduledTaskStore.load(context)
+        if (tasks.isEmpty()) return null
+        BackupJsonlWriter(dataDir, BackupExtendedSections.SCHEDULED_TASKS_FILE).use { writer ->
+            for (task in tasks) {
+                writer.write(
+                    BackupExtendedSections.SCHEDULED_TASK_RECORD, 1,
+                    BackupExtendedSections.scheduledTaskRecord(task),
+                )
+            }
+            return BackupManifest.CategoryStat(
+                entries = tasks.size,
+                bytes = writer.totalBytes,
+                encrypted = false,
+            )
+        }
     }
 
     private suspend fun exportThinkingRules(dataDir: File): Int {

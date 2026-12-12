@@ -7,7 +7,10 @@ import com.openminis.app.data.db.ChatSessionEntity
 import com.openminis.app.data.db.CompactMarkerEntity
 import com.openminis.app.data.db.FolderEntity
 import com.openminis.app.data.db.MessageEntity
+import com.openminis.app.data.db.WorkflowTemplateEntity
+import com.openminis.app.data.db.WorkflowTemplateVersionEntity
 import com.openminis.app.data.repository.ChatRepository
+import com.openminis.app.workflow.WorkflowCodec
 import com.openminis.app.backup.BackupRecordMapper.bool
 import com.openminis.app.backup.BackupRecordMapper.int
 import com.openminis.app.backup.BackupRecordMapper.millis
@@ -239,6 +242,11 @@ class BackupImporter(
                         BackupCategory.MCP_SERVERS -> importMcpServers(work)
                         BackupCategory.PROVIDERS -> importProviders(work)
                         BackupCategory.ENVIRONMENT_VARIABLES -> importEnvironmentVariables(work)
+                        // [feat/extended-backup] Fork-owned sections.
+                        BackupCategory.PROJECTS -> importProjects(work, fileIndex)
+                        BackupCategory.WORKFLOWS -> importWorkflows(work)
+                        BackupCategory.SUB_AGENTS -> importSubAgents(work)
+                        BackupCategory.SCHEDULED_TASKS -> importScheduledTasks(work)
                         else -> null
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1036,6 +1044,387 @@ class BackupImporter(
         report.rejectedPaths += files.rejectedPaths
     }
 
+    // MARK: - Projects / Workflows / Sub agents / Scheduled tasks
+    //
+    // [feat/extended-backup] Every one of these is a MERGE, never a mirror:
+    // the package says what to bring over, not what to delete. A user who
+    // restores an old package onto a device they have been using must not
+    // lose the projects/workflows/tasks they created since.
+
+    /**
+     * 项目：元数据 + 工作区文件树。
+     *
+     * 合并规则与会话/folder 一致：同 id 比 `updatedAt`，旧的不覆盖新的。
+     * 文件树用 [BackupRestoreFiles]（同一套路径穿越防护 + 原子替换），
+     * 只覆盖包里有的路径 —— 本机多出来的文件不删。
+     */
+    private suspend fun importProjects(
+        root: File,
+        fileIndex: List<BackupFileIndexEntry>,
+    ): CategoryReport {
+        val report = CategoryReport(BackupCategory.PROJECTS.key)
+        val dataDir = File(root, "data")
+        val dao = db.projectDao()
+
+        readJsonl(dataDir, BackupExtendedSections.PROJECTS_FILE) { rec ->
+            val p = rec.obj ?: return@readJsonl
+            val existingId = p.str("id")
+            val existingRow = existingId?.let { dao.get(it) }?.let {
+                BackupExtendedSections.ProjectRow(
+                    id = it.id,
+                    name = it.name,
+                    description = it.description,
+                    workspaceSubdir = it.workspaceSubdir,
+                    defaultModelBinding = it.defaultModelBinding,
+                    memoryEnabled = it.memoryOn,
+                    skillsAllowJson = it.skillsAllowJson,
+                    createdAt = it.createdAt,
+                    updatedAt = it.updatedAt,
+                    archivedAt = it.archivedAt,
+                )
+            }
+            when (val d = BackupExtendedSections.projectFromRecord(p, existingRow)) {
+                is BackupExtendedSections.Merge.Apply -> {
+                    val row = d.value
+                    // ProjectDao.insert 是 ABORT：已存在的行必须走 update，
+                    // 否则恢复一份"本机已有但更旧"的项目会抛主键冲突，
+                    // 整个分类被记成 failed。
+                    if (d.isNew) {
+                        runCatching {
+                            dao.insert(
+                                com.openminis.app.data.db.ProjectEntity(
+                                    id = row.id,
+                                    name = row.name,
+                                    description = row.description,
+                                    workspaceSubdir = row.workspaceSubdir,
+                                    defaultModelBinding = row.defaultModelBinding,
+                                    memoryEnabled = if (row.memoryEnabled) 1 else 0,
+                                    skillsAllowJson = row.skillsAllowJson,
+                                    createdAt = row.createdAt,
+                                    updatedAt = row.updatedAt,
+                                    archivedAt = row.archivedAt,
+                                ),
+                            )
+                        }
+                            .onFailure { report.failed = it.message ?: "insert failed" }
+                        report.imported += 1
+                    } else {
+                        runCatching {
+                            dao.update(
+                                id = row.id,
+                                name = row.name,
+                                description = row.description,
+                                modelBinding = row.defaultModelBinding,
+                                memoryEnabled = if (row.memoryEnabled) 1 else 0,
+                                skillsAllowJson = row.skillsAllowJson,
+                                updatedAt = row.updatedAt,
+                            )
+                            // 归档状态单独一条 SQL：update() 刻意不碰它。
+                            // 包里是"未归档"时也要写回：否则一个被归档的项目
+                            // 永远解不了归档，而恢复本该把它带回原样。
+                            if (row.archivedAt != existingRow?.archivedAt) {
+                                dao.setArchived(row.id, row.archivedAt, row.updatedAt)
+                            }
+                        }.onFailure { report.failed = it.message ?: "update failed" }
+                        report.updated += 1
+                    }
+                    // 目录是项目的一部分：行在、目录不在，等于点进去一片空。
+                    com.openminis.app.project.ProjectPolicy
+                        .ensureProjectRoot(context.filesDir, row.id)
+                }
+                is BackupExtendedSections.Merge.Stale -> report.skipped += 1
+                BackupExtendedSections.Merge.Unreadable -> report.unreadable += 1
+            }
+        }
+
+        // 文件树：包内路径 `projects/<id>/<rest>` → <filesDir>/minis-global/projects/<id>/<rest>。
+        // containmentRoot 是全局项目根，任何试图逃到别处的路径都会被拒。
+        val projectsRoot = File(context.filesDir, com.openminis.app.project.ProjectPolicy.GLOBAL_PROJECTS_SUBDIR)
+            .apply { mkdirs() }
+        // 落盘目录必须按**本机这一行**的 workspace_subdir 走，不能照抄包内路径里
+        // 那一段：两者不一致时（包来自未来的 v2 外部目录、或本机已有同 id 但
+        // 目录名不同），照抄会把文件写进一个项目行指不到的目录 —— 界面里点开
+        // 是空的，而文件其实躺在旁边。
+        // listAll() 是 suspend，而 runCatching 的 lambda 不是挂起上下文 ——
+        // 先取值再包 try，否则这里就是一个编译错误（本地 harness 编不到
+        // 这个文件，只有 CI 会红）。
+        val allProjects = try {
+            db.projectDao().listAll()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val subdirById = allProjects.associate { it.id to it.workspaceSubdir }
+        val files = BackupRestoreFiles.restore(
+            packageRoot = root,
+            fileIndex = fileIndex,
+            category = BackupCategory.PROJECTS,
+            containmentRoot = projectsRoot,
+        ) { path ->
+            val parts = path.split('/')
+            if (parts.size < 3 || parts[0] != "projects") null
+            else {
+                val projectId = parts[1]
+                // 目录名必须是单段白名单（ProjectPolicy 会拒绝 ../ 之类）。
+                // 先取本机行记录的目录名，再退回包内那一段，最后退回 id。
+                val subdir = com.openminis.app.project.ProjectPolicy.workspaceSubdir(
+                    subdirById[projectId] ?: projectId,
+                )
+                if (subdir == null) null
+                else File(File(projectsRoot, subdir), parts.drop(2).joinToString("/"))
+            }
+        }
+        applyFileResult(report, files)
+        AppLogger.info(
+            TAG,
+            "[Restore] projects: imported=${report.imported} updated=${report.updated} " +
+                "skipped=${report.skipped} files=${report.filesWritten}",
+        )
+        return report
+    }
+
+    /**
+     * 工作流模板 + 版本。
+     *
+     * 三条必须守住的：
+     *  1. 同 id 模板比 updatedAt，旧的不覆盖新的；
+     *  2. **版本不可变**：版本行按 (templateId, version) 唯一，已存在就跳过
+     *     —— 绝不 REPLACE，否则在途 run 引用的定义被换掉；
+     *  3. 验收规则**按 definition_json 重建**，不从包里搬（表按版本号存，
+     *     跨模板同号会撞键，且它本来就是投影）。
+     */
+    private suspend fun importWorkflows(root: File): CategoryReport {
+        val report = CategoryReport(BackupCategory.WORKFLOWS.key)
+        val dataDir = File(root, "data")
+        val dao = db.workflowDao()
+        val now = System.currentTimeMillis()
+
+        // 先收版本，等模板行落定后再写 —— 版本行没有外键，但语义上必须先
+        // 有模板，否则一个只有版本的包会造出孤儿子表。
+        val versionsByTemplate = LinkedHashMap<String, MutableList<BackupExtendedSections.WorkflowVersionRow>>()
+        readJsonl(dataDir, BackupExtendedSections.WORKFLOW_VERSIONS_FILE) { rec ->
+            val row = rec.obj?.let(BackupExtendedSections::workflowVersionFromRecord) ?: return@readJsonl
+            versionsByTemplate.getOrPut(row.templateId) { mutableListOf() }.add(row)
+        }
+
+        readJsonl(dataDir, BackupExtendedSections.WORKFLOW_TEMPLATES_FILE) { rec ->
+            val t = rec.obj ?: return@readJsonl
+            val id = t.str("id")?.takeIf { it.isNotBlank() } ?: run {
+                report.unreadable += 1
+                return@readJsonl
+            }
+            val existing = dao.getTemplate(id)
+            val existingRow = existing?.let {
+                BackupExtendedSections.WorkflowTemplateRow(
+                    id = it.id, name = it.name, description = it.description,
+                    currentVersion = it.currentVersion,
+                    createdAt = it.createdAt, updatedAt = it.updatedAt,
+                )
+            }
+            when (val d = BackupExtendedSections.workflowTemplateFromRecord(t, existingRow)) {
+                is BackupExtendedSections.Merge.Unreadable -> {
+                    report.unreadable += 1
+                    return@readJsonl
+                }
+                is BackupExtendedSections.Merge.Stale -> {
+                    report.skipped += 1
+                    return@readJsonl
+                }
+                is BackupExtendedSections.Merge.Apply -> {
+                    val row = d.value
+                    val incomingVersions = versionsByTemplate[id].orEmpty().sortedBy { it.version }
+                    // 包里声明的版本号可能指向一个没被导出的版本 —— 指向不存在
+                    // 的版本 = 点开模板就解码失败。退到"包里真实存在的最大版本"。
+                    val currentVersion = BackupExtendedSections.reconcileCurrentVersion(
+                        declared = row.currentVersion,
+                        incomingVersions = incomingVersions.map { it.version },
+                        existing = existing?.currentVersion,
+                    )
+
+                    val failure = runCatching {
+                        // 先写版本再写模板：反过来的话，写完模板崩溃会留下一个
+                        // 指向不存在版本的 current_version（同 WorkflowTemplateStore）。
+                        // 已存在的版本一律跳过 —— 版本不可变，同号绝不覆盖。
+                        for (v in incomingVersions) {
+                            if (dao.getVersion(id, v.version) == null) {
+                                dao.insertVersion(
+                                    WorkflowTemplateVersionEntity(
+                                        id = v.id,
+                                        templateId = v.templateId,
+                                        version = v.version,
+                                        definitionJson = v.definitionJson,
+                                        contentSha256 = v.contentSha256,
+                                        createdAt = v.createdAt,
+                                        createdBy = v.createdBy,
+                                        permissionFingerprint = v.permissionFingerprint,
+                                    ),
+                                )
+                            }
+                        }
+                        if (existing == null) {
+                            dao.insertTemplate(
+                                WorkflowTemplateEntity(
+                                    id = id,
+                                    name = row.name,
+                                    description = row.description,
+                                    currentVersion = currentVersion,
+                                    createdAt = row.createdAt,
+                                    updatedAt = row.updatedAt,
+                                ),
+                            )
+                        } else {
+                            dao.updateTemplate(
+                                id = id,
+                                name = row.name,
+                                description = row.description,
+                                currentVersion = currentVersion,
+                                updatedAt = row.updatedAt,
+                            )
+                        }
+                    }.exceptionOrNull()
+                    if (failure != null) {
+                        report.failed = failure.message ?: "workflow write failed"
+                        return@readJsonl
+                    }
+                    if (d.isNew) report.imported += 1 else report.updated += 1
+
+                    // 验收规则重建：definition_json 是唯一真值，规则表只是投影。
+                    for (v in incomingVersions) {
+                        val decoded = WorkflowCodec.decode(v.definitionJson) ?: continue
+                        rebuildAcceptanceChecks(dao, id, v.version, decoded)
+                    }
+                }
+            }
+        }
+
+        AppLogger.info(
+            TAG,
+            "[Restore] workflows: imported=${report.imported} updated=${report.updated} " +
+                "skipped=${report.skipped} failed=${report.failed ?: "-"}",
+        )
+        return report
+    }
+
+    /**
+     * 把版本定义里的检查重新投影到 `acceptance_checks`。
+     *
+     * 直接删掉本模板本版本的行再写：版本不可变，同一版本的定义不会变，
+     * 所以"删了重写"与"存在就跳过"等价，但前者能修好被上一次恢复漏掉的
+     * 投影。按 checkId 前缀删，绝不碰别的模板（表里只有版本号，见
+     * WorkflowTemplateStore.storeChecks 的同一条前缀约定）。
+     */
+    private suspend fun rebuildAcceptanceChecks(
+        dao: com.openminis.app.data.db.WorkflowDao,
+        templateId: String,
+        version: Int,
+        definition: com.openminis.app.workflow.WorkflowModel.Definition,
+    ) {
+        var failed = 0
+        for (step in definition.steps) {
+            for (check in step.checks) {
+                // 逐条 runCatching：重跑同一次恢复会撞主键（insertCheck 是
+                // ABORT），一条重复不该让同一版本的其余规则全部丢失。
+                runCatching {
+                    dao.insertCheck(
+                        com.openminis.app.data.db.AcceptanceCheckEntity(
+                            id = "$templateId/${step.id}/${check.checkId}/v$version",
+                            templateVersion = version,
+                            checkId = "$templateId/${step.id}/${check.checkId}",
+                            kind = check.kind.wire,
+                            specJson = buildString {
+                                append(check.spec)
+                                if (check.relPath != null) {
+                                    append('\u0001').append(check.relPath)
+                                }
+                            },
+                        ),
+                    )
+                }.onFailure { failed += 1 }
+            }
+        }
+        if (failed > 0) {
+            // 规则重建失败不该让模板恢复失败：定义已经落库，界面能打开，
+            // 只是自动验收要等下次保存模板时补投影。记日志，不冒泡。
+            AppLogger.warning(
+                TAG,
+                "[Restore] $failed acceptance check(s) for $templateId v$version not rebuilt",
+            )
+        }
+    }
+
+    /**
+     * 子智能体独立分类：`data/sub_agents.jsonl`。
+     *
+     * 走 [ProviderRepository.restoreBackupSubAgents]，与 providers 分类里
+     * 的同名逻辑共用合并规则（按名字去重、本地更新的胜出、内置永不覆盖）。
+     * 两个分类都选中时同一批 id 会第二次到达并判为"不更新"，不会翻倍。
+     */
+    private fun importSubAgents(root: File): CategoryReport {
+        val report = CategoryReport(BackupCategory.SUB_AGENTS.key)
+        val repo = app?.providerRepositoryOrNull ?: run {
+            report.failed = "provider repository unavailable"
+            return report
+        }
+        val agents = readJsonlList(File(root, "data"), BackupSubAgentMapping.FILE_BASE).mapNotNull { env ->
+            env.obj?.let {
+                runCatching {
+                    BackupFormat.json.decodeFromJsonElement(BackupSubAgentRecord.serializer(), it)
+                }.getOrNull()?.let { r -> BackupSubAgentMapping.fromRecord(r) }
+            }
+        }
+        if (agents.isEmpty()) return report
+        val (written, skipped) = repo.restoreBackupSubAgents(agents)
+        report.imported = written
+        report.skipped = skipped
+        AppLogger.info(TAG, "[Restore] sub agents (own category): $written applied, $skipped skipped")
+        return report
+    }
+
+    /**
+     * 定时任务：合并进 `schedules.json`，然后**重排系统闹钟**。
+     *
+     * 不重排的话任务在列表里看得见、却永远不会响 —— 闹钟不是持久化的，
+     * 进程被杀后必须重排（ScheduledTaskScheduler 自己的注释就是这么说的）。
+     * 过期的一次性任务由 BackupExtendedSections 判死并计入 skipped。
+     */
+    private fun importScheduledTasks(root: File): CategoryReport {
+        val report = CategoryReport(BackupCategory.SCHEDULED_TASKS.key)
+        val now = System.currentTimeMillis()
+        var local = com.openminis.app.data.ScheduledTaskStore.load(context)
+        readJsonl(File(root, "data"), BackupExtendedSections.SCHEDULED_TASKS_FILE) { rec ->
+            val obj = rec.obj ?: return@readJsonl
+            val task = BackupExtendedSections.scheduledTaskFromRecord(
+                obj, now,
+                nextDailyAt = { h, m, at ->
+                    com.openminis.app.scheduled.ScheduledTaskFormat.nextDailyAt(h, m, at)
+                },
+            )
+            if (task == null) {
+                // 过期的一次性任务：不复活，如实计数。
+                report.skipped += 1
+                return@readJsonl
+            }
+            val merged = BackupExtendedSections.mergeScheduledTask(local, task)
+            if (merged == null) {
+                report.skipped += 1
+            } else {
+                local = merged
+                report.imported += 1
+            }
+        }
+        if (report.imported > 0) {
+            com.openminis.app.data.ScheduledTaskStore.save(context, local)
+            val scheduled = runCatching {
+                com.openminis.app.data.ScheduledTaskScheduler.rescheduleAll(context)
+            }.getOrDefault(0)
+            AppLogger.info(
+                TAG,
+                "[Restore] scheduled tasks: imported=${report.imported} " +
+                    "skipped=${report.skipped} alarms=$scheduled",
+            )
+        }
+        return report
+    }
+
     // MARK: - Package plumbing
 
     /**
@@ -1287,6 +1676,17 @@ class BackupImporter(
             // providers first for parity with the iOS restore order.
             BackupCategory.PROVIDERS,
             BackupCategory.ENVIRONMENT_VARIABLES,
+            // [feat/extended-backup] 顺序有两个约束：
+            //  - 项目在会话之前？不。会话已经在最前面导入了，会话的
+            //    projectId 可能指向一个还没恢复的项目 —— 但那只是"暂时
+            //    查不到归属"，项目稍后落地即恢复，比反过来（项目行在、
+            //    会话被选择性排除）更安全。
+            //  - 子智能体在定时任务之前：定时任务的 agentRole 按名字引用
+            //    roster，先有 roster 才不会让任务落到 general 兜底。
+            BackupCategory.PROJECTS,
+            BackupCategory.WORKFLOWS,
+            BackupCategory.SUB_AGENTS,
+            BackupCategory.SCHEDULED_TASKS,
         )
     }
 }

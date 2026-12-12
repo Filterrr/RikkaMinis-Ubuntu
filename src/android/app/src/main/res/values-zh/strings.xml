@@ -2127,6 +2127,10 @@
 <string name="backup_category_shared_files">共享文件</string>
 <string name="backup_category_skills">技能</string>
 <string name="backup_category_voice">语音校正</string>
+<string name="backup_category_projects">项目</string>
+<string name="backup_category_workflows">工作流</string>
+<string name="backup_category_sub_agents">子智能体</string>
+<string name="backup_category_scheduled">定时任务</string>
 <string name="backup_choose_different">选择其他文件</string>
 <string name="backup_choose_file">选择备份文件…</string>
 <string name="backup_choose_file_footer">从「文件」、云盘或任意已连接的存储中选择一个 .minisbak 文件。</string>
@@ -2135,6 +2139,10 @@
 <string name="backup_count_chats">%1$d 条消息 · %2$d 个文件 · %3$s</string>
 <string name="backup_count_items">%1$d 项 · %2$s</string>
 <string name="backup_count_providers">%1$d 个服务商 · %2$s</string>
+<string name="backup_count_projects">%1$d 个项目 · %2$d 个文件 · %3$s</string>
+<string name="backup_count_workflows">%1$d 个工作流 · %2$s</string>
+<string name="backup_count_sub_agents">%1$d 个子智能体 · %2$s</string>
+<string name="backup_count_scheduled">%1$d 个定时任务 · %2$s</string>
 <string name="backup_count_providers_agents">%1$d 个服务商 · %2$d 个子智能体 · %3$s</string>
 <string name="backup_subagents_restored">已恢复 %1$d 个子智能体</string>
 <string name="backup_count_providers_rules">%1$d 个服务商 · %2$d 条思考规则 · %3$s</string>
