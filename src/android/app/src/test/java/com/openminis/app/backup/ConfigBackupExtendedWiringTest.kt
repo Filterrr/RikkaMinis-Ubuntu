@@ -2,7 +2,7 @@ package com.openminis.app.backup
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
+import com.openminis.app.ProductionSources
 
 /**
  * [feat/extended-backup] The WebDAV document must actually carry the four
@@ -25,22 +25,14 @@ import java.io.File
  */
 class ConfigBackupExtendedWiringTest {
 
-    private val src: String by lazy {
-        val candidates = listOf(
-            File("src/android/app/src/main/java/com/openminis/app/backup/ConfigBackup.kt"),
-            File("app/src/main/java/com/openminis/app/backup/ConfigBackup.kt"),
-        )
-        candidates.firstOrNull { it.isFile }?.readText(Charsets.UTF_8)
-            ?: error("ConfigBackup.kt not found from ${File(".").absolutePath}")
-    }
-
-    private val sink: String by lazy {
-        File("src/android/app/src/main/java/com/openminis/app/backup/ExtendedBackupSink.kt").readText()
-    }
-
-    private val source: String by lazy {
-        File("src/android/app/src/main/java/com/openminis/app/backup/ExtendedBackupSource.kt").readText()
-    }
+    // [T-source-grep-cwd] Read through ProductionSources, which walks up from
+    // whatever directory the runner started in. A hand-rolled relative path
+    // worked in the local harness (cwd = repo root) and failed under Gradle
+    // (cwd = the app module), which is how these 22 tests turned the build red
+    // while every one of them passed here.
+    private val src: String by lazy { ProductionSources.read("backup/ConfigBackup.kt") }
+    private val sink: String by lazy { ProductionSources.read("backup/ExtendedBackupSink.kt") }
+    private val source: String by lazy { ProductionSources.read("backup/ExtendedBackupSource.kt") }
 
     private fun keysForBody(): String =
         src.substringAfter("fun keysFor(categories: Set<BackupCategory>)")
@@ -129,8 +121,12 @@ class ConfigBackupExtendedWiringTest {
         assertTrue("import must accept an ExtendedBackupSink", src.contains("extendedSink: ExtendedBackupSink? = null"))
         assertTrue(src.contains("extendedSink.restore(root, skipped)"))
         val stage9 = src.indexOf("Stage 9: fork-owned sections")
-        val catchAt = src.indexOf("} catch (t: Throwable) {\n            fatal = t.message")
+        // [T-source-grep-cwd] Match the catch by its statement, not by a
+        // multi-line literal: an indentation or wrapping change would break a
+        // whitespace-exact needle while the code is still correct.
+        val catchAt = src.indexOf("fatal = t.message ?: \"import failed\"")
         assertTrue("stage 9 must exist", stage9 > 0)
+        assertTrue("the fatal catch must exist", catchAt > 0)
         assertTrue("stage 9 must run before the fatal catch", catchAt > stage9)
     }
 

@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
+import com.openminis.app.ProductionSources
 
 /**
  * [T-backup-413-chunked-fallback] The two properties that make the 413 fix
@@ -28,13 +28,11 @@ import java.io.File
  */
 class ChunkedFallbackContractTest {
 
+    // [T-source-grep-cwd] ProductionSources walks up from the runner's cwd,
+    // so this resolves both in the local harness (repo root) and under Gradle
+    // (the app module) — a plain relative path only worked in one of them.
     private val src: String by lazy {
-        val candidates = listOf(
-            File("src/android/app/src/main/java/com/openminis/app/backup/remote/RcloneChunkedUpload.kt"),
-            File("app/src/main/java/com/openminis/app/backup/remote/RcloneChunkedUpload.kt"),
-        )
-        candidates.firstOrNull { it.isFile }?.readText(Charsets.UTF_8)
-            ?: error("RcloneChunkedUpload.kt not found from ${File(".").absolutePath}")
+        ProductionSources.read("backup/remote/RcloneChunkedUpload.kt")
     }
 
     // -- Error classification ------------------------------------------------
