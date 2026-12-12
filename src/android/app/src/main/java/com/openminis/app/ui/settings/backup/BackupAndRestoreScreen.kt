@@ -43,6 +43,9 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Layers
@@ -1917,6 +1920,10 @@ internal fun categoryNameRes(cat: BackupCategory): Int = when (cat) {
     BackupCategory.MCP_SERVERS -> R.string.backup_category_mcp
     BackupCategory.ENVIRONMENT_VARIABLES -> R.string.backup_category_env_vars
     BackupCategory.VOICE_CORRECTIONS -> R.string.backup_category_voice
+    BackupCategory.PROJECTS -> R.string.backup_category_projects
+    BackupCategory.WORKFLOWS -> R.string.backup_category_workflows
+    BackupCategory.SUB_AGENTS -> R.string.backup_category_sub_agents
+    BackupCategory.SCHEDULED_TASKS -> R.string.backup_category_scheduled
 }
 
 /**
@@ -1933,6 +1940,11 @@ private fun categoryIcon(cat: BackupCategory): ImageVector = when (cat) {
     BackupCategory.MCP_SERVERS -> Icons.Outlined.Layers          // square.stack.3d.up.fill
     BackupCategory.ENVIRONMENT_VARIABLES -> Icons.Outlined.Terminal // terminal.fill
     BackupCategory.VOICE_CORRECTIONS -> Icons.Outlined.RecordVoiceOver // waveform
+    // [feat/extended-backup]
+    BackupCategory.PROJECTS -> Icons.Outlined.Folder             // folder.fill
+    BackupCategory.WORKFLOWS -> Icons.Outlined.AccountTree       // connected tree
+    BackupCategory.SUB_AGENTS -> Icons.Outlined.SmartToy         // person.2.fill
+    BackupCategory.SCHEDULED_TASKS -> Icons.Outlined.Schedule    // clock.badge
 }
 
 /** Tint per category, mirroring iOS BackupCategoryIcon.tint(for:). */
@@ -1945,6 +1957,11 @@ private fun categoryTint(cat: BackupCategory): Color = when (cat) {
     BackupCategory.MCP_SERVERS -> Color(0xFF32ADE6)      // cyan
     BackupCategory.ENVIRONMENT_VARIABLES -> Color(0xFFA2845E) // brown
     BackupCategory.VOICE_CORRECTIONS -> Color(0xFFAF52DE) // purple
+    // [feat/extended-backup]
+    BackupCategory.PROJECTS -> Color(0xFF34C759)          // green
+    BackupCategory.WORKFLOWS -> Color(0xFFFF9F0A)         // amber
+    BackupCategory.SUB_AGENTS -> Color(0xFF64D2FF)        // light blue
+    BackupCategory.SCHEDULED_TASKS -> Color(0xFFFF6B6B)   // coral
 }
 
 /**
@@ -1993,6 +2010,24 @@ private fun categoryCountLabel(
 
     cat == BackupCategory.PROVIDERS ->
         stringResource(R.string.backup_count_providers, stat.entries, humanBytes(stat.bytes))
+
+    // [feat/extended-backup] Name the unit for the fork-owned sections, for the
+    // same reason the skills/providers branches exist: "12 items" for twelve
+    // projects tells the reader nothing about whether their files came along.
+    cat == BackupCategory.PROJECTS ->
+        stringResource(
+            R.string.backup_count_projects,
+            stat.entries, stat.files ?: 0, humanBytes(stat.bytes),
+        )
+
+    cat == BackupCategory.WORKFLOWS ->
+        stringResource(R.string.backup_count_workflows, stat.entries, humanBytes(stat.bytes))
+
+    cat == BackupCategory.SUB_AGENTS ->
+        stringResource(R.string.backup_count_sub_agents, stat.entries, humanBytes(stat.bytes))
+
+    cat == BackupCategory.SCHEDULED_TASKS ->
+        stringResource(R.string.backup_count_scheduled, stat.entries, humanBytes(stat.bytes))
 
     else -> stringResource(R.string.backup_count_items, stat.entries, humanBytes(stat.bytes))
 }

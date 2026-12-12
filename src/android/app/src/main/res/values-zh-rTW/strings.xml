@@ -1665,6 +1665,10 @@
 <string name="backup_category_shared_files">共用檔案</string>
 <string name="backup_category_skills">技能</string>
 <string name="backup_category_voice">語音校正</string>
+<string name="backup_category_projects">專案</string>
+<string name="backup_category_workflows">工作流程</string>
+<string name="backup_category_sub_agents">子智慧體</string>
+<string name="backup_category_scheduled">定時任務</string>
 <string name="backup_choose_different">選擇其他檔案</string>
 <string name="backup_choose_file">選擇備份檔案…</string>
 <string name="backup_choose_file_footer">從「檔案」、雲端硬碟或任何已連接的儲存空間中挑選 .minisbak 檔案。</string>
@@ -1673,6 +1677,10 @@
 <string name="backup_count_chats">%1$d 則訊息 · %2$d 個檔案 · %3$s</string>
 <string name="backup_count_items">%1$d 個項目 · %2$s</string>
 <string name="backup_count_providers">%1$d 個供應商 · %2$s</string>
+<string name="backup_count_projects">%1$d 個專案 · %2$d 個檔案 · %3$s</string>
+<string name="backup_count_workflows">%1$d 個工作流程 · %2$s</string>
+<string name="backup_count_sub_agents">%1$d 個子智慧體 · %2$s</string>
+<string name="backup_count_scheduled">%1$d 個定時任務 · %2$s</string>
 <string name="backup_count_providers_rules">%1$d 個供應商 · %2$d 條思考規則 · %3$s</string>
 <string name="backup_count_servers">%1$d 台伺服器 · %2$s</string>
 <string name="backup_count_skills">%1$d 個技能 · %2$d 個檔案 · %3$s</string>

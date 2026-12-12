@@ -154,6 +154,7 @@ for f in \
   tools/SubagentModelChoice.kt \
   backup/BackupFormat.kt \
   backup/BackupSubAgents.kt \
+  backup/BackupExtendedSections.kt \
   tools/SubagentTaskFingerprint.kt \
   tools/SubagentDelegation.kt \
   tools/SubagentPartialRecovery.kt \

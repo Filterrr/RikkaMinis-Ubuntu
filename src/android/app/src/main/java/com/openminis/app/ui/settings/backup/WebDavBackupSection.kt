@@ -718,7 +718,11 @@ fun WebDavBackupSection(
  */
 @Composable
 private fun webDavScopeSummary(selected: Set<BackupCategory>): String {
-    val all = BackupCategory.backupable
+    // [feat/extended-backup] The document only embeds the categories it has a
+    // section for; package-only ones (projects/workflows/sub-agents/scheduled
+    // tasks) must not inflate "N of M" or the user is told their projects went
+    // to the server.
+    val all = BackupCategory.backupable.filter { it !in BackupCategory.packageOnly }
     val chosen = all.count { it in selected }
     return if (chosen >= all.size) {
         stringResource(R.string.webdav_scope_all)

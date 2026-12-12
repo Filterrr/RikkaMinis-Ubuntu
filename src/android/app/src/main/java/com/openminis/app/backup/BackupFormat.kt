@@ -156,7 +156,14 @@ enum class BackupCategory(val key: String) {
      * `environment_variables` to match the iOS `BackupCategory` raw value so a
      * cross-platform package is decodable on both sides.
      */
-    ENVIRONMENT_VARIABLES("environment_variables");
+    ENVIRONMENT_VARIABLES("environment_variables"),
+
+    // Fork-owned, optional sections. Unknown categories are ignored by older
+    // readers, so extending the minisbak/1 manifest does not break old backups.
+    PROJECTS("projects"),
+    WORKFLOWS("workflows"),
+    SUB_AGENTS("sub_agents"),
+    SCHEDULED_TASKS("scheduled_tasks");
 
     /**
      * Categories that stream file trees through the blob store — the ones the
@@ -164,9 +171,10 @@ enum class BackupCategory(val key: String) {
      */
     val carriesFileTree: Boolean
         get() = when (this) {
-            CHATS, SHARED_FILES, SKILLS -> true
+            CHATS, SHARED_FILES, SKILLS, PROJECTS -> true
             MEMORY, PROVIDERS, MCP_SERVERS, VOICE_CORRECTIONS,
-            ENVIRONMENT_VARIABLES -> false
+            ENVIRONMENT_VARIABLES, WORKFLOWS, SUB_AGENTS,
+            SCHEDULED_TASKS -> false
         }
 
     companion object {
@@ -180,6 +188,18 @@ enum class BackupCategory(val key: String) {
          */
         val backupable: List<BackupCategory>
             get() = entries.filter { it != VOICE_CORRECTIONS }
+
+        /**
+         * [feat/extended-backup] Categories that only the `.minisbak` PACKAGE
+         * carries — the light WebDAV JSON document has no section for them.
+         *
+         * Kept as data rather than as a `when` inside the WebDAV panel so the
+         * "N of M categories" summary cannot drift: counting a category the
+         * document does not embed would tell the user their projects were
+         * pushed to the server when they were not.
+         */
+        val packageOnly: Set<BackupCategory>
+            get() = setOf(PROJECTS, WORKFLOWS, SUB_AGENTS, SCHEDULED_TASKS)
     }
 }
 
