@@ -15,6 +15,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.openminis.app.R
+import java.io.File
 
 /**
  * [OPT3-fgs-modelservice] Foreground wrapper that runs INSIDE the
@@ -25,7 +26,7 @@ import com.openminis.app.R
  * output) the OS may kill the cached background process under memory
  * pressure or OEM background limits — the worker dies mid-stream, the client
  * classifies death via the liveness beat, and the turn restarts from zero.
- * Promoting to foreground (FOREGROUND_SERVICE_TYPE_DATA_SYNC) while
+ * Promoting to foreground (FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) while
  * `ChatStreamOffloadHandler.activeStreams > 0` keeps the process out of the
  * cached bucket for the duration of the stream; it is demoted as soon as the
  * last stream ends, so idle workers remain fully killable (the whole point
@@ -34,6 +35,19 @@ import com.openminis.app.R
  * Notification policy: LOW importance, no sound, ongoing — a silent
  * "Generating reply…" row. The channel is created on first start; the
  * notification is updated with the live stream count.
+ *
+ * [FIX-fgs-datasync-budget] Type is mediaPlayback, NOT dataSync. The Android 15
+ * dataSync budget is CUMULATIVE per rolling 24h across every dataSync service
+ * of the app; a day of long chat turns exhausts it, and from then on EVERY
+ * startForeground() throws ForegroundServiceStartNotAllowedException ("Time
+ * limit already exhausted for foreground service type dataSync"). Because the
+ * call happens in this process's onStartCommand, the throw is a
+ * RuntimeException in ActivityThread.handleServiceArgs — the whole
+ * `:modelservice` process dies, once per retry, forever. Reproduced on
+ * OnePlus PJZ110 / Android 15. mediaPlayback has no cumulative cap (the same
+ * escape AgentForegroundService already took). On top of the type change, the
+ * call is now wrapped so a refusal can never crash the process again, and a
+ * refusal is remembered so callers stop hammering a dead budget.
  *
  * Threading/lifecycle: startForeground is called synchronously in
  * [onStartCommand] (Android 12+ FGS launch restrictions do not apply — this
@@ -57,10 +71,44 @@ class ModelStreamForegroundService : Service() {
          */
         private const val WAKELOCK_CEILING_MS = 10 * 60 * 1000L
 
+        /**
+         * [FIX-fgs-datasync-budget] How long callers stop trying to promote the
+         * worker after the system refuses a startForeground(). The refusal
+         * happens in the `:modelservice` process (this class's onStartCommand),
+         * so the caller's try/catch around startForegroundService() can NEVER
+         * see it — without this marker every retry would spawn a fresh worker
+         * process, watch it die 40 ms later, and repeat forever. Written to a
+         * file because the two processes share only the app's data dir.
+         */
+        private const val REFUSED_MARKER = "fgs_refused_until_ms"
+        private const val REFUSED_COOLDOWN_MS = 10 * 60 * 1000L
+
         /** Mirrors [ChatStreamOffloadHandler.activeStreams] semantics. */
         private var streamCount = 0
 
         private var isRunning = false
+
+        private fun markerFile(context: Context) = File(context.filesDir, REFUSED_MARKER)
+
+        /**
+         * [FIX-fgs-datasync-budget] True while a previous startForeground()
+         * refusal is still in its cooldown window. Cheap (one small file read)
+         * and only consulted on the 0→1 edge.
+         */
+        private fun promotionRefusedRecently(context: Context): Boolean = try {
+            val until = markerFile(context).takeIf { it.exists() }?.readText()?.trim()?.toLongOrNull()
+            until != null && until > System.currentTimeMillis()
+        } catch (_: Exception) {
+            false
+        }
+
+        private fun rememberRefusal(context: Context) {
+            try {
+                markerFile(context).writeText(
+                    (System.currentTimeMillis() + REFUSED_COOLDOWN_MS).toString(),
+                )
+            } catch (_: Exception) {}
+        }
 
         /**
          * Called by ChatStreamOffloadHandler around every offloaded stream.
@@ -73,11 +121,22 @@ class ModelStreamForegroundService : Service() {
          * process, so the arm-on-every-start contract is the ONLY
          * cross-process renewal channel available; it must not be gated on
          * the caller-side count.
+         *
+         * [FIX-fgs-datasync-budget] The 0→1 edge is also where a recently
+         * refused promotion is honoured: the stream still runs, it just runs
+         * as a plain background worker instead of killing a fresh process on
+         * every retry.
          */
         @Synchronized
         fun onStreamStarted(context: Context) {
             streamCount += 1
             val firstStart = !isRunning
+            if (firstStart && promotionRefusedRecently(context)) {
+                // Degraded on purpose — do NOT start the service, do NOT mark
+                // ourselves running (there is nothing to stop later).
+                Log.w(TAG, "FGS promotion refused recently — running as background worker")
+                return
+            }
             if (firstStart) isRunning = true
             val intent = Intent(context, ModelStreamForegroundService::class.java)
             try {
@@ -91,6 +150,7 @@ class ModelStreamForegroundService : Service() {
                 // start restrictions) — degrade to non-foreground worker
                 // rather than failing the stream.
                 if (firstStart) isRunning = false
+                rememberRefusal(context)
                 Log.w(TAG, "FGS start failed (degraded to background worker): ${e.message}")
             }
         }
@@ -145,30 +205,27 @@ class ModelStreamForegroundService : Service() {
     }
 
     /**
-     * [FIX-audit-P1-timeout] Android 15 (API 35) enforces a 6h/24h cumulative
-     * budget on `dataSync` foreground services; when the budget is exhausted
-     * while the service is running, the system calls onTimeout() and gives the
-     * process only a few seconds to stop before throwing
-     * RemoteServiceException (a crash). TargetSdk is 35+, so this override is
-     * REQUIRED for correctness — the old comment ("6h window not reachable")
-     * reasoned about per-stream time, but the budget is CUMULATIVE service
-     * runtime across the day.
+     * [FIX-audit-P1-timeout] Kept as a safety net even though the type is no
+     * longer dataSync: a future type change (or a system that applies a budget
+     * to mediaPlayback) must still demote gracefully instead of being killed.
+     * onTimeout() only fires for a service that is ALREADY running and runs
+     * past its budget — it never fires for a refused start (that is the
+     * ForegroundServiceStartNotAllowedException path, handled in
+     * [onStartCommand]), so it cannot be the only defence.
      *
      * What stopping the FGS means here: the worker DEMOTES from foreground —
      * the in-flight LLM stream itself keeps running (the service has no
      * handle into ModelExecutionService's provider call, and killing it would
      * corrupt the stream.jsonl protocol). Worst case after a timeout is the
      * original pre-OPT3 status quo: an OEM may kill the background worker
-     * under pressure and the turn retries. The next onStreamStarted() edge
-     * tries startForegroundService again; if the 24h budget is truly
-     * exhausted the start throws and the existing catch degrades gracefully
-     * to a background worker.
+     * under pressure and the turn retries.
      */
     override fun onTimeout(startId: Int, fgsType: Int) {
-        Log.w(TAG, "FGS dataSync budget timeout (fgsType=$fgsType) — demoting to background")
+        Log.w(TAG, "FGS budget timeout (fgsType=$fgsType) — demoting to background")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         }
+        rememberRefusal(this)
         stopSelf()
     }
 
@@ -183,13 +240,34 @@ class ModelStreamForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createChannel()
         val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID, notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        // [FIX-fgs-datasync-budget] startForeground() must never be allowed to
+        // throw out of here. When the system refuses the promotion
+        // (ForegroundServiceStartNotAllowedException on an exhausted dataSync
+        // budget, or an OEM background-start restriction) the exception
+        // propagates through ActivityThread.handleServiceArgs and takes the
+        // whole `:modelservice` process down — once per retry, forever, with a
+        // fresh process each time. A refused promotion is NOT fatal to the
+        // stream: the worker simply keeps running unpromoted (exactly the
+        // pre-OPT3 behaviour). So: swallow, remember, stop self, return.
+        val promoted = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "FGS promotion refused — degrading to background worker: ${e.message}")
+            rememberRefusal(this)
+            false
+        }
+        if (!promoted) {
+            // Nothing to hold: no wake lock, no ongoing row, no service.
+            stopSelf()
+            return START_NOT_STICKY
         }
         // [perf/wakelock-timeout] Every start delivery re-arms the bounded
         // wake-lock lease. The main process sends one intent per stream start

@@ -21,13 +21,17 @@
          policy, not an OS runtime check, and Minis ships as a sideload.
     -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <!-- [OPT3-fgs-modelservice] ModelStreamForegroundService promotes the
-         :modelservice worker to foreground while an LLM stream is in flight.
-         dataSync is the honest type for "ongoing data transfer"; see the
-         AgentForegroundService comment above for why the OTHER long-lived
-         service prefers mediaPlayback — this one only lives for the duration
-         of a single generation (demoted when the stream ends), so the 6h
-         dataSync window is not a realistic reach here. -->
+    <!-- [FIX-fgs-datasync-budget] ModelStreamForegroundService originally used
+         dataSync on the theory that "one generation is only a few minutes, the
+         6h window is unreachable". WRONG: the Android 15 budget is CUMULATIVE
+         per app across a rolling 24h, shared by every dataSync service — a day
+         of long chat turns burns it, after which EVERY new stream's
+         startForeground() throws ForegroundServiceStartNotAllowedException
+         ("Time limit already exhausted for foreground service type dataSync")
+         and takes the whole :modelservice process down with it. Reproduced on
+         OnePlus PJZ110 / Android 15 (beta.670, beta.675). It now uses
+         mediaPlayback like AgentForegroundService, which has no such cap.
+         dataSync is still declared for BackupForegroundService. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- T50: PARTIAL_WAKE_LOCK held by AgentForegroundService while sessions
          are streaming so Doze + OEM CPU throttling don't stall long shell
@@ -346,12 +350,19 @@
 
         <!-- [OPT3-fgs-modelservice] Runs in the :modelservice process itself.
              Promoted to foreground while a chat stream is in flight so long
-             generations survive OEM background limits; demoted when idle. -->
+             generations survive OEM background limits; demoted when idle.
+             [FIX-fgs-datasync-budget] type=mediaPlayback, NOT dataSync — the
+             Android 15 dataSync budget is cumulative per 24h across the whole
+             app, so a heavy chat day exhausts it and every later
+             startForeground() throws ForegroundServiceStartNotAllowedException
+             and kills this process. mediaPlayback carries no such cap; Minis
+             ships as a sideload so the Play "must play real media" policy does
+             not apply (same trade-off AgentForegroundService already made). -->
         <service
             android:name=".service.ModelStreamForegroundService"
             android:process=":modelservice"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- [backup-upstream-1.14] Keeps a running backup alive in the
              background (progress notification + wake lock). Started by
@@ -474,12 +485,17 @@
 
         <!-- [feat/scheduled-agent] Runs a mode=agent scheduled task as a real
              agent turn. Started from the exact-alarm broadcast (a documented
-             Android 12+ background-FGS exemption); dataSync matches the
-             long-running-work type and is declared above. -->
+             Android 12+ background-FGS exemption).
+             [FIX-fgs-datasync-budget] type=mediaPlayback for the same reason as
+             ModelStreamForegroundService: the Android 15 dataSync budget is
+             shared across ALL of the app's dataSync services, so a long chat
+             day would leave scheduled runs unable to go foreground (and their
+             process dead on startForeground). BackupForegroundService stays
+             dataSync — it is genuinely data transfer and it handles onTimeout. -->
         <service
             android:name=".scheduled.ScheduledAgentService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- [T-docs-provider] Sandbox files in the system Files app.
              MinisDocumentsProvider was fully implemented (memory / skills /

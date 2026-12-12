@@ -138,13 +138,28 @@ class ScheduledAgentTaskTest {
     }
 
     @Test
-    fun `the service is a declared dataSync foreground service`() {
+    fun `the service is a declared mediaPlayback foreground service`() {
+        // [FIX-fgs-datasync-budget] NOT dataSync: the Android 15 dataSync budget
+        // is cumulative per 24h across every dataSync service of the app, so a
+        // long chat day would starve scheduled runs — startForeground() then
+        // throws ForegroundServiceStartNotAllowedException and kills the
+        // process. mediaPlayback carries no such cap.
         assertTrue(
             manifest.contains("android:name=\".scheduled.ScheduledAgentService\""),
         )
-        assertTrue(manifest.contains("android:foregroundServiceType=\"dataSync\""))
-        assertTrue(service.contains("FOREGROUND_SERVICE_TYPE_DATA_SYNC"))
+        val decl = manifest
+            .substringAfter("android:name=\".scheduled.ScheduledAgentService\"")
+            .substringBefore("/>")
+        assertTrue(
+            "scheduled runs must not share the app's dataSync budget",
+            decl.contains("android:foregroundServiceType=\"mediaPlayback\""),
+        )
+        assertTrue(service.contains("FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK"))
         assertTrue(service.contains("startForeground("))
+        assertTrue(
+            "a refused promotion must degrade, never crash the process",
+            service.contains("catch") && service.contains("running unpromoted"),
+        )
         assertTrue(
             "a partial wake lock keeps the run alive while the screen is off",
             service.contains("PARTIAL_WAKE_LOCK"),
@@ -152,6 +167,10 @@ class ScheduledAgentTaskTest {
         assertTrue(
             "stopForeground must remove the ongoing row",
             service.contains("STOP_FOREGROUND_REMOVE"),
+        )
+        assertTrue(
+            "missing the grace period after onTimeout kills the process",
+            service.contains("override fun onTimeout(startId: Int, fgsType: Int)"),
         )
     }
 

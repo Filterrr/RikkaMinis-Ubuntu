@@ -83,7 +83,12 @@ class ScheduledAgentService : Service() {
             return START_NOT_STICKY
         }
         // 5-second rule: the notification must exist before any real work.
-        startForegroundNow(taskId)
+        // [FIX-fgs-datasync-budget] A refused promotion is not fatal: the run
+        // proceeds unpromoted rather than dying here (and on every retry).
+        val promoted = startForegroundNow(taskId)
+        if (!promoted) {
+            AppLogger.warning(TAG, "task $taskId running WITHOUT foreground protection")
+        }
         if (!started) {
             started = true
             acquireWakeLock()
@@ -172,7 +177,7 @@ class ScheduledAgentService : Service() {
 
     // ── Foreground plumbing ───────────────────────────────────────────────
 
-    private fun startForegroundNow(taskId: String) {
+    private fun startForegroundNow(taskId: String): Boolean {
         ensureChannels()
         val notif = NotificationCompat.Builder(this, CHANNEL_RUNNING)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
@@ -183,15 +188,45 @@ class ScheduledAgentService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openAppIntent())
             .build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                RUNNING_NOTIFICATION_ID,
-                notif,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+        // [FIX-fgs-datasync-budget] A refused promotion must never escape
+        // onStartCommand: ForegroundServiceStartNotAllowedException thrown
+        // there becomes a RuntimeException in ActivityThread.handleServiceArgs
+        // and kills the process — the scheduled run would die before it starts
+        // AND every retry would die the same way. Degrade instead: the run
+        // continues unpromoted (a background service started from an exact
+        // alarm keeps its process for a while), and the outcome is recorded.
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    RUNNING_NOTIFICATION_ID,
+                    notif,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                )
+            } else {
+                startForeground(RUNNING_NOTIFICATION_ID, notif)
+            }
+            true
+        } catch (e: Exception) {
+            AppLogger.warning(
+                TAG,
+                "FGS promotion refused for $taskId — running unpromoted: ${e.message}",
             )
-        } else {
-            startForeground(RUNNING_NOTIFICATION_ID, notif)
+            false
         }
+    }
+
+    /**
+     * [FIX-fgs-datasync-budget] Safety net for a future budget on this type:
+     * demote instead of being killed for missing the grace period.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        AppLogger.warning(TAG, "FGS budget timeout (fgsType=$fgsType) — demoting")
+        stopForeground(Service.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onTimeout(startId: Int) {
+        onTimeout(startId, -1)
     }
 
     /**
