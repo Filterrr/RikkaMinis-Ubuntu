@@ -137,6 +137,25 @@ fun WebDavBackupSection(
     val effectiveScope = com.openminis.app.backup.ConfigBackup.BackupScope
         .keysFor(selectedCategories)
 
+    // [feat/extended-backup] The four fork-owned sections read/write through
+    // an injected source/sink, so the payload really changes when the user
+    // ticks those categories. Without this the document was byte-identical no
+    // matter what was selected — the reported "upload changed nothing".
+    val extendedSource = remember(providerRepository) {
+        com.openminis.app.backup.AppExtendedBackupSource(
+            db = com.openminis.app.data.db.AppDatabase.getInstance(context),
+            providerRepository = providerRepository,
+            scheduledTaskStore = { com.openminis.app.data.ScheduledTaskStore.load(context) },
+        )
+    }
+    val extendedSink = remember(providerRepository) {
+        com.openminis.app.backup.AppExtendedBackupSink(
+            context = context,
+            db = com.openminis.app.data.db.AppDatabase.getInstance(context),
+            providerRepository = providerRepository,
+        )
+    }
+
     var remoteItems by remember { mutableStateOf<List<WebDavBackupItem>>(emptyList()) }
     var remoteLoading by remember { mutableStateOf(false) }
     var remoteError by remember { mutableStateOf<String?>(null) }
@@ -189,6 +208,7 @@ fun WebDavBackupSection(
                         mcpRepo = mcpRepo,
                         chatRepo = chatRepo,
                         chatWindowDays = chatWindowDays,
+                        extendedSource = extendedSource,
                     )
                 }
                 var snapshotNote: String? = null
@@ -219,6 +239,10 @@ fun WebDavBackupSection(
                         memoryRepo = memoryRepo,
                         mcpRepo = mcpRepo,
                         chatRepo = chatRepo,
+                        // [feat/extended-backup] Restore the four fork-owned
+                        // sections too. Without this a WebDAV restore silently
+                        // dropped them while the package path kept them.
+                        extendedSink = extendedSink,
                     )
                 }
                 restoredMsg = context.getString(
@@ -283,6 +307,7 @@ fun WebDavBackupSection(
                         chatRepo = chatRepo,
                         chatWindowDays = chatWindowDays,
                         categories = effectiveScope,
+                        extendedSource = extendedSource,
                     )
                 }
                 val cfg = webDavConfig
