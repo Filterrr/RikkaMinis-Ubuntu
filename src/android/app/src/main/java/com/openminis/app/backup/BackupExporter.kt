@@ -600,7 +600,7 @@ class BackupExporter(
      * 说明、模型绑定、Skills 白名单、归档状态，以及最重要的项目目录里
      * 那堆跨会话共享的产物。两者都写，恢复时按 id 合并（新覆盖旧）。
      */
-    private fun exportProjects(
+    private suspend fun exportProjects(
         dataDir: File,
         trees: BackupFileTreeExporter,
     ): BackupManifest.CategoryStat? {

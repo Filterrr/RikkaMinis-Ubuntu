@@ -7,8 +7,10 @@ import com.openminis.app.data.db.ChatSessionEntity
 import com.openminis.app.data.db.CompactMarkerEntity
 import com.openminis.app.data.db.FolderEntity
 import com.openminis.app.data.db.MessageEntity
+import com.openminis.app.data.db.WorkflowTemplateEntity
 import com.openminis.app.data.db.WorkflowTemplateVersionEntity
 import com.openminis.app.data.repository.ChatRepository
+import com.openminis.app.workflow.WorkflowCodec
 import com.openminis.app.backup.BackupRecordMapper.bool
 import com.openminis.app.backup.BackupRecordMapper.int
 import com.openminis.app.backup.BackupRecordMapper.millis
@@ -1143,9 +1145,15 @@ class BackupImporter(
         // 那一段：两者不一致时（包来自未来的 v2 外部目录、或本机已有同 id 但
         // 目录名不同），照抄会把文件写进一个项目行指不到的目录 —— 界面里点开
         // 是空的，而文件其实躺在旁边。
-        val subdirById = runCatching {
-            db.projectDao().listAll().associate { it.id to it.workspaceSubdir }
-        }.getOrDefault(emptyMap())
+        // listAll() 是 suspend，而 runCatching 的 lambda 不是挂起上下文 ——
+        // 先取值再包 try，否则这里就是一个编译错误（本地 harness 编不到
+        // 这个文件，只有 CI 会红）。
+        val allProjects = try {
+            db.projectDao().listAll()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val subdirById = allProjects.associate { it.id to it.workspaceSubdir }
         val files = BackupRestoreFiles.restore(
             packageRoot = root,
             fileIndex = fileIndex,
