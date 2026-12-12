@@ -123,13 +123,27 @@ class RcloneChunkedUpload(private val context: Context) {
         sweepAbandonedPartials(remote, keeping = partial)
 
         var lastError: Exception? = null
+        // [T-backup-413-chunked-fallback] Set once a whole-file PUT has been
+        // refused for being too large. From then on every attempt goes
+        // straight to the chunked strategy: re-trying the same oversized PUT
+        // can only produce the same refusal, and it costs the user the whole
+        // uplink again before failing.
+        var useChunks = false
         for (attempt in 1..2) {
             if (isCancelled()) throw CancelledException()
             // [T-android-backup-webdav-deadline] Pause before the retry, and
             // let Stop cut the pause short. Retrying at once only doubled the
             // cost of a failure that was going to repeat.
-            if (attempt > 1) pauseCancellably(RETRY_BACKOFF_MS, isCancelled)
+            // No backoff on the first chunked attempt: it is a switch of
+            // STRATEGY, not a retry of the thing that just failed, and the 413
+            // this follows from is a definitive answer rather than a transient
+            // fault. A genuine second attempt still backs off.
+            if (attempt > 1 && !useChunks) pauseCancellably(RETRY_BACKOFF_MS, isCancelled)
             try {
+                if (useChunks) {
+                    uploadChunked(packageFile, remote, backupId, isCancelled, onProgress)
+                    return
+                }
                 // [T-android-backup-webdav-deadline] An ASYNC job, not a
                 // blocking copyfile: a blocking call owns its thread inside Go
                 // until the server answers (now up to IO_TIMEOUT_SECONDS), so
@@ -193,14 +207,20 @@ class RcloneChunkedUpload(private val context: Context) {
                 // objects, which is exactly what older builds uploaded and
                 // what [download] already knows how to reassemble — so the
                 // package stays restorable from this app on any device.
-                if (attempt == 1 && looksLikeBodyTooLarge(e)) {
+                //
+                // The switch takes effect on the NEXT loop iteration rather
+                // than calling the chunked path inline: that way a transient
+                // failure DURING the chunked upload still gets the same single
+                // backed-off retry a whole-file upload has, and a chunked
+                // failure is reported with its own message instead of being
+                // swallowed by this catch.
+                if (!useChunks && looksLikeBodyTooLarge(e)) {
+                    useChunks = true
                     AppLogger.info(
                         TAG,
                         "[Rclone] '${remote.name}' refused the whole-file PUT " +
                             "(${e.message}); switching to chunked upload"
                     )
-                    uploadChunked(packageFile, remote, backupId, isCancelled, onProgress)
-                    return
                 }
                 AppLogger.warning(
                     TAG,
@@ -585,10 +605,11 @@ class RcloneChunkedUpload(private val context: Context) {
             )
         }
 
-        // BACKWARD COMPATIBILITY ONLY. Nothing writes `.minis-parts` any more,
-        // but a package uploaded in fragments by an older build must stay
-        // restorable, so the directory is still discovered and surfaced in the
-        // same list as whole packages.
+        // `.minis-parts` packages. Two producers write this layout: an older
+        // build (before it dropped chunking) and this one when a server
+        // refuses a whole-file PUT with 413. Both must appear in the same
+        // list as whole files, because from the user's side they are the same
+        // kind of thing — a backup.
         val partsRoot = remote.join(PARTS_DIR)
         val dirs = runCatching {
             RcloneBridge.rpc("operations/list", mapOf("fs" to remote.fsSpec, "remote" to partsRoot))
@@ -855,8 +876,13 @@ class RcloneChunkedUpload(private val context: Context) {
         const val PARTIAL_SUFFIX = "partial"
 
         /**
-         * Legacy chunked-upload directory. READ-ONLY: retained so packages an
-         * older build uploaded in fragments stay restorable. Nothing writes it.
+         * Chunked-upload directory.
+         *
+         * Written only when a server refuses a whole-file PUT for being too
+         * large ([uploadChunked]); otherwise uploads are single objects. The
+         * reading side is not conditional: packages older builds wrote here
+         * must stay restorable, and so must ones this build writes after a
+         * 413, so [download] handles the directory unconditionally.
          */
         const val PARTS_DIR = ".minis-parts"
 
