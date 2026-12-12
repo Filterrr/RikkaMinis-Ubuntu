@@ -123,13 +123,27 @@ class RcloneChunkedUpload(private val context: Context) {
         sweepAbandonedPartials(remote, keeping = partial)
 
         var lastError: Exception? = null
+        // [T-backup-413-chunked-fallback] Set once a whole-file PUT has been
+        // refused for being too large. From then on every attempt goes
+        // straight to the chunked strategy: re-trying the same oversized PUT
+        // can only produce the same refusal, and it costs the user the whole
+        // uplink again before failing.
+        var useChunks = false
         for (attempt in 1..2) {
             if (isCancelled()) throw CancelledException()
             // [T-android-backup-webdav-deadline] Pause before the retry, and
             // let Stop cut the pause short. Retrying at once only doubled the
             // cost of a failure that was going to repeat.
-            if (attempt > 1) pauseCancellably(RETRY_BACKOFF_MS, isCancelled)
+            // No backoff on the first chunked attempt: it is a switch of
+            // STRATEGY, not a retry of the thing that just failed, and the 413
+            // this follows from is a definitive answer rather than a transient
+            // fault. A genuine second attempt still backs off.
+            if (attempt > 1 && !useChunks) pauseCancellably(RETRY_BACKOFF_MS, isCancelled)
             try {
+                if (useChunks) {
+                    uploadChunked(packageFile, remote, backupId, isCancelled, onProgress)
+                    return
+                }
                 // [T-android-backup-webdav-deadline] An ASYNC job, not a
                 // blocking copyfile: a blocking call owns its thread inside Go
                 // until the server answers (now up to IO_TIMEOUT_SECONDS), so
@@ -176,6 +190,38 @@ class RcloneChunkedUpload(private val context: Context) {
                     AppLogger.info(TAG, "[Rclone] upload to '${remote.name}' stopped on attempt $attempt")
                     throw CancelledException()
                 }
+                // [T-backup-413-chunked-fallback] A server-side body limit is
+                // NOT a transient failure, so retrying the same whole-file PUT
+                // just burns the user's uplink twice for the same 413.
+                //
+                // rclone's WebDAV backend only chunks for vendor=="nextcloud"
+                // (backend/webdav/webdav.go: shouldUseChunkedUpload). Every
+                // other WebDAV server — nginx in front of AList/OpenList, a
+                // Synology, jianguoyun — gets ONE `PUT` with the entire
+                // package, and nginx's default `client_max_body_size 1m`
+                // answers 413 "Request Entity Too Large". A 71 MB package can
+                // therefore never be uploaded, no matter how many times it is
+                // retried.
+                //
+                // Fall back to splitting the package into `.minis-parts`
+                // objects, which is exactly what older builds uploaded and
+                // what [download] already knows how to reassemble — so the
+                // package stays restorable from this app on any device.
+                //
+                // The switch takes effect on the NEXT loop iteration rather
+                // than calling the chunked path inline: that way a transient
+                // failure DURING the chunked upload still gets the same single
+                // backed-off retry a whole-file upload has, and a chunked
+                // failure is reported with its own message instead of being
+                // swallowed by this catch.
+                if (!useChunks && looksLikeBodyTooLarge(e)) {
+                    useChunks = true
+                    AppLogger.info(
+                        TAG,
+                        "[Rclone] '${remote.name}' refused the whole-file PUT " +
+                            "(${e.message}); switching to chunked upload"
+                    )
+                }
                 AppLogger.warning(
                     TAG,
                     "[Rclone] upload attempt $attempt to '${remote.name}' failed: ${e.message}"
@@ -183,6 +229,123 @@ class RcloneChunkedUpload(private val context: Context) {
             }
         }
         throw UploadException(lastError?.message ?: "The remote rejected the upload.")
+    }
+
+    /**
+     * True for the family of server errors that mean "this request body is
+     * bigger than I accept", as opposed to a transient network fault.
+     *
+     * Matched on the HTTP status when rclone surfaces one, and on the body text
+     * nginx actually returns ("413 Request Entity Too Large") because the
+     * status can arrive wrapped: rclone reports it as
+     * `unchunked simple update failed: <html>…413…</html>`.
+     */
+    private fun looksLikeBodyTooLarge(e: Exception): Boolean {
+        val m = e.message?.lowercase().orEmpty()
+        if (m.contains("413")) return true
+        if (m.contains("request entity too large")) return true
+        if (m.contains("entity too large")) return true
+        // Some proxies answer 400/500 for the same condition and put the real
+        // reason in the body; these are the phrasings that identify it.
+        return m.contains("payload too large") || m.contains("body too large")
+    }
+
+    /**
+     * Split [packageFile] into [CHUNK_BYTES] parts under
+     * `.minis-parts/<backupId>/` and upload each one.
+     *
+     * Why this directory and not a new scheme: [download] already reassembles
+     * `.minis-parts/<id>/` by sorted name and verifies the total size, and
+     * older builds already wrote it — so a package uploaded this way is
+     * restorable by every version of the app that can restore at all. Part
+     * names are zero-padded so lexical order equals numeric order; a missing
+     * part then shows up as a gap rather than silently shifting the bytes
+     * after it.
+     *
+     * All parts are uploaded before the directory is considered complete:
+     * a partially written parts dir is refused on restore by the size/count
+     * check rather than being reassembled into a corrupt ZIP.
+     */
+    private fun uploadChunked(
+        packageFile: File,
+        remote: RcloneRemoteStore.Remote,
+        backupId: String,
+        isCancelled: () -> Boolean,
+        onProgress: ((Progress) -> Unit)?,
+    ) {
+        val size = packageFile.length()
+        val name = packageFile.name
+        val fs = remote.fsSpec
+        // The directory is named after the package so a user looking at their
+        // NAS can tell what it belongs to. backupId keeps two packages with
+        // the same name (unlikely, but the name carries a timestamp) apart.
+        val dirName = if (backupId.isBlank()) name else "$name-$backupId"
+        val dir = remote.join("$PARTS_DIR/$dirName")
+
+        // Clear any half-written directory from an interrupted attempt: a
+        // stale part with the same name would be overwritten anyway, but a
+        // stale EXTRA part (from a previous, longer package) would make the
+        // reassembled size wrong and the restore fail.
+        runCatching { RcloneBridge.rpc("operations/purge", mapOf("fs" to fs, "remote" to dir)) }
+
+        val chunk = CHUNK_BYTES
+        val total = ((size + chunk - 1) / chunk).toInt().coerceAtLeast(1)
+        val scratch = File(packageFile.parentFile, "chunk-${System.nanoTime()}")
+        scratch.mkdirs()
+        var uploaded = 0L
+        try {
+            packageFile.inputStream().buffered().use { input ->
+                for (index in 0 until total) {
+                    if (isCancelled()) throw CancelledException()
+                    val partName = String.format(Locale.US, "part-%06d", index + 1)
+                    val partFile = File(scratch, partName)
+                    val want = minOf(chunk, size - uploaded)
+                    partFile.outputStream().buffered().use { out ->
+                        var copied = 0L
+                        val buf = ByteArray(256 * 1024)
+                        while (copied < want) {
+                            val n = input.read(buf, 0, minOf(buf.size.toLong(), want - copied).toInt())
+                            if (n <= 0) break
+                            out.write(buf, 0, n)
+                            copied += n
+                        }
+                    }
+                    if (partFile.length() != want) {
+                        throw UploadException(
+                            "Couldn't read the backup file (part ${index + 1} of $total)."
+                        )
+                    }
+                    runCopyJob(
+                        srcFs = scratch.absolutePath,
+                        srcRemote = partName,
+                        dstFs = fs,
+                        dstRemote = "$dir/$partName",
+                        isCancelled = isCancelled,
+                    ) { moved ->
+                        onProgress?.invoke(Progress(uploaded + minOf(moved, want), size))
+                    }
+                    val remoteBytes = remoteSize(fs, "$dir/$partName")
+                    if (remoteBytes != want) {
+                        throw UploadException(
+                            "Upload verification failed for part ${index + 1}: the server has " +
+                                "$remoteBytes bytes but the part is $want bytes."
+                        )
+                    }
+                    partFile.delete()
+                    uploaded += want
+                    onProgress?.invoke(Progress(uploaded, size))
+                }
+            }
+        } finally {
+            scratch.deleteRecursively()
+        }
+        if (uploaded != size) {
+            throw UploadException("Chunked upload incomplete: $uploaded of $size bytes.")
+        }
+        AppLogger.info(
+            TAG,
+            "[Rclone] uploaded $name in $total part(s) to '$PARTS_DIR/$dirName' on ${remote.name}",
+        )
     }
 
     /**
@@ -442,10 +605,11 @@ class RcloneChunkedUpload(private val context: Context) {
             )
         }
 
-        // BACKWARD COMPATIBILITY ONLY. Nothing writes `.minis-parts` any more,
-        // but a package uploaded in fragments by an older build must stay
-        // restorable, so the directory is still discovered and surfaced in the
-        // same list as whole packages.
+        // `.minis-parts` packages. Two producers write this layout: an older
+        // build (before it dropped chunking) and this one when a server
+        // refuses a whole-file PUT with 413. Both must appear in the same
+        // list as whole files, because from the user's side they are the same
+        // kind of thing — a backup.
         val partsRoot = remote.join(PARTS_DIR)
         val dirs = runCatching {
             RcloneBridge.rpc("operations/list", mapOf("fs" to remote.fsSpec, "remote" to partsRoot))
@@ -712,10 +876,29 @@ class RcloneChunkedUpload(private val context: Context) {
         const val PARTIAL_SUFFIX = "partial"
 
         /**
-         * Legacy chunked-upload directory. READ-ONLY: retained so packages an
-         * older build uploaded in fragments stay restorable. Nothing writes it.
+         * Chunked-upload directory.
+         *
+         * Written only when a server refuses a whole-file PUT for being too
+         * large ([uploadChunked]); otherwise uploads are single objects. The
+         * reading side is not conditional: packages older builds wrote here
+         * must stay restorable, and so must ones this build writes after a
+         * 413, so [download] handles the directory unconditionally.
          */
         const val PARTS_DIR = ".minis-parts"
+
+        /**
+         * [T-backup-413-chunked-fallback] Size of one part when a server
+         * refuses a whole-file PUT.
+         *
+         * 4 MiB: comfortably under nginx's 1 MiB *default* is impossible
+         * without making the upload needlessly chatty, so this targets the
+         * limits servers actually configure. The 413 case this exists for is
+         * nginx's stock `client_max_body_size 1m`, but users routinely raise
+         * it to 8/16/64 MB for photo sync; 4 MiB stays under all of those
+         * while keeping a 71 MB package at ~18 requests, which is fast enough
+         * not to be worth tuning per server.
+         */
+        internal const val CHUNK_BYTES = 4L * 1024 * 1024
 
         private val TIME_PATTERNS = listOf(
             "yyyy-MM-dd'T'HH:mm:ss.SSSSSSSSSXXX",

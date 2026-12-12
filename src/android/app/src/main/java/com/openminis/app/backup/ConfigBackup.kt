@@ -89,9 +89,28 @@ object ConfigBackup {
         const val MCP = "mcp"
         const val CHATS = "chats"
 
+        /**
+         * [feat/extended-backup] The four fork-owned sections. They live in the
+         * light JSON document as well as the `.minisbak` package: the WebDAV
+         * panel pushes THIS document, so a category the document has no
+         * section for is a checkbox that changes nothing — which is exactly
+         * the bug this fixes (uploading produced a byte-identical payload no
+         * matter which of the four was ticked).
+         *
+         * Structure only, never file trees: the document is one JSON string
+         * capped at [MAX_PAYLOAD_BYTES] and is rebuilt in memory, so a
+         * project's workspace files cannot ride along. The package export
+         * carries those; here the user gets the rows.
+         */
+        const val PROJECTS = "projects"
+        const val WORKFLOWS = "workflows"
+        const val SUB_AGENTS = "subAgents"
+        const val SCHEDULED_TASKS = "scheduledTasks"
+
         /** Every key, in the section order the document writes them. */
         val ALL: List<String> = listOf(
             SETTINGS, PROVIDERS, ENV_VARS, SKILLS, MEMORY, MCP, CHATS,
+            PROJECTS, WORKFLOWS, SUB_AGENTS, SCHEDULED_TASKS,
         )
 
         /**
@@ -118,6 +137,13 @@ object ConfigBackup {
             if (BackupCategory.MEMORY in categories) out += MEMORY
             if (BackupCategory.MCP_SERVERS in categories) out += MCP
             if (BackupCategory.CHATS in categories) out += CHATS
+            // [feat/extended-backup] The four fork sections. They ARE in this
+            // document (see the section constants), so they must be mapped
+            // here — otherwise ticking one leaves the payload unchanged.
+            if (BackupCategory.PROJECTS in categories) out += PROJECTS
+            if (BackupCategory.WORKFLOWS in categories) out += WORKFLOWS
+            if (BackupCategory.SUB_AGENTS in categories) out += SUB_AGENTS
+            if (BackupCategory.SCHEDULED_TASKS in categories) out += SCHEDULED_TASKS
             return out
         }
     }
@@ -178,6 +204,10 @@ object ConfigBackup {
         // (it reads each with optJSONArray and skips nulls), so a scoped
         // payload restores cleanly and simply does not touch what it omits.
         categories: Set<String>? = null,
+        // [feat/extended-backup] Where the four fork-owned sections come from.
+        // Null keeps every existing caller working and simply omits them, the
+        // same way a caller passing no chatRepo gets no chats.
+        extendedSource: ExtendedBackupSource? = null,
     ): String {
         // A section writes only when the caller did not scope it out.
         fun wanted(key: String): Boolean = categories == null || key in categories
@@ -456,6 +486,27 @@ object ConfigBackup {
             }
         }
 
+        // [feat/extended-backup] Read the four fork sections BEFORE building
+        // the document. `JSONObject.apply { ... }` is an inline lambda but its
+        // receiver makes it a non-suspend context for INTERFACE methods —
+        // calling `extendedSource.projects()` inside it is a compile error
+        // (the same trap the package exporter hit with ProjectDao.listAll).
+        val extProjects = if (extendedSource != null && wanted(BackupScope.PROJECTS)) {
+            runCatching { extendedSource.projects() }.getOrDefault(emptyList())
+        } else emptyList()
+        val extTemplates = if (extendedSource != null && wanted(BackupScope.WORKFLOWS)) {
+            runCatching { extendedSource.workflowTemplates() }.getOrDefault(emptyList())
+        } else emptyList()
+        val extVersions = if (extendedSource != null && wanted(BackupScope.WORKFLOWS)) {
+            runCatching { extendedSource.workflowVersions() }.getOrDefault(emptyList())
+        } else emptyList()
+        val extAgents = if (extendedSource != null && wanted(BackupScope.SUB_AGENTS)) {
+            runCatching { extendedSource.subAgents() }.getOrDefault(emptyList())
+        } else emptyList()
+        val extTasks = if (extendedSource != null && wanted(BackupScope.SCHEDULED_TASKS)) {
+            runCatching { extendedSource.scheduledTasks() }.getOrDefault(emptyList())
+        } else emptyList()
+
         val payload = JSONObject().apply {
             put("format", "openminis.config.backup")
             put("version", FORMAT_VERSION)
@@ -470,6 +521,47 @@ object ConfigBackup {
             put("mcpServers", mcpServers)
             put("chatSessions", chatSessions)
             put("chatMessages", chatMessages)
+            // [feat/extended-backup] The four fork sections, from the values
+            // read above. Each is omitted when empty, so a document never
+            // carries an empty array that an older reader would have to guess
+            // about.
+            if (extProjects.isNotEmpty()) {
+                put("projects", org.json.JSONArray().apply {
+                    for (row in extProjects) {
+                        put(BackupExtendedSections.projectRecord(row).toJsonObject())
+                    }
+                })
+            }
+            if (extTemplates.isNotEmpty()) {
+                put("workflowTemplates", org.json.JSONArray().apply {
+                    for (row in extTemplates) {
+                        put(BackupExtendedSections.workflowTemplateRecord(row).toJsonObject())
+                    }
+                })
+                put("workflowVersions", org.json.JSONArray().apply {
+                    for (row in extVersions) {
+                        put(BackupExtendedSections.workflowVersionRecord(row).toJsonObject())
+                    }
+                })
+            }
+            if (extAgents.isNotEmpty()) {
+                put("subAgents", org.json.JSONArray().apply {
+                    for (a in extAgents) {
+                        put(
+                            BackupFormat.json.encodeToJsonElement(
+                                BackupSubAgentRecord.serializer(), a,
+                            ).toJsonObject()
+                        )
+                    }
+                })
+            }
+            if (extTasks.isNotEmpty()) {
+                put("scheduledTasks", org.json.JSONArray().apply {
+                    for (task in extTasks) {
+                        put(BackupExtendedSections.scheduledTaskRecord(task).toJsonObject())
+                    }
+                })
+            }
             if (readFailures > 0) put("readFailures", readFailures)
         }.toString(2)
 
@@ -564,6 +656,9 @@ object ConfigBackup {
         mcpRepo: MCPRepository? = null,
         chatRepo: ChatRepository? = null,
         isSyncMerge: Boolean = false,
+        // [feat/extended-backup] Same reason as export's parameter: null keeps
+        // every existing caller intact and restores only the classic sections.
+        extendedSink: ExtendedBackupSink? = null,
     ): ImportResult {
         // [fix-audit-p1-2] Reject oversized documents BEFORE any parsing /
         // decoding: a backup with embedded skill archives or chat history is
@@ -1042,6 +1137,16 @@ object ConfigBackup {
             skipped.add("${chatSessionsArr.length()} chat session(s): not restorable here")
         }
 
+
+        // -- Stage 9: fork-owned sections (projects / workflows / agents / tasks) --
+        //
+        // [feat/extended-backup] Restored through the SAME merge rules the
+        // package path uses, because both documents describe the same rows.
+        // Deliberately last: nothing above references these, and a restored
+        // scheduled task schedules its alarm after the roster it names exists.
+        if (extendedSink != null) {
+            extendedSink.restore(root, skipped)
+        }
 
         } catch (t: Throwable) {
             fatal = t.message ?: "import failed"

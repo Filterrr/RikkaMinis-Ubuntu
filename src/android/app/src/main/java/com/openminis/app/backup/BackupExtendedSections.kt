@@ -31,7 +31,7 @@ import java.util.TimeZone
  *     状态跨设备没有意义 —— 搬过去只会让新设备显示一个永远不会结束的
  *     运行中。
  */
-internal object BackupExtendedSections {
+object BackupExtendedSections {
 
     const val PROJECT_RECORD = "ProjectV2"
     const val WORKFLOW_TEMPLATE_RECORD = "WorkflowTemplateV1"
