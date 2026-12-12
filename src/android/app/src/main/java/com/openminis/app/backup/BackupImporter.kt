@@ -1139,6 +1139,13 @@ class BackupImporter(
         // containmentRoot 是全局项目根，任何试图逃到别处的路径都会被拒。
         val projectsRoot = File(context.filesDir, com.openminis.app.project.ProjectPolicy.GLOBAL_PROJECTS_SUBDIR)
             .apply { mkdirs() }
+        // 落盘目录必须按**本机这一行**的 workspace_subdir 走，不能照抄包内路径里
+        // 那一段：两者不一致时（包来自未来的 v2 外部目录、或本机已有同 id 但
+        // 目录名不同），照抄会把文件写进一个项目行指不到的目录 —— 界面里点开
+        // 是空的，而文件其实躺在旁边。
+        val subdirById = runCatching {
+            db.projectDao().listAll().associate { it.id to it.workspaceSubdir }
+        }.getOrDefault(emptyMap())
         val files = BackupRestoreFiles.restore(
             packageRoot = root,
             fileIndex = fileIndex,
@@ -1150,7 +1157,10 @@ class BackupImporter(
             else {
                 val projectId = parts[1]
                 // 目录名必须是单段白名单（ProjectPolicy 会拒绝 ../ 之类）。
-                val subdir = com.openminis.app.project.ProjectPolicy.workspaceSubdir(projectId)
+                // 先取本机行记录的目录名，再退回包内那一段，最后退回 id。
+                val subdir = com.openminis.app.project.ProjectPolicy.workspaceSubdir(
+                    subdirById[projectId] ?: projectId,
+                )
                 if (subdir == null) null
                 else File(File(projectsRoot, subdir), parts.drop(2).joinToString("/"))
             }
