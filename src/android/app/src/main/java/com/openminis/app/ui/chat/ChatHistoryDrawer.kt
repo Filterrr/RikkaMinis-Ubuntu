@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import com.openminis.app.R
 import com.openminis.app.config.ChatActionSpec
 import com.openminis.app.data.db.ChatSessionEntity
+import com.openminis.app.data.db.ProjectEntity
 import com.openminis.app.data.repository.ChatRepository
 import com.openminis.app.service.SessionActivityTracker
 import com.openminis.app.ui.components.MinisAlertDialog
@@ -181,6 +182,8 @@ fun ChatHistoryDrawer(
     onOpenWorkflows: (() -> Unit)? = null,
     /** 打开指定会话的项目选择器；null 时长按菜单隐藏项目动作。 */
     onPickProjectSession: ((String) -> Unit)? = null,
+    /** 项目标签先列项目，点击后打开该项目的成员会话页。 */
+    onOpenProjectSessions: (String) -> Unit = {},
     searchState: DrawerSearchState = remember { DrawerSearchState() },
     drawerOpen: Boolean = true,
 ) {
@@ -193,6 +196,7 @@ fun ChatHistoryDrawer(
     var searchResults by remember { mutableStateOf<List<ChatSessionEntity>>(emptyList()) }
     var completedSearchQuery by remember { mutableStateOf("") }
     val searchActive = searchExpanded && searchQuery.isNotBlank()
+    var filter by remember { mutableStateOf(DrawerFilter.ALL) }
 
     val messageCounts by chatRepository.observeMessageCountsPerSession()
         .collectAsState(initial = emptyMap())
@@ -217,7 +221,6 @@ fun ChatHistoryDrawer(
         completedSearchQuery = q
     }
     val searchPending = searchActive && completedSearchQuery != searchQuery.trim()
-    var filter by remember { mutableStateOf(DrawerFilter.ALL) }
     var filterNow by remember { mutableStateOf(System.currentTimeMillis()) }
     // 抽屉一直开着时，最近七天也得过期，不能把打开时的时间钉死。
     LaunchedEffect(drawerOpen, filter, sessions) {
@@ -240,21 +243,48 @@ fun ChatHistoryDrawer(
     }
     val grouped = remember(filteredSessions) { groupSessionsByDate(filteredSessions) }
 
-    // [P2-project-space-fix] 项目名映射：抽屉在项目分组模式下需要它。
-    // 一次查全量（项目表很小），失败就当没有项目，绝不因为读库失败让抽屉打不开。
-    var projectNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    LaunchedEffect(drawerOpen, sessions.map { it.projectId }.toSet()) {
+    // 项目必须从项目表订阅，不能拿成员会话反推：新建的空项目也得显示。
+    var projects by remember(chatRepository) { mutableStateOf<List<ProjectEntity>>(emptyList()) }
+    var projectsLoading by remember(chatRepository) { mutableStateOf(true) }
+    var projectsLoadFailed by remember(chatRepository) { mutableStateOf(false) }
+    LaunchedEffect(drawerOpen, chatRepository) {
         if (drawerOpen) {
-            projectNames = try {
-                chatRepository.projectDao?.listActive()?.associate { it.id to it.name }.orEmpty()
+            projectsLoading = true
+            projectsLoadFailed = false
+            try {
+                val dao = chatRepository.projectDao
+                if (dao == null) {
+                    projects = emptyList()
+                    projectsLoading = false
+                } else {
+                    dao.observeActive().collect { active ->
+                        projects = active
+                        projectsLoading = false
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                emptyMap()
+                projectsLoadFailed = true
+                projectsLoading = false
             }
         }
     }
-    // 项目筛选使用上方 chips，不再留一个没有入口的分组开关。
+    val projectNames = remember(projects) { projects.associate { it.id to it.name } }
+    val projectRows = remember(projects, sessions) {
+        val counts = DrawerProjectFilter.sessionCounts(sessions) { it.projectId }
+        projects.map { DrawerProjectRow(it.id, it.name, it.description, counts[it.id] ?: 0) }
+    }
+    val filteredProjects = remember(projectRows, sessions, searchActive, searchPending, searchResults, searchQuery) {
+        val rootsById = sessions.associateBy { it.id }
+        val matchingProjectIds = if (searchPending) emptySet() else searchResults
+            .mapNotNull { rootsById[it.id]?.projectId }.toSet()
+        DrawerProjectFilter.apply(
+            projectRows,
+            if (searchActive) searchQuery else "",
+            matchingProjectIds,
+        )
+    }
 
     var longPressTarget by remember { mutableStateOf<ChatSessionEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<ChatSessionEntity?>(null) }
@@ -363,6 +393,7 @@ fun ChatHistoryDrawer(
                 onOpen = searchState::open,
                 onClose = closeSearch,
                 onNewChat = onNewChat,
+                searchHint = stringResource(if (filter == DrawerFilter.PROJECT) R.string.drawer_project_search_hint else R.string.drawer_search_hint),
             )
 
             // 原常驻搜索框让位给筛选片；搜索展开也不许把这行藏掉。
@@ -371,13 +402,14 @@ fun ChatHistoryDrawer(
                 sessions = visibleSessions,
                 nowMillis = filterNow,
                 onSelect = { filter = it },
+                projectCount = projects.size,
             )
 
             // [composer-draft-v1] Persistent unsent-draft entry. Click resumes
             // the draft session; long-press discards it. Shown above the
             // session list, even when there are no sessions yet.
             var discardDraft by remember { mutableStateOf(false) }
-            draft?.let { d ->
+            draft?.takeIf { filter != DrawerFilter.PROJECT }?.let { d ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -429,7 +461,18 @@ fun ChatHistoryDrawer(
                 )
             }
 
-            if (searchActive) {
+            if (filter == DrawerFilter.PROJECT) {
+                DrawerProjectList(
+                    projects = filteredProjects,
+                    loading = projectsLoading,
+                    loadFailed = projectsLoadFailed,
+                    searchActive = searchActive,
+                    searchPending = searchPending,
+                    onProjectClick = onOpenProjectSessions,
+                    onManageProjects = onOpenProjects,
+                    modifier = Modifier.weight(1f),
+                )
+            } else if (searchActive) {
                 // [feat-drawer-search] Flat result list, most recently
                 // updated first (DAO orders by s.updated_at DESC). Header
                 // states the match count so empty results are unambiguous.
@@ -539,7 +582,11 @@ fun ChatHistoryDrawer(
             // 这是设计稿里「画册扉页」的那一笔。只报真实数据 —— 设计稿上的
             // token 用量在这个作用域拿不到，不编。
             if (porcelain) {
-                val totalMessages = filteredSessions.sumOf { messageCounts[it.id] ?: 0 }
+                val statSessions = if (filter == DrawerFilter.PROJECT) {
+                    val projectIds = filteredProjects.map { it.id }.toSet()
+                    sessions.filter { it.projectId in projectIds }
+                } else filteredSessions
+                val totalMessages = statSessions.sumOf { messageCounts[it.id] ?: 0 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -547,7 +594,7 @@ fun ChatHistoryDrawer(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = filteredSessions.size.toString(),
+                            text = statSessions.size.toString(),
                             fontFamily = FontFamily.Serif,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
@@ -692,6 +739,7 @@ internal fun DrawerSearchActions(
     onOpen: () -> Unit,
     onClose: () -> Unit,
     onNewChat: () -> Unit,
+    searchHint: String = stringResource(R.string.drawer_search_hint),
 ) {
     val palette = LocalChatPalette.current
     val porcelain = LocalPorcelainStyle.current
@@ -744,7 +792,7 @@ internal fun DrawerSearchActions(
             label = "drawer-search-content",
         ) { editing ->
             if (editing) {
-                SearchInlineEditor(query, onQueryChange, searchFocus, onClose)
+                SearchInlineEditor(query, onQueryChange, searchFocus, onClose, searchHint)
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -775,6 +823,7 @@ private fun SearchInlineEditor(
     onQueryChange: (String) -> Unit,
     searchFocus: FocusRequester,
     onClose: () -> Unit,
+    hint: String,
 ) {
     val palette = LocalChatPalette.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -805,7 +854,7 @@ private fun SearchInlineEditor(
                 Spacer(Modifier.width(7.dp))
                 Box(Modifier.weight(1f).padding(vertical = 6.dp)) {
                     if (query.isEmpty()) {
-                        Text(stringResource(R.string.drawer_search_hint), fontSize = 13.sp,
+                        Text(hint, fontSize = 13.sp,
                             lineHeight = 20.sp, color = palette.secondaryText, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                     }
@@ -827,6 +876,7 @@ internal fun DrawerFilterChips(
     sessions: List<ChatSessionEntity>,
     nowMillis: Long,
     onSelect: (DrawerFilter) -> Unit,
+    projectCount: Int = 0,
 ) {
     val porcelain = LocalPorcelainStyle.current
     val palette = LocalChatPalette.current
@@ -845,7 +895,7 @@ internal fun DrawerFilterChips(
         options.forEach { (value, labelRes) ->
             val active = selected == value
             val label = stringResource(labelRes)
-            val count = sessions.count {
+            val count = if (value == DrawerFilter.PROJECT) projectCount else sessions.count {
                 DrawerSessionFilter.matches(value, it.projectId, it.updatedAt, nowMillis)
             }
             val spokenLabel = if (value == DrawerFilter.RECENT) {

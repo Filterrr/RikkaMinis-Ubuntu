@@ -57,6 +57,10 @@ interface ProjectDao {
     @Query("SELECT * FROM sessions WHERE project_id = :projectId ORDER BY updated_at DESC")
     suspend fun sessionsInProject(projectId: String): List<ChatSessionEntity>
 
+    /** 项目成员页实时刷新；子代理会话仍隐藏，空的根会话不该被消息数门槛吞掉。 */
+    @Query("SELECT * FROM sessions WHERE project_id = :projectId AND parent_session_id IS NULL ORDER BY updated_at DESC")
+    fun observeRootSessionsInProject(projectId: String): Flow<List<ChatSessionEntity>>
+
     @Query("SELECT COUNT(*) FROM sessions WHERE project_id = :projectId")
     suspend fun countSessionsInProject(projectId: String): Int
 

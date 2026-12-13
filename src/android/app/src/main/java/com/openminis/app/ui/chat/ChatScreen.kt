@@ -529,6 +529,8 @@ fun ChatScreen(
     onOpenSettings: () -> Unit = {},
     /** [P2-project-space-fix] 抽屉里的"项目"直达入口。 */
     onOpenProjects: () -> Unit = {},
+    /** 会话页项目标签的项目行：打开指定项目，不误入项目管理。 */
+    onOpenProjectSessions: (String) -> Unit = {},
     /** [T-subagent-ui] Open the second-level sub-agent detail page for a run. */
     onOpenSubagentDetail: (String) -> Unit = {},
 ) {
@@ -2164,6 +2166,14 @@ fun ChatScreen(
                             historyDrawerState.close()
                         } catch (_: kotlinx.coroutines.CancellationException) {}
                         onOpenProjects()
+                    }
+                },
+                onOpenProjectSessions = { projectId ->
+                    historyDrawerScope.launch {
+                        try {
+                            historyDrawerState.close()
+                        } catch (_: kotlinx.coroutines.CancellationException) {}
+                        onOpenProjectSessions(projectId)
                     }
                 },
                 onOpenWorkflows = {

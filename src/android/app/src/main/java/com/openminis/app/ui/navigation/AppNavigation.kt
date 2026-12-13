@@ -855,6 +855,9 @@ fun AppNavigation(
                 onOpenProjects = {
                     navController.safeNavigate(Routes.PROJECTS)
                 },
+                onOpenProjectSessions = { projectId ->
+                    navController.safeNavigate(Routes.projectSessions(projectId))
+                },
                 // [P3-workflow] 工作流模板列表，产物归本会话。
                 // 必须带 sessionId：不带的话 startRun 拿到的 ownerSessionId 是空串，
                 // 直接拒绝启动 —— 整条工作流链在生产里就不可达。
@@ -1676,9 +1679,11 @@ fun AppNavigation(
         ) { backStackEntry ->
             val context = androidx.compose.ui.platform.LocalContext.current
             val projectId = backStackEntry.arguments?.getString("projectId") ?: return@composable
-            val vm = remember(projectId) {
-                ProjectSessionsViewModel(context.applicationContext, projectId)
-            }
+            // 挂在这条导航记录上，退出项目页要取消 Room 订阅，不能 remember 一个活到进程死的 VM。
+            val vm: ProjectSessionsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                viewModelStoreOwner = backStackEntry,
+                factory = ProjectSessionsViewModel.factory(context.applicationContext, projectId),
+            )
             ProjectSessionsScreen(
                 viewModel = vm,
                 onBack = { navController.safePopBackStack() },
