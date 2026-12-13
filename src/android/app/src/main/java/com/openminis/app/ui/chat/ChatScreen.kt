@@ -511,7 +511,7 @@ fun ChatScreen(
      * [P2-project-space] 打开项目选择器。选择器是独立路由（自带 DAO），
      * ChatScreen 不碰数据库；提示词每轮重建，选完下一轮就生效。
      */
-    onPickProject: () -> Unit = {},
+    onPickProject: (sessionId: String) -> Unit = {},
     /** 从历史抽屉长按指定会话后，打开该会话的项目选择器。 */
     onPickProjectSession: (String) -> Unit = {},
     /** [P3-workflow] 打开工作流模板列表（产物归本会话）。 */
@@ -891,7 +891,10 @@ fun ChatScreen(
             ChatMenuPrefs.AGENT_TRACES -> onOpenAgentTraces()
             ChatMenuPrefs.ARTIFACTS -> onOpenArtifacts()
             // [P2-project-space] 打开项目选择器（独立路由，自带 DAO）。
-            ChatMenuPrefs.PROJECT -> onPickProject()
+            // [P2-chat-route] 必须传**已落库的真实 id**：草稿转正后路由参数
+            // 还是 `__new__…`，拿它去 UPDATE 命中 0 行，界面显示"已保存"
+            // 而 sessions.project_id 仍是 NULL。
+            ChatMenuPrefs.PROJECT -> onPickProject(viewModel.currentSessionId)
             // [P3-workflow] 从模板启动一次运行。
             ChatMenuPrefs.WORKFLOW -> onOpenWorkflows()
             ChatMenuPrefs.COMPACT -> viewModel.runCompactNow()

@@ -12982,6 +12982,9 @@ class ChatViewModel(
                 name = project.name,
                 description = project.description,
                 memoryEnabled = project.memoryOn,
+                // [P2-project-prompt] 少了这个 id，片段里就没有工作目录，
+                // 模型只能往会话 workspace 写 —— 同项目其它会话看不见产物。
+                projectId = project.id,
             )
         } catch (e: Exception) {
             Log.w(TAG, "project fragment failed: ${e.message}")

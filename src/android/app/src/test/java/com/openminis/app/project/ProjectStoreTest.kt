@@ -177,4 +177,17 @@ class ProjectStoreTest {
         val settings = ProductionSources.read("ui/settings/SettingsScreen.kt")
         assertTrue("settings row", "settings_workflows" in settings)
     }
+
+    // [P2-project-prompt] 主聊天必须把 projectId 传进片段，否则没有工作目录。
+    @Test
+    fun `main chat project fragment carries the project id`() {
+        val chat = ProductionSources.read("ui/chat/ChatViewModel.kt")
+        val start = chat.indexOf("private suspend fun resolveProjectFragment")
+        assertTrue("resolveProjectFragment must exist", start >= 0)
+        val body = chat.substring(start, chat.indexOf("private fun envVarsSnapshot", start))
+        assertTrue(
+            "must pass projectId so the fragment names the shared workdir",
+            "projectId = project.id" in body,
+        )
+    }
 }

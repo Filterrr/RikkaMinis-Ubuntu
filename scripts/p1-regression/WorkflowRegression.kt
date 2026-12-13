@@ -1,6 +1,7 @@
 package audit
 
 import com.openminis.app.MinisApp
+import com.openminis.app.artifacts.ArtifactBlobStore
 import com.openminis.app.artifacts.ArtifactRecorder
 import com.openminis.app.data.db.*
 import com.openminis.app.ui.workflow.*
@@ -97,6 +98,53 @@ fun main() = runBlocking {
     optional.awaitState { it.run?.state == "SUCCEEDED" }
     check(dao.attempts(optionalId).size == 2)
     println("PASS optional failed checks do not strand subsequent pending steps")
+
+    // [P2-workflow-input] 缺参数必须拒绝启动，run 不能落库。
+    val paramDef = WorkflowModel.Definition(
+        listOf(WorkflowModel.Step("research", "research", "研究 {{topic}}")),
+        params = listOf("topic"),
+    )
+    val paramTemplate = (store.create("param-${UUID.randomUUID()}", null, paramDef) as WorkflowTemplateStore.Result.Ok).value
+    val paramDetail = WorkflowTemplateDetailViewModel(app, paramTemplate.id)
+    withTimeout(5000) { paramDetail.state.first { !it.loading } }
+    val runsBefore = dao.runsForSession(sid).size
+    val started = CompletableDeferred<String>()
+    paramDetail.startRun(sid, null) { started.complete(it) }
+    val missingError = withTimeout(5000) { paramDetail.state.first { it.error != null } }.error!!
+    check(dao.runsForSession(sid).size == runsBefore && !started.isCompleted)
+    check(missingError.contains("topic"))
+    println("PASS starting without a declared parameter is refused and creates no run")
+    paramDetail.startRun(sid, """{"topic":"机器人"}""") { started.complete(it) }
+    val paramRunId = withTimeout(5000) { started.await() }
+    check(workflowParams(dao.getRun(paramRunId)!!.paramsJson) == mapOf("topic" to "机器人"))
+    println("PASS supplied parameters are persisted with the run")
+
+    // [P2-workflow-file] file_exists 读本次产物，不读会话根同名旧文件。
+    val fileRoot = ArtifactRecorder.sessionWorkspaceRoot(app, "file-sid").apply { mkdirs() }
+    File(fileRoot, "notes.md").writeText("stale-root-file")
+    val childFile = File(fileRoot, "subagents/child/notes.md").apply {
+        parentFile.mkdirs()
+        writeText("fresh")
+    }
+    val blobRoot = ArtifactBlobStore(ArtifactRecorder.blobRoot(app))
+    val freshSha = blobRoot.sha256(childFile)
+    val existsCheck = AcceptanceEngine.Check("exists", AcceptanceEngine.Kind.FILE_EXISTS, "", "notes.md")
+    val step = WorkflowModel.Step("notes", "notes", "write notes", checks = listOf(existsCheck))
+    val fileRunner = WorkflowRunner(
+        definition = WorkflowModel.Definition(listOf(step)),
+        executor = object : StepExecutor {
+            override suspend fun execute(step: WorkflowModel.Step, query: String, runId: String, attemptNo: Int) =
+                StepExecutor.Result("child", true, artifacts = listOf(StepExecutor.Artifact("notes.md", freshSha, childFile.length())))
+        },
+        readArtifact = { sha -> blobRoot.read(sha) },
+        managedRoot = fileRoot,
+        subagentRoot = { id -> id?.let { File(fileRoot, "subagents/$it") } },
+        resolveArtifacts = { list -> list.map { StepExecutor.Artifact(it, freshSha, childFile.length()) } },
+    )
+    blobRoot.storeFile(childFile)
+    val outcome = fileRunner.runStep(step, emptyMap(), "run", 1).report!!.outcomes.single()
+    check(outcome.verdict == AcceptanceEngine.Verdict.PASS && outcome.evidenceSha256 == freshSha)
+    println("PASS file_exists reads this attempt's artifact instead of a stale root file")
     db.sql.close()
     dir.deleteRecursively()
     println("Workflow P1 regression scenarios completed. Real ViewModel/DAO SQL; isolated executor, no device UI.")

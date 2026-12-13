@@ -98,4 +98,27 @@ class VersionDiffTest {
         assertTrue(shape.lines.isEmpty())
         assertTrue(VersionDiff.renderText(shape, emptyList()).isEmpty())
     }
+
+    // [P2-artifact-diff] 2001 字符之后的改动不能被"先截短再比较"吞掉。
+    @Test
+    fun `change past the display clip is still reported`() {
+        val prefix = "a".repeat(2000)
+        val before = (prefix + "X").toByteArray()
+        val after = (prefix + "Y").toByteArray()
+        val result = VersionDiff.diff(before, after)
+        assertTrue(result.hasChanges)
+        assertEquals(1, result.added)
+        assertEquals(1, result.deleted)
+        assertFalse(result.truncated)
+    }
+
+    @Test
+    fun `identical long lines stay equal and display text is clipped`() {
+        val line = "b".repeat(2000) + "Z"
+        val result = VersionDiff.diff(line.toByteArray(), line.toByteArray(), maxLineChars = 2000)
+        assertFalse(result.hasChanges)
+        assertEquals(1, result.lines.size)
+        assertEquals(2001, result.lines.single().text.length)
+        assertTrue(result.lines.single().text.endsWith("…"))
+    }
 }

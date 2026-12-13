@@ -101,17 +101,25 @@ object AcceptanceEngine {
                 // 路径解析失败（越界/链接/目录）是 ERROR：那是检查写错了。
                 // 路径合法但文件不在是 FAIL：那才是"没达标"。两者混在一起，
                 // 用户会去修一个本来没问题的产物。
-                val resolved = resolvePath(root, rel)
-                    ?: return Outcome(check.checkId, Verdict.ERROR, "unsafe path: $rel")
-                if (!java.nio.file.Files.exists(resolved.toPath())) {
-                    Outcome(check.checkId, Verdict.FAIL, "missing file: $rel")
-                } else if (!resolved.isFile) {
-                    Outcome(check.checkId, Verdict.ERROR, "not a regular file: $rel")
-                } else {
+                // [P2-workflow-file] 存在性检查必须和内容检查走**同一个**
+                // reader：reader 认的是本次 attempt 登记的产物（先按 sha 读
+                // blob，再回落受管根/子代理目录）。原来直接 resolvePath(root)
+                // 读会话根，子代理写在 subagents/<runId>/ 的交付物永远 FAIL，
+                // 而会话根残留的同名旧文件又会 PASS 并给出旧 sha。
+                // 路径策略必须先过：reader 可能按 sha 读 blob，绕过它就会让
+                // `../` 之类的非法路径拿到 PASS。越界/链接/目录 = ERROR（检查
+                // 写错了），路径合法但读不到 = FAIL（产物没达标）。
+                if (resolvePath(root, rel) == null) {
+                    return Outcome(check.checkId, Verdict.ERROR, "unsafe path: $rel")
+                }
+                val bytes = reader.read(rel)
+                if (bytes != null) {
                     Outcome(
                         check.checkId, Verdict.PASS, "file exists",
-                        evidenceSha256 = hashOf(resolved),
+                        evidenceSha256 = sha256(bytes),
                     )
+                } else {
+                    Outcome(check.checkId, Verdict.FAIL, "missing file: $rel")
                 }
             }
             Kind.SHA256_EQUALS -> {

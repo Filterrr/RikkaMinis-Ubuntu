@@ -16,7 +16,8 @@ fun main() = runBlocking {
     val app = MinisApp(dir)
     val db = AppDatabase.getInstance(app)
     val dao = db.artifactDao()
-    val center = ArtifactCenter(app, dao, ArtifactBlobStore(ArtifactRecorder.blobRoot(app)))
+    val centerBlobs = ArtifactBlobStore(ArtifactRecorder.blobRoot(app))
+    val center = ArtifactCenter(app, dao, centerBlobs)
     val project = (ProjectStore(app, db.projectDao()).create(ProjectStore.Draft("project")) as ProjectStore.Result.Ok).value
     val sid = "artifact-sid"
     val ws = center.workspaceRoot(sid).apply { mkdirs() }
@@ -63,6 +64,36 @@ fun main() = runBlocking {
     check(center.resolveFile(sid, sessionArtifact)!!.canonicalFile == other.canonicalFile)
     check(center.resolveFile(sid, artifact.copy(managedRoot = "FUTURE_ROOT")) == null)
     println("PASS session artifacts retain workspace root and unknown roots are refused")
+
+    // [P2-artifact-rebind] 会话从项目 A 改绑 B 后扫描 B，不能把 A 的成果标删除。
+    val projectB = (ProjectStore(app, db.projectDao()).create(ProjectStore.Draft("beta")) as ProjectStore.Result.Ok).value
+    val rebindSid = "rebind-sid"
+    center.workspaceRoot(rebindSid).mkdirs()
+    File(center.projectsRoot(), projectB.id).apply { mkdirs() }
+    File(File(center.projectsRoot(), projectB.id), "b.md").writeText("b")
+    val scanA = center.scanNow(rebindSid, projectId = project.id)!!
+    check(scanA.added == 1)
+    val scanB = center.scanNow(rebindSid, projectId = projectB.id)!!
+    check(scanB.deleted == 0)
+    check(dao.listArtifacts(rebindSid).any { it.relPath == "${project.id}/report.md" })
+    check(dao.listArtifacts(rebindSid).any { it.relPath == "${projectB.id}/b.md" })
+    println("PASS rebinding to another project never deletes the previous project's artifacts")
+
+    // [P2-artifact-aba] 磁盘 A -> B -> A，恢复旧内容必须推进 head 并追加版本。
+    val abaSid = "aba-sid"
+    val abaFile = File(center.workspaceRoot(abaSid).apply { mkdirs() }, "a.txt")
+    val modified = ArrayList<Int>()
+    for (value in listOf("A", "B", "A", "A")) {
+        abaFile.writeText(value)
+        modified += center.scanNow(abaSid)!!.modified
+    }
+    val aba = dao.listArtifacts(abaSid).single()
+    val abaHead = dao.headVersion(aba.id)!!
+    val headText = String(center.readVersionContent(abaHead)!!)
+    check(modified == listOf(0, 1, 1, 0)) { "modified=$modified" }
+    check(headText == "A" && aba.sha256 == centerBlobs.sha256("A".toByteArray()))
+    check(dao.versionsDesc(aba.id).map { it.seq } == listOf(3, 2, 1))
+    println("PASS restoring an older content appends a version and advances the head")
     db.sql.close()
     dir.deleteRecursively()
     println("Artifact P1 regression scenarios completed. Real files, ViewModels and SQLite SQL; no Android UI.")
