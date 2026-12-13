@@ -1336,11 +1336,7 @@
     <string name="provider_credential_note_placeholder">메모 (선택)</string>
     <string name="provider_credential_replace_placeholder">교체할 새 키 붙여넣기</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">변경되는 것은 식별 헤더뿐입니다. User-Agent와 일부 클라이언트의 서명 헤더(Codex의 originator, Copilot의 Copilot-Integration-Id 등)입니다. 요청의 의미를 결정하는 헤더 — anthropic-version, anthropic-beta, content-type — 는 절대 건드리지 않으므로 응답 형식은 Minis가 기대하는 그대로 유지됩니다.
-
-프로바이더 상세 화면에서 설정한 User-Agent는 항상 이 전역 설정보다 우선합니다.
-
-로그인(OAuth) 트래픽은 절대 위장하지 않습니다. 해당 User-Agent는 액세스 토큰에 묶여 있어 변경하면 토큰이 도난당한 것처럼 보이기 때문입니다.</string>
+    <string name="client_spoof_about_body">변경되는 것은 식별 헤더뿐입니다. User-Agent와 일부 클라이언트의 서명 헤더(Codex의 originator, Copilot의 Copilot-Integration-Id 등)입니다. 요청의 의미를 결정하는 헤더 — anthropic-version, anthropic-beta, content-type — 는 절대 건드리지 않으므로 응답 형식은 Minis가 기대하는 그대로 유지됩니다.\n\n프로바이더 상세 화면에서 설정한 User-Agent는 항상 이 전역 설정보다 우선합니다.\n\n로그인(OAuth) 트래픽은 절대 위장하지 않습니다. 해당 User-Agent는 액세스 토큰에 묶여 있어 변경하면 토큰이 도난당한 것처럼 보이기 때문입니다.</string>
     <string name="client_spoof_anthropic_footer">Claude 호환 엔드포인트(/v1/messages)용.</string>
     <string name="client_spoof_both_footer">Anthropic과 OpenAI 프로토콜을 모두 지원하는 클라이언트.</string>
     <string name="client_spoof_custom_footer">User-Agent만 교체되며 추가 식별 헤더는 붙지 않습니다.</string>

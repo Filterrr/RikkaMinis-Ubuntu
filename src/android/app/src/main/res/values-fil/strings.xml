@@ -1958,11 +1958,7 @@
     <string name="mcp_signin_sign_in">Mag-sign In</string>
     <string name="mcp_signin_reset_confirm">I-reset</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">Mga identity header lang ang binabago: ang User-Agent at, sa ilang client, ang signature header nila (originator sa Codex, Copilot-Integration-Id sa Copilot, at iba pa). Ang mga header na nagtatakda ng kahulugan ng kahilingan — anthropic-version, anthropic-beta, content-type — ay hindi kailanman ginagalaw, kaya ang format ng tugon ay nananatiling inaasahan ng Minis.
-
-Ang User-Agent na itinakda sa pahina ng detalye ng isang provider ay laging mas mataas kaysa sa pangkalahatang setting na ito.
-
-Ang trapiko ng pag-sign in (OAuth) ay hindi kailanman pinagpapanggap: ang mga User-Agent na iyon ay nakatali sa access token, at ang pagbabago sa kanila ay gagawing mukhang ninakaw ang token.</string>
+    <string name="client_spoof_about_body">Mga identity header lang ang binabago: ang User-Agent at, sa ilang client, ang signature header nila (originator sa Codex, Copilot-Integration-Id sa Copilot, at iba pa). Ang mga header na nagtatakda ng kahulugan ng kahilingan — anthropic-version, anthropic-beta, content-type — ay hindi kailanman ginagalaw, kaya ang format ng tugon ay nananatiling inaasahan ng Minis.\n\nAng User-Agent na itinakda sa pahina ng detalye ng isang provider ay laging mas mataas kaysa sa pangkalahatang setting na ito.\n\nAng trapiko ng pag-sign in (OAuth) ay hindi kailanman pinagpapanggap: ang mga User-Agent na iyon ay nakatali sa access token, at ang pagbabago sa kanila ay gagawing mukhang ninakaw ang token.</string>
     <string name="client_spoof_anthropic_footer">Para sa mga endpoint na compatible sa Claude (/v1/messages).</string>
     <string name="client_spoof_both_footer">Mga client na kayang magsalita ng parehong Anthropic at OpenAI protocol.</string>
     <string name="client_spoof_custom_footer">Ang User-Agent lang ang pinapalitan; walang idinadagdag na karagdagang identity header.</string>

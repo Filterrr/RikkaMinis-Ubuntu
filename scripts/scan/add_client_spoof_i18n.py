@@ -315,7 +315,7 @@ add("client_spoof_both_footer",
 # ── custom UA ─────────────────────────────────────────────────────
 add("client_spoof_section_custom",
     cs="Vlastní", de="Benutzerdefiniert", es="Personalizado",
-    fa="\u0633\u0641\u0627\u0631\u0634\u06cc", fil="Custom", fr="Personnalisé",
+    fa="\u0633\u0641\u0627\u0631\u0634\u06cc", fil="Pasadya", fr="Personnalisé",
     hr="Prilagođeno", hu="Egyéni", **{"in": "Kustom"}, it="Personalizzato",
     ja="カスタム", ko="사용자 지정", ms="Tersuai", nl="Aangepast",
     pl="Niestandardowe", **{"pt-rBR": "Personalizado"}, ro="Personalizat",
@@ -511,8 +511,24 @@ LOCALES = ["cs", "de", "es", "fa", "fil", "fr", "hr", "hu", "in", "it",
 
 
 def esc(s):
-    """Escape for Android string resources (only what our text actually needs)."""
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    """Escape for Android string resources.
+
+    Three things aapt chokes on, in this order:
+    - `&`, `<`, `>` are XML.
+    - A bare apostrophe is a STRING-DELIMITER in Android resources, not a
+      literal quote. `l'interruttore` fails with the misleading "Invalid
+      unicode escape sequence in string" (aapt reads `\'` as an escape and
+      then trips on the rest). The repo convention is to write `\\'`.
+    - `\n` in a resource is a newline escape and must stay as the two-char
+      sequence, which is what our source strings already contain.
+    """
+    out = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    out = out.replace("'", "\\'")
+    # A real newline inside a <string> is flattened by aapt into whitespace,
+    # collapsing the paragraph break. Android's escape is the two-character
+    # sequence backslash-n, so convert real newlines to that.
+    out = out.replace("\n", "\\n")
+    return out
 
 
 def main():

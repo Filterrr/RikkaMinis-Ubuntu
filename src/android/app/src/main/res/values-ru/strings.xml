@@ -1495,11 +1495,7 @@
     <string name="provider_credential_note_placeholder">Заметка (необязательно)</string>
     <string name="provider_credential_replace_placeholder">Вставьте новый ключ для замены</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">Меняются только идентифицирующие заголовки: User-Agent и, у некоторых клиентов, их сигнатурный заголовок (originator у Codex, Copilot-Integration-Id у Copilot и так далее). Заголовки, определяющие смысл запроса — anthropic-version, anthropic-beta, content-type — не трогаются никогда, поэтому формат ответа остаётся тем, которого ждёт Minis.
-
-User-Agent, заданный на странице конкретного провайдера, всегда имеет приоритет над этой глобальной настройкой.
-
-Трафик входа (OAuth) никогда не маскируется: эти User-Agent привязаны к токену доступа, и их изменение заставило бы токен выглядеть украденным.</string>
+    <string name="client_spoof_about_body">Меняются только идентифицирующие заголовки: User-Agent и, у некоторых клиентов, их сигнатурный заголовок (originator у Codex, Copilot-Integration-Id у Copilot и так далее). Заголовки, определяющие смысл запроса — anthropic-version, anthropic-beta, content-type — не трогаются никогда, поэтому формат ответа остаётся тем, которого ждёт Minis.\n\nUser-Agent, заданный на странице конкретного провайдера, всегда имеет приоритет над этой глобальной настройкой.\n\nТрафик входа (OAuth) никогда не маскируется: эти User-Agent привязаны к токену доступа, и их изменение заставило бы токен выглядеть украденным.</string>
     <string name="client_spoof_anthropic_footer">Для Claude-совместимых эндпоинтов (/v1/messages).</string>
     <string name="client_spoof_both_footer">Клиенты, поддерживающие и протокол Anthropic, и OpenAI.</string>
     <string name="client_spoof_custom_footer">Заменяется только User-Agent; дополнительные идентифицирующие заголовки не добавляются.</string>

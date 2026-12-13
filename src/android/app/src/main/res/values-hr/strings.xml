@@ -2216,11 +2216,7 @@
     <string name="mcp_signin_sign_in">Prijava</string>
     <string name="mcp_signin_reset_confirm">Poništi</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">Mijenjaju se samo identifikacijska zaglavlja: User-Agent i, kod nekih klijenata, njihovo potpisno zaglavlje (originator kod Codexa, Copilot-Integration-Id kod Copilota i slično). Zaglavlja koja određuju značenje zahtjeva — anthropic-version, anthropic-beta, content-type — nikada se ne diraju, pa format odgovora ostaje onakav kakav Minis očekuje.
-
-User-Agent postavljen na stranici pojedinosti pružatelja uvijek ima prednost pred ovom globalnom postavkom.
-
-Promet prijave (OAuth) nikada se ne prerušava: ti su User-Agenti vezani uz pristupni token i njihova bi promjena učinila da token izgleda ukraden.</string>
+    <string name="client_spoof_about_body">Mijenjaju se samo identifikacijska zaglavlja: User-Agent i, kod nekih klijenata, njihovo potpisno zaglavlje (originator kod Codexa, Copilot-Integration-Id kod Copilota i slično). Zaglavlja koja određuju značenje zahtjeva — anthropic-version, anthropic-beta, content-type — nikada se ne diraju, pa format odgovora ostaje onakav kakav Minis očekuje.\n\nUser-Agent postavljen na stranici pojedinosti pružatelja uvijek ima prednost pred ovom globalnom postavkom.\n\nPromet prijave (OAuth) nikada se ne prerušava: ti su User-Agenti vezani uz pristupni token i njihova bi promjena učinila da token izgleda ukraden.</string>
     <string name="client_spoof_anthropic_footer">Za krajnje točke kompatibilne s Claudeom (/v1/messages).</string>
     <string name="client_spoof_both_footer">Klijenti koji podržavaju i Anthropic i OpenAI protokol.</string>
     <string name="client_spoof_custom_footer">Zamjenjuje se samo User-Agent; dodatna identifikacijska zaglavlja se ne dodaju.</string>

@@ -1959,11 +1959,7 @@
     <string name="mcp_signin_sign_in">ลงชื่อเข้าใช้</string>
     <string name="mcp_signin_reset_confirm">รีเซ็ต</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">มีการเปลี่ยนแปลงเฉพาะเฮดเดอร์ระบุตัวตนเท่านั้น คือ User-Agent และสำหรับไคลเอนต์บางตัวก็คือเฮดเดอร์ลายเซ็นของมัน (originator ใน Codex, Copilot-Integration-Id ใน Copilot และอื่น ๆ) เฮดเดอร์ที่กำหนดความหมายของคำขอ — anthropic-version, anthropic-beta, content-type — จะไม่ถูกแตะต้องเลย รูปแบบการตอบกลับจึงยังเป็นแบบที่ Minis คาดไว้
-
-User-Agent ที่ตั้งไว้ในหน้ารายละเอียดของผู้ให้บริการจะมีความสำคัญเหนือการตั้งค่าส่วนกลางนี้เสมอ
-
-ทราฟฟิกการลงชื่อเข้าใช้ (OAuth) จะไม่ถูกปลอมตัวเลย: User-Agent เหล่านั้นผูกกับโทเค็นการเข้าถึง และการเปลี่ยนมันจะทำให้โทเค็นดูเหมือนถูกขโมย</string>
+    <string name="client_spoof_about_body">มีการเปลี่ยนแปลงเฉพาะเฮดเดอร์ระบุตัวตนเท่านั้น คือ User-Agent และสำหรับไคลเอนต์บางตัวก็คือเฮดเดอร์ลายเซ็นของมัน (originator ใน Codex, Copilot-Integration-Id ใน Copilot และอื่น ๆ) เฮดเดอร์ที่กำหนดความหมายของคำขอ — anthropic-version, anthropic-beta, content-type — จะไม่ถูกแตะต้องเลย รูปแบบการตอบกลับจึงยังเป็นแบบที่ Minis คาดไว้\n\nUser-Agent ที่ตั้งไว้ในหน้ารายละเอียดของผู้ให้บริการจะมีความสำคัญเหนือการตั้งค่าส่วนกลางนี้เสมอ\n\nทราฟฟิกการลงชื่อเข้าใช้ (OAuth) จะไม่ถูกปลอมตัวเลย: User-Agent เหล่านั้นผูกกับโทเค็นการเข้าถึง และการเปลี่ยนมันจะทำให้โทเค็นดูเหมือนถูกขโมย</string>
     <string name="client_spoof_anthropic_footer">สำหรับปลายทางที่เข้ากันได้กับ Claude (/v1/messages)</string>
     <string name="client_spoof_both_footer">ไคลเอนต์ที่รองรับทั้งโปรโตคอล Anthropic และ OpenAI</string>
     <string name="client_spoof_custom_footer">แทนที่เฉพาะ User-Agent เท่านั้น ไม่มีการเพิ่มเฮดเดอร์ระบุตัวตนอื่น</string>

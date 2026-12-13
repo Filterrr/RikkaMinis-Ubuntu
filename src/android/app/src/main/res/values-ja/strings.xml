@@ -1344,11 +1344,7 @@
     <string name="provider_credential_note_placeholder">メモ(任意)</string>
     <string name="provider_credential_replace_placeholder">置き換える新しいキーを貼り付け</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">変更されるのは識別ヘッダーだけです。User-Agent と、一部のクライアントではその署名ヘッダー（Codex の originator、Copilot の Copilot-Integration-Id など）です。リクエストの意味を決めるヘッダー — anthropic-version、anthropic-beta、content-type — には一切触れないため、レスポンスの形式は Minis が想定しているもののままです。
-
-プロバイダーの詳細画面で設定した User-Agent は、常にこのグローバル設定より優先されます。
-
-サインイン（OAuth）の通信は決して偽装されません。それらの User-Agent はアクセストークンに結び付いており、変更するとトークンが盗まれたように見えてしまうからです。</string>
+    <string name="client_spoof_about_body">変更されるのは識別ヘッダーだけです。User-Agent と、一部のクライアントではその署名ヘッダー（Codex の originator、Copilot の Copilot-Integration-Id など）です。リクエストの意味を決めるヘッダー — anthropic-version、anthropic-beta、content-type — には一切触れないため、レスポンスの形式は Minis が想定しているもののままです。\n\nプロバイダーの詳細画面で設定した User-Agent は、常にこのグローバル設定より優先されます。\n\nサインイン（OAuth）の通信は決して偽装されません。それらの User-Agent はアクセストークンに結び付いており、変更するとトークンが盗まれたように見えてしまうからです。</string>
     <string name="client_spoof_anthropic_footer">Claude 互換のエンドポイント（/v1/messages）向け。</string>
     <string name="client_spoof_both_footer">Anthropic と OpenAI の両プロトコルに対応したクライアント。</string>
     <string name="client_spoof_custom_footer">置き換わるのは User-Agent のみで、追加の識別ヘッダーは付与されません。</string>

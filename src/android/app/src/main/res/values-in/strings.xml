@@ -1963,11 +1963,7 @@
     <string name="mcp_signin_sign_in">Masuk</string>
     <string name="mcp_signin_reset_confirm">Setel Ulang</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">Hanya header identitas yang diubah: User-Agent dan, pada beberapa klien, header tanda tangannya (originator pada Codex, Copilot-Integration-Id pada Copilot, dan seterusnya). Header yang menentukan makna permintaan — anthropic-version, anthropic-beta, content-type — tidak pernah disentuh, sehingga format respons tetap seperti yang diharapkan Minis.
-
-User-Agent yang diatur di halaman detail penyedia selalu menang atas pengaturan global ini.
-
-Lalu lintas masuk (OAuth) tidak pernah disamarkan: User-Agent tersebut terikat pada access token, dan mengubahnya membuat token tampak dicuri.</string>
+    <string name="client_spoof_about_body">Hanya header identitas yang diubah: User-Agent dan, pada beberapa klien, header tanda tangannya (originator pada Codex, Copilot-Integration-Id pada Copilot, dan seterusnya). Header yang menentukan makna permintaan — anthropic-version, anthropic-beta, content-type — tidak pernah disentuh, sehingga format respons tetap seperti yang diharapkan Minis.\n\nUser-Agent yang diatur di halaman detail penyedia selalu menang atas pengaturan global ini.\n\nLalu lintas masuk (OAuth) tidak pernah disamarkan: User-Agent tersebut terikat pada access token, dan mengubahnya membuat token tampak dicuri.</string>
     <string name="client_spoof_anthropic_footer">Untuk endpoint yang kompatibel dengan Claude (/v1/messages).</string>
     <string name="client_spoof_both_footer">Klien yang mendukung protokol Anthropic maupun OpenAI.</string>
     <string name="client_spoof_custom_footer">Hanya User-Agent yang diganti; tidak ada header identitas tambahan yang ditambahkan.</string>

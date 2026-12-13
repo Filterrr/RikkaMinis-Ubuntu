@@ -1966,11 +1966,7 @@
     <string name="mcp_signin_sign_in">Zaloguj się</string>
     <string name="mcp_signin_reset_confirm">Zresetuj</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">Zmieniane są wyłącznie nagłówki tożsamości: User-Agent oraz, u niektórych klientów, ich nagłówek sygnatury (originator w Codexie, Copilot-Integration-Id w Copilocie itd.). Nagłówki decydujące o znaczeniu żądania — anthropic-version, anthropic-beta, content-type — nigdy nie są ruszane, więc format odpowiedzi pozostaje taki, jakiego oczekuje Minis.
-
-User-Agent ustawiony na stronie szczegółów dostawcy zawsze ma pierwszeństwo przed tym ustawieniem globalnym.
-
-Ruch logowania (OAuth) nigdy nie jest maskowany: te User-Agenty są powiązane z tokenem dostępu, a ich zmiana sprawiłaby, że token wyglądałby na skradziony.</string>
+    <string name="client_spoof_about_body">Zmieniane są wyłącznie nagłówki tożsamości: User-Agent oraz, u niektórych klientów, ich nagłówek sygnatury (originator w Codexie, Copilot-Integration-Id w Copilocie itd.). Nagłówki decydujące o znaczeniu żądania — anthropic-version, anthropic-beta, content-type — nigdy nie są ruszane, więc format odpowiedzi pozostaje taki, jakiego oczekuje Minis.\n\nUser-Agent ustawiony na stronie szczegółów dostawcy zawsze ma pierwszeństwo przed tym ustawieniem globalnym.\n\nRuch logowania (OAuth) nigdy nie jest maskowany: te User-Agenty są powiązane z tokenem dostępu, a ich zmiana sprawiłaby, że token wyglądałby na skradziony.</string>
     <string name="client_spoof_anthropic_footer">Dla punktów końcowych zgodnych z Claude (/v1/messages).</string>
     <string name="client_spoof_both_footer">Klienci obsługujący zarówno protokół Anthropic, jak i OpenAI.</string>
     <string name="client_spoof_custom_footer">Podmieniany jest wyłącznie User-Agent; żadne dodatkowe nagłówki tożsamości nie są dodawane.</string>

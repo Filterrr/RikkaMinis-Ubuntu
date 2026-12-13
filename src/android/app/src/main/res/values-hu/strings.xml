@@ -2460,11 +2460,7 @@
     <string name="mcp_dcr_bad_registration_endpoint">A regisztrációs végpont érvénytelen.</string>
     <string name="mcp_dcr_registration_unreadable">A regisztrációs válasz nem olvasható.</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">Csak az identitásfejlécek változnak: a User-Agent, és egyes klienseknél azok aláírásfejléce (originator a Codexnél, Copilot-Integration-Id a Copilotnál és így tovább). A kérés jelentését meghatározó fejlécek — anthropic-version, anthropic-beta, content-type — soha nem módosulnak, így a válasz formátuma az marad, amit a Minis vár.
-
-Az egyes szolgáltatók részletező oldalán beállított User-Agent mindig elsőbbséget élvez ezzel a globális beállítással szemben.
-
-A bejelentkezési (OAuth) forgalom soha nem álcázott: azok a User-Agentek a hozzáférési tokenhez kötődnek, és módosításuk ellopottnak tüntetné fel a tokent.</string>
+    <string name="client_spoof_about_body">Csak az identitásfejlécek változnak: a User-Agent, és egyes klienseknél azok aláírásfejléce (originator a Codexnél, Copilot-Integration-Id a Copilotnál és így tovább). A kérés jelentését meghatározó fejlécek — anthropic-version, anthropic-beta, content-type — soha nem módosulnak, így a válasz formátuma az marad, amit a Minis vár.\n\nAz egyes szolgáltatók részletező oldalán beállított User-Agent mindig elsőbbséget élvez ezzel a globális beállítással szemben.\n\nA bejelentkezési (OAuth) forgalom soha nem álcázott: azok a User-Agentek a hozzáférési tokenhez kötődnek, és módosításuk ellopottnak tüntetné fel a tokent.</string>
     <string name="client_spoof_anthropic_footer">A Claude-dal kompatibilis végpontokhoz (/v1/messages).</string>
     <string name="client_spoof_both_footer">Olyan kliensek, amelyek az Anthropic és az OpenAI protokollt is ismerik.</string>
     <string name="client_spoof_custom_footer">Csak a User-Agent cserélődik le; további identitásfejlécek nem kerülnek hozzáadásra.</string>

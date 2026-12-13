@@ -2478,11 +2478,7 @@
     <string name="mcp_dcr_bad_registration_endpoint">Registrační endpoint není platný.</string>
     <string name="mcp_dcr_registration_unreadable">Odpověď na registraci se nepodařilo přečíst.</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">Mění se pouze identifikační hlavičky: User-Agent a u některých klientů jejich podpisová hlavička (originator u Codexu, Copilot-Integration-Id u Copilota a podobně). Hlavičky, které určují význam požadavku — anthropic-version, anthropic-beta, content-type — se nikdy nemění, takže formát odpovědi zůstává ten, který Minis očekává.
-
-User-Agent nastavený u konkrétního poskytovatele na jeho stránce detailu má vždy přednost před tímto globálním nastavením.
-
-Přihlašovací (OAuth) provoz se nikdy nemaškuje: tyto User-Agenty jsou svázány s přístupovým tokenem a jejich změna by token vydávala za ukradený.</string>
+    <string name="client_spoof_about_body">Mění se pouze identifikační hlavičky: User-Agent a u některých klientů jejich podpisová hlavička (originator u Codexu, Copilot-Integration-Id u Copilota a podobně). Hlavičky, které určují význam požadavku — anthropic-version, anthropic-beta, content-type — se nikdy nemění, takže formát odpovědi zůstává ten, který Minis očekává.\n\nUser-Agent nastavený u konkrétního poskytovatele na jeho stránce detailu má vždy přednost před tímto globálním nastavením.\n\nPřihlašovací (OAuth) provoz se nikdy nemaškuje: tyto User-Agenty jsou svázány s přístupovým tokenem a jejich změna by token vydávala za ukradený.</string>
     <string name="client_spoof_anthropic_footer">Pro koncové body kompatibilní s Claude (/v1/messages).</string>
     <string name="client_spoof_both_footer">Klienti, kteří umí protokol Anthropic i OpenAI.</string>
     <string name="client_spoof_custom_footer">Nahrazuje se pouze User-Agent; žádné další identifikační hlavičky se nepřidávají.</string>

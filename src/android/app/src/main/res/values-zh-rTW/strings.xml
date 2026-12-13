@@ -1889,11 +1889,7 @@
     <string name="webdav_scope_all">全部類別</string>
     <string name="webdav_scope_count">已選 %1$d/%2$d 項</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">只改身分識別標頭：User-Agent，以及部分用戶端的特徵標頭（Codex 的 originator、Copilot 的 Copilot-Integration-Id 等）。決定請求語意的標頭 —— anthropic-version、anthropic-beta、content-type —— 一個都不動，所以回應格式還是 Minis 期望的那套。
-
-在某個 provider 詳細頁裡單獨設過 User-Agent 的，那個 provider 永遠用你設的，全域偽裝對它不生效。
-
-登入（OAuth）流量永不偽裝：那些 User-Agent 跟 access token 綁定，改了會讓 token 看起來是被盜的。</string>
+    <string name="client_spoof_about_body">只改身分識別標頭：User-Agent，以及部分用戶端的特徵標頭（Codex 的 originator、Copilot 的 Copilot-Integration-Id 等）。決定請求語意的標頭 —— anthropic-version、anthropic-beta、content-type —— 一個都不動，所以回應格式還是 Minis 期望的那套。\n\n在某個 provider 詳細頁裡單獨設過 User-Agent 的，那個 provider 永遠用你設的，全域偽裝對它不生效。\n\n登入（OAuth）流量永不偽裝：那些 User-Agent 跟 access token 綁定，改了會讓 token 看起來是被盜的。</string>
     <string name="client_spoof_anthropic_footer">用於 Claude 相容端點（/v1/messages）。</string>
     <string name="client_spoof_both_footer">同時支援 Anthropic 和 OpenAI 兩種協定的用戶端。</string>
     <string name="client_spoof_custom_footer">只取代 User-Agent，不加任何附加的身分識別標頭。</string>

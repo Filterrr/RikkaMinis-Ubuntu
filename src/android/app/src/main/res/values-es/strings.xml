@@ -1991,11 +1991,7 @@
     <string name="mcp_signin_sign_in">Iniciar sesión</string>
     <string name="mcp_signin_reset_confirm">Restablecer</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">Solo se cambian las cabeceras de identidad: el User-Agent y, en algunos clientes, su cabecera característica (originator en Codex, Copilot-Integration-Id en Copilot, etc.). Las cabeceras que determinan el significado de la petición — anthropic-version, anthropic-beta, content-type — nunca se tocan, así que el formato de respuesta sigue siendo el que Minis espera.
-
-Un User-Agent definido en la página de detalle de un proveedor siempre tiene prioridad sobre este ajuste global.
-
-El tráfico de inicio de sesión (OAuth) nunca se disfraza: esos User-Agent están ligados al token de acceso y cambiarlos haría que el token pareciera robado.</string>
+    <string name="client_spoof_about_body">Solo se cambian las cabeceras de identidad: el User-Agent y, en algunos clientes, su cabecera característica (originator en Codex, Copilot-Integration-Id en Copilot, etc.). Las cabeceras que determinan el significado de la petición — anthropic-version, anthropic-beta, content-type — nunca se tocan, así que el formato de respuesta sigue siendo el que Minis espera.\n\nUn User-Agent definido en la página de detalle de un proveedor siempre tiene prioridad sobre este ajuste global.\n\nEl tráfico de inicio de sesión (OAuth) nunca se disfraza: esos User-Agent están ligados al token de acceso y cambiarlos haría que el token pareciera robado.</string>
     <string name="client_spoof_anthropic_footer">Para puntos de conexión compatibles con Claude (/v1/messages).</string>
     <string name="client_spoof_both_footer">Clientes que hablan tanto el protocolo Anthropic como el de OpenAI.</string>
     <string name="client_spoof_custom_footer">Solo se sustituye el User-Agent; no se añaden cabeceras de identidad adicionales.</string>

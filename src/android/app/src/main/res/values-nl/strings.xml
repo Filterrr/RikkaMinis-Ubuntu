@@ -2460,11 +2460,7 @@
     <string name="mcp_dcr_bad_registration_endpoint">Het registratie-endpoint is ongeldig.</string>
     <string name="mcp_dcr_registration_unreadable">Het registratieantwoord kon niet worden gelezen.</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">Alleen identiteitsheaders worden gewijzigd: de User-Agent en bij sommige clients hun signatuurheader (originator bij Codex, Copilot-Integration-Id bij Copilot, enzovoort). Headers die de betekenis van het verzoek bepalen — anthropic-version, anthropic-beta, content-type — worden nooit aangeraakt, zodat het antwoordformaat blijft wat Minis verwacht.
-
-Een User-Agent die op de detailpagina van een provider is ingesteld, gaat altijd voor op deze globale instelling.
-
-Inlogverkeer (OAuth) wordt nooit vermomd: die User-Agents zijn aan het toegangstoken gebonden en ze wijzigen zou het token gestolen laten lijken.</string>
+    <string name="client_spoof_about_body">Alleen identiteitsheaders worden gewijzigd: de User-Agent en bij sommige clients hun signatuurheader (originator bij Codex, Copilot-Integration-Id bij Copilot, enzovoort). Headers die de betekenis van het verzoek bepalen — anthropic-version, anthropic-beta, content-type — worden nooit aangeraakt, zodat het antwoordformaat blijft wat Minis verwacht.\n\nEen User-Agent die op de detailpagina van een provider is ingesteld, gaat altijd voor op deze globale instelling.\n\nInlogverkeer (OAuth) wordt nooit vermomd: die User-Agents zijn aan het toegangstoken gebonden en ze wijzigen zou het token gestolen laten lijken.</string>
     <string name="client_spoof_anthropic_footer">Voor Claude-compatibele endpoints (/v1/messages).</string>
     <string name="client_spoof_both_footer">Clients die zowel het Anthropic- als het OpenAI-protocol spreken.</string>
     <string name="client_spoof_custom_footer">Alleen de User-Agent wordt vervangen; er worden geen extra identiteitsheaders toegevoegd.</string>

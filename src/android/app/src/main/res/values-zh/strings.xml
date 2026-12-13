@@ -2426,11 +2426,7 @@
     <!-- Sub-agent usability: explicit controls and portable roles. -->
     <string name="sub_agent_role_actions">角色操作</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">只改身份标识头：User-Agent，以及部分客户端的特征头（Codex 的 originator、Copilot 的 Copilot-Integration-Id 等）。决定请求语义的头 —— anthropic-version、anthropic-beta、content-type —— 一个都不动，所以响应格式还是 Minis 期望的那套。
-
-在某个 provider 详情页里单独设过 User-Agent 的，那个 provider 永远用你设的，全局伪装对它不生效。
-
-登录（OAuth）流量永不伪装：那些 User-Agent 跟 access token 绑定，改了会让 token 看起来是被盗的。</string>
+    <string name="client_spoof_about_body">只改身份标识头：User-Agent，以及部分客户端的特征头（Codex 的 originator、Copilot 的 Copilot-Integration-Id 等）。决定请求语义的头 —— anthropic-version、anthropic-beta、content-type —— 一个都不动，所以响应格式还是 Minis 期望的那套。\n\n在某个 provider 详情页里单独设过 User-Agent 的，那个 provider 永远用你设的，全局伪装对它不生效。\n\n登录（OAuth）流量永不伪装：那些 User-Agent 跟 access token 绑定，改了会让 token 看起来是被盗的。</string>
     <string name="client_spoof_anthropic_footer">用于 Claude 兼容端点（/v1/messages）。</string>
     <string name="client_spoof_both_footer">同时支持 Anthropic 和 OpenAI 两种协议的客户端。</string>
     <string name="client_spoof_custom_footer">只替换 User-Agent，不加任何附加的身份标识头。</string>

@@ -1962,11 +1962,7 @@
     <string name="mcp_signin_sign_in">Conectează-te</string>
     <string name="mcp_signin_reset_confirm">Resetează</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">Se modifică doar antetele de identitate: User-Agent-ul și, la unele clienți, antetul lor de semnătură (originator la Codex, Copilot-Integration-Id la Copilot și așa mai departe). Antetele care determină sensul cererii — anthropic-version, anthropic-beta, content-type — nu sunt niciodată atinse, astfel încât formatul răspunsului rămâne cel așteptat de Minis.
-
-Un User-Agent setat în pagina de detalii a unui furnizor are întotdeauna prioritate față de această setare globală.
-
-Traficul de autentificare (OAuth) nu este niciodată deghizat: acele User-Agent-uri sunt legate de tokenul de acces, iar modificarea lor ar face tokenul să pară furat.</string>
+    <string name="client_spoof_about_body">Se modifică doar antetele de identitate: User-Agent-ul și, la unele clienți, antetul lor de semnătură (originator la Codex, Copilot-Integration-Id la Copilot și așa mai departe). Antetele care determină sensul cererii — anthropic-version, anthropic-beta, content-type — nu sunt niciodată atinse, astfel încât formatul răspunsului rămâne cel așteptat de Minis.\n\nUn User-Agent setat în pagina de detalii a unui furnizor are întotdeauna prioritate față de această setare globală.\n\nTraficul de autentificare (OAuth) nu este niciodată deghizat: acele User-Agent-uri sunt legate de tokenul de acces, iar modificarea lor ar face tokenul să pară furat.</string>
     <string name="client_spoof_anthropic_footer">Pentru endpoint-uri compatibile cu Claude (/v1/messages).</string>
     <string name="client_spoof_both_footer">Clienți care vorbesc atât protocolul Anthropic, cât și OpenAI.</string>
     <string name="client_spoof_custom_footer">Se înlocuiește doar User-Agent-ul; nu se adaugă antete de identitate suplimentare.</string>

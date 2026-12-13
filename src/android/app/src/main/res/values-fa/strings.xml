@@ -2460,11 +2460,7 @@
     <string name="mcp_dcr_bad_registration_endpoint">نشانی ثبت‌نام معتبر نیست.</string>
     <string name="mcp_dcr_registration_unreadable">پاسخ ثبت‌نام قابل خواندن نبود.</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">فقط هدرهای شناسه تغییر می‌کنند: User-Agent و در برخی کلاینت‌ها هدر امضای آنها (originator در Codex، Copilot-Integration-Id در Copilot و امسال آن). هدرهایی که معنای درخواست را تعیین می‌کنند — anthropic-version، anthropic-beta، content-type — هرگز دست خورده نمی‌شوند، بنابراین قالب پاسخ همان چیزی می‌ماند که Minis انتظار دارد.
-
-User-Agentی که در صفحهٔ جزئیات یک زیرساخت تنظیم شده همیشه بر این تنطیم سراسری اولویت دارد.
-
-ترافیک ورود (OAuth) هرگز استتار نمی‌شود: این User-Agent‌ها به توکن دسترسی مقیدند و تغییرشان توکن را دزدیده نشان می‌دهد.</string>
+    <string name="client_spoof_about_body">فقط هدرهای شناسه تغییر می‌کنند: User-Agent و در برخی کلاینت‌ها هدر امضای آنها (originator در Codex، Copilot-Integration-Id در Copilot و امسال آن). هدرهایی که معنای درخواست را تعیین می‌کنند — anthropic-version، anthropic-beta، content-type — هرگز دست خورده نمی‌شوند، بنابراین قالب پاسخ همان چیزی می‌ماند که Minis انتظار دارد.\n\nUser-Agentی که در صفحهٔ جزئیات یک زیرساخت تنظیم شده همیشه بر این تنطیم سراسری اولویت دارد.\n\nترافیک ورود (OAuth) هرگز استتار نمی‌شود: این User-Agent‌ها به توکن دسترسی مقیدند و تغییرشان توکن را دزدیده نشان می‌دهد.</string>
     <string name="client_spoof_anthropic_footer">برای نقاط پایانی سازگار با Claude (/v1/messages).</string>
     <string name="client_spoof_both_footer">کلاینت‌هایی که هر دو پروتکل Anthropic و OpenAI را پشتیبانی می‌کنند.</string>
     <string name="client_spoof_custom_footer">فقط User-Agent جایگزین می‌شود؛ هیچ هدر شناسهٔ دیگری اضافه نمی‌شود.</string>

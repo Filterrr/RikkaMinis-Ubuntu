@@ -1338,11 +1338,7 @@
     <string name="provider_credential_note_placeholder">Notiz (optional)</string>
     <string name="provider_credential_replace_placeholder">Neuen Schlüssel zum Ersetzen einfügen</string>
     <!-- [T-client-spoof] -->
-    <string name="client_spoof_about_body">Geändert werden nur Identitäts-Header: der User-Agent und bei manchen Clients deren Signatur-Header (originator bei Codex, Copilot-Integration-Id bei Copilot und so weiter). Header, die die Bedeutung der Anfrage bestimmen — anthropic-version, anthropic-beta, content-type — werden nie angefasst, damit das Antwortformat das bleibt, das Minis erwartet.
-
-Ein im Detailbereich eines Anbieters gesetzter User-Agent hat immer Vorrang vor dieser globalen Einstellung.
-
-Anmeldeverkehr (OAuth) wird nie getarnt: Diese User-Agents sind an das Zugriffstoken gebunden, und eine Änderung ließe das Token gestohlen wirken.</string>
+    <string name="client_spoof_about_body">Geändert werden nur Identitäts-Header: der User-Agent und bei manchen Clients deren Signatur-Header (originator bei Codex, Copilot-Integration-Id bei Copilot und so weiter). Header, die die Bedeutung der Anfrage bestimmen — anthropic-version, anthropic-beta, content-type — werden nie angefasst, damit das Antwortformat das bleibt, das Minis erwartet.\n\nEin im Detailbereich eines Anbieters gesetzter User-Agent hat immer Vorrang vor dieser globalen Einstellung.\n\nAnmeldeverkehr (OAuth) wird nie getarnt: Diese User-Agents sind an das Zugriffstoken gebunden, und eine Änderung ließe das Token gestohlen wirken.</string>
     <string name="client_spoof_anthropic_footer">Für Claude-kompatible Endpunkte (/v1/messages).</string>
     <string name="client_spoof_both_footer">Clients, die sowohl Anthropic- als auch OpenAI-Protokoll sprechen.</string>
     <string name="client_spoof_custom_footer">Nur der User-Agent wird ersetzt; es werden keine weiteren Identitäts-Header hinzugefügt.</string>
