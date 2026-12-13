@@ -146,7 +146,13 @@ class ProjectStoreTest {
         assertTrue("settings row must exist", "settings_projects" in settings)
 
         val chat = ProductionSources.read("ui/chat/ChatScreen.kt")
-        assertTrue("menu key dispatch", "ChatMenuPrefs.PROJECT -> onPickProject()" in chat)
+        // [P2-chat-route] 必须把**已落库的真实会话 id**交给选择器：草稿转正后
+        // 路由参数还是 `__new__…`，拿它去 UPDATE 会命中 0 行，界面显示
+        // "已保存"而 sessions.project_id 仍是 NULL。
+        assertTrue(
+            "menu key dispatch must pass the live session id",
+            "ChatMenuPrefs.PROJECT -> onPickProject(viewModel.currentSessionId)" in chat,
+        )
     }
 
     @Test
@@ -176,5 +182,18 @@ class ProjectStoreTest {
         assertTrue("route wired", "Routes.WORKFLOWS" in nav && "onOpenWorkflows" in nav)
         val settings = ProductionSources.read("ui/settings/SettingsScreen.kt")
         assertTrue("settings row", "settings_workflows" in settings)
+    }
+
+    // [P2-project-prompt] 主聊天必须把 projectId 传进片段，否则没有工作目录。
+    @Test
+    fun `main chat project fragment carries the project id`() {
+        val chat = ProductionSources.read("ui/chat/ChatViewModel.kt")
+        val start = chat.indexOf("private suspend fun resolveProjectFragment")
+        assertTrue("resolveProjectFragment must exist", start >= 0)
+        val body = chat.substring(start, chat.indexOf("private fun envVarsSnapshot", start))
+        assertTrue(
+            "must pass projectId so the fragment names the shared workdir",
+            "projectId = project.id" in body,
+        )
     }
 }

@@ -63,6 +63,19 @@ class ArtifactCenter(
         return out
     }
 
+    /** Root for a stored artifact path, shared by editing, rollback and export. */
+    fun rootFor(sessionId: String, artifact: ArtifactEntity): File? {
+        if (artifact.sessionId != sessionId) return null
+        return ArtifactFileResolver.rootFor(
+            workspaceRoot(sessionId), projectsRoot(), artifact.managedRoot, artifact.relPath,
+        )
+    }
+
+    fun resolveFile(sessionId: String, artifact: ArtifactEntity): File? {
+        val root = rootFor(sessionId, artifact) ?: return null
+        return ArtifactPathPolicy.resolveWithin(root, artifact.relPath)
+    }
+
     suspend fun list(sessionId: String): List<ArtifactEntity> = dao.listArtifacts(sessionId)
 
     suspend fun versions(artifactId: String): List<ArtifactVersionEntity> = dao.versionsDesc(artifactId)
@@ -104,7 +117,12 @@ class ArtifactCenter(
             com.openminis.app.project.ProjectPolicy.resolveProjectRoot(context.filesDir, it)
         }
         if (!root.isDirectory && projectRoot == null) return null
-        val known = dao.listArtifacts(sessionId).associateBy { it.relPath }
+        // [P2-artifact-rebind] 按 (根, 相对路径) 索引。原来只按 relPath，
+        // 会话从项目 A 改绑 B 后，扫描 B 会把 A 的记录当成"B 里缺失"而标删除，
+        // 用户的成果列表直接空掉（A 的文件其实还在）。
+        val known = dao.listArtifacts(sessionId).associateBy {
+            ArtifactRootKind.fromWire(it.managedRoot) to it.relPath
+        }
         data class Found(
             val relPath: String,
             val before: String?,
@@ -128,9 +146,13 @@ class ArtifactCenter(
             scans += snapshot
             // 只有**完整**扫描才敢把"没扫到"判成删除。
             val complete = ArtifactTreeScan.missingMeansDeleted(snapshot.completeness)
-            val knownInRoot = known.filterValues {
-                ArtifactRootKind.fromWire(it.managedRoot) == rootKind
-            }
+            val knownInRoot = known.filter { (key, artifact) ->
+                val kind = key.first
+                kind == rootKind &&
+                    // 项目根只对**当前项目**的记录推断删除；别的项目根没扫过。
+                    (kind != ArtifactRootKind.PROJECT_ROOT ||
+                        projectId == null || artifact.projectId == projectId)
+            }.mapKeys { it.key.second }
             val prefix = if (rootKind == ArtifactRootKind.PROJECT_ROOT) {
                 // 项目根的相对路径是 `<projectId>/<rest>`，扫描是相对项目目录的，
                 // 所以要补回 id 这一段。
@@ -222,7 +244,7 @@ class ArtifactCenter(
                     )
                 }
             } else {
-                known[item.relPath]?.let { dao.markDeleted(it.id, now, now) }
+                known[item.rootKind to item.relPath]?.let { dao.markDeleted(it.id, now, now) }
             }
             dao.upsertChange(
                 ArtifactChangeEntity(

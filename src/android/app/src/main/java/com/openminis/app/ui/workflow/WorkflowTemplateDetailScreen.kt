@@ -130,8 +130,31 @@ fun WorkflowTemplateDetailScreen(
                     }
                     item(key = "start") {
                         Column(modifier = Modifier.padding(16.dp)) {
+                            // [P2-workflow-input] 模板声明的参数必须能填。
+                            // 原来固定传 null，`{{topic}}` 原样发给子代理。
+                            val params = androidx.compose.runtime.remember(state.definition?.params) {
+                                androidx.compose.runtime.mutableStateMapOf<String, String>().apply {
+                                    state.definition?.params?.forEach { put(it, "") }
+                                }
+                            }
+                            state.definition?.params?.forEach { param ->
+                                androidx.compose.material3.OutlinedTextField(
+                                    value = params[param] ?: "",
+                                    onValueChange = { params[param] = it },
+                                    singleLine = true,
+                                    label = { Text(param) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 8.dp),
+                                )
+                            }
                             Button(
-                                onClick = { viewModel.startRun(ownerSessionId, null, onStarted) },
+                                onClick = {
+                                    val json = org.json.JSONObject().apply {
+                                        params.forEach { (key, value) -> put(key, value.trim()) }
+                                    }.toString()
+                                    viewModel.startRun(ownerSessionId, json, onStarted)
+                                },
                                 enabled = !state.starting,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {

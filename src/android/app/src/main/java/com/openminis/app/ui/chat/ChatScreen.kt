@@ -511,7 +511,7 @@ fun ChatScreen(
      * [P2-project-space] 打开项目选择器。选择器是独立路由（自带 DAO），
      * ChatScreen 不碰数据库；提示词每轮重建，选完下一轮就生效。
      */
-    onPickProject: () -> Unit = {},
+    onPickProject: (sessionId: String) -> Unit = {},
     /** 从历史抽屉长按指定会话后，打开该会话的项目选择器。 */
     onPickProjectSession: (String) -> Unit = {},
     /** [P3-workflow] 打开工作流模板列表（产物归本会话）。 */
@@ -891,7 +891,10 @@ fun ChatScreen(
             ChatMenuPrefs.AGENT_TRACES -> onOpenAgentTraces()
             ChatMenuPrefs.ARTIFACTS -> onOpenArtifacts()
             // [P2-project-space] 打开项目选择器（独立路由，自带 DAO）。
-            ChatMenuPrefs.PROJECT -> onPickProject()
+            // [P2-chat-route] 必须传**已落库的真实 id**：草稿转正后路由参数
+            // 还是 `__new__…`，拿它去 UPDATE 命中 0 行，界面显示"已保存"
+            // 而 sessions.project_id 仍是 NULL。
+            ChatMenuPrefs.PROJECT -> onPickProject(viewModel.currentSessionId)
             // [P3-workflow] 从模板启动一次运行。
             ChatMenuPrefs.WORKFLOW -> onOpenWorkflows()
             ChatMenuPrefs.COMPACT -> viewModel.runCompactNow()
@@ -2126,14 +2129,14 @@ fun ChatScreen(
                     // closing the drawer + navigating, so onNewChat opens a
                     // genuinely fresh draft (the typed text is promoted to a
                     // real session instead of lost).
-                    viewModel.beginNewSessionFromThisChat()
-                    // [history-drawer-auto-close] Same ordering: close first,
-                    // navigate after the animation settles.
-                    historyDrawerScope.launch {
-                        try {
-                            historyDrawerState.close()
-                        } catch (_: kotlinx.coroutines.CancellationException) {}
-                        onNewChat(projectId)
+                    viewModel.beginNewSessionFromThisChat {
+                        // Close first, then navigate with the newly freed draft slot.
+                        historyDrawerScope.launch {
+                            try {
+                                historyDrawerState.close()
+                            } catch (_: kotlinx.coroutines.CancellationException) {}
+                            onNewChat(projectId)
+                        }
                     }
                 },
                 // [bottom-toolbar-customizable] Footer: resolved action list +
@@ -2499,8 +2502,7 @@ fun ChatScreen(
                     // either; a "stop the task" prompt here would be both
                     // inconsistent and factually wrong.
                     IconButton(onClick = {
-                        viewModel.beginNewSessionFromThisChat()
-                        onNewChat(null)
+                        viewModel.beginNewSessionFromThisChat { onNewChat(null) }
                     }) {
                         Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.chat_menu_new_chat))
                     }
@@ -4887,8 +4889,7 @@ fun ChatScreen(
                             TextButton(
                                 onClick = {
                                     viewModel.dismissContextExhaustedDialog(restoreInput = false)
-                                    viewModel.beginNewSessionFromThisChat()
-                                    onNewChat(null)
+                                    viewModel.beginNewSessionFromThisChat { onNewChat(null) }
                                 },
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                             ) { Text(stringResource(R.string.chat_menu_new_chat)) }

@@ -163,6 +163,8 @@ for f in \
   notification/NotificationCuePolicy.kt \
   artifacts/ArtifactSchema.kt \
   artifacts/ArtifactModels.kt \
+  data/SessionComposerDraft.kt \
+  artifacts/ArtifactFileResolver.kt \
   artifacts/ArtifactPathPolicy.kt \
   artifacts/ArtifactBlobStore.kt \
   artifacts/ArtifactTreeScan.kt \

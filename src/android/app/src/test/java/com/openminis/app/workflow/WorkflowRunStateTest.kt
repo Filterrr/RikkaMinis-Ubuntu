@@ -94,6 +94,53 @@ class WorkflowRunStateTest {
     }
 
     @Test
+    fun `pending and ready database rows are executable before their first result`() {
+        for (state in listOf(WorkflowModel.RunState.PENDING, WorkflowModel.RunState.READY)) {
+            val decision = WorkflowModel.advance(def(step("a"), step("b")), listOf(
+                outcome("a", state, WorkflowModel.AcceptanceState.NOT_RUN),
+                outcome("b", WorkflowModel.RunState.PENDING, WorkflowModel.AcceptanceState.NOT_RUN),
+            ))
+            assertEquals("a", (decision as WorkflowModel.Advance.Next).step.id)
+        }
+    }
+
+    @Test
+    fun `completed first step exposes the next pending row`() {
+        val decision = WorkflowModel.advance(def(step("a"), step("b")), listOf(
+            outcome("a"), outcome("b", WorkflowModel.RunState.PENDING, WorkflowModel.AcceptanceState.NOT_RUN),
+        ))
+        assertEquals("b", (decision as WorkflowModel.Advance.Next).step.id)
+    }
+
+    @Test
+    fun `optional pending step runs instead of being skipped`() {
+        val decision = WorkflowModel.advance(def(step("a", required = false), step("b")), listOf(
+            outcome("a", WorkflowModel.RunState.PENDING, WorkflowModel.AcceptanceState.NOT_RUN),
+        ))
+        assertEquals("a", (decision as WorkflowModel.Advance.Next).step.id)
+    }
+
+    @Test
+    fun `optional running step cannot be skipped or restarted`() {
+        for (state in listOf(WorkflowModel.RunState.RUNNING, WorkflowModel.RunState.WAITING_USER)) {
+            val decision = WorkflowModel.advance(def(step("a", required = false), step("b")), listOf(
+                outcome("a", state, WorkflowModel.AcceptanceState.NOT_RUN),
+            ))
+            assertTrue(decision is WorkflowModel.Advance.Blocked)
+        }
+    }
+
+    @Test
+    fun `initial execution state with an existing failure is not a fresh step`() {
+        for (state in listOf(WorkflowModel.RunState.PENDING, WorkflowModel.RunState.READY)) {
+            val decision = WorkflowModel.advance(def(step("a")), listOf(
+                outcome("a", state, WorkflowModel.AcceptanceState.FAIL),
+            ))
+            assertTrue(decision is WorkflowModel.Advance.Blocked)
+        }
+    }
+
+    @Test
     fun `all steps passing yields Done`() {
         val d = def(step("a"), step("b"))
         val advance = WorkflowModel.advance(d, listOf(outcome("a"), outcome("b")))

@@ -26,6 +26,12 @@ import org.junit.Test
  */
 class ChatRepositoryTest {
 
+    @Test fun `old backup entity construction defaults to no unsent composer`() {
+        val old = ChatSessionEntity(id = "legacy-import", modelId = "m", createdAt = 1, updatedAt = 2)
+        assertEquals(null, old.composerDraft)
+        assertEquals(null, old.copy(title = "restored title").composerDraft)
+    }
+
     @Test
     fun `stripSystemReminders removes inline reminder block`() {
         val raw = "Hello <system-reminder>do this thing</system-reminder> world"
@@ -124,6 +130,7 @@ class ChatRepositoryCreateSessionTest {
     /** Records just the calls we care about; every other DAO method is inert. */
     private class RecordingDao : ChatDao {
         var insertedSession: ChatSessionEntity? = null
+        var messageInsertCount = 0
         val updateThinkingOverrideCalls = mutableListOf<Pair<String, String?>>()
 
         override suspend fun insertSession(session: ChatSessionEntity) {
@@ -160,6 +167,8 @@ class ChatRepositoryCreateSessionTest {
             id: String, binding: String, modelId: String, updatedAt: Long,
         ) {}
         override suspend fun deleteSession(id: String) {}
+        override suspend fun updateComposerDraft(id: String, text: String) {}
+        override suspend fun deleteEmptySessionWithoutDraft(id: String): Int = 0
         override suspend fun searchSessions(pattern: String): List<ChatSessionEntity> = emptyList()
         override suspend fun loadMessages(sessionId: String): List<MessageEntity> = emptyList()
         override suspend fun messagesLast(sessionId: String, limit: Int): List<MessageEntity> = emptyList()
@@ -169,7 +178,7 @@ class ChatRepositoryCreateSessionTest {
         override suspend fun forkChildrenOf(fromSessionId: String): List<ChatSessionEntity> = emptyList()
         override suspend fun allForkedSessions(): List<ChatSessionEntity> = emptyList()
         override fun observeMessages(sessionId: String): Flow<List<MessageEntity>> = emptyFlow()
-        override suspend fun insertMessage(message: MessageEntity) {}
+        override suspend fun insertMessage(message: MessageEntity) { messageInsertCount++ }
         override suspend fun loadUserMessagesSince(since: Long, limit: Int): List<MessageEntity> = emptyList()
         override suspend fun nextSortOrder(sessionId: String): Int = 0
         override suspend fun deleteMessages(sessionId: String) {}
@@ -233,6 +242,18 @@ class ChatRepositoryCreateSessionTest {
 
         assertEquals(null, session.thinkingOverride)
         assertEquals(null, dao.insertedSession?.thinkingOverride)
+    }
+
+    @Test
+    fun `promotion body is inserted intact without creating a sent message`() = kotlinx.coroutines.runBlocking {
+        val dao = RecordingDao()
+        val repo = ChatRepository(dao)
+        val text = "  中文草稿🙂\n".repeat(2000) + "尾部不可丢  "
+        val session = repo.createSession(modelId = "m1", composerDraft = text)
+        assertEquals(text, session.composerDraft)
+        assertEquals(text, dao.insertedSession?.composerDraft)
+        assertEquals(0, dao.messageInsertCount)
+        assertEquals(null, repo.createSession(modelId = "m1").composerDraft)
     }
 
     @Test

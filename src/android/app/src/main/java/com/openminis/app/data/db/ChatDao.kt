@@ -100,6 +100,12 @@ interface ChatDao {
     @Query("UPDATE sessions SET title = :title, updated_at = :updatedAt WHERE id = :id")
     suspend fun updateSessionTitle(id: String, title: String, updatedAt: Long)
 
+    @Query(com.openminis.app.data.SessionComposerDraft.UPDATE)
+    suspend fun updateComposerDraft(id: String, text: String)
+
+    @Query(com.openminis.app.data.SessionComposerDraft.DELETE_ONE_EMPTY)
+    suspend fun deleteEmptySessionWithoutDraft(id: String): Int
+
     @Query("UPDATE sessions SET title = :title, category = COALESCE(:category, category), updated_at = :updatedAt WHERE id = :id")
     suspend fun updateSessionTitleAndCategory(id: String, title: String, category: String?, updatedAt: Long)
 
@@ -411,12 +417,7 @@ interface ChatDao {
      *  - excluding rows touched within [graceMillis] so a chat that is mid
      *    first-send (row inserted, message not yet committed) is never hit.
      */
-    @Query("""
-        DELETE FROM sessions
-        WHERE id NOT IN (SELECT DISTINCT session_id FROM messages)
-          AND id NOT IN (:activeIds)
-          AND updated_at < :staleBefore
-    """)
+    @Query(com.openminis.app.data.SessionComposerDraft.DELETE_EMPTY)
     suspend fun deleteEmptySessions(activeIds: List<String>, staleBefore: Long): Int
 
     // ---- [backup-upstream-1.14] folders (session groups) ------------------

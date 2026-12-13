@@ -168,10 +168,7 @@ fun EditCanvasScreen(
                                     color = MaterialTheme.colorScheme.error,
                                 )
                                 Text(
-                                    text = state.text.substring(
-                                        proposal.range.first,
-                                        proposal.range.last + 1,
-                                    ),
+                                    text = proposal.original,
                                     style = MaterialTheme.typography.bodySmall
                                         .copy(fontFamily = FontFamily.Monospace),
                                 )
@@ -235,6 +232,7 @@ fun EditCanvasScreen(
                         val selection = state.selection
                         if (selection != null && state.proposal == null) {
                             androidx.compose.material3.TextButton(
+                                enabled = !state.proposing,
                                 onClick = {
                                     // 交给上层去调模型；这里只把"要改哪一段"
                                     // 传出去，VM 不碰 provider（保持可测）。

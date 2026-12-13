@@ -846,8 +846,9 @@ fun AppNavigation(
                     navController.safeNavigate(Routes.artifacts(sessionId))
                 },
                 // [P2-project-space] 会话归入/移出项目。
-                onPickProject = {
-                    navController.safeNavigate(Routes.projectPicker(sessionId))
+                // [P2-chat-route] 用 VM 交上来的真实会话 id，而不是路由参数。
+                onPickProject = { targetSessionId ->
+                    navController.safeNavigate(Routes.projectPicker(targetSessionId))
                 },
                 onPickProjectSession = { targetSessionId ->
                     navController.safeNavigate(Routes.projectPicker(targetSessionId))

@@ -202,7 +202,15 @@ fun ChatHistoryDrawer(
     val messageCounts by remember(chatRepository) { chatRepository.observeMessageCountsPerSession() }
         .collectAsState(initial = emptyMap())
     val visibleSessions = remember(sessions, messageCounts) {
-        sessions.filter { it.pinnedAt != null || (messageCounts[it.id] ?: 0) > 0 }
+        sessions.filter {
+            // [P1-draft-loss] A promoted draft deliberately has NO message:
+            // the complete unsent body is its only durable copy, so it must
+            // stay reachable from history instead of vanishing. Same rule as
+            // SessionComposerDraft.isVisible, kept inline here because this
+            // filter is also a source-level contract (DrawerSearchWiringTest).
+            it.pinnedAt != null || (messageCounts[it.id] ?: 0) > 0 ||
+                !it.composerDraft.isNullOrBlank()
+        }
     }
     LaunchedEffect(searchExpanded, searchQuery, sessions, messageCounts) {
         val q = searchQuery.trim()

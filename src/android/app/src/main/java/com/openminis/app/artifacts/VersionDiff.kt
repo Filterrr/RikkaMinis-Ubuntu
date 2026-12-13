@@ -126,8 +126,11 @@ object VersionDiff {
             )
         }
 
-        val clippedOld = oldLines.map { clip(it, maxLineChars) }
-        val clippedNew = newLines.map { clip(it, maxLineChars) }
+        // [P2-artifact-diff] 比较必须用**完整**行：先 clip 再比会把
+        // "前 2000 字相同、尾部不同"的两行判成 EQUAL，两版 SHA 不同却报告
+        // "没有变化"。截短只用于展示。
+        val clippedOld = oldLines
+        val clippedNew = newLines
         val n = clippedOld.size
         val m = clippedNew.size
         if ((n + 1).toLong() * (m + 1).toLong() > MAX_DIFF_CELLS) {
@@ -165,29 +168,29 @@ object VersionDiff {
         while (i < n && j < m) {
             when {
                 clippedOld[i] == clippedNew[j] -> {
-                    out += Line(Op.EQUAL, clippedOld[i], i + 1, j + 1)
+                    out += Line(Op.EQUAL, clip(clippedOld[i], maxLineChars), i + 1, j + 1)
                     i += 1
                     j += 1
                 }
                 lcs[i + 1][j] >= lcs[i][j + 1] -> {
-                    out += Line(Op.DELETE, clippedOld[i], i + 1, null)
+                    out += Line(Op.DELETE, clip(clippedOld[i], maxLineChars), i + 1, null)
                     deleted += 1
                     i += 1
                 }
                 else -> {
-                    out += Line(Op.ADD, clippedNew[j], null, j + 1)
+                    out += Line(Op.ADD, clip(clippedNew[j], maxLineChars), null, j + 1)
                     added += 1
                     j += 1
                 }
             }
         }
         while (i < n) {
-            out += Line(Op.DELETE, clippedOld[i], i + 1, null)
+            out += Line(Op.DELETE, clip(clippedOld[i], maxLineChars), i + 1, null)
             deleted += 1
             i += 1
         }
         while (j < m) {
-            out += Line(Op.ADD, clippedNew[j], null, j + 1)
+            out += Line(Op.ADD, clip(clippedNew[j], maxLineChars), null, j + 1)
             added += 1
             j += 1
         }

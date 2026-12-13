@@ -81,6 +81,8 @@ EXTRA_TEST_NAMES = {
     # [P0-artifacts] 成果底座。名字不带 Subagent，必须显式加白名单，
     # 否则本地既不编译也不执行 —— 历史上 PlanMode/通知测试都踩过这坑。
     "ArtifactPathPolicyTest",
+    "ArtifactFileResolverTest",
+    "SessionComposerDraftTest",
     "ArtifactBlobStoreTest",
     "ArtifactTreeScanTest",
     "VersionDiffTest",

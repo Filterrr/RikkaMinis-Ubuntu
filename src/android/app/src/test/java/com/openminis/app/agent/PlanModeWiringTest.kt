@@ -216,7 +216,7 @@ class PlanModeNewSessionResetTest {
     @Test
     fun `new session helper exists and disarms plan mode`() {
         val src = vm()
-        val idx = src.indexOf("fun beginNewSessionFromThisChat()")
+        val idx = src.indexOf("fun beginNewSessionFromThisChat(onReady:")
         assertTrue("beginNewSessionFromThisChat must exist", idx >= 0)
         val body = src.substring(idx, idx + 400)
         assertTrue(
@@ -237,7 +237,7 @@ class PlanModeNewSessionResetTest {
         assertEquals(
             "all New Chat entry points must call beginNewSessionFromThisChat",
             3,
-            Regex("viewModel\\.beginNewSessionFromThisChat\\(\\)").findAll(s).count(),
+            Regex("viewModel\\.beginNewSessionFromThisChat\\s*\\{").findAll(s).count(),
         )
         assertFalse(
             "an entry point still calls promoteDraftIfNeeded directly — it " +

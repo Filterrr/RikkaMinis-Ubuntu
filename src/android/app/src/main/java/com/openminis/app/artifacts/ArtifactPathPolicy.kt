@@ -157,18 +157,52 @@ object ArtifactPathPolicy {
     /** 预览/编辑画布共用的文本上限：512KB，和现有 FilePreviewScreen 一致。 */
     const val MAX_EDITABLE_TEXT_BYTES = 512L * 1024L
 
-    /** 二进制判定：含 NUL 或非法 UTF-8 解码就按二进制处理，只读不编辑。 */
+    /**
+     * 二进制判定：含 NUL 或非法 UTF-8 解码就按二进制处理，只读不编辑。
+     *
+     * [P2-artifact-utf8] 只取前 8KB 采样时，边界可能正好切在一个多字节字符
+     * 中间（"中" 是 3 字节，8192 不是 3 的倍数）。那是**采样截断**，不是
+     * 文件有问题：原来把它判成二进制，9000 字节的纯中文文本直接不能编辑。
+     * 现在允许样本末尾残留一个不完整但前缀合法的序列，只在"确实是非法
+     * 编码"时返回 false。
+     */
     fun looksTextual(bytes: ByteArray, sampleLimit: Int = 8 * 1024): Boolean {
         val n = minOf(bytes.size, sampleLimit)
         for (i in 0 until n) {
             if (bytes[i] == 0.toByte()) return false
         }
-        return try {
-            val decoder = Charsets.UTF_8.newDecoder()
-            decoder.decode(java.nio.ByteBuffer.wrap(bytes, 0, n))
-            true
+        val decoder = Charsets.UTF_8.newDecoder()
+        val input = java.nio.ByteBuffer.wrap(bytes, 0, n)
+        val output = java.nio.CharBuffer.allocate(n)
+        val result = try {
+            decoder.decode(input, output, false)
         } catch (e: Exception) {
-            false
+            return false
         }
+        if (result.isError) return false
+        val remaining = input.remaining()
+        if (remaining == 0) return true
+        // 完整文件末尾还有残字节 = 真·非法编码；只有"样本被截断"才放行，
+        // 并且残字节必须是合法多字节序列的前缀。
+        if (n >= bytes.size) return false
+        return remaining <= 3 && isUtf8SequencePrefix(bytes, n - remaining, n)
+    }
+
+    /** [P2-artifact-utf8] 判断 [from, to) 是否是某个 UTF-8 字符的合法前缀。 */
+    private fun isUtf8SequencePrefix(bytes: ByteArray, from: Int, to: Int): Boolean {
+        if (from >= to) return false
+        val lead = bytes[from].toInt() and 0xFF
+        val expected = when {
+            lead in 0xC2..0xDF -> 2
+            lead in 0xE0..0xEF -> 3
+            lead in 0xF0..0xF4 -> 4
+            else -> return false
+        }
+        val available = to - from
+        if (available >= expected) return false
+        for (i in from + 1 until to) {
+            if (bytes[i].toInt() and 0xC0 != 0x80) return false
+        }
+        return true
     }
 }

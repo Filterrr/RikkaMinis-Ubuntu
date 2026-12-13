@@ -229,4 +229,32 @@ class AcceptanceEngineTest {
         val report = run(root, AcceptanceEngine.Check("c", AcceptanceEngine.Kind.UNKNOWN, "", null))
         assertEquals(AcceptanceEngine.Verdict.ERROR, report.verdict)
     }
+
+    // [P2-workflow-file] 存在性检查必须读本次产物，而不是磁盘上的同名旧文件。
+    @Test
+    fun `file_exists uses the verified reader instead of a stale disk file`() {
+        val root = tmp.newFolder("ws")
+        val stale = File(root, "notes.md").apply { writeText("old") }
+        val fresh = "new".toByteArray()
+        val checks = listOf(AcceptanceEngine.Check("c", AcceptanceEngine.Kind.FILE_EXISTS, "", "notes.md"))
+
+        // 只存在于本次产物里的文件（磁盘根目录没有）也必须 PASS。
+        val fromManifest = AcceptanceEngine.run(checks, root) { if (it == "notes.md") fresh else null }
+        assertEquals(AcceptanceEngine.Verdict.PASS, fromManifest.verdict)
+        assertEquals(sha(fresh), fromManifest.outcomes.single().evidenceSha256)
+
+        // reader 读不到时不能退回旧文件，而且证据哈希不能是旧内容的。
+        val missing = AcceptanceEngine.run(checks, root) { null }
+        assertEquals(AcceptanceEngine.Verdict.FAIL, missing.verdict)
+        assertNull(missing.outcomes.single().evidenceSha256)
+        assertEquals("old", stale.readText())
+    }
+
+    @Test
+    fun `file_exists still reports unsafe paths as ERROR even with a reader`() {
+        val root = tmp.newFolder("ws")
+        val check = AcceptanceEngine.Check("c", AcceptanceEngine.Kind.FILE_EXISTS, "", "../escape.txt")
+        val report = AcceptanceEngine.run(listOf(check), root) { "x".toByteArray() }
+        assertEquals(AcceptanceEngine.Verdict.ERROR, report.verdict)
+    }
 }

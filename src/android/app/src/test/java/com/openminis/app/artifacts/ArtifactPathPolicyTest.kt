@@ -102,4 +102,25 @@ class ArtifactPathPolicyTest {
         // 0xFF 不是合法 UTF-8 起始字节。
         assertFalse(ArtifactPathPolicy.looksTextual(byteArrayOf(0xFF.toByte(), 0xFE.toByte())))
     }
+
+    // [P2-artifact-utf8] 8KB 采样边界切在三字节字符中间，不是二进制文件。
+    @Test
+    fun `truncated sample at a multibyte boundary is still text`() {
+        val chinese = "中".repeat(3000).toByteArray()
+        assertEquals(9000, chinese.size)
+        assertTrue(ArtifactPathPolicy.looksTextual(chinese))
+        assertTrue(ArtifactPathPolicy.looksTextual(chinese, 9000))
+        // 8192 = 3 * 2730 + 2：正好切在第三个字节之前。
+        assertTrue(ArtifactPathPolicy.looksTextual(chinese, 8192))
+    }
+
+    @Test
+    fun `a genuinely invalid tail is not excused as truncation`() {
+        val bad = "中".repeat(10).toByteArray() + byteArrayOf(0xE4.toByte())
+        assertFalse("full-file invalid tail must stay binary", ArtifactPathPolicy.looksTextual(bad, bad.size))
+        // 完整文件里出现非法续字节，也不能被"采样截断"放行。
+        val broken = "中".toByteArray() + byteArrayOf(0xFF.toByte()) + "中".toByteArray()
+        assertFalse(ArtifactPathPolicy.looksTextual(broken, broken.size))
+        assertFalse(ArtifactPathPolicy.looksTextual(byteArrayOf(0xE4.toByte(), 0x41)))
+    }
 }

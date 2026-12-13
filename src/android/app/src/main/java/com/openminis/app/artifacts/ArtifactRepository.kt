@@ -127,11 +127,13 @@ class ArtifactRepository(
         val artifact = ensureArtifact(
             sessionId, projectId, rootKind, normalized, sha256, size, runId, now,
         )
-        val existing = dao.findVersionBySha(artifact.id, sha256)
-        if (existing != null) {
-            return RecordResult(artifact, existing, reused = true, degradedState = null)
-        }
+        // [P2-artifact-aba] 只有"当前头就是这个内容"才算复用。
+        // 原来命中任意旧版本就提前返回：磁盘 A→B→A 之后 head 仍停在 B，
+        // 元数据撒谎、每次扫描继续报 modified，且历史里没有恢复那一步。
         val head = dao.headVersion(artifact.id)
+        if (head != null && head.sha256.equals(sha256, ignoreCase = true)) {
+            return RecordResult(artifact, head, reused = true, degradedState = null)
+        }
         val outcome = runCatching { blobs.storeFile(file) }.getOrNull()
         val stored = outcome is ArtifactBlobStore.Outcome.Stored || outcome is ArtifactBlobStore.Outcome.Duplicate
         val version = ArtifactVersionEntity(
@@ -171,10 +173,11 @@ class ArtifactRepository(
         val artifact = ensureArtifact(
             sessionId, projectId, rootKind, normalized, sha, size, runId, now,
         )
+        // [P2-artifact-aba] 同上：历史版本不等于当前内容，恢复旧内容必须
+        // 追加一个新节点并推进 head，否则界面显示的"当前版本"是旧的。
         val head = dao.headVersion(artifact.id)
-        val existing = dao.findVersionBySha(artifact.id, sha)
-        if (existing != null) {
-            return RecordResult(artifact, existing, reused = true, degradedState = null)
+        if (head != null && head.sha256.equals(sha, ignoreCase = true)) {
+            return RecordResult(artifact, head, reused = true, degradedState = null)
         }
         val seq = (head?.seq ?: 0) + 1
         val outcome = blobs.storeFile(file)
