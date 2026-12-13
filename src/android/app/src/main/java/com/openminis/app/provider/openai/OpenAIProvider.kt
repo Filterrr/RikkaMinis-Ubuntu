@@ -1563,7 +1563,12 @@ class OpenAIProvider constructor(
             for ((key, value) in imageExtraHeaders) {
                 builder.header(key, value)
             }
-            builder.applyUserAgentOverride(customUserAgent)
+            // [T-client-spoof] 图片生成走的是同一家 OpenAI 兼容端点，身份
+            // 得跟 chat 一致，否则中转站看到两个客户端。
+            builder.applyUserAgentOverride(
+                customUserAgent,
+                spoofFamily = com.openminis.app.provider.spoof.ClientSpoofFamily.OPENAI,
+            )
             val request = builder.build()
 
             com.openminis.app.logging.AppLogger.info(
@@ -2138,7 +2143,11 @@ class OpenAIProvider constructor(
         // [T-provider-custom-user-agent] Covers both chat/completions and
         // /responses (this builder serves both). Applied after extraHeaders
         // so the per-provider override wins. null/blank → default UA.
-        builder.applyUserAgentOverride(customUserAgent)
+        // [T-client-spoof] OpenAI 协议族，可被全局伪装档位接管。
+        builder.applyUserAgentOverride(
+            customUserAgent,
+            spoofFamily = com.openminis.app.provider.spoof.ClientSpoofFamily.OPENAI,
+        )
         return builder.build()
     }
 

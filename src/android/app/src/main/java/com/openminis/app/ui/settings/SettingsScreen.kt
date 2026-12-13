@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderShared
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Masks
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.Psychology
@@ -120,6 +121,9 @@ fun SettingsScreen(
     onBackgroundClick: () -> Unit = {},
     // [OPT-restore-doh] Network settings entry (DoH).
     onNetworkClick: () -> Unit = {},
+    // [T-client-spoof] 客户端伪装入口。默认 no-op，跟同区其它入口一致，
+    // 老调用方不用改。
+    onClientSpoofClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val porcelain = LocalPorcelainStyle.current
@@ -385,6 +389,17 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_network_title),
                     subtitle = stringResource(R.string.settings_network_subtitle),
                     onClick = onNetworkClick,
+                    showDivider = true,
+                )
+                // [T-client-spoof] 客户端伪装。放在 Network 旁边而不是 LLM
+                // Providers 区：它改的是"这条请求在线上长什么样"，跟 DoH 一样
+                // 是传输层的事，跟"用哪个模型"没关系。
+                SettingsItem(
+                    icon = Icons.Outlined.Masks,
+                    iconColor = Color(0xFFFF9500),
+                    title = stringResource(R.string.settings_client_spoof_title),
+                    subtitle = stringResource(R.string.settings_client_spoof_subtitle),
+                    onClick = onClientSpoofClick,
                     showDivider = false,
                 )
             }
