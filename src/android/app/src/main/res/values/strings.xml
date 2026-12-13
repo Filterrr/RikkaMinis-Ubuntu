@@ -23,6 +23,15 @@
     <string name="drawer_stat_sessions">conversations</string>
     <string name="drawer_stat_messages">messages</string>
     <string name="drawer_search_empty">No matches</string>
+    <string name="drawer_project_search_hint">Search projects or their conversations…</string>
+    <string name="drawer_back_to_projects">Back to project list</string>
+    <string name="projects_manage">New / manage projects</string>
+    <string name="projects_unavailable">This project was deleted or archived</string>
+    <string name="projects_unavailable_hint">Go back to the project list to choose another project.</string>
+    <plurals name="drawer_project_result_count">
+        <item quantity="one">%d project</item>
+        <item quantity="other">%d projects</item>
+    </plurals>
     <string name="no_providers">Add a provider to get started</string>
     <string name="send">Send</string>
     <string name="type_message">Type a message…</string>

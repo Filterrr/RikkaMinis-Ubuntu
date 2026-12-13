@@ -124,6 +124,9 @@ EXTRA_TEST_NAMES = {
     # 抽屉原位搜索与七天筛选，同一条本地回归链必须能跑到。
     "DrawerSessionFilterTest",
     "DrawerSearchWiringTest",
+    "DrawerProjectFilterTest",
+    "DrawerProjectWiringTest",
+    "ProjectSessionQueryTest",
     "PorcelainLayoutWiringTest",
     "PorcelainDrawerPresentationTest",
 }

@@ -33,6 +33,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,7 +65,21 @@ fun ProjectSessionsScreen(
     onNewSession: (String) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsState()
+    ProjectSessionsContent(state, onBack, onOpenSession, onNewSession)
+}
 
+/** 状态与渲染拆开，测试不用伪造整个 Android ViewModel。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ProjectSessionsContent(
+    state: ProjectSessionsViewModel.UiState,
+    onBack: () -> Unit,
+    onOpenSession: (String) -> Unit,
+    onNewSession: (String) -> Unit,
+) {
+    val memberSessions = state.sessions.filter {
+        state.project != null && it.projectId == state.project.id && !it.isChild
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -88,7 +103,7 @@ fun ProjectSessionsScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("project-sessions-back")) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.common_back),
@@ -97,7 +112,7 @@ fun ProjectSessionsScreen(
                 },
                 actions = {
                     state.project?.let { project ->
-                        IconButton(onClick = { onNewSession(project.id) }) {
+                        IconButton(onClick = { onNewSession(project.id) }, modifier = Modifier.testTag("project-sessions-new")) {
                             Icon(
                                 Icons.Default.Add,
                                 contentDescription = stringResource(R.string.projects_new_session),
@@ -112,30 +127,38 @@ fun ProjectSessionsScreen(
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             when {
-                state.loading && state.sessions.isEmpty() -> {
+                state.loading && memberSessions.isEmpty() -> {
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
-                state.sessions.isEmpty() -> {
+                state.error != null || state.project == null || memberSessions.isEmpty() -> {
                     Column(
                         modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = state.error ?: stringResource(R.string.projects_sessions_empty),
+                            text = state.error ?: stringResource(
+                                if (state.project == null) R.string.projects_unavailable else R.string.projects_sessions_empty,
+                            ),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = stringResource(R.string.projects_sessions_empty_hint),
+                            text = stringResource(
+                                when {
+                                    state.error != null -> R.string.projects_load_failed
+                                    state.project == null -> R.string.projects_unavailable_hint
+                                    else -> R.string.projects_sessions_empty_hint
+                                },
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
                 else -> {
-                    LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        items(state.sessions, key = { it.id }) { session ->
+                    LazyColumn(modifier = Modifier.fillMaxSize().testTag("project-sessions-list")) {
+                        items(memberSessions, key = { it.id }) { session ->
                             SessionRow(session) { onOpenSession(session.id) }
                         }
                     }
@@ -154,6 +177,7 @@ private fun SessionRow(session: ChatSessionEntity, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
+            .testTag("project-session-${session.id}")
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

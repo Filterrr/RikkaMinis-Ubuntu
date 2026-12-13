@@ -806,8 +806,9 @@ fun AppNavigation(
                 // removes the current chat from the stack (back → the stack
                 // root) and a double-fire just replaces one unpersisted
                 // draft with another instead of stacking two chats.
-                onNewChat = {
-                    navController.safeNavigate(Routes.chat(com.openminis.app.data.ComposerDraftStore.nextDraftId(context))) {
+                onNewChat = { projectId ->
+                    val draftId = com.openminis.app.data.ComposerDraftStore.nextDraftId(context)
+                    navController.safeNavigate(Routes.chat(draftId, projectId = projectId)) {
                         popUpTo(navController.graph.startDestinationId) { inclusive = true }
                         launchSingleTop = true
                     }
@@ -1676,9 +1677,11 @@ fun AppNavigation(
         ) { backStackEntry ->
             val context = androidx.compose.ui.platform.LocalContext.current
             val projectId = backStackEntry.arguments?.getString("projectId") ?: return@composable
-            val vm = remember(projectId) {
-                ProjectSessionsViewModel(context.applicationContext, projectId)
-            }
+            // 挂在这条导航记录上，退出项目页要取消 Room 订阅，不能 remember 一个活到进程死的 VM。
+            val vm: ProjectSessionsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                viewModelStoreOwner = backStackEntry,
+                factory = ProjectSessionsViewModel.factory(context.applicationContext, projectId),
+            )
             ProjectSessionsScreen(
                 viewModel = vm,
                 onBack = { navController.safePopBackStack() },
