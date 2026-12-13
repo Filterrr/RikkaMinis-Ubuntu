@@ -2459,4 +2459,38 @@
     <string name="mcp_dcr_no_pkce">این سرور مجوزدهی از PKCE (S256) که الزامی است پشتیبانی نمی‌کند.</string>
     <string name="mcp_dcr_bad_registration_endpoint">نشانی ثبت‌نام معتبر نیست.</string>
     <string name="mcp_dcr_registration_unreadable">پاسخ ثبت‌نام قابل خواندن نبود.</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">فقط هدرهای شناسه تغییر می‌کنند: User-Agent و در برخی کلاینت‌ها هدر امضای آنها (originator در Codex، Copilot-Integration-Id در Copilot و امسال آن). هدرهایی که معنای درخواست را تعیین می‌کنند — anthropic-version، anthropic-beta، content-type — هرگز دست خورده نمی‌شوند، بنابراین قالب پاسخ همان چیزی می‌ماند که Minis انتظار دارد.
+
+User-Agentی که در صفحهٔ جزئیات یک زیرساخت تنظیم شده همیشه بر این تنطیم سراسری اولویت دارد.
+
+ترافیک ورود (OAuth) هرگز استتار نمی‌شود: این User-Agent‌ها به توکن دسترسی مقیدند و تغییرشان توکن را دزدیده نشان می‌دهد.</string>
+    <string name="client_spoof_anthropic_footer">برای نقاط پایانی سازگار با Claude (/v1/messages).</string>
+    <string name="client_spoof_both_footer">کلاینت‌هایی که هر دو پروتکل Anthropic و OpenAI را پشتیبانی می‌کنند.</string>
+    <string name="client_spoof_custom_footer">فقط User-Agent جایگزین می‌شود؛ هیچ هدر شناسهٔ دیگری اضافه نمی‌شود.</string>
+    <string name="client_spoof_custom_name">User-Agent سفارشی</string>
+    <string name="client_spoof_custom_subtitle">متن دقیق User-Agent مورد نیاز خود را وارد کنید.</string>
+    <string name="client_spoof_custom_ua_empty">خالی — تا زمانی که چیزی وارد نکنید اثری ندارد.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">ذخیره</string>
+    <string name="client_spoof_custom_ua_save_hint">جدا از انتخاب بالا ذخیره می‌شود، پس با جابه‌جا کردن پروفایل‌ها متن شما حفظ می‌شود.</string>
+    <string name="client_spoof_enable">فعال‌کردن استتار کلاینت</string>
+    <string name="client_spoof_off_hint">کلید را روشن کنید و کلاینتی را که می‌خواهید از آن تقلید کنید انتخاب کنید.</string>
+    <string name="client_spoof_off_row_subtitle">درخواست‌ها User-Agent معمولی Minis را دارند.</string>
+    <string name="client_spoof_off_row_title">بدون استتار</string>
+    <string name="client_spoof_openai_footer">برای نقاط پایانی سازگار با OpenAI (/v1/chat/completions و /v1/responses).</string>
+    <string name="client_spoof_section_about">چگونه کار می‌کند</string>
+    <string name="client_spoof_section_anthropic">پروتکل Anthropic</string>
+    <string name="client_spoof_section_both">هر دو پروتکل</string>
+    <string name="client_spoof_section_custom">سفارشی</string>
+    <string name="client_spoof_section_openai">پروتکل OpenAI</string>
+    <string name="client_spoof_section_toggle">استتار</string>
+    <string name="client_spoof_state_off">خاموش — User-Agent خود Minis ارسال می‌شود</string>
+    <string name="client_spoof_state_on">استتار به عنوان %1$s</string>
+    <string name="client_spoof_title">استتار کلاینت</string>
+    <string name="client_spoof_toggle_footer">برخی دروازه‌های انتقال فقط درخواست‌هایی را می‌پذیرند که شبیه یک کلاینت برنامه‌نویسی رسمی باشند. استتار باعث می‌شود درخواست‌های Minis User-Agent و هدرهای شناسهٔ آن کلاینت را داشته باشند. کلید API و بدنهٔ درخواست شما تغییر نمی‌کند — فقط هویت کلاینت روی سیم عوض می‌شود.</string>
+    <string name="client_spoof_unverified_hint">مواردی که علامت هشدار دارند User-Agentی دارند که با کد منبع تأیید نشده است. این‌ها تقریبی‌اند — اگر دروازهٔ شما متن دقیقی می‌خواهد، از User-Agent سفارشی استفاده کنید.</string>
+    <string name="settings_client_spoof_subtitle">خودرا جای Codex / Claude Code و دیگران جا بزنید</string>
+    <string name="settings_client_spoof_title">استتار کلاینت</string>
+    <!-- [/T-client-spoof] -->
 </resources>

@@ -1962,4 +1962,38 @@
     <string name="mcp_signin_not_signed_in">Belum masuk</string>
     <string name="mcp_signin_sign_in">Masuk</string>
     <string name="mcp_signin_reset_confirm">Setel Ulang</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">Hanya header identitas yang diubah: User-Agent dan, pada beberapa klien, header tanda tangannya (originator pada Codex, Copilot-Integration-Id pada Copilot, dan seterusnya). Header yang menentukan makna permintaan — anthropic-version, anthropic-beta, content-type — tidak pernah disentuh, sehingga format respons tetap seperti yang diharapkan Minis.
+
+User-Agent yang diatur di halaman detail penyedia selalu menang atas pengaturan global ini.
+
+Lalu lintas masuk (OAuth) tidak pernah disamarkan: User-Agent tersebut terikat pada access token, dan mengubahnya membuat token tampak dicuri.</string>
+    <string name="client_spoof_anthropic_footer">Untuk endpoint yang kompatibel dengan Claude (/v1/messages).</string>
+    <string name="client_spoof_both_footer">Klien yang mendukung protokol Anthropic maupun OpenAI.</string>
+    <string name="client_spoof_custom_footer">Hanya User-Agent yang diganti; tidak ada header identitas tambahan yang ditambahkan.</string>
+    <string name="client_spoof_custom_name">User-Agent kustom</string>
+    <string name="client_spoof_custom_subtitle">Masukkan User-Agent persis yang Anda butuhkan.</string>
+    <string name="client_spoof_custom_ua_empty">Kosong — tidak berlaku sampai Anda mengisinya.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">Simpan</string>
+    <string name="client_spoof_custom_ua_save_hint">Disimpan terpisah dari pilihan di atas, jadi berganti profil tidak menghilangkan string Anda.</string>
+    <string name="client_spoof_enable">Aktifkan penyamaran klien</string>
+    <string name="client_spoof_off_hint">Nyalakan sakelar dan pilih klien yang ingin ditiru.</string>
+    <string name="client_spoof_off_row_subtitle">Permintaan membawa User-Agent normal Minis.</string>
+    <string name="client_spoof_off_row_title">Tanpa penyamaran</string>
+    <string name="client_spoof_openai_footer">Untuk endpoint yang kompatibel dengan OpenAI (/v1/chat/completions dan /v1/responses).</string>
+    <string name="client_spoof_section_about">Cara kerjanya</string>
+    <string name="client_spoof_section_anthropic">Protokol Anthropic</string>
+    <string name="client_spoof_section_both">Kedua protokol</string>
+    <string name="client_spoof_section_custom">Kustom</string>
+    <string name="client_spoof_section_openai">Protokol OpenAI</string>
+    <string name="client_spoof_section_toggle">Penyamaran</string>
+    <string name="client_spoof_state_off">Nonaktif — User-Agent milik Minis yang dikirim</string>
+    <string name="client_spoof_state_on">Menyamar sebagai %1$s</string>
+    <string name="client_spoof_title">Penyamaran Klien</string>
+    <string name="client_spoof_toggle_footer">Beberapa gateway relay hanya menerima permintaan yang tampak seperti klien coding resmi, dan menolak yang lain. Penyamaran membuat permintaan Minis membawa User-Agent dan header identitas klien tersebut. Kunci API dan isi permintaan Anda tidak berubah — hanya identitas klien di jaringan yang berubah.</string>
+    <string name="client_spoof_unverified_hint">Item yang ditandai tanda peringatan memiliki User-Agent yang tidak dapat diverifikasi terhadap kode sumber. Ini adalah perkiraan terbaik — jika gateway Anda menuntut string persis, gunakan User-Agent kustom.</string>
+    <string name="settings_client_spoof_subtitle">Menyamar sebagai Codex / Claude Code dan lainnya</string>
+    <string name="settings_client_spoof_title">Penyamaran Klien</string>
+    <!-- [/T-client-spoof] -->
 </resources>

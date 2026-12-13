@@ -2468,4 +2468,38 @@
     <string name="mcp_dcr_no_pkce">Questo server di autorizzazione non supporta PKCE (S256), che è obbligatorio.</string>
     <string name="mcp_dcr_bad_registration_endpoint">L\'endpoint di registrazione non è valido.</string>
     <string name="mcp_dcr_registration_unreadable">Impossibile leggere la risposta di registrazione.</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">Vengono modificati solo le intestazioni di identità: lo User-Agent e, per alcuni client, la loro intestazione di firma (originator per Codex, Copilot-Integration-Id per Copilot e così via). Le intestazioni che determinano il significato della richiesta — anthropic-version, anthropic-beta, content-type — non vengono mai toccate, così il formato della risposta resta quello atteso da Minis.
+
+Uno User-Agent impostato nella pagina di dettaglio di un provider ha sempre la precedenza su questa impostazione globale.
+
+Il traffico di accesso (OAuth) non viene mai travestito: quegli User-Agent sono legati al token di accesso e modificarli farebbe sembrare il token rubato.</string>
+    <string name="client_spoof_anthropic_footer">Per endpoint compatibili con Claude (/v1/messages).</string>
+    <string name="client_spoof_both_footer">Client che parlano sia il protocollo Anthropic sia quello OpenAI.</string>
+    <string name="client_spoof_custom_footer">Viene sostituito solo lo User-Agent; non vengono aggiunte altre intestazioni di identità.</string>
+    <string name="client_spoof_custom_name">User-Agent personalizzato</string>
+    <string name="client_spoof_custom_subtitle">Inserisci lo User-Agent esatto che ti serve.</string>
+    <string name="client_spoof_custom_ua_empty">Vuoto: non ha effetto finché non inserisci qualcosa.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">Salva</string>
+    <string name="client_spoof_custom_ua_save_hint">Viene salvato separatamente dalla selezione qui sopra, quindi cambiare profilo non perde la tua stringa.</string>
+    <string name="client_spoof_enable">Attiva il travestimento client</string>
+    <string name="client_spoof_off_hint">Attiva l'interruttore e scegli il client da imitare.</string>
+    <string name="client_spoof_off_row_subtitle">Le richieste portano il normale User-Agent di Minis.</string>
+    <string name="client_spoof_off_row_title">Nessun travestimento</string>
+    <string name="client_spoof_openai_footer">Per endpoint compatibili con OpenAI (/v1/chat/completions e /v1/responses).</string>
+    <string name="client_spoof_section_about">Come funziona</string>
+    <string name="client_spoof_section_anthropic">Protocollo Anthropic</string>
+    <string name="client_spoof_section_both">Entrambi i protocolli</string>
+    <string name="client_spoof_section_custom">Personalizzato</string>
+    <string name="client_spoof_section_openai">Protocollo OpenAI</string>
+    <string name="client_spoof_section_toggle">Travestimento</string>
+    <string name="client_spoof_state_off">Disattivato — viene inviato lo User-Agent di Minis</string>
+    <string name="client_spoof_state_on">Travestito da %1$s</string>
+    <string name="client_spoof_title">Travestimento client</string>
+    <string name="client_spoof_toggle_footer">Alcuni gateway di relay accettano solo richieste che sembrano provenire da un client di programmazione ufficiale e rifiutano tutto il resto. Il travestimento fa sì che le richieste di Minis portino lo User-Agent e le intestazioni di identità di quel client. La tua chiave API e il corpo della richiesta restano invariati: cambia solo l'identità del client sulla rete.</string>
+    <string name="client_spoof_unverified_hint">Le voci contrassegnate da un avviso hanno uno User-Agent che non è stato possibile verificare nel codice sorgente. Sono approssimazioni: se il tuo gateway richiede una stringa esatta, usa lo User-Agent personalizzato.</string>
+    <string name="settings_client_spoof_subtitle">Fingi di essere Codex / Claude Code e altri</string>
+    <string name="settings_client_spoof_title">Travestimento client</string>
+    <!-- [/T-client-spoof] -->
 </resources>

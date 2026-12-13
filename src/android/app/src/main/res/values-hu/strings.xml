@@ -2459,4 +2459,38 @@
     <string name="mcp_dcr_no_pkce">Ez az engedélyezési szerver nem támogatja a kötelező PKCE-t (S256).</string>
     <string name="mcp_dcr_bad_registration_endpoint">A regisztrációs végpont érvénytelen.</string>
     <string name="mcp_dcr_registration_unreadable">A regisztrációs válasz nem olvasható.</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">Csak az identitásfejlécek változnak: a User-Agent, és egyes klienseknél azok aláírásfejléce (originator a Codexnél, Copilot-Integration-Id a Copilotnál és így tovább). A kérés jelentését meghatározó fejlécek — anthropic-version, anthropic-beta, content-type — soha nem módosulnak, így a válasz formátuma az marad, amit a Minis vár.
+
+Az egyes szolgáltatók részletező oldalán beállított User-Agent mindig elsőbbséget élvez ezzel a globális beállítással szemben.
+
+A bejelentkezési (OAuth) forgalom soha nem álcázott: azok a User-Agentek a hozzáférési tokenhez kötődnek, és módosításuk ellopottnak tüntetné fel a tokent.</string>
+    <string name="client_spoof_anthropic_footer">A Claude-dal kompatibilis végpontokhoz (/v1/messages).</string>
+    <string name="client_spoof_both_footer">Olyan kliensek, amelyek az Anthropic és az OpenAI protokollt is ismerik.</string>
+    <string name="client_spoof_custom_footer">Csak a User-Agent cserélődik le; további identitásfejlécek nem kerülnek hozzáadásra.</string>
+    <string name="client_spoof_custom_name">Egyéni User-Agent</string>
+    <string name="client_spoof_custom_subtitle">Adja meg a szükséges pontos User-Agent karakterláncot.</string>
+    <string name="client_spoof_custom_ua_empty">Üres — nem lép életbe, amíg nem ír be valamit.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">Mentés</string>
+    <string name="client_spoof_custom_ua_save_hint">A fenti választástól külön tárolódik, így a profilok közti váltás nem veszíti el a karakterláncot.</string>
+    <string name="client_spoof_enable">Kliens-álcázás bekapcsolása</string>
+    <string name="client_spoof_off_hint">Kapcsolja be a kapcsolót, és válassza ki az utánozni kívánt klienst.</string>
+    <string name="client_spoof_off_row_subtitle">A kérések a Minis szokásos User-Agentjét hordozzák.</string>
+    <string name="client_spoof_off_row_title">Álcázás nélkül</string>
+    <string name="client_spoof_openai_footer">Az OpenAI-jal kompatibilis végpontokhoz (/v1/chat/completions és /v1/responses).</string>
+    <string name="client_spoof_section_about">Hogyan működik</string>
+    <string name="client_spoof_section_anthropic">Anthropic protokoll</string>
+    <string name="client_spoof_section_both">Mindkét protokoll</string>
+    <string name="client_spoof_section_custom">Egyéni</string>
+    <string name="client_spoof_section_openai">OpenAI protokoll</string>
+    <string name="client_spoof_section_toggle">Álcázás</string>
+    <string name="client_spoof_state_off">Kikapcsolva — a Minis saját User-Agentje kerül elküldésre</string>
+    <string name="client_spoof_state_on">Álcázva mint %1$s</string>
+    <string name="client_spoof_title">Kliens-álcázás</string>
+    <string name="client_spoof_toggle_footer">Egyes továbbító átjárók csak az olyan kéréseket fogadják el, amelyek hivatalos kódoló kliensnek tűnnek, minden mást elutasítanak. Az álcázás hatására a Minis kérései annak a kliensnek a User-Agentjét és identitásfejléceit hordozzák. A saját API-kulcsa és a kérés törzse változatlan marad — csak a kliens identitása változik a hálózaton.</string>
+    <string name="client_spoof_unverified_hint">A figyelmeztető jellel jelölt elemek User-Agentje nem volt ellenőrizhető a forráskód alapján. Ezek a legjobb közelítések — ha az átjárója pontos karakterláncot követel, használja az egyéni User-Agentet.</string>
+    <string name="settings_client_spoof_subtitle">Adja ki magát Codex / Claude Code és társai helyett</string>
+    <string name="settings_client_spoof_title">Kliens-álcázás</string>
+    <!-- [/T-client-spoof] -->
 </resources>

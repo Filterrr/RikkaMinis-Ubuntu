@@ -2477,4 +2477,38 @@
     <string name="mcp_dcr_no_pkce">Tento autorizační server nepodporuje PKCE (S256), které je vyžadováno.</string>
     <string name="mcp_dcr_bad_registration_endpoint">Registrační endpoint není platný.</string>
     <string name="mcp_dcr_registration_unreadable">Odpověď na registraci se nepodařilo přečíst.</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">Mění se pouze identifikační hlavičky: User-Agent a u některých klientů jejich podpisová hlavička (originator u Codexu, Copilot-Integration-Id u Copilota a podobně). Hlavičky, které určují význam požadavku — anthropic-version, anthropic-beta, content-type — se nikdy nemění, takže formát odpovědi zůstává ten, který Minis očekává.
+
+User-Agent nastavený u konkrétního poskytovatele na jeho stránce detailu má vždy přednost před tímto globálním nastavením.
+
+Přihlašovací (OAuth) provoz se nikdy nemaškuje: tyto User-Agenty jsou svázány s přístupovým tokenem a jejich změna by token vydávala za ukradený.</string>
+    <string name="client_spoof_anthropic_footer">Pro koncové body kompatibilní s Claude (/v1/messages).</string>
+    <string name="client_spoof_both_footer">Klienti, kteří umí protokol Anthropic i OpenAI.</string>
+    <string name="client_spoof_custom_footer">Nahrazuje se pouze User-Agent; žádné další identifikační hlavičky se nepřidávají.</string>
+    <string name="client_spoof_custom_name">Vlastní User-Agent</string>
+    <string name="client_spoof_custom_subtitle">Zadejte přesný řetězec User-Agent, který potřebujete.</string>
+    <string name="client_spoof_custom_ua_empty">Prázdné — neprojeví se, dokud něco nezadáte.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">Uložit</string>
+    <string name="client_spoof_custom_ua_save_hint">Ukládá se odděleně od volby výše, takže přepínání profilů váš řetězec zachová.</string>
+    <string name="client_spoof_enable">Zapnout maskování klienta</string>
+    <string name="client_spoof_off_hint">Zapněte přepínač a vyberte klienta, kterého chcete napodobit.</string>
+    <string name="client_spoof_off_row_subtitle">Požadavky nesou běžný User-Agent aplikace Minis.</string>
+    <string name="client_spoof_off_row_title">Bez maskování</string>
+    <string name="client_spoof_openai_footer">Pro koncové body kompatibilní s OpenAI (/v1/chat/completions a /v1/responses).</string>
+    <string name="client_spoof_section_about">Jak to funguje</string>
+    <string name="client_spoof_section_anthropic">Protokol Anthropic</string>
+    <string name="client_spoof_section_both">Oba protokoly</string>
+    <string name="client_spoof_section_custom">Vlastní</string>
+    <string name="client_spoof_section_openai">Protokol OpenAI</string>
+    <string name="client_spoof_section_toggle">Maskování</string>
+    <string name="client_spoof_state_off">Vypnuto — odesílá se vlastní User-Agent aplikace Minis</string>
+    <string name="client_spoof_state_on">Maskováno jako %1$s</string>
+    <string name="client_spoof_title">Maskování klienta</string>
+    <string name="client_spoof_toggle_footer">Některé brány přeposílání přijímají jen požadavky, které vypadají jako oficiální programovací klient, a vše ostatní odmítají. Maskování dodá požadavkům Minis User-Agent a identifikační hlavičky takového klienta. Váš vlastní API klíč ani tělo požadavku se nemění — mění se jen identita klienta na drátě.</string>
+    <string name="client_spoof_unverified_hint">Položky označené výstražnou ikonou mají User-Agent, který nešlo ověřit proti zdrojovému kódu. Jsou to nejlepší odhady — pokud vaše brána vyžaduje přesný řetězec, použijte Vlastní User-Agent.</string>
+    <string name="settings_client_spoof_subtitle">Tvařte se jako Codex / Claude Code a další</string>
+    <string name="settings_client_spoof_title">Maskování klienta</string>
+    <!-- [/T-client-spoof] -->
 </resources>

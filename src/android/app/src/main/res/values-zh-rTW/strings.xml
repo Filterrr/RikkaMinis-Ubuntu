@@ -1888,4 +1888,38 @@
 
     <string name="webdav_scope_all">全部類別</string>
     <string name="webdav_scope_count">已選 %1$d/%2$d 項</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">只改身分識別標頭：User-Agent，以及部分用戶端的特徵標頭（Codex 的 originator、Copilot 的 Copilot-Integration-Id 等）。決定請求語意的標頭 —— anthropic-version、anthropic-beta、content-type —— 一個都不動，所以回應格式還是 Minis 期望的那套。
+
+在某個 provider 詳細頁裡單獨設過 User-Agent 的，那個 provider 永遠用你設的，全域偽裝對它不生效。
+
+登入（OAuth）流量永不偽裝：那些 User-Agent 跟 access token 綁定，改了會讓 token 看起來是被盜的。</string>
+    <string name="client_spoof_anthropic_footer">用於 Claude 相容端點（/v1/messages）。</string>
+    <string name="client_spoof_both_footer">同時支援 Anthropic 和 OpenAI 兩種協定的用戶端。</string>
+    <string name="client_spoof_custom_footer">只取代 User-Agent，不加任何附加的身分識別標頭。</string>
+    <string name="client_spoof_custom_name">自訂 User-Agent</string>
+    <string name="client_spoof_custom_subtitle">填你需要的那串精確 User-Agent。</string>
+    <string name="client_spoof_custom_ua_empty">空 —— 填了才生效。</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">儲存</string>
+    <string name="client_spoof_custom_ua_save_hint">跟上面的選擇分開存，來回切檔位不會把你填的字串弄丟。</string>
+    <string name="client_spoof_enable">啟用用戶端偽裝</string>
+    <string name="client_spoof_off_hint">開啟開關，然後選擇要偽裝成的用戶端。</string>
+    <string name="client_spoof_off_row_subtitle">請求會帶上 Minis 正常的 User-Agent。</string>
+    <string name="client_spoof_off_row_title">未偽裝</string>
+    <string name="client_spoof_openai_footer">用於 OpenAI 相容端點（/v1/chat/completions 和 /v1/responses）。</string>
+    <string name="client_spoof_section_about">運作原理</string>
+    <string name="client_spoof_section_anthropic">Anthropic 協定</string>
+    <string name="client_spoof_section_both">雙協定</string>
+    <string name="client_spoof_section_custom">自訂</string>
+    <string name="client_spoof_section_openai">OpenAI 協定</string>
+    <string name="client_spoof_section_toggle">偽裝</string>
+    <string name="client_spoof_state_off">關閉 — 正在傳送 Minis 自己的 User-Agent</string>
+    <string name="client_spoof_state_on">已偽裝為 %1$s</string>
+    <string name="client_spoof_title">用戶端偽裝</string>
+    <string name="client_spoof_toggle_footer">部分中轉站只放行看起來像官方程式設計用戶端的請求，其餘一律拒絕。偽裝會讓 Minis 的請求帶上那個用戶端的 User-Agent 和身分識別標頭。你自己的 API 金鑰和請求內文都不變 —— 變的只是這條連線上的用戶端身分。</string>
+    <string name="client_spoof_unverified_hint">帶警告標記的檔位，其 User-Agent 沒能跟上游原始碼對上。這些只是盡力而為的前綴 —— 如果你的中轉站要的是精確字串，用「自訂 User-Agent」自己填。</string>
+    <string name="settings_client_spoof_subtitle">偽裝成 Codex / Claude Code 等程式設計用戶端</string>
+    <string name="settings_client_spoof_title">用戶端偽裝</string>
+    <!-- [/T-client-spoof] -->
 </resources>

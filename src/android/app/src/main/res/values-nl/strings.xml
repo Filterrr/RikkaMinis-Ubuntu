@@ -2459,4 +2459,38 @@
     <string name="mcp_dcr_no_pkce">Deze autorisatieserver ondersteunt geen PKCE (S256), wat vereist is.</string>
     <string name="mcp_dcr_bad_registration_endpoint">Het registratie-endpoint is ongeldig.</string>
     <string name="mcp_dcr_registration_unreadable">Het registratieantwoord kon niet worden gelezen.</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">Alleen identiteitsheaders worden gewijzigd: de User-Agent en bij sommige clients hun signatuurheader (originator bij Codex, Copilot-Integration-Id bij Copilot, enzovoort). Headers die de betekenis van het verzoek bepalen — anthropic-version, anthropic-beta, content-type — worden nooit aangeraakt, zodat het antwoordformaat blijft wat Minis verwacht.
+
+Een User-Agent die op de detailpagina van een provider is ingesteld, gaat altijd voor op deze globale instelling.
+
+Inlogverkeer (OAuth) wordt nooit vermomd: die User-Agents zijn aan het toegangstoken gebonden en ze wijzigen zou het token gestolen laten lijken.</string>
+    <string name="client_spoof_anthropic_footer">Voor Claude-compatibele endpoints (/v1/messages).</string>
+    <string name="client_spoof_both_footer">Clients die zowel het Anthropic- als het OpenAI-protocol spreken.</string>
+    <string name="client_spoof_custom_footer">Alleen de User-Agent wordt vervangen; er worden geen extra identiteitsheaders toegevoegd.</string>
+    <string name="client_spoof_custom_name">Aangepaste User-Agent</string>
+    <string name="client_spoof_custom_subtitle">Voer de exacte User-Agent in die je nodig hebt.</string>
+    <string name="client_spoof_custom_ua_empty">Leeg — heeft geen effect tot je iets invult.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">Opslaan</string>
+    <string name="client_spoof_custom_ua_save_hint">Wordt apart van de selectie hierboven opgeslagen, dus wisselen van profiel verliest je string niet.</string>
+    <string name="client_spoof_enable">Clientvermoming inschakelen</string>
+    <string name="client_spoof_off_hint">Zet de schakelaar aan en kies de client die je wilt nabootsen.</string>
+    <string name="client_spoof_off_row_subtitle">Verzoeken dragen de normale User-Agent van Minis.</string>
+    <string name="client_spoof_off_row_title">Niet vermomd</string>
+    <string name="client_spoof_openai_footer">Voor OpenAI-compatibele endpoints (/v1/chat/completions en /v1/responses).</string>
+    <string name="client_spoof_section_about">Hoe het werkt</string>
+    <string name="client_spoof_section_anthropic">Anthropic-protocol</string>
+    <string name="client_spoof_section_both">Beide protocollen</string>
+    <string name="client_spoof_section_custom">Aangepast</string>
+    <string name="client_spoof_section_openai">OpenAI-protocol</string>
+    <string name="client_spoof_section_toggle">Vermomming</string>
+    <string name="client_spoof_state_off">Uit — de eigen User-Agent van Minis wordt verzonden</string>
+    <string name="client_spoof_state_on">Vermomd als %1$s</string>
+    <string name="client_spoof_title">Clientvermoming</string>
+    <string name="client_spoof_toggle_footer">Sommige relay-gateways accepteren alleen verzoeken die op een officiële codeerclient lijken en weigeren al het andere. Vermomming zorgt dat de verzoeken van Minis de User-Agent en identiteitsheaders van die client meedragen. Je eigen API-sleutel en de aanvraagbody blijven ongewijzigd — alleen de clientidentiteit op de lijn verandert.</string>
+    <string name="client_spoof_unverified_hint">Items met een waarschuwingssymbool hebben een User-Agent die niet tegen de broncode geverifieerd kon worden. Het zijn beste schattingen — als je gateway een exacte string eist, gebruik dan de aangepaste User-Agent.</string>
+    <string name="settings_client_spoof_subtitle">Doe je voor als Codex / Claude Code en anderen</string>
+    <string name="settings_client_spoof_title">Clientvermoming</string>
+    <!-- [/T-client-spoof] -->
 </resources>

@@ -1957,4 +1957,38 @@
     <string name="mcp_signin_not_signed_in">Oturum açılmadı</string>
     <string name="mcp_signin_sign_in">Oturum Aç</string>
     <string name="mcp_signin_reset_confirm">Sıfırla</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">Yalnızca kimlik başlıkları değiştirilir: User-Agent ve bazı istemcilerde imza başlıkları (Codex'te originator, Copilot'ta Copilot-Integration-Id ve benzerleri). İsteğin anlamını belirleyen başlıklar — anthropic-version, anthropic-beta, content-type — asla değiştirilmez, böylece yanıt biçimi Minis'in beklediği biçimde kalır.
+
+Bir sağlayıcının ayrıntı sayfasında ayarlanan User-Agent her zaman bu genel ayardan önce gelir.
+
+Oturum açma (OAuth) trafiği asla gizlenmez: bu User-Agent'lar erişim belirtecine bağlıdır ve değiştirilmeleri belirteci çalınmış gibi gösterir.</string>
+    <string name="client_spoof_anthropic_footer">Claude uyumlu uç noktalar için (/v1/messages).</string>
+    <string name="client_spoof_both_footer">Hem Anthropic hem de OpenAI protokolünü konuşan istemciler.</string>
+    <string name="client_spoof_custom_footer">Yalnızca User-Agent değiştirilir; ek kimlik başlığı eklenmez.</string>
+    <string name="client_spoof_custom_name">Özel User-Agent</string>
+    <string name="client_spoof_custom_subtitle">İhtiyacınız olan User-Agent dizesini tam olarak girin.</string>
+    <string name="client_spoof_custom_ua_empty">Boş — bir şey girene kadar etkili olmaz.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">Kaydet</string>
+    <string name="client_spoof_custom_ua_save_hint">Yukarıdaki seçimden ayrı kaydedilir; profiller arasında geçiş yapmak dizenizi kaybetmez.</string>
+    <string name="client_spoof_enable">İstemci kılığını etkinleştir</string>
+    <string name="client_spoof_off_hint">Anahtarı açın ve taklit etmek istediğiniz istemciyi seçin.</string>
+    <string name="client_spoof_off_row_subtitle">İstekler Minis'in normal User-Agent'ını taşır.</string>
+    <string name="client_spoof_off_row_title">Kılık yok</string>
+    <string name="client_spoof_openai_footer">OpenAI uyumlu uç noktalar için (/v1/chat/completions ve /v1/responses).</string>
+    <string name="client_spoof_section_about">Nasıl çalışır</string>
+    <string name="client_spoof_section_anthropic">Anthropic protokolü</string>
+    <string name="client_spoof_section_both">Her iki protokol</string>
+    <string name="client_spoof_section_custom">Özel</string>
+    <string name="client_spoof_section_openai">OpenAI protokolü</string>
+    <string name="client_spoof_section_toggle">Kılık</string>
+    <string name="client_spoof_state_off">Kapalı — Minis'in kendi User-Agent'ı gönderiliyor</string>
+    <string name="client_spoof_state_on">%1$s olarak gizleniyor</string>
+    <string name="client_spoof_title">İstemci Kılığı</string>
+    <string name="client_spoof_toggle_footer">Bazı aktarma ağ geçitleri yalnızca resmi bir kodlama istemcisi gibi görünen istekleri kabul eder, geri kalanını reddeder. Kılık, Minis'in isteklerine o istemcinin User-Agent'ını ve kimlik başlıklarını ekler. Kendi API anahtarınız ve istek gövdesi değişmez — hatta değişen yalnızca istemci kimliğidir.</string>
+    <string name="client_spoof_unverified_hint">Uyarı işareti taşıyan öğelerin User-Agent'ı kaynak koda karşı doğrulanamadı. Bunlar en iyi tahminlerdir — ağ geçidiniz tam bir dize istiyorsa özel User-Agent'ı kullanın.</string>
+    <string name="settings_client_spoof_subtitle">Codex / Claude Code ve diğerleri gibi görünün</string>
+    <string name="settings_client_spoof_title">İstemci Kılığı</string>
+    <!-- [/T-client-spoof] -->
 </resources>

@@ -1337,4 +1337,38 @@
     <string name="provider_credential_label_placeholder">Name (optional)</string>
     <string name="provider_credential_note_placeholder">Notiz (optional)</string>
     <string name="provider_credential_replace_placeholder">Neuen Schlüssel zum Ersetzen einfügen</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">Geändert werden nur Identitäts-Header: der User-Agent und bei manchen Clients deren Signatur-Header (originator bei Codex, Copilot-Integration-Id bei Copilot und so weiter). Header, die die Bedeutung der Anfrage bestimmen — anthropic-version, anthropic-beta, content-type — werden nie angefasst, damit das Antwortformat das bleibt, das Minis erwartet.
+
+Ein im Detailbereich eines Anbieters gesetzter User-Agent hat immer Vorrang vor dieser globalen Einstellung.
+
+Anmeldeverkehr (OAuth) wird nie getarnt: Diese User-Agents sind an das Zugriffstoken gebunden, und eine Änderung ließe das Token gestohlen wirken.</string>
+    <string name="client_spoof_anthropic_footer">Für Claude-kompatible Endpunkte (/v1/messages).</string>
+    <string name="client_spoof_both_footer">Clients, die sowohl Anthropic- als auch OpenAI-Protokoll sprechen.</string>
+    <string name="client_spoof_custom_footer">Nur der User-Agent wird ersetzt; es werden keine weiteren Identitäts-Header hinzugefügt.</string>
+    <string name="client_spoof_custom_name">Benutzerdefinierter User-Agent</string>
+    <string name="client_spoof_custom_subtitle">Geben Sie den exakten User-Agent-String ein, den Sie benötigen.</string>
+    <string name="client_spoof_custom_ua_empty">Leer — wirkt erst, wenn Sie etwas eingeben.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">Speichern</string>
+    <string name="client_spoof_custom_ua_save_hint">Wird getrennt von der Auswahl oben gespeichert, sodass Ihr String beim Hin- und Herschalten zwischen Profilen erhalten bleibt.</string>
+    <string name="client_spoof_enable">Client-Tarnung aktivieren</string>
+    <string name="client_spoof_off_hint">Schalten Sie den Schalter ein und wählen Sie den Client, der nachgeahmt werden soll.</string>
+    <string name="client_spoof_off_row_subtitle">Anfragen tragen den normalen User-Agent von Minis.</string>
+    <string name="client_spoof_off_row_title">Nicht getarnt</string>
+    <string name="client_spoof_openai_footer">Für OpenAI-kompatible Endpunkte (/v1/chat/completions und /v1/responses).</string>
+    <string name="client_spoof_section_about">So funktioniert es</string>
+    <string name="client_spoof_section_anthropic">Anthropic-Protokoll</string>
+    <string name="client_spoof_section_both">Beide Protokolle</string>
+    <string name="client_spoof_section_custom">Benutzerdefiniert</string>
+    <string name="client_spoof_section_openai">OpenAI-Protokoll</string>
+    <string name="client_spoof_section_toggle">Tarnung</string>
+    <string name="client_spoof_state_off">Aus — es wird der eigene User-Agent von Minis gesendet</string>
+    <string name="client_spoof_state_on">Getarnt als %1$s</string>
+    <string name="client_spoof_title">Client-Tarnung</string>
+    <string name="client_spoof_toggle_footer">Manche Relay-Gateways akzeptieren nur Anfragen, die wie ein offizieller Coding-Client aussehen, und lehnen alles andere ab. Die Tarnung versieht die Anfragen von Minis mit dem User-Agent und den Identitäts-Headern eines solchen Clients. Ihr eigener API-Schlüssel und der Anfragetext bleiben unverändert — nur die Client-Identität auf der Leitung ändert sich.</string>
+    <string name="client_spoof_unverified_hint">Einträge mit Warnsymbol haben einen User-Agent, der nicht gegen den Quellcode verifiziert werden konnte. Es sind bestmögliche Näherungen — wenn Ihr Gateway eine exakte Zeichenfolge verlangt, nutzen Sie den benutzerdefinierten User-Agent.</string>
+    <string name="settings_client_spoof_subtitle">Als Codex / Claude Code und andere ausgeben</string>
+    <string name="settings_client_spoof_title">Client-Tarnung</string>
+    <!-- [/T-client-spoof] -->
 </resources>
