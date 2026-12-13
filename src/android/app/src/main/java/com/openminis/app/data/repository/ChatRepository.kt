@@ -114,6 +114,7 @@ class ChatRepository(
          * 按它选模型 —— 那条路径早就存在，只是一直没人喂数据。
          */
         modelBinding: String? = null,
+        composerDraft: String? = null,
     ): ChatSessionEntity {
         val now = System.currentTimeMillis()
         // [fix-audit-p0-1] Thinking override folds INTO the row at insert
@@ -135,12 +136,18 @@ class ChatRepository(
             parentToolUseId = parentToolUseId,
             projectId = projectId,
             modelBinding = modelBinding,
+            composerDraft = composerDraft,
         )
         dao.insertSession(session)
         return session
     }
 
     suspend fun getSession(id: String): ChatSessionEntity? = dao.getSession(id)
+
+    suspend fun updateComposerDraft(id: String, text: String) = dao.updateComposerDraft(id, text)
+
+    suspend fun deleteEmptySessionWithoutDraft(id: String): Boolean =
+        dao.deleteEmptySessionWithoutDraft(id) > 0
 
     /** All persisted token_usage JSON strings for a session (one per LLM call). */
     suspend fun sessionTokenUsages(sessionId: String): List<String> = dao.tokenUsages(sessionId)

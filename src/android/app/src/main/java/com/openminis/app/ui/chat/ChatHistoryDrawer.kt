@@ -202,7 +202,11 @@ fun ChatHistoryDrawer(
     val messageCounts by remember(chatRepository) { chatRepository.observeMessageCountsPerSession() }
         .collectAsState(initial = emptyMap())
     val visibleSessions = remember(sessions, messageCounts) {
-        sessions.filter { it.pinnedAt != null || (messageCounts[it.id] ?: 0) > 0 }
+        sessions.filter {
+            com.openminis.app.data.SessionComposerDraft.isVisible(
+                it.pinnedAt != null, messageCounts[it.id] ?: 0, it.composerDraft,
+            )
+        }
     }
     LaunchedEffect(searchExpanded, searchQuery, sessions, messageCounts) {
         val q = searchQuery.trim()

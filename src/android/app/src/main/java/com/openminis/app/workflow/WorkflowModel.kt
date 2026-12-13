@@ -192,8 +192,15 @@ object WorkflowModel {
                 // 人工节点要求"前面所有步骤都过了"才轮得到它等用户。
                 return Advance.WaitUser(index, step)
             }
-            if (outcome == null) {
+            if (outcome == null ||
+                (outcome.execution == RunState.PENDING || outcome.execution == RunState.READY) &&
+                outcome.acceptance == AcceptanceState.NOT_RUN
+            ) {
                 return Advance.Next(index, step)
+            }
+            // 运行中/验收中不能跳过，即使该步骤是可选项。
+            if (outcome.execution == RunState.RUNNING || outcome.execution == RunState.WAITING_USER) {
+                return Advance.Blocked("step ${step.id} is still running", step.id)
             }
             if (outcome.execution != RunState.SUCCEEDED) {
                 if (step.required) {

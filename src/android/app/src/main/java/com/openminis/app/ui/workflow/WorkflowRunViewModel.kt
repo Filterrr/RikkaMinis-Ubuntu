@@ -264,21 +264,37 @@ class WorkflowRunViewModel(
                         _state.value = _state.value.copy(loading = false, error = "运行记录不存在")
                         return@fold
                     }
-                    val (run, definition, rows) = payload
+                    val (loadedRun, definition, rows) = payload
+                    var run = loadedRun
                     val outcomes = rows.map {
                         WorkflowModel.StepOutcome(it.step.id, it.execution, it.acceptance)
                     }
                     val approved = rows.filter { it.step.manual && it.execution == WorkflowModel.RunState.SUCCEEDED }
                         .map { it.step.id }
                         .toSet()
+                    val next = definition?.let { WorkflowModel.advance(it, outcomes, approved) }
+                    // 最后一步（含人工确认）结束后没有“下一步”按钮，必须在这里收尾。
+                    if (next == WorkflowModel.Advance.Done &&
+                        !WorkflowModel.RunState.fromWire(run.state).isTerminal
+                    ) {
+                        val now = System.currentTimeMillis()
+                        withContext(Dispatchers.IO) {
+                            db.workflowDao().updateRun(
+                                runId, WorkflowModel.RunState.SUCCEEDED.wire, run.acceptanceState,
+                                run.startedAt ?: now, now, null,
+                            )
+                        }
+                        run = run.copy(state = WorkflowModel.RunState.SUCCEEDED.wire,
+                            startedAt = run.startedAt ?: now, finishedAt = now, lastError = null)
+                    }
                     _state.value = _state.value.copy(
                         loading = false,
                         run = run,
                         steps = rows,
-                        // 定义已经在 load() 里取过一份，这里不再二次查库。
-                        next = definition?.let {
-                            WorkflowModel.advance(it, outcomes, approved)
-                        },
+                        next = if (WorkflowModel.RunState.fromWire(run.state).isTerminal &&
+                            next != WorkflowModel.Advance.Done
+                        ) WorkflowModel.Advance.Blocked(run.lastError ?: "这次运行已经结束（${run.state}）", null)
+                        else next,
                     )
                 },
                 onFailure = {
@@ -381,7 +397,7 @@ class WorkflowRunViewModel(
      */
     fun advanceOneStep() {
         val run = _state.value.run ?: return
-        if (_state.value.busy) return
+        if (_state.value.busy || _state.value.loading) return
         // [P4-workflow-fix] 终态 run 不许再推进。没有这道门，一次 FAILED 之后
         // 再点一次就会拿旧的 acceptance 行重新算，把已经失败的 run 续下去。
         val state = WorkflowModel.RunState.fromWire(run.state)
@@ -398,8 +414,8 @@ class WorkflowRunViewModel(
             )
             return
         }
+        _state.value = _state.value.copy(busy = true, error = null, message = null)
         viewModelScope.launch {
-            _state.value = _state.value.copy(busy = true, error = null, message = null)
             // 读定义是 suspend（DAO）；所以整套决策都在协程里做。
             val definition = runDefinition()
             if (definition == null) {
@@ -599,9 +615,9 @@ class WorkflowRunViewModel(
                     ),
                 )
             }
-            val blocked = result.execution != WorkflowModel.RunState.SUCCEEDED ||
-                (step.required && (result.acceptance == WorkflowModel.AcceptanceState.FAIL ||
-                    result.acceptance == WorkflowModel.AcceptanceState.ERROR))
+            val blocked = step.required && (result.execution != WorkflowModel.RunState.SUCCEEDED ||
+                result.acceptance == WorkflowModel.AcceptanceState.FAIL ||
+                result.acceptance == WorkflowModel.AcceptanceState.ERROR)
             _state.value = _state.value.copy(busy = false)
             if (blocked) {
                 finishRun(
@@ -650,6 +666,9 @@ class WorkflowRunViewModel(
     }
 
     fun approveManual(stepId: String) {
+        if (_state.value.busy || _state.value.loading) return
+        val run = _state.value.run ?: return
+        if (WorkflowModel.RunState.fromWire(run.state).isTerminal) return
         // [P4-workflow-fix] 只有"真的是人工节点、且当前轮到它等用户"才能放行。
         // 原来无条件插一条 SUCCEEDED 的 MANUAL attempt：任何步骤都能被这样
         // 跳过，被跳过的那步没有验收行 → NOT_RUN → 下游照跑。
@@ -671,8 +690,8 @@ class WorkflowRunViewModel(
             _state.value = _state.value.copy(error = "当前等待的是 ${waiting.step.id}，不是 $stepId")
             return
         }
+        _state.value = _state.value.copy(busy = true, error = null, message = null)
         viewModelScope.launch {
-            _state.value = _state.value.copy(busy = true, error = null, message = null)
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     val dao = db.workflowDao()

@@ -113,6 +113,8 @@ import com.openminis.app.service.SessionConcurrencyManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -721,6 +723,7 @@ class ChatViewModel(
      * lastTrueCaretEnd.
      */
     fun setInputText(value: String, caretOverride: Int? = null) {
+        composerRevision++
         _inputText.value = value
         if (caretOverride != null) _pendingCaret.value = caretOverride
         syncComposerDraft(value)
@@ -733,7 +736,23 @@ class ChatViewModel(
      * the empty-session residue bug), so the store is its only durable copy.
      * Blanking the composer (manual clear or send) frees the draft slot.
      */
+    private var composerRevision = 0L
+    private var sessionComposerDraftEnabled = false
+    private var composerWriteJob: Deferred<Unit>? = null
+    private var newSessionJob: Job? = null
+
     private fun syncComposerDraft(value: String) {
+        if (sessionComposerDraftEnabled && realSessionId.isNotEmpty()) {
+            // Serialize writes: an older Room update must never beat a newer edit/clear.
+            val previous = composerWriteJob
+            val sid = realSessionId
+            composerWriteJob = viewModelScope.async {
+                // A later edit can retry after a failed older write.
+                runCatching { previous?.await() }
+                chatRepository.updateComposerDraft(sid, value)
+            }
+            return
+        }
         // Only the plain, still-unsent draft owns the persistent slot:
         //  - isDraft: real sessions keep the in-memory composer behavior.
         //  - realSessionId empty: after the first send this route is an alias
@@ -4744,17 +4763,6 @@ class ChatViewModel(
     }
 
     /**
-     * [promote-draft-on-new-chat] If the user is on a draft with unsent text
-     * and taps "New Chat", promote the current draft to a real session so the
-     * typed text isn't silently lost. The slot is freed synchronously so the
-     * next `ComposerDraftStore.nextDraftId` returns a fresh id for the new
-     * draft; the DB row + title write happens asynchronously in viewModelScope
-     * (local DB, ~50ms — no need to block the UI).
-     *
-     * Returns true when promotion was triggered — the caller should let
-     * onNewChat proceed (the slot is already freed either way).
-     */
-    /**
      * [feat/main-agent-plan-mode] The explicit "leave this chat, start a new
      * one" boundary.
      *
@@ -4772,35 +4780,50 @@ class ChatViewModel(
      * unlocked" true regardless of which entry point fired (drawer,
      * toolbar, context-exhausted dialog) and regardless of VM reuse.
      */
-    fun beginNewSessionFromThisChat() {
+    fun beginNewSessionFromThisChat(onReady: () -> Unit) {
+        if (newSessionJob?.isActive == true) return
         _planMode.value = false
-        promoteDraftIfNeeded()
+        newSessionJob = viewModelScope.launch {
+            try {
+                promoteDraftIfNeeded()
+                if (sessionComposerDraftEnabled && realSessionId.isNotEmpty()) {
+                    syncComposerDraft(_inputText.value)
+                    composerWriteJob?.await()
+                    com.openminis.app.data.ComposerDraftStore.clearDraft(context, sessionId)
+                }
+                onReady()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                // Keep this route and its composer intact when the save fails.
+                _error.value = e.message ?: "Unable to save draft"
+            }
+        }
     }
 
-    fun promoteDraftIfNeeded(): Boolean {
+    /** Commit the complete unsent body before releasing the new-chat slot or navigating. */
+    suspend fun promoteDraftIfNeeded(): Boolean {
         if (!isDraft || realSessionId.isNotEmpty()) return false
         val text = _inputText.value
         if (text.isBlank()) return false
 
-        // Free the draft slot synchronously — the text is captured in `text`,
-        // and nextDraftId must return a fresh ID before the navigation fires.
-        _inputText.value = ""
+        // Opt in before ensureSession: once its insert succeeds, even a later
+        // resource migration failure must leave this draft recoverable on retry.
+        sessionComposerDraftEnabled = true
+        val sid = ensureSession(composerDraft = text)
+        // Input may have changed while Room was inserting. Queue that revision too.
+        syncComposerDraft(_inputText.value)
+        composerWriteJob?.await()
+        val title = text.take(50).trim()
+        chatRepository.updateSessionTitleAndCategory(sid, title, null)
+        _sessionTitle.value = title
         com.openminis.app.data.ComposerDraftStore.clearDraft(context, sessionId)
-
-        // Create a real session row + set its title asynchronously.
-        viewModelScope.launch {
-            val sid = ensureSession()
-            if (sid.isNotEmpty()) {
-                val title = text.take(50).trim()
-                chatRepository.updateSessionTitleAndCategory(sid, title, null)
-                _sessionTitle.value = title
-            }
-        }
+        // Keep the live VM's composer: history re-entry can reuse this very instance.
         return true
     }
 
     /** Ensure the session exists in the database. Called before first message. */
-    private suspend fun ensureSession(): String {
+    private suspend fun ensureSession(composerDraft: String? = null): String {
         if (realSessionId.isNotEmpty()) return realSessionId
         val modelId = currentModel?.id ?: providerRepository.allVisibleEntries().firstOrNull()?.model?.id ?: "unknown"
         // [T-memory-global-toggle-settings-ui-android] Snapshot the
@@ -4820,6 +4843,7 @@ class ChatViewModel(
             // override: fold it into the insert so flipping /thinking on a
             // draft no longer needs a pre-materialising write of its own.
             thinkingLevel = _thinkingLevel.value.name,
+            composerDraft = composerDraft,
         )
         realSessionId = session.id
         // Move our cached VM from the draft key ("__new__...") to the real
@@ -5013,7 +5037,18 @@ class ChatViewModel(
             }
 
             // Existing session: load from DB
+            val restoreComposerRevision = 0L
             val session = chatRepository.getSession(sessionId) ?: return@launch
+            // Only promoted drafts opt into per-session composer persistence.
+            // Restore once so reloadSessionFromDb cannot overwrite ongoing typing.
+            if (!sessionComposerDraftEnabled && session.composerDraft != null) {
+                sessionComposerDraftEnabled = true
+                if (composerRevision == restoreComposerRevision) {
+                    _inputText.value = session.composerDraft
+                } else {
+                    syncComposerDraft(_inputText.value)
+                }
+            }
             _sessionTitle.value = session.title ?: "New Chat"
             _sessionCategory.value = session.category
             _memoryEnabled.value = session.memoryEnabled != 0
@@ -7532,6 +7567,10 @@ class ChatViewModel(
             // appended AFTER the compacted range. The outgoing request then
             // sees: summary + recent tail + the new user message.
             awaitAutoCompactIfNeeded()
+            // The UI clears the composer through setInputText before sending.
+            // Finish that promoted-draft write before committing the user turn,
+            // so a process restart after send cannot resurrect the old draft.
+            composerWriteJob?.await()
             // Ensure session exists in DB (creates on first message for draft sessions)
             val activeSessionId = ensureSession()
 
@@ -14267,7 +14306,9 @@ class ChatViewModel(
                 )
                 // Row-only: an empty session's dir may hold user files uploaded
                 // before ever sending — never destroy those on an auto-sweep.
-                chatRepository.deleteSessionRowOnly(sid)
+                composerWriteJob?.await()
+                // Atomic SQL guard protects against a concurrent draft save or first send.
+                if (!chatRepository.deleteEmptySessionWithoutDraft(sid)) return@launch
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                     ChatViewModelStore.release(sid)
                 }

@@ -64,6 +64,8 @@ class EditCanvasViewModel(
          */
         val proposal: Proposal? = null,
         val proposing: Boolean = false,
+        /** 正文每次变化都递增；改回相同文字也不能复用旧模型响应。 */
+        val revision: Long = 0,
     )
 
     /** 一次局部改写的候选：替换 [range] 为 [replacement]。 */
@@ -73,17 +75,21 @@ class EditCanvasViewModel(
         val instruction: String,
         /** 应用后会变成什么样 —— 直接给用户看，不用自己脑补。 */
         val preview: String,
+        val original: String,
+        val revision: Long,
     )
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
+    private var rewriteRequest = 0L
 
     private val db by lazy { AppDatabase.getInstance(context.applicationContext) }
+    private val blobs by lazy { ArtifactBlobStore(ArtifactRecorder.blobRoot(context.applicationContext)) }
     private val center by lazy {
         ArtifactCenter(
             context = context.applicationContext,
             dao = db.artifactDao(),
-            blobs = ArtifactBlobStore(ArtifactRecorder.blobRoot(context.applicationContext)),
+            blobs = blobs,
         )
     }
 
@@ -92,16 +98,17 @@ class EditCanvasViewModel(
     }
 
     fun load() {
+        if (_state.value.saving || _state.value.loading && _state.value.artifact != null) return
+        rewriteRequest++
         viewModelScope.launch {
-            _state.value = _state.value.copy(loading = true, error = null)
+            _state.value = _state.value.copy(loading = true, error = null, proposal = null, proposing = false)
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     // [P0-artifacts-fix] 必须按 (session, id) 取：成果 id 不能跨会话寻址。
                     val artifact = db.artifactDao()
                         .getArtifactInSession(sessionId, artifactId)
                         ?: return@withContext null
-                    val root = center.workspaceRoot(sessionId)
-                    val file = ArtifactPathPolicy.resolveWithin(root, artifact.relPath)
+                    val file = center.resolveFile(sessionId, artifact)
                         ?: return@withContext null
                     val bytes = if (file.isFile) file.readBytes() else ByteArray(0)
                     val sha = ArtifactTreeScan.hashOf(file)
@@ -151,6 +158,7 @@ class EditCanvasViewModel(
                         text = draft.text,
                         original = draft.text,
                         dirty = false,
+                        revision = _state.value.revision + 1,
                     )
                 },
                 onFailure = {
@@ -196,9 +204,16 @@ class EditCanvasViewModel(
             _state.value = current.copy(error = "先在正文里选中要改的那一段")
             return
         }
+        if (current.loading) return
+        showReplacement(replacement, instruction, range, current.revision)
+    }
+
+    private fun showReplacement(replacement: String, instruction: String, range: IntRange, revision: Long) {
+        val current = _state.value
+        if (current.loading || current.revision != revision) return
         val trimmed = replacement.trim()
         if (trimmed.isEmpty()) {
-            _state.value = current.copy(error = "模型没有返回可用内容")
+            _state.value = current.copy(proposing = false, error = "模型没有返回可用内容")
             return
         }
         val applied = EditDraftPolicy.applySelection(
@@ -208,7 +223,7 @@ class EditCanvasViewModel(
             replacement = trimmed,
         )
         if (applied == null) {
-            _state.value = current.copy(error = "选区越界，已放弃这次改写")
+            _state.value = current.copy(proposing = false, error = "选区越界，已放弃这次改写")
             return
         }
         _state.value = current.copy(
@@ -219,6 +234,8 @@ class EditCanvasViewModel(
                 replacement = trimmed,
                 instruction = instruction,
                 preview = applied,
+                original = current.text.substring(range.first, range.last + 1),
+                revision = revision,
             ),
         )
     }
@@ -227,6 +244,10 @@ class EditCanvasViewModel(
     fun acceptProposal() {
         val current = _state.value
         val proposal = current.proposal ?: return
+        if (current.loading || proposal.revision != current.revision) {
+            _state.value = current.copy(proposal = null, error = "正文已变化，请重新请求改写")
+            return
+        }
         val applied = EditDraftPolicy.applySelection(
             text = current.text,
             start = proposal.range.first,
@@ -242,6 +263,7 @@ class EditCanvasViewModel(
             dirty = applied != current.original,
             proposal = null,
             selection = null,
+            revision = current.revision + 1,
             message = "已应用局部改写（还没保存）",
         )
     }
@@ -256,9 +278,14 @@ class EditCanvasViewModel(
      */
     fun requestRewrite(instruction: String) {
         val current = _state.value
+        if (current.loading || current.proposing) return
         val range = current.selection
         if (range == null) {
             _state.value = current.copy(error = "先在正文里选中要改的那一段")
+            return
+        }
+        if (EditDraftPolicy.selectionRange(current.text, range.first, range.last + 1) == null) {
+            _state.value = current.copy(selection = null, error = "选区越界，请重新选择")
             return
         }
         val selected = current.text.substring(range.first, range.last + 1)
@@ -266,8 +293,9 @@ class EditCanvasViewModel(
             _state.value = current.copy(error = "选中的内容是空的")
             return
         }
+        val request = ++rewriteRequest
+        _state.value = current.copy(proposing = true, proposal = null, error = null, message = null)
         viewModelScope.launch {
-            _state.value = _state.value.copy(proposing = true, error = null, message = null)
             val result = try {
                 withContext(Dispatchers.IO) { callModelForRewrite(selected, instruction) }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -275,11 +303,12 @@ class EditCanvasViewModel(
             } catch (e: Exception) {
                 null to (e.message ?: "调用模型失败")
             }
+            if (request != rewriteRequest || _state.value.revision != current.revision) return@launch
             val (replacement, error) = result
             if (replacement == null) {
                 _state.value = _state.value.copy(proposing = false, error = error)
             } else {
-                proposeReplacement(replacement, instruction)
+                showReplacement(replacement, instruction, range, current.revision)
             }
         }
     }
@@ -335,25 +364,36 @@ class EditCanvasViewModel(
 
     /** 放弃候选，正文一个字不动。 */
     fun dismissProposal() {
-        _state.value = _state.value.copy(proposal = null)
+        rewriteRequest++
+        _state.value = _state.value.copy(proposal = null, proposing = false)
     }
 
     fun updateText(value: String) {
         val current = _state.value
-        _state.value = current.copy(text = value, dirty = value != current.original)
+        if (current.loading || value == current.text) return
+        rewriteRequest++
+        _state.value = current.copy(
+            text = value,
+            dirty = value != current.original,
+            revision = current.revision + 1,
+            selection = null,
+            proposal = null,
+            proposing = false,
+        )
     }
 
     fun save() {
         val current = _state.value
+        if (current.loading || current.saving) return
         val artifact = current.artifact ?: return
         if (!current.dirty) {
             _state.value = current.copy(message = "没有改动")
             return
         }
+        _state.value = current.copy(saving = true, error = null, message = null)
         viewModelScope.launch {
-            _state.value = _state.value.copy(saving = true, error = null, message = null)
             // [P4-workflow-fix] 结果必须区分三种，不能用"error 为 null"来猜：
-            //  - Saved     真的写进磁盘了 → 可以 reload 换新 base
+            //  - Saved     更新已落盘底稿；保存期间的新输入仍留在编辑器
             //  - Refused   策略拒绝/冲突（草稿要留着）→ 绝不能 reload
             //  - Failed    异常 → 报错，草稿留着
             val result = try {
@@ -368,8 +408,9 @@ class EditCanvasViewModel(
                 is SaveOutcome.Saved -> _state.value.copy(
                     saving = false,
                     message = result.message,
-                    original = _state.value.text,
-                    dirty = false,
+                    baseSha256 = result.sha256,
+                    original = current.text,
+                    dirty = _state.value.text != current.text,
                 )
                 is SaveOutcome.Refused -> _state.value.copy(
                     saving = false,
@@ -383,25 +424,19 @@ class EditCanvasViewModel(
                     dirty = true,
                 )
             }
-            if (result is SaveOutcome.Saved) {
-                // 只有真写成功才重读：保存后 base 变成新内容的哈希，
-                // 否则下一次保存会立刻报"base 过期"。
-                load()
-            }
         }
     }
 
     /** 保存的三态结果。见 [save] 的注释。 */
     private sealed interface SaveOutcome {
-        data class Saved(val message: String) : SaveOutcome
+        data class Saved(val message: String, val sha256: String) : SaveOutcome
         /** 策略拒绝：草稿必须保留。 */
         data class Refused(val message: String) : SaveOutcome
         data class Failed(val message: String) : SaveOutcome
     }
 
     private suspend fun saveNow(current: UiState, artifact: ArtifactEntity): SaveOutcome {
-        val root = center.workspaceRoot(sessionId)
-        val file = ArtifactPathPolicy.resolveWithin(root, artifact.relPath)
+        val file = center.resolveFile(sessionId, artifact)
             ?: return SaveOutcome.Refused("路径不安全（越界/链接/目录），拒绝写入")
         val onDisk = if (file.isFile) file.readBytes() else ByteArray(0)
         val currentSha = if (file.isFile) ArtifactTreeScan.hashOf(file) else null
@@ -454,10 +489,10 @@ class EditCanvasViewModel(
             recordError = e.message ?: "未知错误"
         }
         return if (recordError == null) {
-            SaveOutcome.Saved("已保存（新版本已登记）")
+            SaveOutcome.Saved("已保存（新版本已登记）", blobs.sha256(bytes))
         } else {
             AppLogger.warning(TAG, "version record failed after save: $recordError")
-            SaveOutcome.Saved("已保存（版本记录失败：$recordError）")
+            SaveOutcome.Saved("已保存（版本记录失败：$recordError）", blobs.sha256(bytes))
         }
     }
 

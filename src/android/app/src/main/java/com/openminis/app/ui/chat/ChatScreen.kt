@@ -2126,14 +2126,14 @@ fun ChatScreen(
                     // closing the drawer + navigating, so onNewChat opens a
                     // genuinely fresh draft (the typed text is promoted to a
                     // real session instead of lost).
-                    viewModel.beginNewSessionFromThisChat()
-                    // [history-drawer-auto-close] Same ordering: close first,
-                    // navigate after the animation settles.
-                    historyDrawerScope.launch {
-                        try {
-                            historyDrawerState.close()
-                        } catch (_: kotlinx.coroutines.CancellationException) {}
-                        onNewChat(projectId)
+                    viewModel.beginNewSessionFromThisChat {
+                        // Close first, then navigate with the newly freed draft slot.
+                        historyDrawerScope.launch {
+                            try {
+                                historyDrawerState.close()
+                            } catch (_: kotlinx.coroutines.CancellationException) {}
+                            onNewChat(projectId)
+                        }
                     }
                 },
                 // [bottom-toolbar-customizable] Footer: resolved action list +
@@ -2499,8 +2499,7 @@ fun ChatScreen(
                     // either; a "stop the task" prompt here would be both
                     // inconsistent and factually wrong.
                     IconButton(onClick = {
-                        viewModel.beginNewSessionFromThisChat()
-                        onNewChat(null)
+                        viewModel.beginNewSessionFromThisChat { onNewChat(null) }
                     }) {
                         Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.chat_menu_new_chat))
                     }
@@ -4887,8 +4886,7 @@ fun ChatScreen(
                             TextButton(
                                 onClick = {
                                     viewModel.dismissContextExhaustedDialog(restoreInput = false)
-                                    viewModel.beginNewSessionFromThisChat()
-                                    onNewChat(null)
+                                    viewModel.beginNewSessionFromThisChat { onNewChat(null) }
                                 },
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                             ) { Text(stringResource(R.string.chat_menu_new_chat)) }

@@ -185,27 +185,10 @@ class ArtifactsViewModel(
                     if (artifacts.isEmpty()) {
                         return@withContext null to "还没有成果可以导出"
                     }
-                    val roots = center.rootsFor(sessionId, projectIdNow)
                     val summary = com.openminis.app.artifacts.ArtifactExporter.exportToZip(
                         context = context.applicationContext,
                         artifacts = artifacts,
-                        resolveRoot = { artifact ->
-                            val kind = com.openminis.app.artifacts.ArtifactRootKind
-                                .fromWire(artifact.managedRoot)
-                            // 相对路径第一段是项目 id，真实根是那棵项目树。
-                            val projectDirName =
-                                if (kind == com.openminis.app.artifacts.ArtifactRootKind.PROJECT_ROOT) {
-                                    artifact.relPath.substringBefore('/').takeIf { n -> n.isNotBlank() }
-                                } else {
-                                    null
-                                }
-                            // 解构 lambda 没有隐式的 it，必须给第二个参数起名。
-                            roots.firstOrNull { (rootKind, dir) ->
-                                rootKind == kind &&
-                                    (projectDirName == null || dir.path.endsWith("/$projectDirName"))
-                            }?.second
-                                ?: roots.firstOrNull { (rootKind, _) -> rootKind == kind }?.second
-                        },
+                        resolveRoot = { artifact -> center.rootFor(sessionId, artifact) },
                         nameHint = "artifacts",
                     )
                     val text = buildString {
@@ -368,9 +351,7 @@ class ArtifactVersionsViewModel(
                     if (!center.isVersionContentAvailable(version)) {
                         return@withContext "该版本内容不可用（EXPIRED/未入库），不能回滚"
                     }
-                    val root = center.workspaceRoot(sessionId)
-                    val target = ArtifactPathPolicy
-                        .resolveWithin(root, artifact.relPath)
+                    val target = center.resolveFile(sessionId, artifact)
                         ?: return@withContext "目标路径不安全（越界/链接/目录），拒绝回滚"
                     val currentSha = when {
                         target.exists() -> ArtifactTreeScan.hashOf(target)

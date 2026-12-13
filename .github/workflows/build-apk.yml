@@ -263,6 +263,13 @@ jobs:
           cd src/android
           ./gradlew testReleaseUnitTest --stacktrace
 
+      # Deterministic races use the actual editor/workflow ViewModels and DAO
+      # SQL with isolated Android/provider fixtures; no live account or device data.
+      - name: Run P1 data-integrity regressions
+        env:
+          P1_TOOLCHAIN: ${{ runner.temp }}/p1-toolchain
+        run: python3 scripts/p1-regression/run.py
+
       # T9 report-only perf gate — executes inside the unit suite above
       # (PerfBaselineGateTest: aggregate baseline JSONL, emit report,
       # enforce P95>15% regression only when PERF_GATE_ENFORCE=true and a

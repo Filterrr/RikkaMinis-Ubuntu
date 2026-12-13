@@ -49,6 +49,8 @@ data class ChatSessionEntity(
      * 会话都是这个状态，语义等同旧行为，不需要回填）。
      */
     @ColumnInfo(name = "project_id") val projectId: String? = null,
+    /** Unsent composer of a deliberately promoted draft; never a message. */
+    @ColumnInfo(name = "composer_draft") val composerDraft: String? = null,
 ) {
     val isChild: Boolean get() = parentSessionId != null
 }

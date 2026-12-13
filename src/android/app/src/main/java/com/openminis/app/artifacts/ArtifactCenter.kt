@@ -63,6 +63,19 @@ class ArtifactCenter(
         return out
     }
 
+    /** Root for a stored artifact path, shared by editing, rollback and export. */
+    fun rootFor(sessionId: String, artifact: ArtifactEntity): File? {
+        if (artifact.sessionId != sessionId) return null
+        return ArtifactFileResolver.rootFor(
+            workspaceRoot(sessionId), projectsRoot(), artifact.managedRoot, artifact.relPath,
+        )
+    }
+
+    fun resolveFile(sessionId: String, artifact: ArtifactEntity): File? {
+        val root = rootFor(sessionId, artifact) ?: return null
+        return ArtifactPathPolicy.resolveWithin(root, artifact.relPath)
+    }
+
     suspend fun list(sessionId: String): List<ArtifactEntity> = dao.listArtifacts(sessionId)
 
     suspend fun versions(artifactId: String): List<ArtifactVersionEntity> = dao.versionsDesc(artifactId)

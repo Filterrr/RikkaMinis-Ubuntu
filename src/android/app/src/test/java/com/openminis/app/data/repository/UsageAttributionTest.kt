@@ -74,6 +74,8 @@ class UsageAttributionTest {
             id: String, binding: String, modelId: String, updatedAt: Long,
         ) {}
         override suspend fun deleteSession(id: String) {}
+        override suspend fun updateComposerDraft(id: String, text: String) {}
+        override suspend fun deleteEmptySessionWithoutDraft(id: String): Int = 0
         override suspend fun searchSessions(pattern: String): List<ChatSessionEntity> = emptyList()
         override suspend fun loadMessages(sessionId: String): List<MessageEntity> = emptyList()
         override suspend fun messagesLast(sessionId: String, limit: Int): List<MessageEntity> = emptyList()
