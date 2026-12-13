@@ -13,8 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.CircularProgressIndicator
@@ -23,6 +26,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -33,7 +40,56 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.openminis.app.R
 
-/** 两套主题共用项目页；点击按 id 导航，同名项目不会串。 */
+/** 只存选择，不缓存成员。宿主的返回键和抽屉里的返回箭头操作同一个状态。 */
+@Stable
+class DrawerBrowseState {
+    var filter by mutableStateOf(DrawerFilter.ALL)
+        private set
+    var selectedProjectId by mutableStateOf<String?>(null)
+        private set
+
+    fun selectFilter(value: DrawerFilter) {
+        filter = value
+        backToProjects()
+    }
+
+    fun selectProject(id: String) {
+        if (filter == DrawerFilter.PROJECT && id.isNotBlank()) selectedProjectId = id
+    }
+
+    fun backToProjects() { selectedProjectId = null }
+}
+
+/** 固定在会话列表上方，滚到底也能一键返回项目列表。 */
+@Composable
+internal fun DrawerProjectHeader(project: DrawerProjectRow, onBack: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clickable(onClick = onBack)
+            .testTag("drawer-project-back")
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = stringResource(R.string.drawer_back_to_projects),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = project.name, modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            stringResource(R.string.projects_session_count, project.sessionCount),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 两套主题共用项目列表，按 id 选择，同名项目不会串。 */
 @Composable
 internal fun DrawerProjectList(
     projects: List<DrawerProjectRow>,
@@ -44,8 +100,9 @@ internal fun DrawerProjectList(
     onProjectClick: (String) -> Unit,
     onManageProjects: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
 ) {
-    LazyColumn(modifier = modifier.fillMaxWidth().testTag("drawer-project-list")) {
+    LazyColumn(state = listState, modifier = modifier.fillMaxWidth().testTag("drawer-project-list")) {
         if (onManageProjects != null) {
             item(key = "manage-projects") {
                 TextButton(

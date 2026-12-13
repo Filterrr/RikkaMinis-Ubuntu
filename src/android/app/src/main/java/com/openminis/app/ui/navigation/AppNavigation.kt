@@ -806,8 +806,9 @@ fun AppNavigation(
                 // removes the current chat from the stack (back → the stack
                 // root) and a double-fire just replaces one unpersisted
                 // draft with another instead of stacking two chats.
-                onNewChat = {
-                    navController.safeNavigate(Routes.chat(com.openminis.app.data.ComposerDraftStore.nextDraftId(context))) {
+                onNewChat = { projectId ->
+                    val draftId = com.openminis.app.data.ComposerDraftStore.nextDraftId(context)
+                    navController.safeNavigate(Routes.chat(draftId, projectId = projectId)) {
                         popUpTo(navController.graph.startDestinationId) { inclusive = true }
                         launchSingleTop = true
                     }
@@ -854,9 +855,6 @@ fun AppNavigation(
                 // [P2-project-space-fix] 抽屉直达项目列表。
                 onOpenProjects = {
                     navController.safeNavigate(Routes.PROJECTS)
-                },
-                onOpenProjectSessions = { projectId ->
-                    navController.safeNavigate(Routes.projectSessions(projectId))
                 },
                 // [P3-workflow] 工作流模板列表，产物归本会话。
                 // 必须带 sessionId：不带的话 startRun 拿到的 ownerSessionId 是空串，

@@ -65,4 +65,41 @@ class DrawerProjectFilterTest {
     @Test fun `unknown query gives a real empty project result`() {
         assertTrue(DrawerProjectFilter.apply(projects, "missing").isEmpty())
     }
+
+    @Test fun `inline selection shows only exact project members including empty roots`() {
+        val roots = listOf(Session("a", "p-work"), Session("other", "p-same-name", 9), Session("b", "p-work", 1), Session("loose", null))
+        assertEquals(listOf("a", "b"), DrawerProjectFilter.members(roots, "p-work") { it.projectId }.map { it.id })
+        assertEquals(listOf("other"), DrawerProjectFilter.members(roots, "p-same-name") { it.projectId }.map { it.id })
+    }
+
+    @Test fun `no selected project never expands to all root sessions`() {
+        val roots = listOf(Session("a", "p-work"), Session("loose", null), Session("invalid", ""))
+        for (selected in listOf(null, "", " ", "missing")) {
+            assertTrue(DrawerProjectFilter.members(roots, selected) { it.projectId }.isEmpty())
+        }
+    }
+
+    @Test fun `empty inline project stays empty instead of falling back to other members`() {
+        val roots = listOf(Session("a", "p-work", 3), Session("b", "p-same-name", 4))
+        assertTrue(DrawerProjectFilter.members(roots, "p-empty") { it.projectId }.isEmpty())
+    }
+
+    @Test fun `moving a session between projects updates the next inline projection`() {
+        val before = listOf(Session("a", "p-work"), Session("b", "p-same-name"))
+        val after = before.map { if (it.id == "a") it.copy(projectId = "p-same-name") else it }
+        assertEquals(1, DrawerProjectFilter.members(before, "p-work") { it.projectId }.size)
+        assertTrue(DrawerProjectFilter.members(after, "p-work") { it.projectId }.isEmpty())
+        assertEquals(listOf("a", "b"), DrawerProjectFilter.members(after, "p-same-name") { it.projectId }.map { it.id })
+    }
+
+    @Test fun `inline projection preserves incoming order and exact ids`() {
+        val roots = listOf(Session("z", "p"), Session("a", "P"), Session("b", "p-extra"), Session("m", "p"))
+        assertEquals(listOf("z", "m"), DrawerProjectFilter.members(roots, "p") { it.projectId }.map { it.id })
+    }
+
+    @Test fun `deleting last project member yields empty inline collection`() {
+        val roots = listOf(Session("a", "p-work"))
+        assertEquals(1, DrawerProjectFilter.members(roots, "p-work") { it.projectId }.size)
+        assertTrue(DrawerProjectFilter.members(roots.filterNot { it.id == "a" }, "p-work") { it.projectId }.isEmpty())
+    }
 }

@@ -486,7 +486,7 @@ fun ChatScreen(
     /** [T-new-chat-menu-entry] "New Chat" from the chat "..." menu: caller
      *  navigates to a fresh draft chat (same funnel as the session list's
      *  new-chat button), replacing this chat on the back stack. */
-    onNewChat: () -> Unit = {},
+    onNewChat: (projectId: String?) -> Unit = {},
     onOpenTerminal: () -> Unit = {},
     /** Open the in-app terminal with [command] pre-filled at the prompt
      *  (no trailing newline — the user reviews and presses Enter manually).
@@ -529,8 +529,6 @@ fun ChatScreen(
     onOpenSettings: () -> Unit = {},
     /** [P2-project-space-fix] 抽屉里的"项目"直达入口。 */
     onOpenProjects: () -> Unit = {},
-    /** 会话页项目标签的项目行：打开指定项目，不误入项目管理。 */
-    onOpenProjectSessions: (String) -> Unit = {},
     /** [T-subagent-ui] Open the second-level sub-agent detail page for a run. */
     onOpenSubagentDetail: (String) -> Unit = {},
 ) {
@@ -2002,6 +2000,7 @@ fun ChatScreen(
     // drag.
     val historyDrawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val historySearchState = remember { DrawerSearchState() }
+    val historyBrowseState = remember { DrawerBrowseState() }
     // Reuse the screen's existing coroutineScope (declared above) to drive
     // open/close animations.
     val historyDrawerScope = coroutineScope
@@ -2068,6 +2067,7 @@ fun ChatScreen(
                 chatRepository = chatRepository,
                 currentSessionId = sessionId,
                 searchState = historySearchState,
+                browseState = historyBrowseState,
                 drawerOpen = historyDrawerState.targetValue == DrawerValue.Open,
                 draft = draftSnapshot
                     ?.takeIf { it.text.isNotBlank() && it.id != sessionId },
@@ -2121,7 +2121,7 @@ fun ChatScreen(
                         onMoveToSessionFocus(fromSid, anchorMessageId)
                     }
                 },
-                onNewChat = {
+                onNewChat = { projectId ->
                     // [promote-draft-on-new-chat] Free the draft slot before
                     // closing the drawer + navigating, so onNewChat opens a
                     // genuinely fresh draft (the typed text is promoted to a
@@ -2133,7 +2133,7 @@ fun ChatScreen(
                         try {
                             historyDrawerState.close()
                         } catch (_: kotlinx.coroutines.CancellationException) {}
-                        onNewChat()
+                        onNewChat(projectId)
                     }
                 },
                 // [bottom-toolbar-customizable] Footer: resolved action list +
@@ -2166,14 +2166,6 @@ fun ChatScreen(
                             historyDrawerState.close()
                         } catch (_: kotlinx.coroutines.CancellationException) {}
                         onOpenProjects()
-                    }
-                },
-                onOpenProjectSessions = { projectId ->
-                    historyDrawerScope.launch {
-                        try {
-                            historyDrawerState.close()
-                        } catch (_: kotlinx.coroutines.CancellationException) {}
-                        onOpenProjectSessions(projectId)
                     }
                 },
                 onOpenWorkflows = {
@@ -2508,7 +2500,7 @@ fun ChatScreen(
                     // inconsistent and factually wrong.
                     IconButton(onClick = {
                         viewModel.beginNewSessionFromThisChat()
-                        onNewChat()
+                        onNewChat(null)
                     }) {
                         Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.chat_menu_new_chat))
                     }
@@ -4896,7 +4888,7 @@ fun ChatScreen(
                                 onClick = {
                                     viewModel.dismissContextExhaustedDialog(restoreInput = false)
                                     viewModel.beginNewSessionFromThisChat()
-                                    onNewChat()
+                                    onNewChat(null)
                                 },
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                             ) { Text(stringResource(R.string.chat_menu_new_chat)) }
@@ -5022,9 +5014,10 @@ fun ChatScreen(
     // ModalNavigationDrawer so it outranks the drawer's predictive-back
     // handler). Priority order:
     //   1. history search expanded   -> collapse search, keep filter
-    //   2. history drawer open       -> close drawer, consume back
-    //   3. slash/mention menu open    -> dismiss menu, consume back
-    //   4. otherwise                  -> double-press-to-exit: first press
+    //   2. viewing project members   -> return to projects inside the drawer
+    //   3. history drawer open       -> close drawer, consume back
+    //   4. slash/mention menu open    -> dismiss menu, consume back
+    //   5. otherwise                  -> double-press-to-exit: first press
     //      shows a toast, second press within 2s backgrounds the task.
     //      The drawer is the ONLY history interface — back gesture must
     //      never land on the stock SESSION_LIST below ChatScreen on the
@@ -5038,6 +5031,8 @@ fun ChatScreen(
                     historySearchState.close()
                     focusManager.clearFocus(force = true)
                     keyboardController?.hide()
+                } else if (historyBrowseState.selectedProjectId != null) {
+                    historyBrowseState.backToProjects()
                 } else {
                     historyDrawerScope.launch { historyDrawerState.close() }
                 }

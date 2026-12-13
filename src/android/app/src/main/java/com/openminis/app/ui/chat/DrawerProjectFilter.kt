@@ -14,6 +14,16 @@ object DrawerProjectFilter {
         sessions.mapNotNull { projectId(it)?.takeIf { id -> id.isNotBlank() } }
             .groupingBy { it }.eachCount()
 
+    /** 与项目计数共用根会话源。没有有效选择时只显示项目列表，绝不回退到全部会话。 */
+    fun <T> members(
+        roots: List<T>,
+        selectedProjectId: String?,
+        projectId: (T) -> String?,
+    ): List<T> {
+        if (selectedProjectId.isNullOrBlank()) return emptyList()
+        return roots.filter { projectId(it) == selectedProjectId }
+    }
+
     /** 项目名/说明和成员会话正文都能搜；返回的仍是项目，不把成员打平。 */
     fun apply(
         projects: List<DrawerProjectRow>,
