@@ -909,9 +909,12 @@ class AnthropicProvider(
 
         // [T-provider-custom-user-agent] Applied last so a non-blank override
         // wins. null/blank → fall back to the branded Minis UA.
+        // [T-client-spoof] Anthropic 协议族，可被全局伪装档位接管（per-provider
+        // 手填 UA 仍然优先，见 ClientSpoofPrefs.resolveHeaders）。
         builder.applyUserAgentOverride(
             customUserAgent,
             defaultUserAgent = com.openminis.app.provider.MinisUserAgent.DEFAULT,
+            spoofFamily = com.openminis.app.provider.spoof.ClientSpoofFamily.ANTHROPIC,
         )
         return builder.build()
     }

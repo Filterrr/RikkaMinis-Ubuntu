@@ -994,6 +994,37 @@
     <string name="provider_detail_proxy_invalid">Format: http://host:port (HTTP proxy only). This value will be ignored until fixed.</string>
     <string name="settings_network_title">Network</string>
     <string name="settings_network_subtitle">DNS over HTTPS</string>
+
+    <!-- [T-client-spoof] 客户端伪装 -->
+    <string name="settings_client_spoof_title">Client Disguise</string>
+    <string name="settings_client_spoof_subtitle">Pretend to be Codex / Claude Code and others</string>
+    <string name="client_spoof_title">Client Disguise</string>
+    <string name="client_spoof_section_toggle">Disguise</string>
+    <string name="client_spoof_enable">Enable client disguise</string>
+    <string name="client_spoof_state_off">Off — sending Minis\' own User-Agent</string>
+    <string name="client_spoof_state_on">Disguised as %1$s</string>
+    <string name="client_spoof_toggle_footer">Some relay gateways only accept requests that look like an official coding client, and reject everything else. Disguising makes Minis\' requests carry that client\'s User-Agent and identity headers. Your own API key and the request body are unchanged — only the client identity on the wire.</string>
+    <string name="client_spoof_off_hint">Turn the switch on to pick a client to imitate.</string>
+    <string name="client_spoof_off_row_title">Not disguised</string>
+    <string name="client_spoof_off_row_subtitle">Requests carry the normal Minis User-Agent.</string>
+    <string name="client_spoof_section_anthropic">Anthropic protocol</string>
+    <string name="client_spoof_anthropic_footer">For Claude-compatible endpoints (/v1/messages).</string>
+    <string name="client_spoof_section_openai">OpenAI protocol</string>
+    <string name="client_spoof_openai_footer">For OpenAI-compatible endpoints (/v1/chat/completions and /v1/responses).</string>
+    <string name="client_spoof_section_both">Both protocols</string>
+    <string name="client_spoof_both_footer">Clients that speak both Anthropic and OpenAI protocols.</string>
+    <string name="client_spoof_section_custom">Custom</string>
+    <string name="client_spoof_custom_name">Custom User-Agent</string>
+    <string name="client_spoof_custom_subtitle">Type the exact User-Agent string you need.</string>
+    <string name="client_spoof_custom_footer">Only the User-Agent is replaced; no extra identity headers are added.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_empty">Empty — this will not take effect until you enter something.</string>
+    <string name="client_spoof_custom_ua_save">Save</string>
+    <string name="client_spoof_custom_ua_save_hint">Saved separately from the selection above, so switching profiles back and forth keeps your string.</string>
+    <string name="client_spoof_unverified_hint">Items marked with a warning sign have a User-Agent that could not be verified against upstream source. They are best-effort prefixes — use Custom User-Agent if your relay needs an exact string.</string>
+    <string name="client_spoof_section_about">How it works</string>
+    <string name="client_spoof_about_body">Only identity headers are changed: User-Agent plus, for some clients, their signature header (Codex\'s originator, Copilot\'s Copilot-Integration-Id, and so on). Headers that decide what the request means — anthropic-version, anthropic-beta, content-type — are never touched, so the response format stays the one Minis expects.\n\nA per-provider User-Agent set in a provider\'s detail page always wins over this global setting.\n\nSign-in (OAuth) traffic is never disguised: those User-Agents are bound to the access token, and changing them makes the token look stolen.</string>
+
     <string name="todo_badge_label">Task summary</string>
     <string name="todo_sheet_title">Tasks</string>
     <string name="todo_sheet_empty">No tasks yet. The assistant maintains this list for multi-step work.</string>

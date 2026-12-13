@@ -1990,4 +1990,34 @@
     <string name="mcp_signin_not_signed_in">Sesión no iniciada</string>
     <string name="mcp_signin_sign_in">Iniciar sesión</string>
     <string name="mcp_signin_reset_confirm">Restablecer</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">Solo se cambian las cabeceras de identidad: el User-Agent y, en algunos clientes, su cabecera característica (originator en Codex, Copilot-Integration-Id en Copilot, etc.). Las cabeceras que determinan el significado de la petición — anthropic-version, anthropic-beta, content-type — nunca se tocan, así que el formato de respuesta sigue siendo el que Minis espera.\n\nUn User-Agent definido en la página de detalle de un proveedor siempre tiene prioridad sobre este ajuste global.\n\nEl tráfico de inicio de sesión (OAuth) nunca se disfraza: esos User-Agent están ligados al token de acceso y cambiarlos haría que el token pareciera robado.</string>
+    <string name="client_spoof_anthropic_footer">Para puntos de conexión compatibles con Claude (/v1/messages).</string>
+    <string name="client_spoof_both_footer">Clientes que hablan tanto el protocolo Anthropic como el de OpenAI.</string>
+    <string name="client_spoof_custom_footer">Solo se sustituye el User-Agent; no se añaden cabeceras de identidad adicionales.</string>
+    <string name="client_spoof_custom_name">User-Agent personalizado</string>
+    <string name="client_spoof_custom_subtitle">Escribe el User-Agent exacto que necesitas.</string>
+    <string name="client_spoof_custom_ua_empty">Vacío: no tendrá efecto hasta que escribas algo.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">Guardar</string>
+    <string name="client_spoof_custom_ua_save_hint">Se guarda aparte de la selección de arriba, así que cambiar de perfil no borra tu cadena.</string>
+    <string name="client_spoof_enable">Activar el disfraz de cliente</string>
+    <string name="client_spoof_off_hint">Activa el interruptor y elige el cliente que quieres imitar.</string>
+    <string name="client_spoof_off_row_subtitle">Las peticiones llevan el User-Agent normal de Minis.</string>
+    <string name="client_spoof_off_row_title">Sin disfraz</string>
+    <string name="client_spoof_openai_footer">Para puntos de conexión compatibles con OpenAI (/v1/chat/completions y /v1/responses).</string>
+    <string name="client_spoof_section_about">Cómo funciona</string>
+    <string name="client_spoof_section_anthropic">Protocolo Anthropic</string>
+    <string name="client_spoof_section_both">Ambos protocolos</string>
+    <string name="client_spoof_section_custom">Personalizado</string>
+    <string name="client_spoof_section_openai">Protocolo OpenAI</string>
+    <string name="client_spoof_section_toggle">Disfraz</string>
+    <string name="client_spoof_state_off">Desactivado: se envía el User-Agent propio de Minis</string>
+    <string name="client_spoof_state_on">Disfrazado como %1$s</string>
+    <string name="client_spoof_title">Disfraz de cliente</string>
+    <string name="client_spoof_toggle_footer">Algunas pasarelas de retransmisión solo aceptan peticiones que parecen de un cliente de programación oficial y rechazan todo lo demás. El disfraz hace que las peticiones de Minis lleven el User-Agent y las cabeceras de identidad de ese cliente. Tu propia clave de API y el cuerpo de la petición no cambian: solo la identidad del cliente en el cable.</string>
+    <string name="client_spoof_unverified_hint">Los elementos marcados con un signo de advertencia tienen un User-Agent que no pudo verificarse contra el código fuente. Son aproximaciones: si tu pasarela exige una cadena exacta, usa el User-Agent personalizado.</string>
+    <string name="settings_client_spoof_subtitle">Hazte pasar por Codex / Claude Code y otros</string>
+    <string name="settings_client_spoof_title">Disfraz de cliente</string>
+    <!-- [/T-client-spoof] -->
 </resources>

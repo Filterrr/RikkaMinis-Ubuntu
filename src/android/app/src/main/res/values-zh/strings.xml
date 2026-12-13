@@ -2425,4 +2425,34 @@
 
     <!-- Sub-agent usability: explicit controls and portable roles. -->
     <string name="sub_agent_role_actions">角色操作</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">只改身份标识头：User-Agent，以及部分客户端的特征头（Codex 的 originator、Copilot 的 Copilot-Integration-Id 等）。决定请求语义的头 —— anthropic-version、anthropic-beta、content-type —— 一个都不动，所以响应格式还是 Minis 期望的那套。\n\n在某个 provider 详情页里单独设过 User-Agent 的，那个 provider 永远用你设的，全局伪装对它不生效。\n\n登录（OAuth）流量永不伪装：那些 User-Agent 跟 access token 绑定，改了会让 token 看起来是被盗的。</string>
+    <string name="client_spoof_anthropic_footer">用于 Claude 兼容端点（/v1/messages）。</string>
+    <string name="client_spoof_both_footer">同时支持 Anthropic 和 OpenAI 两种协议的客户端。</string>
+    <string name="client_spoof_custom_footer">只替换 User-Agent，不加任何附加的身份标识头。</string>
+    <string name="client_spoof_custom_name">自定义 User-Agent</string>
+    <string name="client_spoof_custom_subtitle">填你需要的那串精确 User-Agent。</string>
+    <string name="client_spoof_custom_ua_empty">空 —— 填了才生效。</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">保存</string>
+    <string name="client_spoof_custom_ua_save_hint">跟上面的选择分开存，来回切档位不会把你填的串弄丢。</string>
+    <string name="client_spoof_enable">启用客户端伪装</string>
+    <string name="client_spoof_off_hint">打开开关，然后选择要伪装成的客户端。</string>
+    <string name="client_spoof_off_row_subtitle">请求会带上 Minis 正常的 User-Agent。</string>
+    <string name="client_spoof_off_row_title">未伪装</string>
+    <string name="client_spoof_openai_footer">用于 OpenAI 兼容端点（/v1/chat/completions 和 /v1/responses）。</string>
+    <string name="client_spoof_section_about">工作原理</string>
+    <string name="client_spoof_section_anthropic">Anthropic 协议</string>
+    <string name="client_spoof_section_both">双协议</string>
+    <string name="client_spoof_section_custom">自定义</string>
+    <string name="client_spoof_section_openai">OpenAI 协议</string>
+    <string name="client_spoof_section_toggle">伪装</string>
+    <string name="client_spoof_state_off">关闭 — 正在发送 Minis 自己的 User-Agent</string>
+    <string name="client_spoof_state_on">已伪装为 %1$s</string>
+    <string name="client_spoof_title">客户端伪装</string>
+    <string name="client_spoof_toggle_footer">部分中转站只放行看起来像官方编程客户端的请求，其余一律拒绝。伪装会让 Minis 的请求带上那个客户端的 User-Agent 和身份标识头。你自己的 API 密钥和请求正文都不变 —— 变的只是这条连接上的客户端身份。</string>
+    <string name="client_spoof_unverified_hint">带警告标记的档位，其 User-Agent 没能跟上游源码对上。这些只是尽力而为的前缀 —— 如果你的中转站要的是精确字符串，用「自定义 User-Agent」自己填。</string>
+    <string name="settings_client_spoof_subtitle">伪装成 Codex / Claude Code 等编程客户端</string>
+    <string name="settings_client_spoof_title">客户端伪装</string>
+    <!-- [/T-client-spoof] -->
 </resources>

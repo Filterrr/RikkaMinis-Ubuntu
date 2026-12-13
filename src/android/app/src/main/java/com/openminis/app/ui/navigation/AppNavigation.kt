@@ -78,6 +78,7 @@ import com.openminis.app.ui.settings.AppearanceScreen
 import com.openminis.app.ui.settings.ChatMenuSettingsScreen
 import com.openminis.app.ui.settings.SettingsScreen
 import com.openminis.app.ui.settings.ScheduledTasksScreen
+import com.openminis.app.ui.settings.ClientSpoofScreen
 import com.openminis.app.ui.settings.NetworkSettingsScreen
 import com.openminis.app.ui.settings.NetworkDiagnosticsScreen
 import com.openminis.app.ui.settings.SystemPermissionsScreen
@@ -300,6 +301,8 @@ object Routes {
     const val NETWORK_SETTINGS = "network_settings"
     /** [feat1-network-diagnostics] Staged per-origin network probe panel. */
     const val NETWORK_DIAGNOSTICS = "network_diagnostics"
+    /** [T-client-spoof] 客户端伪装设置页。 */
+    const val CLIENT_SPOOF = "client_spoof"
     /** [OPT-doh/OPT-proxy] Network settings (DoH / app proxy / pool size). */
     const val CHAT_MENU = "appearance/chat_menu"
     const val BACKGROUND = "background"
@@ -914,6 +917,7 @@ fun AppNavigation(
                 onProviderHealthClick = { navController.safeNavigate(Routes.PROVIDER_HEALTH) },
                 onAppearanceClick = { navController.safeNavigate(Routes.APPEARANCE) },
                 onNetworkClick = { navController.safeNavigate(Routes.NETWORK_SETTINGS) },
+                onClientSpoofClick = { navController.safeNavigate(Routes.CLIENT_SPOOF) },
                 onBackgroundClick = { navController.safeNavigate(Routes.BACKGROUND) },
                 onLogsClick = { navController.safeNavigate(Routes.LOGS) },
                 onMountedFoldersClick = { navController.safeNavigate(Routes.MOUNTED_FOLDERS) },
@@ -1994,6 +1998,11 @@ fun AppNavigation(
                 onBack = { navController.safePopBackStack() },
                 onDiagnosticsClick = { navController.safeNavigate(Routes.NETWORK_DIAGNOSTICS) },
             )
+        }
+
+        // [T-client-spoof] 客户端伪装设置页。
+        composable(Routes.CLIENT_SPOOF) {
+            ClientSpoofScreen(onBack = { navController.safePopBackStack() })
         }
 
         // [feat1-network-diagnostics] Staged per-origin probe panel.

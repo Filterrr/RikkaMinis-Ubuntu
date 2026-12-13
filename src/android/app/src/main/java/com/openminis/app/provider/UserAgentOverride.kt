@@ -1,5 +1,7 @@
 package com.openminis.app.provider
 
+import com.openminis.app.provider.spoof.ClientSpoofFamily
+import com.openminis.app.provider.spoof.ClientSpoofPrefs
 import com.openminis.app.BuildConfig
 import okhttp3.Request
 
@@ -29,8 +31,33 @@ import okhttp3.Request
 fun Request.Builder.applyUserAgentOverride(
     customUserAgent: String?,
     defaultUserAgent: String? = MinisUserAgent.DEFAULT,
+    /**
+     * [T-client-spoof] 这个请求打的是哪家协议。非 null 且用户在设置里开了
+     * 伪装档位时，注入整套伪装 header（UA + originator / integration-id …）。
+     *
+     * 默认 null = 不伪装。**故意做成 opt-in**：伪装 header 对端点是有语义的，
+     * 一个 Gemini 请求被塞进 `originator: codex_cli_rs` 只会让上游更迷惑。
+     * 所以每个调用点必须显式声明自己是哪家协议 —— 漏传的后果是"这个 provider
+     * 不参与伪装"（fail-closed，功能没生效但不会发错东西），由
+     * ClientSpoofWiringTest 的源码契约断言兜住，不会悄悄漏。
+     */
+    spoofFamily: ClientSpoofFamily? = null,
 ): Request.Builder {
     val ua = customUserAgent?.trim()
+
+    // [T-client-spoof] 伪装优先级最高，但**只在非 OAuth 路径**。
+    // defaultUserAgent == null 是"别碰我的 UA"的既有约定（OAuth 的 UA 与
+    // access token 绑定，改了会被判 token 与客户端不匹配），伪装也一并让路。
+    // resolveHeaders 内部再判一次 per-provider UA 优先，所以手填 UA 的用户
+    // 不会被全局伪装顶掉。
+    if (defaultUserAgent != null && spoofFamily != null) {
+        val spoofed = ClientSpoofPrefs.resolveHeaders(customUserAgent, spoofFamily)
+        if (spoofed.isNotEmpty()) {
+            for ((name, value) in spoofed) header(name, value)
+            return this
+        }
+    }
+
     when {
         !ua.isNullOrEmpty() -> header("User-Agent", ua)
         defaultUserAgent != null -> header("User-Agent", defaultUserAgent)

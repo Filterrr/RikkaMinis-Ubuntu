@@ -1965,4 +1965,34 @@
     <string name="mcp_signin_not_signed_in">Niezalogowano</string>
     <string name="mcp_signin_sign_in">Zaloguj się</string>
     <string name="mcp_signin_reset_confirm">Zresetuj</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">Zmieniane są wyłącznie nagłówki tożsamości: User-Agent oraz, u niektórych klientów, ich nagłówek sygnatury (originator w Codexie, Copilot-Integration-Id w Copilocie itd.). Nagłówki decydujące o znaczeniu żądania — anthropic-version, anthropic-beta, content-type — nigdy nie są ruszane, więc format odpowiedzi pozostaje taki, jakiego oczekuje Minis.\n\nUser-Agent ustawiony na stronie szczegółów dostawcy zawsze ma pierwszeństwo przed tym ustawieniem globalnym.\n\nRuch logowania (OAuth) nigdy nie jest maskowany: te User-Agenty są powiązane z tokenem dostępu, a ich zmiana sprawiłaby, że token wyglądałby na skradziony.</string>
+    <string name="client_spoof_anthropic_footer">Dla punktów końcowych zgodnych z Claude (/v1/messages).</string>
+    <string name="client_spoof_both_footer">Klienci obsługujący zarówno protokół Anthropic, jak i OpenAI.</string>
+    <string name="client_spoof_custom_footer">Podmieniany jest wyłącznie User-Agent; żadne dodatkowe nagłówki tożsamości nie są dodawane.</string>
+    <string name="client_spoof_custom_name">Niestandardowy User-Agent</string>
+    <string name="client_spoof_custom_subtitle">Wprowadź dokładny ciąg User-Agent, którego potrzebujesz.</string>
+    <string name="client_spoof_custom_ua_empty">Puste — nie działa, dopóki czegoś nie wpiszesz.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">Zapisz</string>
+    <string name="client_spoof_custom_ua_save_hint">Jest zapisywany osobno od wyboru powyżej, więc przełączanie profili nie gubi Twojego ciągu.</string>
+    <string name="client_spoof_enable">Włącz maskowanie klienta</string>
+    <string name="client_spoof_off_hint">Włącz przełącznik i wybierz klienta, którego chcesz naśladować.</string>
+    <string name="client_spoof_off_row_subtitle">Żądania niosą zwykły User-Agent aplikacji Minis.</string>
+    <string name="client_spoof_off_row_title">Bez maskowania</string>
+    <string name="client_spoof_openai_footer">Dla punktów końcowych zgodnych z OpenAI (/v1/chat/completions i /v1/responses).</string>
+    <string name="client_spoof_section_about">Jak to działa</string>
+    <string name="client_spoof_section_anthropic">Protokół Anthropic</string>
+    <string name="client_spoof_section_both">Oba protokoły</string>
+    <string name="client_spoof_section_custom">Niestandardowe</string>
+    <string name="client_spoof_section_openai">Protokół OpenAI</string>
+    <string name="client_spoof_section_toggle">Maskowanie</string>
+    <string name="client_spoof_state_off">Wyłączone — wysyłany jest własny User-Agent aplikacji Minis</string>
+    <string name="client_spoof_state_on">Maskowanie jako %1$s</string>
+    <string name="client_spoof_title">Maskowanie klienta</string>
+    <string name="client_spoof_toggle_footer">Niektóre bramy pośredniczące akceptują wyłącznie żądania wyglądające jak oficjalny klient programistyczny, a wszystko inne odrzucają. Maskowanie sprawia, że żądania Minis niosą User-Agent i nagłówki tożsamości tego klienta. Twoje własne klucz API i treść żądania pozostają bez zmian — zmienia się tylko tożsamość klienta w sieci.</string>
+    <string name="client_spoof_unverified_hint">Pozycje oznaczone symbolem ostrzeżenia mają User-Agent, którego nie udało się zweryfikować w kodzie źródłowym. To najlepsze przybliżenia — jeśli Twoja brama wymaga dokładnego ciągu, użyj niestandardowego User-Agenta.</string>
+    <string name="settings_client_spoof_subtitle">Podszywaj się pod Codex / Claude Code i inne</string>
+    <string name="settings_client_spoof_title">Maskowanie klienta</string>
+    <!-- [/T-client-spoof] -->
 </resources>

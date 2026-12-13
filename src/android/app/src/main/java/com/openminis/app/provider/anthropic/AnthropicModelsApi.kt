@@ -4,6 +4,7 @@ import android.content.Context
 import com.openminis.app.data.model.LLMModel
 import com.openminis.app.provider.ModelsDevApi
 import com.openminis.app.provider.applyUserAgentOverride
+import com.openminis.app.provider.spoof.ClientSpoofFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -75,7 +76,10 @@ object AnthropicModelsApi {
                 .url(url)
                 .header("anthropic-version", "2023-06-01")
                 // [T-provider-custom-user-agent] models-list UA override.
-                .applyUserAgentOverride(customUserAgent)
+                // [T-client-spoof] models 列表跟 chat 走同一个伪装身份 ——
+                // 中转站要是发现 chat 是 Claude Code、models 是 Minis，
+                // 一样会拦。
+                .applyUserAgentOverride(customUserAgent, spoofFamily = ClientSpoofFamily.ANTHROPIC)
 
             if (candidate != null) {
                 // Custom endpoint: Bearer auth

@@ -1957,4 +1957,34 @@
     <string name="mcp_signin_not_signed_in">Hindi naka-sign in</string>
     <string name="mcp_signin_sign_in">Mag-sign In</string>
     <string name="mcp_signin_reset_confirm">I-reset</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">Mga identity header lang ang binabago: ang User-Agent at, sa ilang client, ang signature header nila (originator sa Codex, Copilot-Integration-Id sa Copilot, at iba pa). Ang mga header na nagtatakda ng kahulugan ng kahilingan — anthropic-version, anthropic-beta, content-type — ay hindi kailanman ginagalaw, kaya ang format ng tugon ay nananatiling inaasahan ng Minis.\n\nAng User-Agent na itinakda sa pahina ng detalye ng isang provider ay laging mas mataas kaysa sa pangkalahatang setting na ito.\n\nAng trapiko ng pag-sign in (OAuth) ay hindi kailanman pinagpapanggap: ang mga User-Agent na iyon ay nakatali sa access token, at ang pagbabago sa kanila ay gagawing mukhang ninakaw ang token.</string>
+    <string name="client_spoof_anthropic_footer">Para sa mga endpoint na compatible sa Claude (/v1/messages).</string>
+    <string name="client_spoof_both_footer">Mga client na kayang magsalita ng parehong Anthropic at OpenAI protocol.</string>
+    <string name="client_spoof_custom_footer">Ang User-Agent lang ang pinapalitan; walang idinadagdag na karagdagang identity header.</string>
+    <string name="client_spoof_custom_name">Custom na User-Agent</string>
+    <string name="client_spoof_custom_subtitle">I-type ang eksaktong User-Agent na kailangan mo.</string>
+    <string name="client_spoof_custom_ua_empty">Walang laman — walang epekto hanggang may ilagay ka.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">I-save</string>
+    <string name="client_spoof_custom_ua_save_hint">Hiwalay itong nase-save sa piniling nasa itaas, kaya hindi mawawala ang string mo kapag nagpalit-palit ka ng profile.</string>
+    <string name="client_spoof_enable">I-enable ang pagpapanggap ng kliyente</string>
+    <string name="client_spoof_off_hint">I-on ang switch at pumili ng client na gustong tularan.</string>
+    <string name="client_spoof_off_row_subtitle">Taglay ng mga kahilingan ang normal na User-Agent ng Minis.</string>
+    <string name="client_spoof_off_row_title">Hindi nagpapanggap</string>
+    <string name="client_spoof_openai_footer">Para sa mga endpoint na compatible sa OpenAI (/v1/chat/completions at /v1/responses).</string>
+    <string name="client_spoof_section_about">Paano ito gumagana</string>
+    <string name="client_spoof_section_anthropic">Protocol ng Anthropic</string>
+    <string name="client_spoof_section_both">Parehong protocol</string>
+    <string name="client_spoof_section_custom">Pasadya</string>
+    <string name="client_spoof_section_openai">Protocol ng OpenAI</string>
+    <string name="client_spoof_section_toggle">Pagpapanggap</string>
+    <string name="client_spoof_state_off">Naka-off — ipinapadala ang sariling User-Agent ng Minis</string>
+    <string name="client_spoof_state_on">Nagpapanggap bilang %1$s</string>
+    <string name="client_spoof_title">Pagpapanggap ng Kliyente</string>
+    <string name="client_spoof_toggle_footer">Ang ilang relay gateway ay tumatanggap lamang ng mga kahilingang mukhang mula sa opisyal na coding client, at tinatanggihan ang lahat ng iba. Ginagawang taglay ng mga kahilingan ng Minis ang User-Agent at mga identity header ng client na iyon ang pagpapanggap. Hindi nagbabago ang iyong sariling API key at ang katawan ng kahilingan — ang pagkakakilanlan ng client sa kawad lang ang nababago.</string>
+    <string name="client_spoof_unverified_hint">Ang mga item na may markang babala ay may User-Agent na hindi ma-verify laban sa source code. Mga pinakamalapit na hula lang ang mga ito — kung kailangan ng gateway mo ang eksaktong string, gamitin ang Custom na User-Agent.</string>
+    <string name="settings_client_spoof_subtitle">Magpanggap bilang Codex / Claude Code at iba pa</string>
+    <string name="settings_client_spoof_title">Pagpapanggap ng Kliyente</string>
+    <!-- [/T-client-spoof] -->
 </resources>

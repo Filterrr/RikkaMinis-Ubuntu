@@ -1494,4 +1494,34 @@
     <string name="provider_credential_label_placeholder">Название (необязательно)</string>
     <string name="provider_credential_note_placeholder">Заметка (необязательно)</string>
     <string name="provider_credential_replace_placeholder">Вставьте новый ключ для замены</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">Меняются только идентифицирующие заголовки: User-Agent и, у некоторых клиентов, их сигнатурный заголовок (originator у Codex, Copilot-Integration-Id у Copilot и так далее). Заголовки, определяющие смысл запроса — anthropic-version, anthropic-beta, content-type — не трогаются никогда, поэтому формат ответа остаётся тем, которого ждёт Minis.\n\nUser-Agent, заданный на странице конкретного провайдера, всегда имеет приоритет над этой глобальной настройкой.\n\nТрафик входа (OAuth) никогда не маскируется: эти User-Agent привязаны к токену доступа, и их изменение заставило бы токен выглядеть украденным.</string>
+    <string name="client_spoof_anthropic_footer">Для Claude-совместимых эндпоинтов (/v1/messages).</string>
+    <string name="client_spoof_both_footer">Клиенты, поддерживающие и протокол Anthropic, и OpenAI.</string>
+    <string name="client_spoof_custom_footer">Заменяется только User-Agent; дополнительные идентифицирующие заголовки не добавляются.</string>
+    <string name="client_spoof_custom_name">Свой User-Agent</string>
+    <string name="client_spoof_custom_subtitle">Введите точную строку User-Agent, которая вам нужна.</string>
+    <string name="client_spoof_custom_ua_empty">Пусто — не применяется, пока вы что-нибудь не введёте.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">Сохранить</string>
+    <string name="client_spoof_custom_ua_save_hint">Сохраняется отдельно от выбора выше, поэтому переключение профилей не теряет введённую строку.</string>
+    <string name="client_spoof_enable">Включить маскировку клиента</string>
+    <string name="client_spoof_off_hint">Включите переключатель и выберите клиента, которого хотите имитировать.</string>
+    <string name="client_spoof_off_row_subtitle">Запросы несут обычный User-Agent Minis.</string>
+    <string name="client_spoof_off_row_title">Без маскировки</string>
+    <string name="client_spoof_openai_footer">Для OpenAI-совместимых эндпоинтов (/v1/chat/completions и /v1/responses).</string>
+    <string name="client_spoof_section_about">Как это работает</string>
+    <string name="client_spoof_section_anthropic">Протокол Anthropic</string>
+    <string name="client_spoof_section_both">Оба протокола</string>
+    <string name="client_spoof_section_custom">Свой вариант</string>
+    <string name="client_spoof_section_openai">Протокол OpenAI</string>
+    <string name="client_spoof_section_toggle">Маскировка</string>
+    <string name="client_spoof_state_off">Выключено — отправляется собственный User-Agent Minis</string>
+    <string name="client_spoof_state_on">Маскировка под %1$s</string>
+    <string name="client_spoof_title">Маскировка клиента</string>
+    <string name="client_spoof_toggle_footer">Некоторые шлюзы-посредники принимают только запросы, похожие на официальный клиент для программирования, а всё остальное отклоняют. Маскировка добавляет запросам Minis User-Agent и идентифицирующие заголовки такого клиента. Ваш собственный ключ API и тело запроса не меняются — меняется только идентичность клиента в сети.</string>
+    <string name="client_spoof_unverified_hint">Пункты со значком предупреждения имеют User-Agent, который не удалось сверить с исходным кодом. Это наилучшие приближения — если ваш шлюз требует точную строку, используйте свой User-Agent.</string>
+    <string name="settings_client_spoof_subtitle">Выдавайте себя за Codex / Claude Code и другие</string>
+    <string name="settings_client_spoof_title">Маскировка клиента</string>
+    <!-- [/T-client-spoof] -->
 </resources>

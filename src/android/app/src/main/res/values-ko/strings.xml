@@ -1335,4 +1335,34 @@
     <string name="provider_credential_label_placeholder">이름 (선택)</string>
     <string name="provider_credential_note_placeholder">메모 (선택)</string>
     <string name="provider_credential_replace_placeholder">교체할 새 키 붙여넣기</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">변경되는 것은 식별 헤더뿐입니다. User-Agent와 일부 클라이언트의 서명 헤더(Codex의 originator, Copilot의 Copilot-Integration-Id 등)입니다. 요청의 의미를 결정하는 헤더 — anthropic-version, anthropic-beta, content-type — 는 절대 건드리지 않으므로 응답 형식은 Minis가 기대하는 그대로 유지됩니다.\n\n프로바이더 상세 화면에서 설정한 User-Agent는 항상 이 전역 설정보다 우선합니다.\n\n로그인(OAuth) 트래픽은 절대 위장하지 않습니다. 해당 User-Agent는 액세스 토큰에 묶여 있어 변경하면 토큰이 도난당한 것처럼 보이기 때문입니다.</string>
+    <string name="client_spoof_anthropic_footer">Claude 호환 엔드포인트(/v1/messages)용.</string>
+    <string name="client_spoof_both_footer">Anthropic과 OpenAI 프로토콜을 모두 지원하는 클라이언트.</string>
+    <string name="client_spoof_custom_footer">User-Agent만 교체되며 추가 식별 헤더는 붙지 않습니다.</string>
+    <string name="client_spoof_custom_name">사용자 지정 User-Agent</string>
+    <string name="client_spoof_custom_subtitle">필요한 User-Agent 문자열을 정확히 입력하세요.</string>
+    <string name="client_spoof_custom_ua_empty">비어 있음 — 무엇인가 입력하기 전까지 적용되지 않습니다.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">저장</string>
+    <string name="client_spoof_custom_ua_save_hint">위 선택과 별도로 저장되므로 프로필을 오가도 입력한 문자열이 유지됩니다.</string>
+    <string name="client_spoof_enable">클라이언트 위장 사용</string>
+    <string name="client_spoof_off_hint">스위치를 켜고 가장할 클라이언트를 선택하세요.</string>
+    <string name="client_spoof_off_row_subtitle">요청에 일반적인 Minis User-Agent가 실립니다.</string>
+    <string name="client_spoof_off_row_title">위장 안 함</string>
+    <string name="client_spoof_openai_footer">OpenAI 호환 엔드포인트(/v1/chat/completions 및 /v1/responses)용.</string>
+    <string name="client_spoof_section_about">작동 방식</string>
+    <string name="client_spoof_section_anthropic">Anthropic 프로토콜</string>
+    <string name="client_spoof_section_both">두 프로토콜 모두</string>
+    <string name="client_spoof_section_custom">사용자 지정</string>
+    <string name="client_spoof_section_openai">OpenAI 프로토콜</string>
+    <string name="client_spoof_section_toggle">위장</string>
+    <string name="client_spoof_state_off">꺼짐 — Minis 자체 User-Agent 전송 중</string>
+    <string name="client_spoof_state_on">%1$s(으)로 위장 중</string>
+    <string name="client_spoof_title">클라이언트 위장</string>
+    <string name="client_spoof_toggle_footer">일부 중계 게이트웨이는 공식 코딩 클라이언트처럼 보이는 요청만 허용하고 나머지는 거부합니다. 위장을 켜면 Minis의 요청에 해당 클라이언트의 User-Agent와 식별 헤더가 실립니다. 사용자의 API 키와 요청 본문은 그대로이며, 회선상에서 바뀌는 것은 클라이언트 신원뿐입니다.</string>
+    <string name="client_spoof_unverified_hint">경고 표시가 붙은 항목은 소스 코드로 검증하지 못한 User-Agent입니다. 최선의 추정치일 뿐이므로, 게이트웨이가 정확한 문자열을 요구한다면 사용자 지정 User-Agent를 사용하세요.</string>
+    <string name="settings_client_spoof_subtitle">Codex / Claude Code 등으로 위장</string>
+    <string name="settings_client_spoof_title">클라이언트 위장</string>
+    <!-- [/T-client-spoof] -->
 </resources>

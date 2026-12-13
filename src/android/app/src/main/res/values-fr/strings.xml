@@ -1990,4 +1990,34 @@
     <string name="mcp_signin_not_signed_in">Non connecté</string>
     <string name="mcp_signin_sign_in">Se connecter</string>
     <string name="mcp_signin_reset_confirm">Réinitialiser</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">Seuls les en-têtes d\'identité sont modifiés : l\'User-Agent et, pour certains clients, leur en-tête de signature (originator pour Codex, Copilot-Integration-Id pour Copilot, etc.). Les en-têtes qui déterminent le sens de la requête — anthropic-version, anthropic-beta, content-type — ne sont jamais touchés, si bien que le format de réponse reste celui attendu par Minis.\n\nUn User-Agent défini dans la page de détail d\'un fournisseur a toujours priorité sur ce réglage global.\n\nLe trafic de connexion (OAuth) n\'est jamais déguisé : ces User-Agent sont liés au jeton d\'accès et les modifier ferait passer le jeton pour volé.</string>
+    <string name="client_spoof_anthropic_footer">Pour les points de terminaison compatibles Claude (/v1/messages).</string>
+    <string name="client_spoof_both_footer">Clients qui parlent à la fois le protocole Anthropic et OpenAI.</string>
+    <string name="client_spoof_custom_footer">Seul l\'User-Agent est remplacé ; aucun en-tête d\'identité supplémentaire n\'est ajouté.</string>
+    <string name="client_spoof_custom_name">User-Agent personnalisé</string>
+    <string name="client_spoof_custom_subtitle">Saisissez la chaîne User-Agent exacte dont vous avez besoin.</string>
+    <string name="client_spoof_custom_ua_empty">Vide — sans effet tant que vous n\'avez rien saisi.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">Enregistrer</string>
+    <string name="client_spoof_custom_ua_save_hint">Enregistré séparément de la sélection ci-dessus : changer de profil ne perd pas votre chaîne.</string>
+    <string name="client_spoof_enable">Activer le déguisement du client</string>
+    <string name="client_spoof_off_hint">Activez l\'interrupteur et choisissez le client à imiter.</string>
+    <string name="client_spoof_off_row_subtitle">Les requêtes portent l\'User-Agent normal de Minis.</string>
+    <string name="client_spoof_off_row_title">Sans déguisement</string>
+    <string name="client_spoof_openai_footer">Pour les points de terminaison compatibles OpenAI (/v1/chat/completions et /v1/responses).</string>
+    <string name="client_spoof_section_about">Comment ça marche</string>
+    <string name="client_spoof_section_anthropic">Protocole Anthropic</string>
+    <string name="client_spoof_section_both">Les deux protocoles</string>
+    <string name="client_spoof_section_custom">Personnalisé</string>
+    <string name="client_spoof_section_openai">Protocole OpenAI</string>
+    <string name="client_spoof_section_toggle">Déguisement</string>
+    <string name="client_spoof_state_off">Désactivé — l\'User-Agent propre à Minis est envoyé</string>
+    <string name="client_spoof_state_on">Déguisé en %1$s</string>
+    <string name="client_spoof_title">Déguisement du client</string>
+    <string name="client_spoof_toggle_footer">Certaines passerelles de relais n\'acceptent que les requêtes qui ressemblent à un client de programmation officiel et rejettent tout le reste. Le déguisement fait porter aux requêtes de Minis l\'User-Agent et les en-têtes d\'identité de ce client. Votre propre clé d\'API et le corps de la requête restent inchangés — seule l\'identité du client sur le fil change.</string>
+    <string name="client_spoof_unverified_hint">Les éléments marqués d\'un avertissement ont un User-Agent qui n\'a pas pu être vérifié dans le code source. Ce sont des approximations : si votre passerelle exige une chaîne exacte, utilisez l\'User-Agent personnalisé.</string>
+    <string name="settings_client_spoof_subtitle">Se faire passer pour Codex / Claude Code et d\'autres</string>
+    <string name="settings_client_spoof_title">Déguisement du client</string>
+    <!-- [/T-client-spoof] -->
 </resources>

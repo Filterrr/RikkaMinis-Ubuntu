@@ -1961,4 +1961,34 @@
     <string name="mcp_signin_not_signed_in">Neautentificat</string>
     <string name="mcp_signin_sign_in">Conectează-te</string>
     <string name="mcp_signin_reset_confirm">Resetează</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">Se modifică doar antetele de identitate: User-Agent-ul și, la unele clienți, antetul lor de semnătură (originator la Codex, Copilot-Integration-Id la Copilot și așa mai departe). Antetele care determină sensul cererii — anthropic-version, anthropic-beta, content-type — nu sunt niciodată atinse, astfel încât formatul răspunsului rămâne cel așteptat de Minis.\n\nUn User-Agent setat în pagina de detalii a unui furnizor are întotdeauna prioritate față de această setare globală.\n\nTraficul de autentificare (OAuth) nu este niciodată deghizat: acele User-Agent-uri sunt legate de tokenul de acces, iar modificarea lor ar face tokenul să pară furat.</string>
+    <string name="client_spoof_anthropic_footer">Pentru endpoint-uri compatibile cu Claude (/v1/messages).</string>
+    <string name="client_spoof_both_footer">Clienți care vorbesc atât protocolul Anthropic, cât și OpenAI.</string>
+    <string name="client_spoof_custom_footer">Se înlocuiește doar User-Agent-ul; nu se adaugă antete de identitate suplimentare.</string>
+    <string name="client_spoof_custom_name">User-Agent personalizat</string>
+    <string name="client_spoof_custom_subtitle">Introduceți șirul User-Agent exact de care aveți nevoie.</string>
+    <string name="client_spoof_custom_ua_empty">Gol — nu are efect până nu introduceți ceva.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">Salvează</string>
+    <string name="client_spoof_custom_ua_save_hint">Se salvează separat de selecția de mai sus, așa că schimbarea profilului nu pierde șirul introdus.</string>
+    <string name="client_spoof_enable">Activează deghizarea clientului</string>
+    <string name="client_spoof_off_hint">Activați comutatorul și alegeți clientul pe care doriți să îl imitați.</string>
+    <string name="client_spoof_off_row_subtitle">Cererile poartă User-Agent-ul obișnuit al Minis.</string>
+    <string name="client_spoof_off_row_title">Fără deghizare</string>
+    <string name="client_spoof_openai_footer">Pentru endpoint-uri compatibile cu OpenAI (/v1/chat/completions și /v1/responses).</string>
+    <string name="client_spoof_section_about">Cum funcționează</string>
+    <string name="client_spoof_section_anthropic">Protocol Anthropic</string>
+    <string name="client_spoof_section_both">Ambele protocoale</string>
+    <string name="client_spoof_section_custom">Personalizat</string>
+    <string name="client_spoof_section_openai">Protocol OpenAI</string>
+    <string name="client_spoof_section_toggle">Deghizare</string>
+    <string name="client_spoof_state_off">Oprit — se trimite User-Agent-ul propriu al Minis</string>
+    <string name="client_spoof_state_on">Deghizat ca %1$s</string>
+    <string name="client_spoof_title">Deghizare client</string>
+    <string name="client_spoof_toggle_footer">Unele gateway-uri de relay acceptă doar cereri care arată ca un client de programare oficial și le resping pe toate celelalte. Deghizarea face ca cererile Minis să poarte User-Agent-ul și antetele de identitate ale acelui client. Cheia dvs. API și corpul cererii rămân neschimbate — se schimbă doar identitatea clientului pe fir.</string>
+    <string name="client_spoof_unverified_hint">Elementele marcate cu un semn de avertizare au un User-Agent care nu a putut fi verificat în codul sursă. Sunt cele mai bune aproximări — dacă gateway-ul dvs. cere un șir exact, folosiți User-Agent-ul personalizat.</string>
+    <string name="settings_client_spoof_subtitle">Prefă-te că ești Codex / Claude Code și altele</string>
+    <string name="settings_client_spoof_title">Deghizare client</string>
+    <!-- [/T-client-spoof] -->
 </resources>

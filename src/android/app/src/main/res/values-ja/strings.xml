@@ -1343,4 +1343,34 @@
     <string name="provider_credential_label_placeholder">名前(任意)</string>
     <string name="provider_credential_note_placeholder">メモ(任意)</string>
     <string name="provider_credential_replace_placeholder">置き換える新しいキーを貼り付け</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">変更されるのは識別ヘッダーだけです。User-Agent と、一部のクライアントではその署名ヘッダー（Codex の originator、Copilot の Copilot-Integration-Id など）です。リクエストの意味を決めるヘッダー — anthropic-version、anthropic-beta、content-type — には一切触れないため、レスポンスの形式は Minis が想定しているもののままです。\n\nプロバイダーの詳細画面で設定した User-Agent は、常にこのグローバル設定より優先されます。\n\nサインイン（OAuth）の通信は決して偽装されません。それらの User-Agent はアクセストークンに結び付いており、変更するとトークンが盗まれたように見えてしまうからです。</string>
+    <string name="client_spoof_anthropic_footer">Claude 互換のエンドポイント（/v1/messages）向け。</string>
+    <string name="client_spoof_both_footer">Anthropic と OpenAI の両プロトコルに対応したクライアント。</string>
+    <string name="client_spoof_custom_footer">置き換わるのは User-Agent のみで、追加の識別ヘッダーは付与されません。</string>
+    <string name="client_spoof_custom_name">カスタム User-Agent</string>
+    <string name="client_spoof_custom_subtitle">必要な User-Agent 文字列を正確に入力してください。</string>
+    <string name="client_spoof_custom_ua_empty">空 — 何か入力するまで反映されません。</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">保存</string>
+    <string name="client_spoof_custom_ua_save_hint">上の選択とは別に保存されるため、プロファイルを切り替えても入力した文字列は失われません。</string>
+    <string name="client_spoof_enable">クライアント偽装を有効にする</string>
+    <string name="client_spoof_off_hint">スイッチをオンにして、なりすますクライアントを選んでください。</string>
+    <string name="client_spoof_off_row_subtitle">リクエストには通常の Minis の User-Agent が付きます。</string>
+    <string name="client_spoof_off_row_title">偽装なし</string>
+    <string name="client_spoof_openai_footer">OpenAI 互換のエンドポイント（/v1/chat/completions と /v1/responses）向け。</string>
+    <string name="client_spoof_section_about">仕組み</string>
+    <string name="client_spoof_section_anthropic">Anthropic プロトコル</string>
+    <string name="client_spoof_section_both">両方のプロトコル</string>
+    <string name="client_spoof_section_custom">カスタム</string>
+    <string name="client_spoof_section_openai">OpenAI プロトコル</string>
+    <string name="client_spoof_section_toggle">偽装</string>
+    <string name="client_spoof_state_off">オフ — Minis 自身の User-Agent を送信中</string>
+    <string name="client_spoof_state_on">%1$s として偽装中</string>
+    <string name="client_spoof_title">クライアント偽装</string>
+    <string name="client_spoof_toggle_footer">一部の中継ゲートウェイは、公式のコーディングクライアントに見えるリクエストだけを受け付け、それ以外は拒否します。偽装すると、Minis のリクエストにそのクライアントの User-Agent と識別ヘッダーが付与されます。あなた自身の API キーとリクエスト本文は変わりません — 回線上で変わるのはクライアントの身元だけです。</string>
+    <string name="client_spoof_unverified_hint">警告記号の付いた項目は、ソースコードで確認できなかった User-Agent です。あくまで推定値なので、ゲートウェイが正確な文字列を要求する場合はカスタム User-Agent をお使いください。</string>
+    <string name="settings_client_spoof_subtitle">Codex / Claude Code などになりすます</string>
+    <string name="settings_client_spoof_title">クライアント偽装</string>
+    <!-- [/T-client-spoof] -->
 </resources>

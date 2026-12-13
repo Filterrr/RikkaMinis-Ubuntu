@@ -1958,4 +1958,34 @@
     <string name="mcp_signin_not_signed_in">ยังไม่ได้ลงชื่อเข้าใช้</string>
     <string name="mcp_signin_sign_in">ลงชื่อเข้าใช้</string>
     <string name="mcp_signin_reset_confirm">รีเซ็ต</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">มีการเปลี่ยนแปลงเฉพาะเฮดเดอร์ระบุตัวตนเท่านั้น คือ User-Agent และสำหรับไคลเอนต์บางตัวก็คือเฮดเดอร์ลายเซ็นของมัน (originator ใน Codex, Copilot-Integration-Id ใน Copilot และอื่น ๆ) เฮดเดอร์ที่กำหนดความหมายของคำขอ — anthropic-version, anthropic-beta, content-type — จะไม่ถูกแตะต้องเลย รูปแบบการตอบกลับจึงยังเป็นแบบที่ Minis คาดไว้\n\nUser-Agent ที่ตั้งไว้ในหน้ารายละเอียดของผู้ให้บริการจะมีความสำคัญเหนือการตั้งค่าส่วนกลางนี้เสมอ\n\nทราฟฟิกการลงชื่อเข้าใช้ (OAuth) จะไม่ถูกปลอมตัวเลย: User-Agent เหล่านั้นผูกกับโทเค็นการเข้าถึง และการเปลี่ยนมันจะทำให้โทเค็นดูเหมือนถูกขโมย</string>
+    <string name="client_spoof_anthropic_footer">สำหรับปลายทางที่เข้ากันได้กับ Claude (/v1/messages)</string>
+    <string name="client_spoof_both_footer">ไคลเอนต์ที่รองรับทั้งโปรโตคอล Anthropic และ OpenAI</string>
+    <string name="client_spoof_custom_footer">แทนที่เฉพาะ User-Agent เท่านั้น ไม่มีการเพิ่มเฮดเดอร์ระบุตัวตนอื่น</string>
+    <string name="client_spoof_custom_name">User-Agent ที่กำหนดเอง</string>
+    <string name="client_spoof_custom_subtitle">ป้อนสตริง User-Agent ที่ต้องการให้ตรงเป๊ะ</string>
+    <string name="client_spoof_custom_ua_empty">ว่าง — จะยังไม่มีผลจนกว่าจะกรอกอะไรลงไป</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">บันทึก</string>
+    <string name="client_spoof_custom_ua_save_hint">บันทึกแยกจากการเลือกด้านบน ดังนั้นการสลับโปรไฟล์จะไม่ทำให้ข้อความที่กรอกหาย</string>
+    <string name="client_spoof_enable">เปิดใช้การปลอมตัวเป็นไคลเอนต์</string>
+    <string name="client_spoof_off_hint">เปิดสวิตช์แล้วเลือกไคลเอนต์ที่ต้องการเลียนแบบ</string>
+    <string name="client_spoof_off_row_subtitle">คำขอมี User-Agent ปกติของ Minis</string>
+    <string name="client_spoof_off_row_title">ไม่ปลอมตัว</string>
+    <string name="client_spoof_openai_footer">สำหรับปลายทางที่เข้ากันได้กับ OpenAI (/v1/chat/completions และ /v1/responses)</string>
+    <string name="client_spoof_section_about">วิธีการทำงาน</string>
+    <string name="client_spoof_section_anthropic">โปรโตคอล Anthropic</string>
+    <string name="client_spoof_section_both">ทั้งสองโปรโตคอล</string>
+    <string name="client_spoof_section_custom">กำหนดเอง</string>
+    <string name="client_spoof_section_openai">โปรโตคอล OpenAI</string>
+    <string name="client_spoof_section_toggle">การปลอมตัว</string>
+    <string name="client_spoof_state_off">ปิด — กำลังส่ง User-Agent ของ Minis เอง</string>
+    <string name="client_spoof_state_on">ปลอมตัวเป็น %1$s</string>
+    <string name="client_spoof_title">ปลอมตัวเป็นไคลเอนต์</string>
+    <string name="client_spoof_toggle_footer">เกตเวย์รีเลย์บางแห่งรับเฉพาะคำขอที่ดูเหมือนมาจากไคลเอนต์เขียนโค้ดอย่างเป็นทางการ และปฏิเสธสิ่งอื่นทั้งหมด การปลอมตัวทำให้คำขอของ Minis มี User-Agent และเฮดเดอร์ระบุตัวตนของไคลเอนต์นั้น คีย์ API และเนื้อหาคำขอของคุณไม่เปลี่ยน — มีเพียงตัวตนของไคลเอนต์บนเครือข่ายที่เปลี่ยน</string>
+    <string name="client_spoof_unverified_hint">รายการที่มีเครื่องหมายเตือนมี User-Agent ที่ตรวจสอบกับซอร์สโค้ดไม่ได้ เป็นเพียงการประมาณที่ดีที่สุด — หากเกตเวย์ของคุณต้องการสตริงที่ตรงเป๊ะ ให้ใช้ User-Agent ที่กำหนดเอง</string>
+    <string name="settings_client_spoof_subtitle">ปลอมตัวเป็น Codex / Claude Code และอื่น ๆ</string>
+    <string name="settings_client_spoof_title">ปลอมตัวเป็นไคลเอนต์</string>
+    <!-- [/T-client-spoof] -->
 </resources>

@@ -280,6 +280,11 @@ class MinisApp : Application(), ImageLoaderFactory {
         if (isModelServiceProcess()) {
             Log.i("MinisApp", "skipping app init in :modelservice process")
             com.openminis.app.data.FastModePrefs.prime(this)
+            // [T-client-spoof] :modelservice 是离屏 LLM 调用真正构建请求的
+            // 地方，伪装档位缓存必须在这里也热起来。否则离屏调用偷偷用回
+            // Minis UA、主进程调用在伪装，同一个会话在中转站眼里是两个客户端
+            // —— 这种"半个生效"最难查。
+            com.openminis.app.provider.spoof.ClientSpoofPrefs.prime(this)
             return
         }
 
@@ -293,6 +298,9 @@ class MinisApp : Application(), ImageLoaderFactory {
         if (isToolServiceProcess()) {
             Log.i("MinisApp", "skipping app init in :toolservice process")
             com.openminis.app.data.FastModePrefs.prime(this)
+            // [T-client-spoof] 同 :modelservice —— 工具调用也可能触发 provider
+            // 请求，缓存得热着。
+            com.openminis.app.provider.spoof.ClientSpoofPrefs.prime(this)
             return
         }
 
@@ -315,6 +323,11 @@ class MinisApp : Application(), ImageLoaderFactory {
         // request-build time — including offload / title-gen calls that
         // never pass through a ViewModel.
         com.openminis.app.data.FastModePrefs.prime(this)
+
+        // [T-client-spoof] 伪装档位：provider 层没有 Context，只能在启动时
+        // 把用户选的那档烤进缓存。紧挨着 FastModePrefs 放 —— 两者是同一类
+        // "请求构建期要读的开关"，以后再加第三个不至于满地找地方。
+        com.openminis.app.provider.spoof.ClientSpoofPrefs.prime(this)
 
         // [D-2] Warm the cross-session concurrency cap from prefs so the three
         // coordinated gates (SessionConcurrencyManager / ExecutionCoordinator /

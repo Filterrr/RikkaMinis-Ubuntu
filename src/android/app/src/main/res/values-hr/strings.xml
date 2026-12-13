@@ -2215,4 +2215,34 @@
     <string name="mcp_signin_not_signed_in">Niste prijavljeni</string>
     <string name="mcp_signin_sign_in">Prijava</string>
     <string name="mcp_signin_reset_confirm">Poništi</string>
+    <!-- [T-client-spoof] -->
+    <string name="client_spoof_about_body">Mijenjaju se samo identifikacijska zaglavlja: User-Agent i, kod nekih klijenata, njihovo potpisno zaglavlje (originator kod Codexa, Copilot-Integration-Id kod Copilota i slično). Zaglavlja koja određuju značenje zahtjeva — anthropic-version, anthropic-beta, content-type — nikada se ne diraju, pa format odgovora ostaje onakav kakav Minis očekuje.\n\nUser-Agent postavljen na stranici pojedinosti pružatelja uvijek ima prednost pred ovom globalnom postavkom.\n\nPromet prijave (OAuth) nikada se ne prerušava: ti su User-Agenti vezani uz pristupni token i njihova bi promjena učinila da token izgleda ukraden.</string>
+    <string name="client_spoof_anthropic_footer">Za krajnje točke kompatibilne s Claudeom (/v1/messages).</string>
+    <string name="client_spoof_both_footer">Klijenti koji podržavaju i Anthropic i OpenAI protokol.</string>
+    <string name="client_spoof_custom_footer">Zamjenjuje se samo User-Agent; dodatna identifikacijska zaglavlja se ne dodaju.</string>
+    <string name="client_spoof_custom_name">Prilagođeni User-Agent</string>
+    <string name="client_spoof_custom_subtitle">Unesite točan User-Agent koji vam je potreban.</string>
+    <string name="client_spoof_custom_ua_empty">Prazno — nema učinka dok nešto ne unesete.</string>
+    <string name="client_spoof_custom_ua_label">User-Agent</string>
+    <string name="client_spoof_custom_ua_save">Spremi</string>
+    <string name="client_spoof_custom_ua_save_hint">Sprema se odvojeno od gornjeg odabira, pa prebacivanje profila ne gubi vaš niz.</string>
+    <string name="client_spoof_enable">Omogući prerušavanje klijenta</string>
+    <string name="client_spoof_off_hint">Uključite prekidač i odaberite klijenta kojeg želite oponašati.</string>
+    <string name="client_spoof_off_row_subtitle">Zahtjevi nose uobičajeni User-Agent aplikacije Minis.</string>
+    <string name="client_spoof_off_row_title">Bez prerušavanja</string>
+    <string name="client_spoof_openai_footer">Za krajnje točke kompatibilne s OpenAI-jem (/v1/chat/completions i /v1/responses).</string>
+    <string name="client_spoof_section_about">Kako funkcionira</string>
+    <string name="client_spoof_section_anthropic">Protokol Anthropic</string>
+    <string name="client_spoof_section_both">Oba protokola</string>
+    <string name="client_spoof_section_custom">Prilagođeno</string>
+    <string name="client_spoof_section_openai">Protokol OpenAI</string>
+    <string name="client_spoof_section_toggle">Prerušavanje</string>
+    <string name="client_spoof_state_off">Isključeno — šalje se vlastiti User-Agent aplikacije Minis</string>
+    <string name="client_spoof_state_on">Prerušeno kao %1$s</string>
+    <string name="client_spoof_title">Prerušavanje klijenta</string>
+    <string name="client_spoof_toggle_footer">Neka relay pristupnici prihvaćaju samo zahtjeve koji izgledaju kao službeni klijent za programiranje i odbijaju sve ostalo. Prerušavanje daje zahtjevima aplikacije Minis User-Agent i identifikacijske zaglavlja tog klijenta. Vaš vlastiti API ključ i tijelo zahtjeva ostaju nepromijenjeni — mijenja se samo identitet klijenta na vezi.</string>
+    <string name="client_spoof_unverified_hint">Stavke označene znakom upozorenja imaju User-Agent koji nije bilo moguće provjeriti prema izvornom kodu. To su najbolje procjene — ako vaš pristupnik zahtijeva točan niz, upotrijebite prilagođeni User-Agent.</string>
+    <string name="settings_client_spoof_subtitle">Pretvarajte se da ste Codex / Claude Code i drugi</string>
+    <string name="settings_client_spoof_title">Prerušavanje klijenta</string>
+    <!-- [/T-client-spoof] -->
 </resources>

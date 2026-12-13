@@ -7,6 +7,7 @@ import com.openminis.app.logging.AppLogger
 import com.openminis.app.provider.ModelsDevApi
 import com.openminis.app.provider.ProviderModelsCache
 import com.openminis.app.provider.applyUserAgentOverride
+import com.openminis.app.provider.spoof.ClientSpoofFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -51,7 +52,8 @@ object OpenAIModelsApi {
             .url(url)
             .header("Authorization", "Bearer $apiKey")
             // [T-provider-custom-user-agent] models-list UA override.
-            .applyUserAgentOverride(customUserAgent)
+            // [T-client-spoof] 与 chat 请求保持同一伪装身份。
+            .applyUserAgentOverride(customUserAgent, spoofFamily = ClientSpoofFamily.OPENAI)
             .build()
 
         val response = client.newCall(request).execute()
