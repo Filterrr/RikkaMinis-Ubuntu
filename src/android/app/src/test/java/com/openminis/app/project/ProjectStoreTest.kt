@@ -146,7 +146,13 @@ class ProjectStoreTest {
         assertTrue("settings row must exist", "settings_projects" in settings)
 
         val chat = ProductionSources.read("ui/chat/ChatScreen.kt")
-        assertTrue("menu key dispatch", "ChatMenuPrefs.PROJECT -> onPickProject()" in chat)
+        // [P2-chat-route] 必须把**已落库的真实会话 id**交给选择器：草稿转正后
+        // 路由参数还是 `__new__…`，拿它去 UPDATE 会命中 0 行，界面显示
+        // "已保存"而 sessions.project_id 仍是 NULL。
+        assertTrue(
+            "menu key dispatch must pass the live session id",
+            "ChatMenuPrefs.PROJECT -> onPickProject(viewModel.currentSessionId)" in chat,
+        )
     }
 
     @Test
