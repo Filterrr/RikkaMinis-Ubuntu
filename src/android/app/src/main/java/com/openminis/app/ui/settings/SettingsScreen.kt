@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderShared
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Masks
 import androidx.compose.material.icons.outlined.Palette
@@ -124,6 +125,8 @@ fun SettingsScreen(
     // [T-client-spoof] 客户端伪装入口。默认 no-op，跟同区其它入口一致，
     // 老调用方不用改。
     onClientSpoofClick: () -> Unit = {},
+    // 关于应用信息与版本更新。
+    onAboutClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val porcelain = LocalPorcelainStyle.current
@@ -412,6 +415,18 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_section_logs),
                     subtitle = stringResource(R.string.settings_logs_subtitle),
                     onClick = onLogsClick,
+                    showDivider = false,
+                )
+            }
+
+            // -- About --
+            SettingsSection(title = stringResource(R.string.about_title)) {
+                SettingsItem(
+                    icon = Icons.Outlined.Info,
+                    iconColor = ChatColors.link,
+                    title = stringResource(R.string.about_title),
+                    subtitle = stringResource(R.string.about_settings_subtitle),
+                    onClick = onAboutClick,
                     showDivider = false,
                 )
             }

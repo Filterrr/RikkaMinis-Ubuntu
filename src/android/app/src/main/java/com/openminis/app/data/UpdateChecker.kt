@@ -12,14 +12,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 
 /**
  * Checks GitHub releases for an APK newer than [BuildConfig.VERSION_NAME] and
@@ -40,12 +39,11 @@ object UpdateChecker {
     // fork with its own independent build workflow — so the in-app update
     // check read a foreign release list and could hand the user an APK built
     // from another source tree. Keep this in sync with origin's owner.
-    private const val OWNER = "Filterrr"
-    // RikkaMinis: this fork's own android-latest release is published on
-    // Filterrr/RikkaMinis by the build-apk.yml workflow, so the in-app
-    // update check points at our own repo (RikkaMinis-arm64-v8a.apk asset),
-    // not the upstream OpenMinis/OpenMinis.
-    private const val REPO = "RikkaMinis"
+    const val REPOSITORY_URL: String = "https://github.com/Filterrr/RikkaMinis-Ubuntu"
+    const val RELEASES_URL: String = "$REPOSITORY_URL/releases"
+    const val RELEASES_API_URL: String = "https://api.github.com/repos/Filterrr/RikkaMinis-Ubuntu/releases?per_page=30"
+    private const val MAX_JSON_BYTES = 1024 * 1024
+    // Staged installer APK filename; update metadata comes from the pure parser.
     private const val DOWNLOAD_FILENAME = "minis-update.apk"
     /**
      * Sub-directory of `filesDir` where we stage downloaded update APKs. We
@@ -66,6 +64,8 @@ object UpdateChecker {
             val changelog: String,
             val apkUrl: String,
             val apkSizeBytes: Long,
+            val versionCode: Long? = null,
+            val releaseUrl: String = RELEASES_URL,
         ) : CheckResult()
         data object UpToDate : CheckResult()
         // The repo has zero non-draft releases (or 404'd entirely).
@@ -88,52 +88,23 @@ object UpdateChecker {
         data class Error(val message: String) : DownloadResult()
     }
 
+    // Keep original download networking behavior; checks have their own 30s deadline.
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
-            // [P2-9-conditional-etag] Persistent conditional requests for the
-            // releases listing: the interceptor stores the response ETag and
-            // replays it as If-None-Match; GitHub answers 304 (empty body)
-            // so a re-check costs ~0 bytes instead of re-pulling the full
-            // release JSON. WebDAV already used the same pattern
-            // (If-Match/If-None-Match) — this lifts it onto the update path.
-            .addInterceptor(com.openminis.app.network.ConditionalGetInterceptor(UpdateEtagStore))
+            .build()
+    }
+    private val checkClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(30, TimeUnit.SECONDS)
             .build()
     }
 
-    /**
-     * [P2-9-conditional-etag] One-time wiring for the ETag store (needs a
-     * Context to reach filesDir). Called from MinisApp.onCreate — before any
-     * update check can run (check() is debug-RPC-triggered only).
-     */
-    fun initNetwork(context: android.content.Context) {
-        UpdateEtagStore.init(context)
-    }
-
-    /** filesDir-backed If-None-Match persistence for the releases listing. */
-    internal object UpdateEtagStore : com.openminis.app.network.EtagStore {
-        @Volatile private var dir: java.io.File? = null
-
-        fun init(context: android.content.Context) {
-            dir = java.io.File(context.applicationContext.filesDir, "net-etags").apply { mkdirs() }
-        }
-
-        override fun get(urlKey: String): String? {
-            val d = dir ?: return null
-            return runCatching {
-                java.io.File(d, urlKey.hashCode().toString(16) + ".etag")
-                    .takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
-            }.getOrNull()
-        }
-
-        override fun put(urlKey: String, etag: String) {
-            val d = dir ?: return
-            runCatching {
-                java.io.File(d, urlKey.hashCode().toString(16) + ".etag").writeText(etag)
-            }
-        }
-    }
+    /** Kept for callers from older app initialization; no persistent cache is used. */
+    fun initNetwork(context: android.content.Context) = Unit
 
     /**
      * Hit `repos/{owner}/{repo}/releases` (the list endpoint, NOT
@@ -150,197 +121,60 @@ object UpdateChecker {
      * coroutine scope.
      */
     suspend fun check(): CheckResult = withContext(Dispatchers.IO) {
-        val url = "https://api.github.com/repos/$OWNER/$REPO/releases?per_page=30"
-        AppLogger.info(TAG, "GET $url (local=${BuildConfig.VERSION_NAME})")
+        AppLogger.info(TAG, "GET $RELEASES_API_URL (local=${BuildConfig.VERSION_NAME}, code=${BuildConfig.VERSION_CODE})")
         try {
             val req = Request.Builder()
-                .url(url)
+                .url(RELEASES_API_URL)
                 .header("Accept", "application/vnd.github+json")
                 .header("X-GitHub-Api-Version", "2022-11-28")
                 .build()
-            client.newCall(req).execute().use { resp ->
+            checkClient.newCall(req).execute().use { resp ->
                 AppLogger.info(TAG, "HTTP ${resp.code}")
-                // [P2-9-conditional-etag] 304 was synthesized into a 200 with
-                // an empty body + marker header by ConditionalGetInterceptor:
-                // the release list is byte-identical to last check → UpToDate
-                // without re-parsing (or re-downloading) anything.
-                if (resp.header("X-Minis-Not-Modified") == "1") {
-                    AppLogger.info(TAG, "releases 304 Not Modified → UpToDate (etag)")
-                    return@withContext CheckResult.UpToDate
+                if (resp.code == 404) return@withContext CheckResult.NoReleaseAvailable
+                if (resp.code == 403 || resp.code == 451) return@withContext CheckResult.Forbidden
+                if (!resp.isSuccessful) return@withContext CheckResult.Error("GitHub API ${resp.code}")
+                val body = resp.body ?: return@withContext CheckResult.Error("empty body")
+                if (body.contentLength() > MAX_JSON_BYTES) return@withContext CheckResult.Error("release JSON exceeds 1 MB")
+                val bytes = body.byteStream().use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        if (out.size() + n > MAX_JSON_BYTES) return@withContext CheckResult.Error("release JSON exceeds 1 MB")
+                        out.write(buffer, 0, n)
+                    }
+                    out.toByteArray()
                 }
-                if (resp.code == 404) {
-                    return@withContext CheckResult.NoReleaseAvailable
+                when (val result = UpdateReleaseParser.parse(String(bytes, Charsets.UTF_8), BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong())) {
+                    is UpdateReleaseParser.Outcome.Available -> {
+                        val release = result.release
+                        CheckResult.UpdateAvailable(release.tagName, release.versionName, release.releaseName,
+                            release.changelog, release.apkUrl!!, release.apkSizeBytes, release.versionCode, RELEASES_URL)
+                    }
+                    is UpdateReleaseParser.Outcome.NoApk -> CheckResult.NoApkAsset(result.tagName)
+                    UpdateReleaseParser.Outcome.NoRelease -> CheckResult.NoReleaseAvailable
+                    UpdateReleaseParser.Outcome.UpToDate -> CheckResult.UpToDate
                 }
-                // 403 = rate-limit or geo-blocked. 451 = legal block. Both
-                // map to the same "open Releases in browser" hint — there's
-                // nothing the app can do client-side.
-                if (resp.code == 403 || resp.code == 451) {
-                    AppLogger.warning(TAG, "GitHub API ${resp.code} — geo-block or rate-limit")
-                    return@withContext CheckResult.Forbidden
-                }
-                if (!resp.isSuccessful) {
-                    val msg = "GitHub API ${resp.code}"
-                    AppLogger.warning(TAG, msg)
-                    return@withContext CheckResult.Error(msg)
-                }
-                val body = resp.body?.string() ?: return@withContext CheckResult.Error("empty body")
-                val arr = runCatching { JSONArray(body) }.getOrNull()
-                if (arr == null || arr.length() == 0) {
-                    AppLogger.info(TAG, "releases list empty")
-                    return@withContext CheckResult.NoReleaseAvailable
-                }
-
-                // Build a list of non-draft releases. GitHub already returns
-                // them sorted by created_at desc, but we re-sort by parsed
-                // version number to be robust against odd ordering.
-                data class ReleaseInfo(
-                    val tagName: String,
-                    val versionName: String,
-                    val releaseName: String,
-                    val changelog: String,
-                    val isPrerelease: Boolean,
-                    val apkUrl: String?,
-                    val apkSize: Long,
-                )
-
-                val candidates = mutableListOf<ReleaseInfo>()
-                for (i in 0 until arr.length()) {
-                    val r = arr.optJSONObject(i) ?: continue
-                    if (r.optBoolean("draft", false)) continue
-                    val tag = r.optString("tag_name")
-                    if (tag.isEmpty()) continue
-                    val (apkUrl, apkSize) = findApkAsset(r.optJSONArray("assets"))
-                    candidates += ReleaseInfo(
-                        tagName = tag,
-                        versionName = normalizeTag(tag),
-                        releaseName = r.optString("name").ifEmpty { tag },
-                        changelog = r.optString("body", ""),
-                        isPrerelease = r.optBoolean("prerelease", false),
-                        apkUrl = apkUrl,
-                        apkSize = apkSize,
-                    )
-                }
-                AppLogger.info(
-                    TAG,
-                    "non-draft releases=${candidates.size} (apk-bearing=${candidates.count { it.apkUrl != null }})",
-                )
-                if (candidates.isEmpty()) {
-                    return@withContext CheckResult.NoReleaseAvailable
-                }
-
-                // [T-android-updatechecker-localver-normalize] Normalize the
-                // LOCAL version the same way remote tags are (normalizeTag),
-                // otherwise the comparison is asymmetric: remote "v0.11-preview"
-                // becomes "0.11" but local "0.11-preview" stays raw, and
-                // compareVersions("0.11","0.11-preview") puts "" before
-                // "preview" in the 3rd component → remote judged OLDER → the
-                // user is told they're up to date when they're actually on the
-                // matching version (and a real newer "0.12-preview" → "0.12"
-                // still compares greater, so updates still surface).
-                val localVer = normalizeTag(BuildConfig.VERSION_NAME)
-                // Highest version we've seen at all (used for the "release
-                // exists but is older or equal" → UpToDate decision and for
-                // logging).
-                val highest = candidates.maxWithOrNull(
-                    compareBy { compareVersions(it.versionName, "0") },
-                ) ?: candidates.first()
-                AppLogger.info(
-                    TAG,
-                    "highest-published tag=${highest.tagName} parsed=${highest.versionName} prerelease=${highest.isPrerelease} apk=${highest.apkUrl != null}",
-                )
-
-                // First APK-bearing release with version > local. We pick the
-                // highest such release so a stale older APK never shadows a
-                // newer non-APK preview.
-                val upgradeCandidate = candidates
-                    .filter { it.apkUrl != null }
-                    .filter { compareVersions(it.versionName, localVer) > 0 }
-                    .maxWithOrNull(compareBy { compareVersions(it.versionName, "0") })
-
-                if (upgradeCandidate != null) {
-                    AppLogger.info(
-                        TAG,
-                        "Update available: $localVer → ${upgradeCandidate.versionName} (${upgradeCandidate.tagName})",
-                    )
-                    return@withContext CheckResult.UpdateAvailable(
-                        tagName = upgradeCandidate.tagName,
-                        versionName = upgradeCandidate.versionName,
-                        releaseName = upgradeCandidate.releaseName,
-                        changelog = upgradeCandidate.changelog,
-                        apkUrl = upgradeCandidate.apkUrl!!,
-                        apkSizeBytes = upgradeCandidate.apkSize,
-                    )
-                }
-
-                // No newer-with-APK candidate exists. Decide between three
-                // remaining states:
-                //   1. Highest release ≤ local version → UpToDate.
-                //   2. Highest release > local but no APK in the listing →
-                //      NoApkAsset (mention the tag so the user can grab the
-                //      release manually if they really want).
-                //   3. Otherwise (all releases ≤ local) → UpToDate as well.
-                val highestVsLocal = compareVersions(highest.versionName, localVer)
-                if (highestVsLocal > 0 && highest.apkUrl == null) {
-                    AppLogger.info(
-                        TAG,
-                        "Release ${highest.tagName} > local but no APK asset",
-                    )
-                    return@withContext CheckResult.NoApkAsset(highest.tagName)
-                }
-
-                AppLogger.info(TAG, "Up to date: local=$localVer highest=${highest.versionName}")
-                CheckResult.UpToDate
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: UnknownHostException) {
-            AppLogger.error(TAG, "check failed: UnknownHostException: ${e.message}")
+            AppLogger.error(TAG, "check failed: ${e.message}")
             CheckResult.NetworkUnreachable
         } catch (e: ConnectException) {
-            AppLogger.error(TAG, "check failed: ConnectException: ${e.message}")
+            AppLogger.error(TAG, "check failed: ${e.message}")
             CheckResult.NetworkUnreachable
         } catch (e: SocketTimeoutException) {
-            AppLogger.error(TAG, "check failed: SocketTimeoutException: ${e.message}")
+            AppLogger.error(TAG, "check failed: ${e.message}")
             CheckResult.NetworkUnreachable
         } catch (e: IOException) {
-            // Catch-all for okhttp connection plumbing (e.g.
-            // "failed to connect", SSL handshake errors). Most of these in
-            // the CN-no-VPN scenario are effectively "can't reach github".
-            AppLogger.error(TAG, "check failed: ${e.javaClass.simpleName}: ${e.message}")
+            AppLogger.error(TAG, "check failed: ${e.message}")
             CheckResult.NetworkUnreachable
         } catch (e: Exception) {
             AppLogger.error(TAG, "check failed: ${e.javaClass.simpleName}: ${e.message}")
             CheckResult.Error(e.message ?: e.javaClass.simpleName)
         }
-    }
-
-    /** Public so UI can deep-link users to manual download when GitHub is blocked. */
-    const val RELEASES_URL: String = "https://github.com/$OWNER/$REPO/releases"
-
-    /** Returns (downloadUrl, sizeBytes) for the first .apk asset, or (null, 0). */
-    private fun findApkAsset(assets: JSONArray?): Pair<String?, Long> {
-        if (assets == null) return null to 0L
-        for (i in 0 until assets.length()) {
-            val a = assets.optJSONObject(i) ?: continue
-            val name = a.optString("name").lowercase()
-            if (name.endsWith(".apk")) {
-                val u = a.optString("browser_download_url").ifEmpty { null }
-                if (u != null) return u to a.optLong("size", 0)
-            }
-        }
-        return null to 0L
-    }
-
-    /**
-     * Strip the leading `v` and any `-preview` / `-rc1` / etc. trailing
-     * label so the numeric comparator keeps `0.1` and `0.1-preview`
-     * treated as equivalent. Without this, "0.1 (local) vs 0.1-preview
-     * (remote)" reported the remote as newer because the trailing token
-     * fell into string comparison.
-     */
-    private fun normalizeTag(tag: String): String {
-        val trimmed = tag.trim().removePrefix("v").removePrefix("V")
-        // "0.1-preview" → "0.1"; "0.1.0" → "0.1.0"; "1.2.3-rc1" → "1.2.3"
-        val dashIdx = trimmed.indexOf('-')
-        return if (dashIdx > 0) trimmed.substring(0, dashIdx) else trimmed
     }
 
     /**
@@ -479,7 +313,7 @@ object UpdateChecker {
         // [T-android-updatechecker-localver-normalize] targetVersionName is a
         // normalized version (set from upgradeCandidate.versionName), so the
         // local side must be normalized too — same asymmetry fix as check().
-        if (compareVersions(pending.targetVersionName, normalizeTag(BuildConfig.VERSION_NAME)) <= 0) {
+        if (!UpdateReleaseParser.isNewerVersion(pending.targetVersionName, BuildConfig.VERSION_NAME)) {
             AppLogger.info(TAG, "pending target ${pending.targetVersionName} <= local; clearing")
             PendingUpdateStore.clearPending(context)
             return null
@@ -516,23 +350,4 @@ object UpdateChecker {
         }
     }
 
-    /**
-     * Numeric-aware version comparator. `1.0.10` beats `1.0.9`. Non-numeric
-     * components fall back to lexicographic compare so a `1.0.0-rc1` build is
-     * treated as "newer than 1.0.0" — acceptable noise for our use case.
-     */
-    private fun compareVersions(a: String, b: String): Int {
-        val ap = a.split('.', '-')
-        val bp = b.split('.', '-')
-        val n = maxOf(ap.size, bp.size)
-        for (i in 0 until n) {
-            val x = ap.getOrNull(i) ?: ""
-            val y = bp.getOrNull(i) ?: ""
-            val xi = x.toIntOrNull()
-            val yi = y.toIntOrNull()
-            val c = if (xi != null && yi != null) xi.compareTo(yi) else x.compareTo(y)
-            if (c != 0) return c
-        }
-        return 0
-    }
 }
