@@ -94,6 +94,22 @@ fun main() = runBlocking {
     check(headText == "A" && aba.sha256 == centerBlobs.sha256("A".toByteArray()))
     check(dao.versionsDesc(aba.id).map { it.seq } == listOf(3, 2, 1))
     println("PASS restoring an older content appends a version and advances the head")
+    val orphan = "cached-only".toByteArray()
+    val orphanSha = centerBlobs.sha256(orphan)
+    centerBlobs.store(orphan)
+    val old = System.currentTimeMillis() - 2 * ArtifactBlobGarbageCollector.MIN_AGE_MILLIS
+    check(centerBlobs.fileFor(orphanSha).setLastModified(old))
+    check(centerBlobs.fileFor(abaHead.sha256).setLastModified(old))
+    vm.previewBlobCleanup()
+    val preview = withTimeout(5000) { vm.state.first { it.gcPreview != null || it.gcFailed } }.gcPreview!!
+    check(preview.candidates.single().sha256 == orphanSha && centerBlobs.has(orphanSha))
+    // A different session starts using the same bytes before confirmation.
+    abaFile.writeBytes(orphan)
+    center.scanNow(abaSid)
+    vm.applyBlobCleanup()
+    val applied = withTimeout(5000) { vm.state.first { it.gcDeleted != null || it.gcFailed } }
+    check(applied.gcDeleted == 0 && applied.gcSkipped == 1 && centerBlobs.has(orphanSha))
+    println("PASS cleanup rechecks all sessions and protects versions created after preview")
     db.sql.close()
     dir.deleteRecursively()
     println("Artifact P1 regression scenarios completed. Real files, ViewModels and SQLite SQL; no Android UI.")

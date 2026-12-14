@@ -101,8 +101,13 @@ class BackupPackageReader(private val root: File) {
             keys.destroy()
             throw BackupCrypto.WrongPassphraseException()
         }
-        verifyManifestAuthenticity(manifest, keys)
-        return keys
+        try {
+            verifyManifestAuthenticity(manifest, keys)
+            return keys
+        } catch (e: Exception) {
+            keys.destroy()
+            throw e
+        }
     }
 
     /**
@@ -137,22 +142,32 @@ class BackupPackageReader(private val root: File) {
      * Verify every member listed in `manifest.integrity` against its stored
      * bytes. Runs WITHOUT the passphrase: the hashes are over ciphertext (§5.3).
      *
-     * Returns the paths that failed, rather than throwing on the first one, so
-     * the restore UI can tell the user which parts of a damaged package are
-     * still usable — a partial restore beats an all-or-nothing refusal.
+     * Return all failures for diagnostics. Normal imports refuse the entire
+     * package on any failure.
      */
     fun verifyIntegrity(
         manifest: BackupManifest = readManifest(),
         onProgress: ((done: Int, total: Int) -> Unit)? = null,
     ): List<String> {
         val failures = mutableListOf<String>()
+        val base = root.canonicalFile
         val total = manifest.integrity.size
+        if (total == 0) failures.add("manifest.integrity")
+        // Never allow undeclared payloads to reach the importer.
+        for (member in base.walkTopDown().filter { it.isFile }) {
+            val path = member.relativeTo(base).invariantSeparatorsPath
+            // Older Android writers excluded every manifest.json by basename.
+            // The importer skips these unhashed memory files, never restoring them.
+            if (path.startsWith("data/memory/") && member.name == "manifest.json") continue
+            if (path != "manifest.json" && path != "manifest.mac" && path !in manifest.integrity) {
+                failures.add(path)
+            }
+        }
         var done = 0
         for ((path, expected) in manifest.integrity) {
-            val file = File(root, path)
-            if (!file.exists()) {
-                failures.add(path)
-            } else if (BackupBlobStore.sha256OfFile(file) != expected) {
+            val file = File(base, path)
+            if (!file.canonicalPath.startsWith(base.path + File.separator) ||
+                !RestoreReview.matches(file, expected, { BackupBlobStore.sha256OfFile(it) })) {
                 failures.add(path)
             }
             done += 1

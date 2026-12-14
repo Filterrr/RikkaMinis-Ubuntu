@@ -21,9 +21,14 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import com.openminis.app.artifacts.ArtifactBlobGarbageCollector
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +69,7 @@ fun ArtifactsScreen(
     val state by viewModel.state.collectAsState()
     // [P1-artifacts-fix] 导出后要 startActivity 弹分享面板。
     val context = androidx.compose.ui.platform.LocalContext.current
+    val gcPreview = state.gcPreview
 
     Scaffold(
         topBar = {
@@ -105,6 +111,10 @@ fun ArtifactsScreen(
                             Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.artifacts_scan))
                         }
                     }
+                    IconButton(onClick = { viewModel.previewBlobCleanup() }, enabled = !state.gcScanning) {
+                        if (state.gcScanning) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Default.DeleteSweep, contentDescription = stringResource(R.string.artifacts_cleanup))
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
@@ -137,6 +147,27 @@ fun ArtifactsScreen(
                 }
             }
         }
+    }
+    gcPreview?.let { preview ->
+        BlobCleanupDialog(
+            preview = preview,
+            scanning = state.gcScanning,
+            onDismiss = { viewModel.cancelBlobCleanup() },
+            onConfirm = { viewModel.applyBlobCleanup() },
+            onDays = viewModel::previewBlobCleanup,
+        )
+    }
+    if (state.gcFailed || state.gcDeleted != null) {
+        AlertDialog(
+            onDismissRequest = viewModel::cancelBlobCleanup,
+            text = {
+                Text(if (state.gcFailed) stringResource(R.string.artifacts_cleanup_failed)
+                    else stringResource(R.string.artifacts_cleanup_result, state.gcDeleted ?: 0, state.gcSkipped))
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::cancelBlobCleanup) { Text(stringResource(R.string.common_close)) }
+            },
+        )
     }
 }
 
@@ -275,4 +306,55 @@ private fun StateBadge(state: ArtifactState) {
             maxLines = 1,
         )
     }
+}
+
+@Composable
+private fun BlobCleanupDialog(
+    preview: ArtifactBlobGarbageCollector.Preview,
+    onDays: (Int) -> Unit,
+    scanning: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    fun size(bytes: Long) = android.text.format.Formatter.formatFileSize(context, bytes)
+    val bytes = preview.candidates.sumOf { it.bytes }
+    val message = when {
+        preview.partial -> stringResource(R.string.artifacts_cleanup_partial)
+        preview.candidates.isEmpty() -> stringResource(R.string.artifacts_cleanup_empty)
+        else -> stringResource(R.string.artifacts_cleanup_preview, preview.candidates.size, size(bytes))
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.artifacts_cleanup_confirm_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!preview.partial) Text(stringResource(R.string.artifacts_cleanup_total, size(preview.totalBytes)))
+                Text(stringResource(R.string.artifacts_cleanup_retention))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (days in listOf(1, 7, 30)) {
+                        FilterChip(
+                            selected = preview.minAgeMillis == days * ArtifactBlobGarbageCollector.MIN_AGE_MILLIS,
+                            onClick = { onDays(days) },
+                            enabled = !scanning,
+                            label = { Text(stringResource(R.string.artifacts_cleanup_days, days)) },
+                        )
+                    }
+                }
+                Text(message)
+            }
+        },
+        confirmButton = {
+            if (!preview.partial && preview.candidates.isNotEmpty()) {
+                TextButton(onClick = onConfirm, enabled = !scanning) {
+                    Text(stringResource(R.string.common_delete))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !scanning) {
+                Text(stringResource(R.string.common_cancel))
+            }
+        },
+    )
 }

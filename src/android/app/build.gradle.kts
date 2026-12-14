@@ -308,6 +308,8 @@ dependencies {
 
     // Kotlinx Serialization
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    // Workflow templates are user data. Avoid a backtracking regex engine.
+    implementation("com.google.re2j:re2j:1.8")
 
     // Coil (image loading)
     implementation("io.coil-kt:coil-compose:2.7.0")

@@ -145,15 +145,151 @@ class AcceptanceEngineTest {
     }
 
     @Test
-    fun `quoted csv header is ERROR because v1 does not guess`() {
+    fun `quoted csv header parses correctly`() {
         val root = tmp.newFolder("ws")
         File(root, "q.csv").writeText("\"name\",\"age\"\nA,1\n")
         val report = run(root, AcceptanceEngine.Check("c", AcceptanceEngine.Kind.CSV_SHAPE, "rows=1", "q.csv"))
-        assertEquals(AcceptanceEngine.Verdict.ERROR, report.verdict)
-        assertTrue(report.outcomes.single().detail.contains("quoted"))
+        assertEquals(AcceptanceEngine.Verdict.PASS, report.verdict)
     }
 
-    // ---- text_contains ---------------------------------------------------
+
+    @Test
+    fun `quoted csv fields parse correctly and exact row widths are checked`() {
+        val root = tmp.newFolder("quoted-csv")
+        File(root, "q.csv").writeText("\"name\",age\r\n\"Doe, Jane\",42\r\n\"A \"\"quoted\"\" value\",7\r\n")
+        assertEquals(
+            AcceptanceEngine.Verdict.PASS,
+            run(root, AcceptanceEngine.Check("q", AcceptanceEngine.Kind.CSV_SHAPE, "header=name,age rows=2 columns=2", "q.csv")).verdict,
+        )
+        File(root, "q.csv").writeText("name,age\nA,1,extra\n")
+        assertEquals(
+            AcceptanceEngine.Verdict.FAIL,
+            run(root, AcceptanceEngine.Check("c", AcceptanceEngine.Kind.CSV_SHAPE, "columns=2", "q.csv")).verdict,
+        )
+    }
+
+    @Test
+    fun `malformed csv quotes are ERROR`() {
+        val root = tmp.newFolder("bad-csv")
+        File(root, "q.csv").writeText("name,age\n\"open,3\n")
+        val report = run(root, AcceptanceEngine.Check("c", AcceptanceEngine.Kind.CSV_SHAPE, "rows=1", "q.csv"))
+        assertEquals(AcceptanceEngine.Verdict.ERROR, report.verdict)
+    }
+
+    @Test
+    fun `regex match passes fails and rejects malformed or unsafe patterns`() {
+        val root = tmp.newFolder("regex")
+        File(root, "a.txt").writeText("status: READY\n")
+        fun regex(pattern: String, path: String? = "a.txt") = AcceptanceEngine.Check("r", AcceptanceEngine.Kind.REGEX_MATCH, pattern, path)
+        assertEquals(AcceptanceEngine.Verdict.PASS, run(root, regex("status: [A-Z]+")).verdict)
+        assertEquals(AcceptanceEngine.Verdict.FAIL, run(root, regex("status: NOPE")).verdict)
+        assertEquals(AcceptanceEngine.Verdict.ERROR, run(root, regex("[")).verdict)
+        assertEquals(AcceptanceEngine.Verdict.ERROR, run(root, regex(".*", "../secret")).verdict)
+        assertEquals(AcceptanceEngine.Verdict.ERROR, run(root, regex("(a)\\1")).verdict)
+    }
+
+    @Test
+    fun `BOM quoted embedded delimiter and multiline CSV count logical rows`() {
+        val root = tmp.newFolder("multiline")
+        val target = File(root, "a.csv")
+        target.writeText("\uFEFF\"Last, first\",note\r\n\"A, B\",\"a\nb\"\r\n\r\n")
+        val check = AcceptanceEngine.Check("csv", AcceptanceEngine.Kind.CSV_SHAPE,
+            "header=\"Last, first\",note rows=1 columns=2", target.name)
+        assertTrue(run(root, check).passed)
+        assertEquals(AcceptanceEngine.Verdict.FAIL, run(root, check.copy(spec = "rows=2")).verdict)
+        for (bad in listOf("header=\"oops", "rows=-1", "rows=2 junk", "columns=0", "row=0")) {
+            assertEquals(AcceptanceEngine.Verdict.ERROR, run(root, check.copy(spec = bad)).verdict)
+        }
+        target.writeBytes(byteArrayOf(0x80.toByte()))
+        assertEquals(AcceptanceEngine.Verdict.ERROR, run(root, check).verdict)
+    }
+
+    @Test fun `schema validates nested values and rejects unsupported or malformed schemas even on unused fields`() {
+        val root = tmp.newFolder("schema")
+        val file = File(root, "data.json")
+        val schema = """{"type":"object","required":["items"],"additionalProperties":false,"properties":{"items":{"type":"array","minItems":1,"items":{"type":"integer","minimum":1}}}}"""
+        val rule = AcceptanceEngine.Check("js", AcceptanceEngine.Kind.JSON_SCHEMA, schema, file.name)
+        fun evaluate(input: String, spec: String = schema): AcceptanceEngine.Verdict {
+            file.writeText(input)
+            return run(root, rule.copy(spec = spec)).verdict
+        }
+        assertEquals(AcceptanceEngine.Verdict.PASS, evaluate("""{"items":[1,2]}"""))
+        for (invalid in listOf("{}", """{"items":[]}""", """{"items":[1.4]}""", """{"items":[0]}""", """{"items":[1],"extra":0}""")) {
+            assertEquals(AcceptanceEngine.Verdict.FAIL, evaluate(invalid))
+        }
+        for (bad in listOf("{" ,"""{"items":[01]}""", """{"x":1,"x":2}""", "[".repeat(1000))) {
+            assertEquals(AcceptanceEngine.Verdict.ERROR, evaluate(bad))
+        }
+        assertEquals(AcceptanceEngine.Verdict.ERROR, evaluate("{}", """{"properties":{"x":{"unsupported":true}}}"""))
+        assertEquals(AcceptanceEngine.Verdict.ERROR, evaluate("{}", """{"type":3}"""))
+    }
+
+    @Test fun `bounded regex does not backtrack exponentially and input cannot escape the reader`() {
+        val root = tmp.newFolder("re2")
+        val rule = AcceptanceEngine.Check("re", AcceptanceEngine.Kind.REGEX_MATCH, "(a+)+$", "x")
+        val bytes = ("a".repeat(60_000) + "!").toByteArray()
+        assertEquals(AcceptanceEngine.Verdict.FAIL, AcceptanceEngine.run(listOf(rule), root) { bytes }.verdict)
+        assertEquals(AcceptanceEngine.Verdict.ERROR, AcceptanceEngine.run(listOf(rule), root) { ByteArray(65537) }.verdict)
+        assertEquals(AcceptanceEngine.Verdict.ERROR, AcceptanceEngine.run(listOf(rule.copy(relPath="../x")), root) { error("read") }.verdict)
+    }
+
+    @Test fun `command requires approval plus allowlist and checks the registered bytes`() {
+        val root = tmp.newFolder("command")
+        val bytes = "sample".toByteArray()
+        val rule = AcceptanceEngine.Check("cmd", AcceptanceEngine.Kind.COMMAND_EXIT, "nonempty", "item")
+        val reader = AcceptanceEngine.Reader { bytes }
+        assertEquals(AcceptanceEngine.Verdict.ERROR, AcceptanceEngine.run(listOf(rule), root, reader).verdict)
+        val denied = rule.copy(spec = "unlisted")
+        val untrusted = AcceptanceEngine.run(listOf(denied), root, reader) { _, _ -> error("unknown preset executed") }
+        assertEquals(AcceptanceEngine.Verdict.ERROR, untrusted.verdict)
+        fun execute(code: Int?) = AcceptanceEngine.run(listOf(rule), root, reader) { name, snapshot ->
+            assertEquals("nonempty", name)
+            assertTrue(snapshot.contentEquals(bytes))
+            code
+        }.outcomes.single()
+        assertEquals(AcceptanceEngine.Verdict.PASS, execute(0).verdict)
+        assertEquals(AcceptanceEngine.sha256(bytes), execute(0).evidenceSha256)
+        assertEquals(AcceptanceEngine.Verdict.FAIL, execute(1).verdict)
+        assertEquals(AcceptanceEngine.Verdict.ERROR, execute(null).verdict)
+    }
+
+    @Test fun `new rules survive a template round trip`() {
+        val checks = listOf(
+            AcceptanceEngine.Check("a", AcceptanceEngine.Kind.JSON_SCHEMA, """{"type":"integer"}""", "x"),
+            AcceptanceEngine.Check("b", AcceptanceEngine.Kind.REGEX_MATCH, "\\d+", "x"),
+            AcceptanceEngine.Check("c", AcceptanceEngine.Kind.COMMAND_EXIT, "nonempty", "x"),
+        )
+        val definition = WorkflowModel.Definition(listOf(WorkflowModel.Step("first", "First", "write", checks = checks)))
+        assertEquals(definition, WorkflowCodec.decode(WorkflowCodec.encode(definition)))
+    }
+
+    fun `bounded content and invalid paths are rejected before a malicious reader can allocate or return content`() {
+        val root = tmp.newFolder("read-limits")
+        fun probe(kind: AcceptanceEngine.Kind, spec: String, bytes: ByteArray) = AcceptanceEngine.run(
+            listOf(AcceptanceEngine.Check("c", kind, spec, "x.json")), root,
+            object : AcceptanceEngine.Reader {
+                override fun read(relPath: String): ByteArray? = error("must reject by path/limit before read")
+                override fun readLimited(relPath: String, maxBytes: Int): ByteArray? {
+                    assertTrue(maxBytes == 65_536 || maxBytes == 1_048_576)
+                    return if (bytes.size <= maxBytes) bytes else ByteArray(maxBytes + 1)
+                }
+            },
+        ).verdict
+        assertEquals(AcceptanceEngine.Verdict.ERROR,
+            probe(AcceptanceEngine.Kind.JSON_SCHEMA, "{}", ByteArray(1_048_577)))
+        assertEquals(AcceptanceEngine.Verdict.ERROR,
+            probe(AcceptanceEngine.Kind.REGEX_MATCH, ".*", ByteArray(65_537)))
+        assertEquals(AcceptanceEngine.Verdict.ERROR,
+            probe(AcceptanceEngine.Kind.COMMAND_EXIT, "nonempty", ByteArray(1_048_577)))
+        for (kind in listOf(AcceptanceEngine.Kind.JSON_SCHEMA, AcceptanceEngine.Kind.REGEX_MATCH, AcceptanceEngine.Kind.COMMAND_EXIT)) {
+            val result = AcceptanceEngine.run(
+                listOf(AcceptanceEngine.Check("c", kind, if (kind == AcceptanceEngine.Kind.COMMAND_EXIT) "nonempty" else "{}", "../escape")),
+                root, AcceptanceEngine.Reader { error("invalid path must stop before the reader") },
+                AcceptanceEngine.CommandRunner { _, _ -> error("invalid path must not run a command") },
+            )
+            assertEquals(AcceptanceEngine.Verdict.ERROR, result.verdict)
+        }
+    }
 
     @Test
     fun `text_contains passes and fails on the required substring`() {

@@ -1,5 +1,10 @@
 package com.openminis.app.artifacts
 
+import java.io.RandomAccessFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -26,8 +31,17 @@ class ArtifactBlobStore(
 ) {
     private val blobsRoot = File(root, "blobs")
 
-    /** 已确认存在的摘要，省掉重复 stat。进程内缓存，不做持久化。 */
-    private val known = HashSet<String>()
+    /** Serialize publication of a version with GC, even for dedup hits and remote tool processes. */
+    internal suspend fun <T> withPublicationLock(block: suspend () -> T): T = withContext(Dispatchers.IO) {
+        publicationMutex.withLock {
+            val root = checkNotNull(blobsRoot.parentFile)
+            check(root.isDirectory || root.mkdirs())
+            check(!java.nio.file.Files.isSymbolicLink(root.toPath()))
+            RandomAccessFile(File(root, ".publication.lock"), "rw").use { lockFile ->
+                lockFile.channel.lock().use { block() }
+            }
+        }
+    }
 
     sealed interface Outcome {
         data class Stored(val sha256: String, val size: Long) : Outcome
@@ -83,13 +97,8 @@ class ArtifactBlobStore(
      */
     fun has(sha: String): Boolean {
         val normalized = normalizeSha(sha) ?: return false
-        if (normalized in known) return true
-        val f = fileFor(normalized)
-        if (f.isFile) {
-            known += normalized
-            return true
-        }
-        return false
+        // Another store instance or process may have collected an orphan since last access.
+        return fileFor(normalized).isFile
     }
 
     /**
@@ -114,7 +123,6 @@ class ArtifactBlobStore(
             if (!tmp.renameTo(target)) {
                 if (!target.isFile) throw IOException("cannot publish blob $sha")
             }
-            known += sha
             return Outcome.Stored(sha, bytes.size.toLong())
         } finally {
             if (tmp.exists()) tmp.delete()
@@ -139,7 +147,6 @@ class ArtifactBlobStore(
             if (!tmp.renameTo(target)) {
                 if (!target.isFile) throw IOException("cannot publish blob $sha")
             }
-            known += sha
             return Outcome.Stored(sha, size)
         } finally {
             if (tmp.exists()) tmp.delete()
@@ -165,6 +172,7 @@ class ArtifactBlobStore(
     }
 
     companion object {
+        private val publicationMutex = Mutex()
         /** 单文件 256MB 上限：超过只记元数据，内容标 EXPIRED。和备份包同量级。 */
         const val DEFAULT_MAX_BLOB_BYTES = 256L * 1024L * 1024L
     }

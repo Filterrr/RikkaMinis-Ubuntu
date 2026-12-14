@@ -148,6 +148,18 @@ class WorkflowArtifactBindingTest {
         assertEquals(WorkflowModel.AcceptanceState.PASS, result.acceptance)
     }
 
+    @Test fun `bounded checks reject an oversized manifest before loading the blob`() = runBlocking {
+        val root = tmp.newFolder("limit")
+        val rule = AcceptanceEngine.Check("pattern", AcceptanceEngine.Kind.REGEX_MATCH, "ok", "large.txt")
+        val step = WorkflowModel.Step("s1", "S1", "do it", checks = listOf(rule))
+        val runner = WorkflowRunner(
+            WorkflowModel.Definition(listOf(step)),
+            FixedExecutor(listOf(StepExecutor.Artifact("large.txt", sha256Of("ok"), 65537))),
+            readArtifact = { error("oversized blob must not be loaded") }, managedRoot = root,
+        )
+        assertEquals(WorkflowModel.AcceptanceState.ERROR, runner.runStep(step, emptyMap(), "r", 1).acceptance)
+    }
+
     @Test
     fun `unsafe artifact paths are dropped before acceptance`() = runBlocking {
         val root = tmp.newFolder("ws")

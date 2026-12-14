@@ -14,6 +14,7 @@ import com.openminis.app.data.db.WorkflowTemplateEntity
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.workflow.AcceptanceEngine
 import com.openminis.app.workflow.WorkflowModel
+import com.openminis.app.workflow.WorkflowCommand
 import com.openminis.app.workflow.WorkflowCodec
 import com.openminis.app.workflow.WorkflowTemplateStore
 import com.openminis.app.workflow.WorkflowRunner
@@ -121,6 +122,13 @@ class WorkflowTemplateDetailViewModel(
             }
             refresh()
         }
+    }
+
+    fun updateChecks(step: WorkflowModel.Step, checks: List<AcceptanceEngine.Check>) {
+        val state = _state.value
+        val definition = state.definition ?: return
+        if (step.manual || state.saving || state.loading || step !in definition.steps) return
+        saveDefinition(definition.copy(steps = definition.steps.map { if (it == step) it.copy(checks = checks) else it }))
     }
 
     /** 把某一步的任务模板改成新文本，存成新版本。 */
@@ -252,6 +260,7 @@ class WorkflowRunViewModel(
         val error: String? = null,
         val message: String? = null,
         val busy: Boolean = false,
+        val commandApproval: WorkflowModel.Step? = null,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -407,6 +416,16 @@ class WorkflowRunViewModel(
      *  - run 行更新执行/验收两个状态列。
      */
     fun advanceOneStep() {
+        if (_state.value.commandApproval == null) advance(null)
+    }
+
+    fun answerCommandApproval(approved: Boolean) {
+        val pending = _state.value.commandApproval ?: return
+        _state.value = _state.value.copy(commandApproval = null)
+        if (approved) advance(pending)
+    }
+
+    private fun advance(approvedStep: WorkflowModel.Step?) {
         val run = _state.value.run ?: return
         if (_state.value.busy || _state.value.loading) return
         // [P4-workflow-fix] 终态 run 不许再推进。没有这道门，一次 FAILED 之后
@@ -457,6 +476,20 @@ class WorkflowRunViewModel(
                     return@launch
                 }
             }
+            // Ask before starting an attempt. Approval is consumed once and bound to this
+            // exact, reloaded step (including its paths/specs), never to a template or session.
+            val commands = step.checks.filter { it.required && it.kind == AcceptanceEngine.Kind.COMMAND_EXIT }
+            if (commands.size > 4 || commands.any { WorkflowCommand.Preset.find(it.spec) == null || it.relPath.isNullOrBlank() }) {
+                _state.value = _state.value.copy(busy = false, error = "命令检查需要合法预设和相对路径，每步最多 4 条")
+                return@launch
+            }
+            if (commands.isNotEmpty() && approvedStep != step) {
+                _state.value = _state.value.copy(busy = false, commandApproval = step)
+                return@launch
+            }
+            val approvedRunner = if (commands.isNotEmpty() && approvedStep == step) {
+                WorkflowCommand.approvedRunner(context.cacheDir)
+            } else null
             val executor = factory(run.ownerSessionId)
             if (executor == null) {
                 _state.value = _state.value.copy(busy = false, error = "执行器不可用")
@@ -494,6 +527,9 @@ class WorkflowRunViewModel(
                     runCatching {
                         ArtifactBlobStore(ArtifactRecorder.blobRoot(context)).read(sha)
                     }.getOrNull()
+                },
+                artifactFile = { sha ->
+                    runCatching { ArtifactBlobStore(ArtifactRecorder.blobRoot(context)).fileFor(sha) }.getOrNull()
                 },
                 managedRoot = root,
                 // [P4-workflow-fix] 子代理把交付物写在 workspace/subagents/<runId>/，
@@ -564,7 +600,9 @@ class WorkflowRunViewModel(
                     }
                 },
             ) { checks, reader ->
-                AcceptanceEngine.run(checks, root, reader)
+                withContext(Dispatchers.IO) {
+                    AcceptanceEngine.run(checks, root, reader, approvedRunner)
+                }
             }
             val result = runner.runStep(step, params, runId, attemptNo)
             val finished = System.currentTimeMillis()

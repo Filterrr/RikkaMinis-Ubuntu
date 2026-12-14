@@ -12,6 +12,7 @@ import com.openminis.app.backup.BackupManifest
 import com.openminis.app.backup.BackupPackageReader
 import com.openminis.app.backup.BackupRunController
 import com.openminis.app.backup.BackupZip
+import com.openminis.app.backup.RestoreReview
 import com.openminis.app.R
 import com.openminis.app.data.db.AppDatabase
 import com.openminis.app.logging.AppLogger
@@ -49,6 +50,10 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _selected = MutableStateFlow(loadSelectedCategories())
     val selected: StateFlow<Set<BackupCategory>> = _selected.asStateFlow()
+
+    private val _configOnly = MutableStateFlow(false)
+    val configOnly = _configOnly.asStateFlow()
+    fun setConfigOnly(enabled: Boolean) { _configOnly.value = enabled }
 
     private val _encrypt = MutableStateFlow(prefs.getBoolean(KEY_ENCRYPT, false))
     val encrypt: StateFlow<Boolean> = _encrypt.asStateFlow()
@@ -190,13 +195,14 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Run an export. [passphrase] must be non-empty when [encrypt] is on.
      *
-     * Credentials are ALWAYS included (T-backup-credentials-without-
-     * encryption); only the passphrase depends on [encrypt]. The run itself is
+     * The optional provider-settings preset never includes credentials.
+     * The run itself is
      * handed to [BackupRunController] so it survives this screen.
      */
     fun startExport(passphrase: String?) {
         if (isRunning.value) return
-        val cats = _selected.value
+        val preset = _configOnly.value
+        val cats = if (preset) setOf(BackupCategory.PROVIDERS) else _selected.value
         if (cats.isEmpty()) { _errorText.value = "Choose at least one thing to include."; return }
         val encrypting = _encrypt.value
         if (encrypting && passphrase.isNullOrEmpty()) {
@@ -209,6 +215,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
             getApplication(),
             BackupRunController.Request(
                 categories = cats,
+                configOnly = preset,
                 maxFileBytes = maxFileBytesOption(),
                 passphrase = passphrase?.takeIf { encrypting },
             ),
@@ -386,6 +393,8 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
         val extractedRoot: File,
         val manifest: BackupManifest,
         val availableCategories: Set<BackupCategory>,
+        val integrityChecked: Int = 0,
+        val integrityFailures: List<String> = emptyList(),
     )
 
     /**
@@ -435,11 +444,15 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
         }
         val root = BackupZip.packageRoot(extracted)
         val manifest = BackupPackageReader(root).readManifest()
+        val reader = BackupPackageReader(root)
+        reader.assertNoUndeclaredEncryption(manifest)
+        val failures = reader.verifyIntegrity(manifest)
         val avail = manifest.categories.keys.mapNotNull(BackupCategory::fromKey).toSet()
-        return PendingRestore(extracted, manifest, avail)
+        return PendingRestore(extracted, manifest, avail, integrityChecked = manifest.integrity.size, integrityFailures = failures)
     }
 
     private fun setPending(pending: PendingRestore) {
+        invalidateReview()
         _pending.value = pending
         _restoreSelected.value = pending.availableCategories // default-select all present
     }
@@ -802,13 +815,58 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
     private val _restoreSelected = MutableStateFlow<Set<BackupCategory>>(emptySet())
     val restoreSelected: StateFlow<Set<BackupCategory>> = _restoreSelected.asStateFlow()
 
+    private val _review = MutableStateFlow<RestoreReview?>(null)
+    val review = _review.asStateFlow()
+    private val _previewing = MutableStateFlow(false)
+    val previewing = _previewing.asStateFlow()
+    private var reviewGeneration = 0L
+
+    fun invalidateReview() {
+        reviewGeneration++
+        _review.value = null
+    }
+
+    fun previewRestore(passphrase: String?) {
+        val pending = _pending.value ?: return
+        val cats = _restoreSelected.value
+        if (_isRunning.value || runner.isRunning.value || pending.integrityFailures.isNotEmpty() ||
+            cats.isEmpty() || !pending.availableCategories.containsAll(cats) ||
+            (pending.manifest.encryption != null && passphrase.isNullOrEmpty())) return
+        invalidateReview()
+        val generation = reviewGeneration
+        _errorText.value = null
+        _isRunning.value = true
+        _previewing.value = true
+        restoreJob = viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    BackupImporter(getApplication(), db).preview(pending.extractedRoot,
+                        BackupImporter.Options(categories = cats, passphrase = passphrase, expectedManifest = pending.manifest))
+                }
+                if (generation == reviewGeneration && pending === _pending.value) _review.value = result
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _errorText.value = getApplication<Application>().getString(R.string.backup_review_error)
+            } finally {
+                if (restoreJob === coroutineContext[kotlinx.coroutines.Job]) {
+                    _previewing.value = false
+                    _isRunning.value = false
+                    restoreJob = null
+                }
+            }
+        }
+    }
+
     fun toggleRestoreCategory(category: BackupCategory, on: Boolean) {
+        invalidateReview()
         _restoreSelected.value = _restoreSelected.value.toMutableSet().apply {
             if (on) add(category) else remove(category)
         }
     }
 
     fun cancelRestore() {
+        invalidateReview()
         _pending.value?.extractedRoot?.deleteRecursively()
         _pending.value = null
         _restoreSelected.value = emptySet()
@@ -819,14 +877,18 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
     /** Confirm + run the restore of the currently pending package. */
     fun startRestore(passphrase: String?) {
         val pending = _pending.value ?: return
-        if (isRunning.value) return
+        if (_isRunning.value || runner.isRunning.value || pending.integrityFailures.isNotEmpty()) return
         val cats = _restoreSelected.value
+        if (!pending.availableCategories.containsAll(cats) ||
+            !RestoreReview.allowed(pending.integrityFailures, cats.map { it.key }.toSet(), _review.value)) return
         if (cats.isEmpty()) { _errorText.value = "Choose at least one thing to restore."; return }
         if (pending.manifest.encryption != null && passphrase.isNullOrEmpty()) {
             _errorText.value = "This backup is encrypted. Enter its passphrase to restore."
             return
         }
         _isRunning.value = true
+        invalidateReview()
+        _errorText.value = null
         _statusText.value = "Restoring…"
         restoreEta.reset()
         _restoreEtaSeconds.value = null
@@ -835,7 +897,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
                 val report = withContext(Dispatchers.IO) {
                     BackupImporter(getApplication(), db).import(
                         pending.extractedRoot,
-                        BackupImporter.Options(categories = cats, passphrase = passphrase),
+                        BackupImporter.Options(categories = cats, passphrase = passphrase, expectedManifest = pending.manifest),
                         onProgress = { line -> _statusText.value = line },
                         onCount = { p ->
                             _restoreProgress.value = p
@@ -901,6 +963,8 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun stopRunningRestore() {
         val job = restoreJob ?: return
+        _previewing.value = false
+        invalidateReview()
         AppLogger.info(TAG, "[Restore] stop requested by user")
         job.cancel()
         restoreJob = null

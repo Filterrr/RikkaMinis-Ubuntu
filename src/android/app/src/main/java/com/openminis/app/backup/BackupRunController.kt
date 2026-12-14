@@ -54,6 +54,7 @@ object BackupRunController {
         val maxFileBytes: Long?,
         /** Non-null only when the user chose to encrypt. */
         val passphrase: String?,
+        val configOnly: Boolean = false,
     ) {
         val encrypted: Boolean get() = !passphrase.isNullOrEmpty()
     }
@@ -166,7 +167,7 @@ object BackupRunController {
     fun start(context: Context, request: Request): Boolean {
         if (_isRunning.value) return false
         val app = context.applicationContext
-        val cats = request.categories
+        val cats = if (request.configOnly) setOf(BackupCategory.PROVIDERS) else request.categories
         _isRunning.value = true
         _errorText.value = null
         _lastResult.value = null
@@ -206,10 +207,8 @@ object BackupRunController {
                         BackupExporter.Options(
                             categories = cats,
                             maxFileBytes = request.maxFileBytes,
-                            // Unconditional (T-backup-credentials-without-
-                            // encryption): a backup exists to reconstitute a
-                            // device. Only the passphrase tracks encryption.
-                            includeCredentials = true,
+                            configOnly = request.configOnly,
+                            includeCredentials = !request.configOnly,
                             passphrase = request.passphrase,
                         ),
                     ) { line -> progress(line) }

@@ -61,6 +61,7 @@ class BackupExporter(
          * package that references content it does not contain.
          */
         val snapshotAtMillis: Long = System.currentTimeMillis(),
+        val configOnly: Boolean = false,
     )
 
     data class Summary(
@@ -85,7 +86,13 @@ class BackupExporter(
     suspend fun export(
         options: Options = Options(),
         onProgress: ((String) -> Unit)? = null,
-    ): Summary = activityLock.withLock { exportBody(options, onProgress) }
+    ): Summary = activityLock.withLock {
+        // Enforce the preset at the exporter boundary, not just in Compose.
+        val effective = if (options.configOnly) options.copy(
+            categories = setOf(BackupCategory.PROVIDERS), includeCredentials = false,
+        ) else options
+        exportBody(effective, onProgress)
+    }
 
     private suspend fun exportBody(options: Options, onProgress: ((String) -> Unit)?): Summary {
         // [T-backup-credentials-without-encryption] There is deliberately NO
@@ -113,7 +120,7 @@ class BackupExporter(
         // user renames the device mid-run.
         // Fork note: fork's DeviceIdentity now has displayName (custom name or
         // automatic) — see the [backup-upstream-1.14] block in DeviceIdentity.
-        val deviceName = com.openminis.app.data.DeviceIdentity.displayName(context)
+        val deviceName = if (options.configOnly) "Minis" else com.openminis.app.data.DeviceIdentity.displayName(context)
 
         // Staging lives in filesDir, not cacheDir: the system may evict the
         // cache mid-export, and a multi-GB staging tree disappearing underneath
@@ -162,6 +169,7 @@ class BackupExporter(
                         exportProviders(
                             dataDir, options.includeCredentials,
                             includeSubAgents = BackupCategory.SUB_AGENTS in options.categories,
+                            configOnly = options.configOnly,
                         )
                 }
                 if (BackupCategory.ENVIRONMENT_VARIABLES in options.categories) {
@@ -503,13 +511,28 @@ class BackupExporter(
         dataDir: File,
         includeCredentials: Boolean,
         includeSubAgents: Boolean = true,
+        configOnly: Boolean = false,
     ): BackupManifest.CategoryStat {
         val repo = app?.providerRepositoryOrNull
         val live = repo?.config?.value ?: com.openminis.app.data.model.ProviderConfig()
         // [feat/extended-backup] 子智能体现在有独立分类。没勾选它时必须真的
         // 不带走 —— 以前名单无条件塞在 provider_config.json 里，"取消勾选
         // 子智能体"只是 UI 上的一个谎。
-        val config = if (includeSubAgents) live else live.copy(
+        // Build a fresh allowlist. No free text, URLs, metadata, rules, model
+        // payloads or nested settings are copied from the live config.
+        val config = if (configOnly) {
+            if (repo == null) throw BackupException("Provider settings unavailable")
+            com.openminis.app.data.model.ProviderConfig(instances = live.instances.mapTo(mutableListOf()) { p ->
+                com.openminis.app.data.model.ProviderInstance(
+                    id = RestoreReview.providerId(p.id) { UUID.randomUUID().toString() },
+                    label = p.providerType.displayName,
+                    providerType = p.providerType, credentialType = p.credentialType,
+                    isEnabled = p.isEnabled, pinned = p.pinned,
+                    appendV1Suffix = p.appendV1Suffix, useResponsesAPI = p.useResponsesAPI,
+                    azureMode = p.azureMode, imageEndpointMode = p.imageEndpointMode,
+                )
+            })
+        } else if (includeSubAgents) live else live.copy(
             subAgents = mutableListOf(),
         )
         val url = File(dataDir, "provider_config.json")
@@ -520,7 +543,7 @@ class BackupExporter(
         )
         var bytes = url.length()
 
-        val ruleCount = exportThinkingRules(dataDir)
+        val ruleCount = if (configOnly) 0 else exportThinkingRules(dataDir)
         if (ruleCount > 0) {
             bytes += File(dataDir, "thinking_rules.jsonl").length()
         }
@@ -893,7 +916,7 @@ class BackupExporter(
     private fun encryptStagedMembers(staging: File, keys: BackupCrypto.Keys) {
         val base = staging.canonicalFile
         val members = base.walkTopDown()
-            .filter { it.isFile && it.name != "manifest.json" }
+            .filter { it.isFile && it != File(base, "manifest.json") }
             .toList()
         for (file in members) {
             val rel = file.relativeTo(base).path.replace(File.separatorChar, '/')
@@ -931,7 +954,7 @@ class BackupExporter(
         // actually ship — ciphertext once encryption has run (§5.3).
         val base = staging.canonicalFile
         val integrity = base.walkTopDown()
-            .filter { it.isFile && it.name != "manifest.json" } // can't hash itself
+            .filter { it.isFile && it != File(base, "manifest.json") } // can't hash itself
             .associate { file ->
                 file.relativeTo(base).path.replace(File.separatorChar, '/') to
                     BackupBlobStore.sha256OfFile(file)
@@ -951,7 +974,7 @@ class BackupExporter(
             backupId = backupId,
             // [T-skill-permissions-snapshot] 权限快照一起走：恢复后运行时
             // 只认这份（而不是包里的 SKILL.md）。
-            skillPermissions = readSkillPermissions(),
+            skillPermissions = if (options.configOnly) emptyMap() else readSkillPermissions(),
             categories = categories,
             limits = BackupManifest.Limits(
                 maxFileBytes = blobStore.maxFileBytesForManifest,

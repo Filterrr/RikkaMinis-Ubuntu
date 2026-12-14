@@ -30,6 +30,7 @@ if java_home:
 env['LC_ALL'] = 'C.UTF-8'
 java = str(Path(java_home) / 'bin/java') if java_home else 'java'
 artifacts = [
+    ('com/google/re2j/re2j/1.8', 're2j-1.8.jar'),
     ('org/json/json/20231013', 'json-20231013.jar'),
     ('org/xerial/sqlite-jdbc/3.45.1.0', 'sqlite-jdbc-3.45.1.0.jar'),
     ('org/slf4j/slf4j-api/2.0.13', 'slf4j-api-2.0.13.jar'),
@@ -40,8 +41,8 @@ for url, name in artifacts:
         urllib.request.urlretrieve(f'https://repo.maven.apache.org/maven2/{url}/{name}', tools / name)
 cp = os.pathsep.join(str(p) for p in [tools / 'kotlinc/lib/kotlinx-coroutines-core-jvm.jar', tools / 'kotlinc/lib/kotlin-stdlib.jar', tools / 'kotlinc/lib/kotlin-reflect.jar'] + [tools / name for _, name in artifacts])
 modules = {
-    'workflow': 'AcceptanceEngine WorkflowModel WorkflowRunner WorkflowCodec WorkflowTemplateStore WorkflowSchema WorkflowTemplateDeletion',
-    'artifacts': 'VersionDiff ArtifactPathPolicy ArtifactTreeScan ArtifactModels EditDraftPolicy SelectiveRollback ArtifactBlobStore ArtifactMime ArtifactRecorder ArtifactSchema ArtifactRepository ArtifactCenter ArtifactExporter',
+    'workflow': 'AcceptanceEngine WorkflowJsonSchema WorkflowCommand WorkflowModel WorkflowRunner WorkflowCodec WorkflowTemplateStore WorkflowSchema WorkflowTemplateDeletion',
+    'artifacts': 'VersionDiff ArtifactPathPolicy ArtifactTreeScan ArtifactModels EditDraftPolicy SelectiveRollback ArtifactBlobStore ArtifactBlobGarbageCollector ArtifactMime ArtifactRecorder ArtifactSchema ArtifactRepository ArtifactCenter ArtifactExporter',
     'project': 'ProjectPolicy ProjectStore ProjectSchema',
     'ui/chat': 'SessionWriteGate',
     'ui/project': 'ProjectBindingBridge ProjectPickerViewModel',

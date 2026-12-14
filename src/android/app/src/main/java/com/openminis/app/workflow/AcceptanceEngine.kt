@@ -1,6 +1,8 @@
 package com.openminis.app.workflow
 
 import java.io.File
+import com.google.re2j.Pattern
+import com.google.re2j.PatternSyntaxException
 
 /**
  * [P3-workflow] 验收引擎 —— 纯逻辑，无 Android、无 DB。
@@ -10,11 +12,14 @@ import java.io.File
  * `SubagentRunAssessment`）。真正的结论必须由应用侧对**本次产物**做确定性
  * 检查得出。
  *
- * 五类规则 v1，刻意都只看"能不能机械判定"的东西：
+ * 规则只处理交付物，刻意都只看"能不能机械判定"的东西：
  *   - file_exists：路径存在且是普通文件（不跟随符号链接）；
  *   - sha256_equals：内容哈希等于期望；
  *   - json_assert：顶层字段类型/存在/数值范围（严格解析，坏 JSON = ERROR）；
- *   - csv_shape：表头精确匹配、列数、最少行数；
+ *   - csv_shape：RFC4180 风格 CSV 表头、行数与列数检查；
+ *   - regex_match：RE2 线性匹配；
+ *   - json_schema：校验受支持的结构和边界；
+ *   - command_exit：只读预设，仅在用户本次批准后运行；
  *   - text_contains：显式配置的必需子串（可选，默认不启用）。
  *
  * 三种结论分开：PASS / FAIL / ERROR。**ERROR 不等于 FAIL**：文件读不到、
@@ -31,6 +36,9 @@ object AcceptanceEngine {
         SHA256_EQUALS("sha256_equals"),
         JSON_ASSERT("json_assert"),
         CSV_SHAPE("csv_shape"),
+        REGEX_MATCH("regex_match"),
+        JSON_SCHEMA("json_schema"),
+        COMMAND_EXIT("command_exit"),
         TEXT_CONTAINS("text_contains"),
         UNKNOWN("unknown");
 
@@ -80,21 +88,38 @@ object AcceptanceEngine {
     /** 读文件的能力由调用方注入 —— 纯逻辑不认识 Context 也不该认识。 */
     fun interface Reader {
         fun read(relPath: String): ByteArray?
+        fun readLimited(relPath: String, maxBytes: Int): ByteArray? = read(relPath)
     }
 
-    fun run(checks: List<Check>, root: File, reader: Reader): Report {
+    fun interface CommandRunner {
+        /** null = did not complete (timeout / unavailable). */
+        fun exitCode(spec: String, snapshot: ByteArray): Int?
+    }
+
+    fun run(checks: List<Check>, root: File, reader: Reader): Report = run(checks, root, reader, null)
+
+    fun run(checks: List<Check>, root: File, reader: Reader, commands: CommandRunner?): Report {
         val outcomes = checks.map { check ->
             if (!check.required) {
                 Outcome(check.checkId, Verdict.SKIPPED, "not required")
             } else {
-                evaluate(check, root, reader)
+                try {
+                    evaluate(check, root, reader, commands)
+                } catch (_: java.io.IOException) {
+                    Outcome(check.checkId, Verdict.ERROR, "I/O failure during check")
+                } catch (_: SecurityException) {
+                    Outcome(check.checkId, Verdict.ERROR, "check not permitted")
+                }
             }
         }
         // 非必需但执行过的检查也参与"有没有 FAIL"的判断没意义；只保留展示。
         return Report(outcomes)
     }
 
-    private fun evaluate(check: Check, root: File, reader: Reader): Outcome {
+    private fun evaluate(check: Check, root: File, reader: Reader, commands: CommandRunner?): Outcome {
+        if (check.relPath != null && resolvePath(root, check.relPath) == null) {
+            return Outcome(check.checkId, Verdict.ERROR, "unsafe path: ${check.relPath}")
+        }
         return when (check.kind) {
             Kind.FILE_EXISTS -> {
                 val rel = check.relPath ?: return Outcome(check.checkId, Verdict.ERROR, "file_exists needs a path")
@@ -109,9 +134,6 @@ object AcceptanceEngine {
                 // 路径策略必须先过：reader 可能按 sha 读 blob，绕过它就会让
                 // `../` 之类的非法路径拿到 PASS。越界/链接/目录 = ERROR（检查
                 // 写错了），路径合法但读不到 = FAIL（产物没达标）。
-                if (resolvePath(root, rel) == null) {
-                    return Outcome(check.checkId, Verdict.ERROR, "unsafe path: $rel")
-                }
                 val bytes = reader.read(rel)
                 if (bytes != null) {
                     Outcome(
@@ -140,6 +162,31 @@ object AcceptanceEngine {
             }
             Kind.JSON_ASSERT -> evaluateJson(check, reader)
             Kind.CSV_SHAPE -> evaluateCsv(check, reader)
+            Kind.REGEX_MATCH -> evaluateRegex(check, reader)
+            Kind.JSON_SCHEMA -> {
+                val schema = WorkflowJsonSchema.compile(check.spec)
+                    ?: return Outcome(check.checkId, Verdict.ERROR, "invalid or unsupported JSON Schema")
+                val bytes = check.relPath?.let { reader.readLimited(it, 1_048_576) }
+                    ?: return Outcome(check.checkId, Verdict.ERROR, "missing JSON input")
+                if (bytes.size > 1_048_576) return Outcome(check.checkId, Verdict.ERROR, "JSON exceeds 1 MiB")
+                val value = utf8(bytes)?.let(JsonLite::parse)
+                    ?: return Outcome(check.checkId, Verdict.ERROR, "invalid JSON")
+                val mismatch = schema.mismatch(value)
+                Outcome(check.checkId, if (mismatch == null) Verdict.PASS else Verdict.FAIL,
+                    mismatch ?: "JSON Schema holds", sha256(bytes))
+            }
+            Kind.COMMAND_EXIT -> {
+                if (commands == null || WorkflowCommand.Preset.find(check.spec) == null) {
+                    return Outcome(check.checkId, Verdict.ERROR, "command not approved or not on allowlist")
+                }
+                val bytes = check.relPath?.let { reader.readLimited(it, WorkflowCommand.MAX_BYTES) }
+                    ?: return Outcome(check.checkId, Verdict.ERROR, "missing command input")
+                if (bytes.size > WorkflowCommand.MAX_BYTES) return Outcome(check.checkId, Verdict.ERROR, "command input exceeds 1 MiB")
+                val exit = commands.exitCode(check.spec, bytes)
+                    ?: return Outcome(check.checkId, Verdict.ERROR, "command timed out or unavailable")
+                Outcome(check.checkId, if (exit == 0) Verdict.PASS else Verdict.FAIL,
+                    "${check.spec} exit=$exit", sha256(bytes))
+            }
             Kind.TEXT_CONTAINS -> {
                 val rel = check.relPath ?: return Outcome(check.checkId, Verdict.ERROR, "text_contains needs a path")
                 if (check.spec.isEmpty()) {
@@ -178,11 +225,7 @@ object AcceptanceEngine {
         val rel = check.relPath ?: return Outcome(check.checkId, Verdict.ERROR, "json_assert needs a path")
         val bytes = reader.read(rel)
             ?: return Outcome(check.checkId, Verdict.ERROR, "cannot read: $rel")
-        val text = try {
-            String(bytes, Charsets.UTF_8)
-        } catch (e: Exception) {
-            return Outcome(check.checkId, Verdict.ERROR, "not decodable as UTF-8")
-        }
+        val text = utf8(bytes) ?: return Outcome(check.checkId, Verdict.ERROR, "not decodable as UTF-8")
         val parsed = JsonLite.parse(text)
             ?: return Outcome(check.checkId, Verdict.ERROR, "invalid JSON")
         val spec = Spec.parse(check.spec)
@@ -226,60 +269,125 @@ object AcceptanceEngine {
     }
 
     /**
-     * csv_shape 的 spec：`header=a,b,c rows=10`
-     *  - header 必须**精确匹配**（大小写、顺序都算），少了列就是下游会炸；
-     *  - rows 是最少数据行数（不含表头）。
-     *
-     * 不用第三方 CSV 解析器：v1 只支持无引号包裹的简单表头。遇到带引号的
-     * 复杂 CSV 会判 ERROR 而不是悄悄猜 —— 猜错比拒绝更糟。
+     * csv_shape: header=Name,Age rows=10 columns=2. Header values are
+     * compared as parsed CSV fields; columns, when given, applies to every row.
      */
     private fun evaluateCsv(check: Check, reader: Reader): Outcome {
         val rel = check.relPath ?: return Outcome(check.checkId, Verdict.ERROR, "csv_shape needs a path")
-        val bytes = reader.read(rel)
-            ?: return Outcome(check.checkId, Verdict.ERROR, "cannot read: $rel")
-        val text = try {
-            String(bytes, Charsets.UTF_8)
-        } catch (e: Exception) {
-            return Outcome(check.checkId, Verdict.ERROR, "not decodable as UTF-8")
-        }
-        val lines = text.replace("\r\n", "\n").split('\n').filter { it.isNotBlank() }
-        if (lines.isEmpty()) return Outcome(check.checkId, Verdict.FAIL, "empty file")
-        val header = lines.first()
-        if (header.contains('"')) {
-            return Outcome(check.checkId, Verdict.ERROR, "quoted CSV headers are not supported in v1")
-        }
-        val spec = Spec.parse(check.spec)
+        val bytes = reader.readLimited(rel, MAX_CSV_BYTES) ?: return Outcome(check.checkId, Verdict.ERROR, "cannot read: $rel")
+        if (bytes.size > MAX_CSV_BYTES) return Outcome(check.checkId, Verdict.ERROR, "CSV exceeds $MAX_CSV_BYTES byte limit")
+        val text = utf8(bytes)?.removePrefix("\uFEFF")
+            ?: return Outcome(check.checkId, Verdict.ERROR, "not decodable as UTF-8")
+        val spec = Spec.parse(check.spec, keepQuotes = true)
+            ?.takeIf { setOf("rows", "columns", "header").containsAll(it.keys) }
             ?: return Outcome(check.checkId, Verdict.ERROR, "malformed csv_shape spec")
-        spec["header"]?.let { expected ->
-            if (header.trim() != expected.trim()) {
-                return Outcome(
-                    check.checkId, Verdict.FAIL,
-                    "header is '$header', expected '$expected'",
-                )
-            }
+        val rows = parseCsv(text)
+            ?: return Outcome(check.checkId, Verdict.ERROR, "malformed CSV quoting or record limit exceeded")
+        if (rows.isEmpty() || rows.first().all(String::isEmpty)) return Outcome(check.checkId, Verdict.FAIL, "empty file")
+        val header = rows.first()
+        spec["header"]?.let { expectedRaw ->
+            val expected = parseCsv(expectedRaw)?.singleOrNull()
+                ?: return Outcome(check.checkId, Verdict.ERROR, "invalid header spec")
+            if (header != expected) return Outcome(check.checkId, Verdict.FAIL, "CSV header mismatch")
         }
         spec["rows"]?.let { raw ->
-            val min = raw.toIntOrNull()
-                ?: return Outcome(check.checkId, Verdict.ERROR, "rows= is not an integer")
-            val actual = lines.size - 1
-            if (actual < min) {
-                return Outcome(check.checkId, Verdict.FAIL, "only $actual data row(s), expected >= $min")
+            val min = raw.toIntOrNull() ?: return Outcome(check.checkId, Verdict.ERROR, "rows= is not an integer")
+            if (min < 0) return Outcome(check.checkId, Verdict.ERROR, "rows= must not be negative")
+            val actual = rows.size - 1
+            if (actual < min) return Outcome(check.checkId, Verdict.FAIL, "only $actual data row(s), expected >= $min")
+        }
+        spec["columns"]?.let { raw ->
+            val expected = raw.toIntOrNull() ?: return Outcome(check.checkId, Verdict.ERROR, "columns= is not an integer")
+            if (expected <= 0) return Outcome(check.checkId, Verdict.ERROR, "columns= must be positive")
+            rows.forEachIndexed { index, row ->
+                if (row.size != expected) return Outcome(check.checkId, Verdict.FAIL,
+                    "row ${index + 1} has ${row.size} column(s), expected $expected")
             }
         }
-        return Outcome(check.checkId, Verdict.PASS, "csv shape holds", evidenceSha256 = sha256(bytes))
+        return Outcome(check.checkId, Verdict.PASS, "csv shape holds (${rows.size - 1} data row(s))", evidenceSha256 = sha256(bytes))
     }
+
+    /** RFC 4180-style parser: quoted delimiters/newlines and doubled quotes. */
+    private fun parseCsv(text: String): List<List<String>>? {
+        if (text.isEmpty()) return emptyList()
+        val rows = ArrayList<List<String>>()
+        var row = ArrayList<String>()
+        val field = StringBuilder()
+        var inQuotes = false
+        var afterQuote = false
+        var i = 0
+        while (i < text.length) {
+            if (rows.size >= 100_000 || row.size >= 4096) return null
+            val c = text[i]
+            if (!inQuotes && !afterQuote && row.isEmpty() && field.isEmpty() && (c == '\r' || c == '\n')) {
+                i++
+                continue
+            }
+            if (inQuotes) {
+                when (c) {
+                    '"' -> if (text.getOrNull(i + 1) == '"') { field.append('"'); i++ } else { inQuotes = false; afterQuote = true }
+                    else -> field.append(c)
+                }
+            } else if (afterQuote) {
+                when (c) {
+                    ',' -> { row.add(field.toString()); field.setLength(0); afterQuote = false }
+                    '\r', '\n' -> {
+                        row.add(field.toString()); field.setLength(0); rows.add(row); row = ArrayList(); afterQuote = false
+                        if (c == '\r' && text.getOrNull(i + 1) == '\n') i++
+                    }
+                    else -> return null
+                }
+            } else {
+                when (c) {
+                    '"' -> if (field.isEmpty()) inQuotes = true else return null
+                    ',' -> { row.add(field.toString()); field.setLength(0) }
+                    '\r', '\n' -> {
+                        row.add(field.toString()); field.setLength(0); rows.add(row); row = ArrayList()
+                        if (c == '\r' && text.getOrNull(i + 1) == '\n') i++
+                    }
+                    else -> field.append(c)
+                }
+            }
+            i++
+        }
+        if (inQuotes) return null
+        if (afterQuote || field.isNotEmpty() || row.isNotEmpty()) {
+            row.add(field.toString()); rows.add(row)
+        }
+        return rows
+    }
+
+    private fun evaluateRegex(check: Check, reader: Reader): Outcome {
+        val rel = check.relPath ?: return Outcome(check.checkId, Verdict.ERROR, "regex_match needs a path")
+        if (check.spec.isEmpty()) return Outcome(check.checkId, Verdict.ERROR, "regex pattern is empty")
+        if (check.spec.length > MAX_REGEX_CHARS) return Outcome(check.checkId, Verdict.ERROR, "regex pattern exceeds $MAX_REGEX_CHARS character limit")
+        val bytes = reader.readLimited(rel, MAX_REGEX_INPUT_BYTES) ?: return Outcome(check.checkId, Verdict.ERROR, "cannot read: $rel")
+        if (bytes.size > MAX_REGEX_INPUT_BYTES) return Outcome(check.checkId, Verdict.ERROR, "regex input exceeds $MAX_REGEX_INPUT_BYTES byte limit")
+        val pattern = try { Pattern.compile(check.spec) }
+        catch (_: PatternSyntaxException) { return Outcome(check.checkId, Verdict.ERROR, "invalid regex pattern") }
+        val text = utf8(bytes) ?: return Outcome(check.checkId, Verdict.ERROR, "not decodable as UTF-8")
+        return if (pattern.matcher(text).find()) {
+            Outcome(check.checkId, Verdict.PASS, "regex matched", evidenceSha256 = sha256(bytes))
+        } else {
+            Outcome(check.checkId, Verdict.FAIL, "regex did not match", evidenceSha256 = sha256(bytes))
+        }
+    }
+
+    private fun utf8(bytes: ByteArray) = try {
+        bytes.decodeToString(throwOnInvalidSequence = true)
+    } catch (_: java.nio.charset.CharacterCodingException) {
+        null
+    }
+
+    private const val MAX_CSV_BYTES = 1_048_576
+    private const val MAX_REGEX_INPUT_BYTES = 65_536
+    private const val MAX_REGEX_CHARS = 512
 
     // ---- helpers --------------------------------------------------------
 
     fun sha256(bytes: ByteArray): String =
         java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it.toInt() and 0xFF) }
-
-    private fun hashOf(file: File): String? = try {
-        sha256(file.readBytes())
-    } catch (e: Exception) {
-        null
-    }
 
     fun isSha256(value: String): Boolean =
         value.length == 64 && value.all { it in '0'..'9' || it in 'a'..'f' }
@@ -293,31 +401,34 @@ object AcceptanceEngine {
 
     /** `k=v k=v` 形式的简易参数表。引号内的空格不切分。 */
     private object Spec {
-        fun parse(raw: String): Map<String, String>? {
+        fun parse(raw: String, keepQuotes: Boolean = false): Map<String, String>? {
             val out = LinkedHashMap<String, String>()
             var i = 0
             val sb = StringBuilder()
             val n = raw.length
+            var invalid = false
             fun flush() {
                 val token = sb.toString().trim()
                 sb.setLength(0)
                 if (token.isEmpty()) return
                 val eq = token.indexOf('=')
-                if (eq <= 0) return
-                out[token.substring(0, eq).trim().lowercase()] = token.substring(eq + 1).trim()
+                if (eq <= 0) { invalid = true; return }
+                val key = token.substring(0, eq).trim().lowercase()
+                if (key in out) invalid = true
+                out[key] = token.substring(eq + 1).trim()
             }
             var quote = false
             while (i < n) {
                 val c = raw[i]
                 when {
-                    c == '"' -> quote = !quote
+                    c == '"' -> { quote = !quote; if (keepQuotes) sb.append(c) }
                     c.isWhitespace() && !quote -> flush()
                     else -> sb.append(c)
                 }
                 i += 1
             }
             flush()
-            return if (out.isEmpty()) null else out
+            return if (out.isEmpty() || invalid || quote) null else out
         }
     }
 
@@ -383,14 +494,24 @@ object AcceptanceEngine {
             else -> null
         }
 
+        private val JSON_NUMBER = Regex("""-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?""")
+
         private class P(val s: String) {
             var i = 0
             fun atEnd() = i >= s.length
             fun skipWs() {
-                while (i < s.length && s[i].isWhitespace()) i += 1
+                while (i < s.length && s[i] in " \t\r\n") i += 1
             }
 
+            private var depth = 0
+            private var nodes = 0
             fun value(): Node? {
+                if (++nodes > 100_000 || depth >= 64) return null
+                depth++
+                return try { readValue() } finally { depth-- }
+            }
+
+            private fun readValue(): Node? {
                 skipWs()
                 if (atEnd()) return null
                 return when (s[i]) {
@@ -427,7 +548,7 @@ object AcceptanceEngine {
                     if (atEnd() || s[i] != ':') return null
                     i += 1
                     val v = value() ?: return null
-                    map[key] = v
+                    if (map.put(key, v) != null) return null
                     skipWs()
                     if (atEnd()) return null
                     when (s[i]) {
@@ -487,6 +608,7 @@ object AcceptanceEngine {
                                 'u' -> {
                                     if (i + 4 >= s.length) return null
                                     val hex = s.substring(i + 1, i + 5)
+                                    if (!hex.all { it in "0123456789abcdefABCDEF" }) return null
                                     val code = hex.toIntOrNull(16) ?: return null
                                     sb.append(code.toChar())
                                     i += 4
@@ -500,6 +622,7 @@ object AcceptanceEngine {
                             return sb.toString()
                         }
                         else -> {
+                            if (c.code < 32) return null
                             sb.append(c)
                             i += 1
                         }
@@ -520,7 +643,8 @@ object AcceptanceEngine {
                 }
                 if (!digits) return null
                 val raw = s.substring(start, i)
-                val value = raw.toDoubleOrNull() ?: return null
+                if (!JSON_NUMBER.matches(raw)) return null
+                val value = raw.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
                 return Num(value)
             }
         }

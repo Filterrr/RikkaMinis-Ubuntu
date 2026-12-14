@@ -24,6 +24,9 @@ interface ArtifactDao {
     @Query("SELECT * FROM artifacts WHERE session_id = :sessionId AND deleted_at IS NULL ORDER BY rel_path ASC")
     fun observeArtifacts(sessionId: String): Flow<List<ArtifactEntity>>
 
+    @Query("SELECT DISTINCT LOWER(sha256) FROM artifact_versions")
+    suspend fun allReferencedBlobHashes(): List<String>
+
     @Query("SELECT * FROM artifacts WHERE session_id = :sessionId AND rel_path = :relPath LIMIT 1")
     suspend fun findArtifact(sessionId: String, relPath: String): ArtifactEntity?
 

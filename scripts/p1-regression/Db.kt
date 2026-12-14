@@ -35,6 +35,7 @@ class AppDatabase private constructor() {
     private fun col(k:KClass<*>,n:String):String=k.java.getDeclaredField(n).getAnnotation(ColumnInfo::class.java)?.name ?: n
     private fun fromRow(k:KClass<*>,rs:ResultSet):Any {
         if(k==Int::class) return rs.getInt(1)
+        if(k==String::class) return rs.getString(1)
         val ctor=k.primaryConstructor!!
         return ctor.callBy(ctor.parameters.associateWith { p ->
             val v=rs.getObject(col(k,p.name!!))

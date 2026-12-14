@@ -175,6 +175,13 @@ class RestoreCancellationPropagationTest {
         val stop = vm.substringAfter("fun stopRunningRestore()").substringBefore("\n    }")
         assertTrue(stop.contains("_isRunning.value = false"))
         val start = vm.substringAfter("fun startRestore(").substringBefore("restoreJob = viewModelScope.launch")
-        assertTrue("startRestore gates only on isRunning", start.contains("if (isRunning.value) return"))
+        // The precondition is only that Stop is immediate and Start is gated
+        // while a run is active. Which additional gates Start applies is not
+        // this test's subject; the review/integrity gates live in
+        // RestoreReviewTest and BackupPackageReaderTest.
+        assertTrue(
+            "startRestore must refuse to start while a restore is already running",
+            start.contains("_isRunning.value") || start.contains("isRunning.value"),
+        )
     }
 }

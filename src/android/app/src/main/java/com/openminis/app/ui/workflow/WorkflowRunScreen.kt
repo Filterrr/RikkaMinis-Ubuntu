@@ -17,7 +17,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.openminis.app.workflow.AcceptanceEngine
+import com.openminis.app.workflow.WorkflowCommand
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -55,6 +61,29 @@ fun WorkflowRunScreen(
 ) {
     val state by viewModel.state.collectAsState()
 
+    state.commandApproval?.let { step ->
+        AlertDialog(
+            onDismissRequest = { viewModel.answerCommandApproval(false) },
+            title = { Text(stringResource(R.string.workflow_command_confirm)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.workflow_command_scope, WorkflowCommand.TIMEOUT_SECONDS))
+                    for (check in step.checks.filter { it.required && it.kind == AcceptanceEngine.Kind.COMMAND_EXIT }) {
+                        val preset = WorkflowCommand.Preset.find(check.spec) ?: continue
+                        Text("toybox ${preset.argv.joinToString(" ")}  ←  ${check.relPath}", fontFamily = FontFamily.Monospace)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.answerCommandApproval(true) }) {
+                    Text(stringResource(R.string.workflow_command_allow_once))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.answerCommandApproval(false) }) { Text(stringResource(R.string.common_cancel)) }
+            },
+        )
+    }
     Scaffold(
         topBar = {
             TopAppBar(

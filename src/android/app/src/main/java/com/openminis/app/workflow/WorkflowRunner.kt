@@ -124,8 +124,10 @@ class WorkflowRunner(
      * 让验收少一条输入（会 FAIL/ERROR），也不能拿一个假 sha 去比对。
      */
     private val resolveArtifacts: suspend (List<String>) -> List<StepExecutor.Artifact> = { emptyList() },
+    /** On Android this resolves a blob without allocating the full file for bounded checks. */
+    private val artifactFile: ((String) -> java.io.File?)? = null,
     /** 默认判定：直接对受管根跑引擎。调用方可覆盖（例如换成 manifest 读取）。 */
-    private val checkRunner: (List<AcceptanceEngine.Check>, AcceptanceEngine.Reader) -> AcceptanceEngine.Report =
+    private val checkRunner: suspend (List<AcceptanceEngine.Check>, AcceptanceEngine.Reader) -> AcceptanceEngine.Report =
         { checks, reader ->
             AcceptanceEngine.run(checks, managedRoot, reader)
         },
@@ -252,21 +254,27 @@ class WorkflowRunner(
         // 按 sha 从 blob 取内容；取不到才退回按路径读（且仍走路径策略）。
         // 这样重跑、别的 attempt、外部写同名文件都不会让检查误判 PASS。
         val manifest = resolved.associateBy { it.relPath }
-        val defaultReader = AcceptanceEngine.Reader { rel ->
-            com.openminis.app.artifacts.ArtifactPathPolicy
-                .resolveWithin(managedRoot, rel)?.takeIf { it.isFile }?.readBytes()
-                // [P4-workflow-fix] 回落到子代理自己的产物目录：模板写
-                // `notes.md` 时文件在 `subagents/<runId>/notes.md`。
-                ?: subagentRoot(result.subagentRunId)?.let { root ->
-                    com.openminis.app.artifacts.ArtifactPathPolicy
-                        .resolveWithin(root, rel)?.takeIf { it.isFile }?.readBytes()
+        val reader = object : AcceptanceEngine.Reader {
+            override fun read(relPath: String): ByteArray? = load(relPath, null)
+            override fun readLimited(relPath: String, maxBytes: Int): ByteArray? = load(relPath, maxBytes)
+
+            private fun load(rel: String, limit: Int?): ByteArray? {
+                val entry = manifest[rel]
+                if (entry != null) {
+                    if (limit != null && entry.size > limit) throw java.io.IOException("artifact exceeds limit")
+                    if (limit != null && artifactFile != null) {
+                        artifactFile.invoke(entry.sha256)?.takeIf { it.isFile }?.let { return readFile(it, limit) }
+                    } else {
+                        readArtifact(entry.sha256)?.let { return it }
+                    }
                 }
+                fun resolve(base: java.io.File) = com.openminis.app.artifacts.ArtifactPathPolicy
+                    .resolveWithin(base, rel)?.takeIf { it.isFile }
+                val file = resolve(managedRoot) ?: subagentRoot(result.subagentRunId)?.let(::resolve) ?: return null
+                return readFile(file, limit)
+            }
         }
-        val report = if (manifest.isEmpty()) {
-            checkRunner(step.checks, defaultReader)
-        } else {
-            checkRunner(step.checks) { rel -> readManifestBytes(rel, manifest) ?: defaultReader.read(rel) }
-        }
+        val report = checkRunner(step.checks, reader)
         val acceptance = when (report.verdict) {
             AcceptanceEngine.Verdict.PASS -> WorkflowModel.AcceptanceState.PASS
             AcceptanceEngine.Verdict.FAIL -> WorkflowModel.AcceptanceState.FAIL
@@ -284,19 +292,21 @@ class WorkflowRunner(
         )
     }
 
-    /**
-     * 从本次 attempt 的产物清单里取内容。
-     *
-     * 优先按 sha 从 blob 读 —— 那是执行当时登记的内容，和磁盘后来被改成
-     * 什么样无关。blob 不可用（EXPIRED/没存）时返回 null，由调用方决定
-     * 是否退回按路径读。
-     */
-    private fun readManifestBytes(
-        relPath: String,
-        manifest: Map<String, StepExecutor.Artifact>,
-    ): ByteArray? {
-        val entry = manifest[relPath] ?: return null
-        return readArtifact(entry.sha256)
+    /** A size check alone is insufficient: a writer could append while we read. */
+    private fun readFile(file: java.io.File, limit: Int?): ByteArray {
+        if (limit == null) return file.readBytes()
+        if (file.length() > limit) throw java.io.IOException("file exceeds check limit")
+        return file.inputStream().use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                if (out.size() + n > limit) throw java.io.IOException("file exceeds check limit")
+                out.write(buffer, 0, n)
+            }
+            out.toByteArray()
+        }
     }
 
     /** 决策：下一步做什么。纯委托，方便调用方在 UI 里预览。 */

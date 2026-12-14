@@ -3,6 +3,7 @@ package com.openminis.app.ui.artifacts
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.openminis.app.artifacts.ArtifactBlobGarbageCollector
 import com.openminis.app.artifacts.ArtifactBlobStore
 import com.openminis.app.artifacts.ArtifactCenter
 import com.openminis.app.artifacts.ArtifactCompleteness
@@ -66,6 +67,11 @@ class ArtifactsViewModel(
         val scan: ScanSummary? = null,
         val message: String? = null,
         val exporting: Boolean = false,
+        val gcScanning: Boolean = false,
+        val gcPreview: ArtifactBlobGarbageCollector.Preview? = null,
+        val gcDeleted: Int? = null,
+        val gcSkipped: Int = 0,
+        val gcFailed: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -218,6 +224,60 @@ class ArtifactsViewModel(
             }
             onReady(android.content.Intent.createChooser(send, "分享成果包"))
         }
+    }
+
+    /** Preview orphan blobs; only Apply after explicit confirmation can delete. */
+    fun previewBlobCleanup(days: Int = 1) {
+        if (days !in setOf(1, 7, 30)) return
+        if (_state.value.gcScanning) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(gcScanning = true, gcDeleted = null, gcFailed = false, gcPreview = null)
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val dao = AppDatabase.getInstance(context.applicationContext).artifactDao()
+                    ArtifactBlobGarbageCollector(ArtifactRecorder.blobRoot(context.applicationContext),
+                        days * ArtifactBlobGarbageCollector.MIN_AGE_MILLIS).preview(dao.allReferencedBlobHashes().toSet())
+                }
+            }
+            _state.value = result.fold(
+                onSuccess = { _state.value.copy(gcScanning = false, gcPreview = it) },
+                onFailure = { _state.value.copy(gcScanning = false, gcFailed = true) },
+            )
+        }
+    }
+
+    /** Re-read all version references immediately before applying the preview. */
+    fun applyBlobCleanup() {
+        val preview = _state.value.gcPreview ?: return
+        if (preview.partial || preview.candidates.isEmpty() || _state.value.gcScanning) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(gcScanning = true)
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val dao = AppDatabase.getInstance(context.applicationContext).artifactDao()
+                    val root = ArtifactRecorder.blobRoot(context.applicationContext)
+                    ArtifactBlobStore(root).withPublicationLock {
+                        ArtifactBlobGarbageCollector(root, preview.minAgeMillis)
+                            .apply(preview, dao.allReferencedBlobHashes().toSet())
+                    }
+                }
+            }
+            _state.value = result.fold(
+                onSuccess = {
+                    _state.value.copy(
+                        gcScanning = false,
+                        gcPreview = null,
+                        gcDeleted = it.deleted.size,
+                        gcSkipped = it.skipped.size,
+                    )
+                },
+                onFailure = { _state.value.copy(gcScanning = false, gcPreview = null, gcFailed = true) },
+            )
+        }
+    }
+
+    fun cancelBlobCleanup() {
+        if (!_state.value.gcScanning) _state.value = _state.value.copy(gcPreview = null, gcDeleted = null, gcFailed = false)
     }
 
     /** 展示名截断，列表里不给超长文件名留位置。 */

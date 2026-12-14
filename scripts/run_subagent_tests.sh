@@ -43,6 +43,8 @@ jar1() {
   printf '%s' "$found"
 }
 
+RE2J=$(jar1 're2j-1.8.jar')
+if [ -z "$RE2J" ]; then echo 'Missing re2j-1.8.jar: run Gradle dependency resolution or place it under /tmp/jars' >&2; exit 1; fi
 JSON=$(jar1 'json-20231013.jar')
 COR=$(jar1 'kotlinx-coroutines-core-jvm-1.9.0.jar')
 SER=$(jar1 'kotlinx-serialization-core-jvm-*.jar')
@@ -56,9 +58,11 @@ SQLITE=$(jar1 'sqlite-jdbc-*.jar')
 SLF4J=$(jar1 'slf4j-api-*.jar')
 
 ANDROID=$(rg --files -uuu /opt/android-sdk /root/.gradle/caches /tmp/androidjar -g 'android.jar' 2>/dev/null | sort -V | tail -1)
+# Offline fallback for a sandbox without the SDK; CI still resolves the real platform jar above.
+if [ -z "$ANDROID" ] && [ -f /tmp/androidjar/android.jar ]; then ANDROID=/tmp/androidjar/android.jar; fi
 if [ -z "$ANDROID" ]; then echo "android.jar not found" >&2; exit 1; fi
 
-CP="$JSON:$COR:$SER:$SERJ:$JUNIT:$HAM:$SQLITE:$SLF4J:$ANDROID:/tmp/kotlinc/lib/kotlin-stdlib.jar:/tmp/kotlinc/lib/kotlin-stdlib-jdk8.jar:/tmp/kotlinc/lib/kotlin-stdlib-jdk7.jar"
+CP="$RE2J:$JSON:$COR:$SER:$SERJ:$JUNIT:$HAM:$SQLITE:$SLF4J:$ANDROID:/tmp/kotlinc/lib/kotlin-stdlib.jar:/tmp/kotlinc/lib/kotlin-stdlib-jdk8.jar:/tmp/kotlinc/lib/kotlin-stdlib-jdk7.jar"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -69,6 +73,7 @@ mkdir -p "$OUT"
 # covered by CI, not by this script.
 PROD=""
 for f in \
+  sandbox/offload/AccessibilityQueries.kt \
   sandbox/BundledDownloadTools.kt \
   data/TokenEstimator.kt \
   data/model/AgentToolDefinition.kt \
@@ -154,6 +159,11 @@ for f in \
   ui/chat/DrawerProjectFilter.kt \
   tools/SubagentModelChoice.kt \
   backup/BackupFormat.kt \
+  backup/RestoreReview.kt \
+  backup/BackupCrypto.kt \
+  backup/BackupBlobStore.kt \
+  backup/BackupPackageReader.kt \
+  backup/BackupRestoreFiles.kt \
   backup/BackupSubAgents.kt \
   backup/BackupExtendedSections.kt \
   tools/SubagentTaskFingerprint.kt \
@@ -166,6 +176,7 @@ for f in \
   data/SessionComposerDraft.kt \
   artifacts/ArtifactFileResolver.kt \
   artifacts/ArtifactPathPolicy.kt \
+  artifacts/ArtifactBlobGarbageCollector.kt \
   artifacts/ArtifactBlobStore.kt \
   artifacts/ArtifactTreeScan.kt \
   artifacts/VersionDiff.kt \
@@ -176,6 +187,8 @@ for f in \
   project/ProjectPolicy.kt \
   project/ProjectSkillsAllow.kt \
   workflow/WorkflowSchema.kt \
+  workflow/WorkflowJsonSchema.kt \
+  workflow/WorkflowCommand.kt \
   workflow/AcceptanceEngine.kt \
   workflow/WorkflowModel.kt \
   workflow/WorkflowCodec.kt \

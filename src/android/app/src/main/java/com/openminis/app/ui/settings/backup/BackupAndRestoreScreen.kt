@@ -332,7 +332,9 @@ private fun BackupTab(
     chatRepository: com.openminis.app.data.repository.ChatRepository? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val selected by vm.selected.collectAsState()
+    val chosen by vm.selected.collectAsState()
+    val configOnly by vm.configOnly.collectAsState()
+    val selected = if (configOnly) setOf(BackupCategory.PROVIDERS) else chosen
     val encrypt by vm.encrypt.collectAsState()
     val maxFileSizeMB by vm.maxFileSizeMB.collectAsState()
     // [T-android-backup-run-controller] The backup's own flag, not the
@@ -404,9 +406,15 @@ private fun BackupTab(
     }
     SettingsSection(
         header = stringResource(R.string.backup_section_include),
-        footer = includeFooter,
+        footer = if (configOnly) stringResource(R.string.backup_config_only_scope) else includeFooter,
     ) {
-        val cats = BackupCategory.backupable
+        CategorySwitchRow(
+            title = stringResource(R.string.backup_config_only),
+            icon = Icons.Outlined.Lock, iconColor = MaterialTheme.colorScheme.primary,
+            checked = configOnly, onCheckedChange = vm::setConfigOnly,
+            enabled = !running, showDivider = !configOnly,
+        )
+        val cats = if (configOnly) emptyList() else BackupCategory.backupable
         cats.forEachIndexed { i, cat ->
             CategorySwitchRow(
                 title = stringResource(categoryNameRes(cat)),
@@ -433,6 +441,8 @@ private fun BackupTab(
         header = stringResource(R.string.backup_section_encryption),
         footer = if (encrypt) {
             stringResource(R.string.backup_encrypt_footer_on)
+        } else if (configOnly) {
+            stringResource(R.string.backup_encrypt_footer_off)
         } else if (BackupCategory.PROVIDERS in selected ||
             BackupCategory.ENVIRONMENT_VARIABLES in selected ||
             // [T-backup-credentials-without-encryption] MCP belongs here for a
@@ -548,7 +558,8 @@ private fun BackupTab(
     // answers, next to the rclone destinations above. Gated on the provider
     // repository because its upload/restore build and apply a ConfigBackup
     // document.
-    providerRepository?.let { providerRepo ->
+    // The lightweight WebDAV document does not support the package allowlist.
+    if (!configOnly) providerRepository?.let { providerRepo ->
         WebDavBackupSection(
             providerRepository = providerRepo,
             envVarRepo = envVarRepository,
@@ -1050,6 +1061,8 @@ private fun RestoreTab(
     val status by vm.statusText.collectAsState()
     val pending by vm.pending.collectAsState()
     val restoreSelected by vm.restoreSelected.collectAsState()
+    val review by vm.review.collectAsState()
+    val previewing by vm.previewing.collectAsState()
     val report by vm.report.collectAsState()
     val error by vm.errorText.collectAsState()
 
@@ -1195,6 +1208,22 @@ private fun RestoreTab(
                 if (p.manifest.encryption != null) stringResource(R.string.backup_yes)
                 else stringResource(R.string.backup_no),
             )
+            InfoLine(
+                stringResource(R.string.backup_preflight_integrity),
+                if (p.integrityFailures.isEmpty()) {
+                    stringResource(R.string.backup_preflight_passed, p.integrityChecked)
+                } else {
+                    stringResource(R.string.backup_preflight_failed, p.integrityChecked, p.integrityFailures.size)
+                },
+            )
+            p.integrityFailures.take(3).forEach { path ->
+                Text(path, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(
+                stringResource(R.string.backup_preflight_scope),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 
@@ -1234,7 +1263,7 @@ private fun RestoreTab(
                 var revealRestorePassphrase by remember { mutableStateOf(false) }
                 OutlinedTextField(
                     value = passphrase,
-                    onValueChange = onPassphraseChange,
+                    onValueChange = { vm.invalidateReview(); onPassphraseChange(it) },
                     label = { Text(stringResource(R.string.backup_passphrase)) },
                     singleLine = true,
                     enabled = !running,
@@ -1266,6 +1295,27 @@ private fun RestoreTab(
     }
 
     Column(Modifier.padding(16.dp)) {
+        val unlockedInput = p.manifest.encryption == null || passphrase.isNotEmpty()
+        val ready = !running && restoreSelected.isNotEmpty() && p.integrityFailures.isEmpty() && unlockedInput
+        MinisOutlinedButton(
+            onClick = { vm.previewRestore(passphrase.takeIf { p.manifest.encryption != null }) },
+            enabled = ready, modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(if (previewing) R.string.backup_review_running else R.string.backup_review)) }
+        review?.sections?.forEach { (key, section) ->
+            Text(categoryLabel(key), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+            com.openminis.app.backup.RestoreReview.Action.entries.forEach { action ->
+                val label = when (action) {
+                    com.openminis.app.backup.RestoreReview.Action.ADD -> R.string.backup_review_add
+                    com.openminis.app.backup.RestoreReview.Action.OVERWRITE -> R.string.backup_review_overwrite
+                    com.openminis.app.backup.RestoreReview.Action.CONFLICT -> R.string.backup_review_conflict
+                    com.openminis.app.backup.RestoreReview.Action.UNAVAILABLE -> R.string.backup_review_unavailable
+                    com.openminis.app.backup.RestoreReview.Action.UNKNOWN -> R.string.backup_review_unknown
+                }
+                val samples = section.samples(action).joinToString(", ")
+                Text(stringResource(label, section.count(action)) + if (samples.isBlank()) "" else " · $samples",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
         // [T-android-restore-ui] The button and its subtitle live in their own
         // composable so that progress — which ticks every 200 records — only
         // recomposes THEM.
@@ -1278,8 +1328,8 @@ private fun RestoreTab(
         RestoreProgressSection(
             vm = vm,
             running = running,
-            enabled = !running && restoreSelected.isNotEmpty(),
-            statusText = status,
+            enabled = ready && review != null,
+            statusText = if (previewing) stringResource(R.string.backup_review_running) else status,
             onStart = { vm.startRestore(passphrase.takeIf { p.manifest.encryption != null }) },
         )
         MinisOutlinedButton(
@@ -1305,6 +1355,13 @@ private fun RestoreReport(
 ) {
     SettingsSection(header = stringResource(R.string.backup_restore_complete)) {
         Column(Modifier.padding(16.dp)) {
+            Text(stringResource(R.string.backup_post_files, report.verifiedFiles, report.verificationFailures),
+                color = if (report.verificationFailures > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+            if (report.databaseChecked) {
+                Text(stringResource(if (report.databaseHealthy) R.string.backup_post_ok else R.string.backup_post_failed),
+                    color = if (!report.databaseHealthy) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+            }
+            Text(stringResource(R.string.backup_post_scope), style = MaterialTheme.typography.bodySmall)
             InfoLine(stringResource(R.string.backup_report_restored), report.totalImported.toString())
             InfoLine(stringResource(R.string.backup_report_updated), report.totalUpdated.toString())
             InfoLine(stringResource(R.string.backup_report_up_to_date), report.totalSkipped.toString())

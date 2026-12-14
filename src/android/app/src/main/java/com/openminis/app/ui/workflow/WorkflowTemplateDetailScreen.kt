@@ -33,6 +33,16 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import com.openminis.app.artifacts.ArtifactPathPolicy
+import com.openminis.app.workflow.WorkflowCommand
+import com.openminis.app.workflow.WorkflowJsonSchema
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -175,6 +185,9 @@ fun WorkflowTemplateDetailScreen(
                     items(definition.steps, key = { it.id }) { step ->
                         StepCard(
                             step = step,
+                            onChecks = if (step.manual || state.saving || state.loading) null else { checks ->
+                                viewModel.updateChecks(step, checks)
+                            },
                             onEditQuery = if (step.manual) null else { text ->
                                 viewModel.updateStepQuery(step.id, text)
                             },
@@ -190,6 +203,7 @@ fun WorkflowTemplateDetailScreen(
 internal fun StepCard(
     step: WorkflowModel.Step,
     onEditQuery: ((String) -> Unit)? = null,
+    onChecks: ((List<AcceptanceEngine.Check>) -> Unit)? = null,
 ) {
     val palette = MaterialTheme.colorScheme
     Column(
@@ -286,6 +300,7 @@ internal fun StepCard(
                 Text(
                     text = "· " + check.kind.wire +
                         (check.relPath?.let { " → $it" } ?: "") +
+                        (if (check.spec.isNotBlank()) " · ${check.spec.take(180)}" else "") +
                         if (check.required) "" else stringResource(R.string.workflow_check_optional_suffix),
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
@@ -300,6 +315,7 @@ internal fun StepCard(
                 color = palette.error.copy(alpha = 0.8f),
             )
         }
+        if (onChecks != null) CheckEditor(step, onChecks)
     }
 }
 
@@ -357,5 +373,75 @@ private fun Badge(text: String, color: Color, icon: androidx.compose.ui.graphics
             Icon(it, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
         }
         Text(text = text, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = color)
+    }
+}
+
+@Composable
+private fun CheckEditor(step: WorkflowModel.Step, save: (List<AcceptanceEngine.Check>) -> Unit) {
+    var open by remember(step) { mutableStateOf(false) }
+    if (!open) {
+        TextButton(onClick = { open = true }) { Text(stringResource(R.string.workflow_new_check)) }
+        return
+    }
+    var menu by remember { mutableStateOf(false) }
+    var kind by remember { mutableStateOf(AcceptanceEngine.Kind.CSV_SHAPE) }
+    var path by remember { mutableStateOf("") }
+    var spec by remember(kind) { mutableStateOf(if (kind == AcceptanceEngine.Kind.COMMAND_EXIT) "nonempty" else "") }
+    var invalid by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { menu = true }) { Text("${kind.wire} ▾") }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            for (choice in AcceptanceEngine.Kind.entries.filter { it != AcceptanceEngine.Kind.UNKNOWN }) {
+                DropdownMenuItem(text = { Text(choice.wire) }, onClick = { kind = choice; menu = false; invalid = false })
+            }
+        }
+    }
+    OutlinedTextField(value = path, onValueChange = { path = it }, singleLine = true,
+        label = { Text(stringResource(R.string.workflow_check_path)) }, modifier = Modifier.fillMaxWidth())
+    if (kind == AcceptanceEngine.Kind.COMMAND_EXIT) {
+        Text(stringResource(R.string.workflow_check_preset_hint), style = MaterialTheme.typography.bodySmall)
+        Row {
+            for (preset in WorkflowCommand.Preset.entries) {
+                TextButton(onClick = { spec = preset.spec }) { Text(if (spec == preset.spec) "✓ $spec" else preset.spec) }
+            }
+        }
+    } else if (kind != AcceptanceEngine.Kind.FILE_EXISTS) {
+        val sample = when (kind) {
+            AcceptanceEngine.Kind.JSON_SCHEMA -> """{"type":"object","required":["id"]}"""
+            AcceptanceEngine.Kind.JSON_ASSERT -> "path=count type=number min=1"
+            AcceptanceEngine.Kind.CSV_SHAPE -> "header=name,age rows=1 columns=2"
+            AcceptanceEngine.Kind.REGEX_MATCH -> "status: [A-Z]+"
+            else -> kind.wire
+        }
+        OutlinedTextField(value = spec, onValueChange = { spec = it }, singleLine = true,
+            label = { Text(stringResource(R.string.workflow_check_spec)) }, placeholder = { Text(sample) },
+            modifier = Modifier.fillMaxWidth())
+    }
+    if (invalid) Text(stringResource(R.string.workflow_check_invalid), color = MaterialTheme.colorScheme.error)
+    Row {
+        TextButton(onClick = { open = false }) { Text(stringResource(R.string.common_cancel)) }
+        TextButton(onClick = {
+            val rel = ArtifactPathPolicy.normalizeRelative(path.trim())
+            val valid = when (kind) {
+                AcceptanceEngine.Kind.JSON_SCHEMA -> WorkflowJsonSchema.compile(spec) != null
+                AcceptanceEngine.Kind.COMMAND_EXIT -> WorkflowCommand.Preset.find(spec) != null &&
+                    step.checks.count { it.required && it.kind == kind } < 4
+                AcceptanceEngine.Kind.SHA256_EQUALS -> AcceptanceEngine.isSha256(spec.lowercase())
+                AcceptanceEngine.Kind.REGEX_MATCH -> spec.length in 1..512 && runCatching { com.google.re2j.Pattern.compile(spec) }.isSuccess
+                AcceptanceEngine.Kind.FILE_EXISTS -> true
+                else -> spec.isNotBlank()
+            }
+            if (!valid || rel == null || (spec + rel).any { it == '\n' || it == '\r' || it == '\t' }) invalid = true
+            else {
+                val check = AcceptanceEngine.Check(java.util.UUID.randomUUID().toString(), kind, spec, rel)
+                open = false
+                save(step.checks + check)
+            }
+        }) { Text(stringResource(R.string.workflow_save_as_version)) }
+    }
+    step.checks.forEachIndexed { index, check ->
+        TextButton(onClick = { open = false; save(step.checks.filterIndexed { i, _ -> i != index }) }) {
+            Text(stringResource(R.string.workflow_remove_check, "${index + 1}. ${check.kind.wire} → ${check.relPath}"))
+        }
     }
 }
