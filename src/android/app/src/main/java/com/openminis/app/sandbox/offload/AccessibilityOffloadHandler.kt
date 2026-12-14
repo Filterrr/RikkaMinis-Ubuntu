@@ -44,8 +44,8 @@ Groups:
   wait      appear | disappear | stable | activity
   event     watch | once
   notify    watch | once
-  dialog    detect | dismiss
-  extract   text | list | form
+  dialog    detect | watch | dismiss
+  extract   text | list | table | form
   service   status | ping
 
 Output: JSON envelope { ok, data | error: { code, message } }.
@@ -73,9 +73,9 @@ First-run: enable "RikkaMinis" under Settings → Accessibility, then `service p
         private const val WAIT_HELP = "wait appear | disappear | stable | activity\n"
         private const val EVENT_HELP = "event watch [--type T] [--package P] [--duration ms] | event once [--type T] [--timeout ms]\n"
         private const val NOTIFY_HELP = "notify watch [--package P] [--text-contains S] [--duration ms] | notify once [--timeout ms]\n"
-        private const val DIALOG_HELP = "dialog detect | dialog dismiss [--confirm|--deny|--button TEXT]\n"
-        private const val EXTRACT_HELP = "extract text | list [--auto-scroll] | form\n"
-        }
+        private const val DIALOG_HELP = "dialog detect | dialog watch [--text-contains TEXT] [--timeout ms] [--interval ms] | dialog dismiss [--confirm|--deny|--button TEXT]\n"
+        private const val EXTRACT_HELP = "extract text | list [--auto-scroll] | table [--node id] [--max-rows n] [--max-depth n] | form\n"
+    }
 
     override fun handle(request: NativeOffloadRequest): NativeOffloadResult {
         val args = OffloadArgs(
@@ -868,51 +868,52 @@ First-run: enable "RikkaMinis" under Settings → Accessibility, then `service p
     private fun dialogSub(args: OffloadArgs): NativeOffloadResult {
         return when (args.positional.getOrNull(1)) {
             null      -> NativeOffloadResult(2, DIALOG_HELP)
-            "detect"  -> dialogDetect(args)
+            "detect"  -> readDialog(args, watch = false)
             "dismiss" -> dialogDismiss(args)
-            "watch"   -> err(args, "NOT_IMPLEMENTED", "dialog watch: not implemented in v1; poll `dialog detect` instead")
+            "watch"   -> readDialog(args, watch = true)
             else      -> NativeOffloadResult(2, "$TOOL dialog: unknown action\n$DIALOG_HELP")
         }
     }
 
-    private fun dialogDetect(args: OffloadArgs): NativeOffloadResult {
+    private class AndroidNode(val info: AccessibilityNodeInfo) : QueryNode {
+        override val password get() = info.isPassword
+        override val name get() = info.className?.toString().orEmpty()
+        override val text get() = info.text
+        override val description get() = info.contentDescription
+        override val clickable get() = info.isClickable
+        override val row get() = info.collectionItemInfo?.rowIndex
+        override val column get() = info.collectionItemInfo?.columnIndex
+        override val childCount get() = info.childCount
+        override fun child(index: Int) = info.getChild(index)?.let(::AndroidNode)
+    }
+
+    /** Detect takes one snapshot. Watch polls the same read-only query. */
+    private fun readDialog(args: OffloadArgs, watch: Boolean): NativeOffloadResult {
         val svc = svcOrThrow()
-        var dialog: AccessibilityNodeInfo? = null
-        for (root in svc.rootNodes()) {
-            dialog = findFirstByClassNameContains(root, "Dialog", 30, 0)
-            if (dialog != null) break
+        val dialog = AccessibilityQueries.waitDialog(
+            roots = { svc.rootNodes().map(::AndroidNode) },
+            wanted = if (watch) args.get("text-contains") else null,
+            timeoutMs = if (watch) args.getLong("timeout") ?: 30_000L else 0L,
+            intervalMs = args.getLong("interval") ?: 250L,
+            now = android.os.SystemClock::elapsedRealtime,
+            sleep = { Thread.sleep(it) },
+        )
+        val data = JSONObject().put("hasDialog", dialog != null)
+        if (dialog == null) {
+            if (watch) data.put("timedOut", true)
+            return ok(args, data)
         }
-        if (dialog == null) return ok(args, JSONObject().put("hasDialog", false))
         val buttons = JSONArray()
-        collectClickableTexts(dialog, 10, 0, buttons, svc.nodeRegistry)
-        val msg = StringBuilder()
-        collectText(dialog, 5, 0, msg)
-        return ok(args, JSONObject()
-            .put("hasDialog", true)
-            .put("type", "app_dialog")
-            .put("title", "")
-            .put("message", msg.toString().trim())
-            .put("buttons", buttons))
-    }
-
-    private fun findFirstByClassNameContains(node: AccessibilityNodeInfo?, frag: String, maxDepth: Int, depth: Int): AccessibilityNodeInfo? {
-        if (node == null || depth > maxDepth) return null
-        if (node.className?.toString()?.contains(frag) == true) return node
-        for (i in 0 until node.childCount) findFirstByClassNameContains(node.getChild(i), frag, maxDepth, depth + 1)?.let { return it }
-        return null
-    }
-
-    private fun collectClickableTexts(node: AccessibilityNodeInfo?, maxDepth: Int, depth: Int, out: JSONArray, registry: NodeRegistry) {
-        if (node == null || depth > maxDepth) return
-        val t = node.text?.toString()
-        if (node.isClickable && !t.isNullOrEmpty()) {
-            out.put(JSONObject().put("text", t).put("nodeId", registry.put(node)))
+        for (button in dialog.buttons) {
+            val id = svc.nodeRegistry.put((button.node as AndroidNode).info)
+            buttons.put(JSONObject().put("text", button.text).put("nodeId", id))
         }
-        for (i in 0 until node.childCount) collectClickableTexts(node.getChild(i), maxDepth, depth + 1, out, registry)
+        return ok(args, data.put("type", "app_dialog").put("title", "")
+            .put("message", dialog.message).put("buttons", buttons))
     }
 
     private fun collectText(node: AccessibilityNodeInfo?, maxDepth: Int, depth: Int, out: StringBuilder) {
-        if (node == null || depth > maxDepth) return
+        if (node == null || depth > maxDepth || node.isPassword) return
         node.text?.toString()?.takeIf { it.isNotBlank() }?.let { out.append(it).append(' ') }
         for (i in 0 until node.childCount) collectText(node.getChild(i), maxDepth, depth + 1, out)
     }
@@ -953,7 +954,7 @@ First-run: enable "RikkaMinis" under Settings → Accessibility, then `service p
             null    -> NativeOffloadResult(2, EXTRACT_HELP)
             "text"  -> extractText(args)
             "list"  -> extractList(args)
-            "table" -> err(args, "NOT_IMPLEMENTED", "extract table: not implemented in v1")
+            "table" -> extractTable(args)
             "form"  -> extractForm(args)
             else    -> NativeOffloadResult(2, "$TOOL extract: unknown action\n$EXTRACT_HELP")
         }
@@ -974,7 +975,7 @@ First-run: enable "RikkaMinis" under Settings → Accessibility, then `service p
     }
 
     private fun collectVisibleText(node: AccessibilityNodeInfo?, maxDepth: Int, depth: Int, arr: JSONArray, sb: StringBuilder, sep: String) {
-        if (node == null || depth > maxDepth) return
+        if (node == null || depth > maxDepth || node.isPassword) return
         if (node.isVisibleToUser) {
             val t = node.text?.toString()
             if (!t.isNullOrBlank()) {
@@ -1021,6 +1022,29 @@ First-run: enable "RikkaMinis" under Settings → Accessibility, then `service p
         return ok(args, JSONObject().put("count", arr.length()).put("data", arr))
     }
 
+    private fun extractTable(args: OffloadArgs): NativeOffloadResult {
+        val deadline = android.os.SystemClock.elapsedRealtime() + 2_000L
+        val svc = svcOrThrow()
+        val nodeId = args.get("node")
+        val roots = if (nodeId != null) listOfNotNull(svc.nodeRegistry.get(nodeId)) else svc.rootNodes()
+        if (roots.isEmpty()) return err(args, "NODE_NOT_FOUND", "no roots / node=$nodeId")
+        val maxRows = (args.getInt("max-rows") ?: 200).coerceIn(1, 500)
+        val maxDepth = (args.getInt("max-depth") ?: 20).coerceIn(1, 40)
+        val rows = JSONArray()
+        val result = AccessibilityQueries.table(roots.map(::AndroidNode), maxDepth, maxRows) {
+            android.os.SystemClock.elapsedRealtime() >= deadline
+        }
+        for (row in result) {
+            val cells = JSONArray()
+            for (cell in row.cells) {
+                cells.put(JSONObject().put("text", cell.text).put("className", cell.className)
+                    .put("columnIndex", cell.column))
+            }
+            rows.put(JSONObject().put("index", row.index).put("cells", cells))
+        }
+        return ok(args, JSONObject().put("rowCount", rows.length()).put("rows", rows))
+    }
+
     private fun extractForm(args: OffloadArgs): NativeOffloadResult {
         val svc = svcOrThrow()
         val nodeId = args.get("node")
@@ -1031,7 +1055,7 @@ First-run: enable "RikkaMinis" under Settings → Accessibility, then `service p
     }
 
     private fun collectFormFields(node: AccessibilityNodeInfo?, maxDepth: Int, depth: Int, arr: JSONArray, registry: NodeRegistry) {
-        if (node == null || depth > maxDepth) return
+        if (node == null || depth > maxDepth || node.isPassword) return
         if (node.isEditable || node.isCheckable) {
             val obj = JSONObject().put("nodeId", registry.put(node))
                 .put("type", node.className?.toString() ?: "")
@@ -1108,7 +1132,7 @@ First-run: enable "RikkaMinis" under Settings → Accessibility, then `service p
             "wait"     -> "a11y_cli: waiting for ${v.ifBlank { "condition" }}"
             "event"    -> if (v == "watch") "a11y_cli: watching events" else "a11y_cli: event $v"
             "notify"   -> if (v == "watch") "a11y_cli: watching notifications" else "a11y_cli: notify $v"
-            "dialog"   -> "a11y_cli: dialog $v"
+            "dialog"   -> if (v == "watch") "a11y_cli: watching dialogs" else "a11y_cli: dialog $v"
             "extract"  -> "a11y_cli: extracting ${v.ifBlank { "text" }}"
             "service"  -> "a11y_cli: service $v"
             else       -> "Running: a11y_cli $sub"

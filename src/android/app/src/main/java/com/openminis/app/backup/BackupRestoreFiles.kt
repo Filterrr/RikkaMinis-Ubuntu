@@ -14,9 +14,12 @@ import java.util.UUID
 object BackupRestoreFiles {
 
     private const val TAG = "Restore"
+    private val shaPattern = Regex("[a-f0-9]{64}")
 
     data class Result(
         var written: Int = 0,
+        var verified: Int = 0,
+        var failed: Int = 0,
         var bytes: Long = 0,
         /**
          * Index entries whose content blob is MISSING from the package.
@@ -49,6 +52,7 @@ object BackupRestoreFiles {
         fileIndex: List<BackupFileIndexEntry>,
         category: BackupCategory,
         containmentRoot: File,
+        preview: RestoreReview.Section? = null,
         destinationFor: (String) -> File?,
     ): Result {
         val result = Result()
@@ -59,6 +63,7 @@ object BackupRestoreFiles {
 
             // Tombstones carry no content by design — counted, never written.
             if (entry.skipped != null) {
+                preview?.record(RestoreReview.Action.UNAVAILABLE, entry.path)
                 when (entry.skipped) {
                     "size" -> result.sizeSkippedInPackage += 1
                     "not_downloaded" -> result.notDownloadedInPackage += 1
@@ -82,18 +87,25 @@ object BackupRestoreFiles {
             // Checked on the canonical path, which is what the filesystem will
             // actually use.
             if (!isContained(dest, root)) {
+                preview?.record(RestoreReview.Action.UNAVAILABLE, entry.path)
                 AppLogger.error(TAG, "[Restore] REJECTED path escaping its category root: ${entry.path}")
                 result.rejectedPaths += 1
                 continue
             }
 
             if (entry.isDirectory == true) {
-                dest.mkdirs()
+                if (preview == null && !dest.isDirectory && !dest.mkdirs()) result.failed++
                 continue
             }
-            val sha = entry.sha256 ?: continue
+            val sha = entry.sha256
+            if (sha == null || !shaPattern.matches(sha)) {
+                preview?.record(RestoreReview.Action.UNAVAILABLE, entry.path)
+                result.missingBlobs++
+                continue
+            }
             val blob = File(File(File(packageRoot, "blobs"), sha.take(2)), sha)
             if (!blob.isFile) {
+                preview?.record(RestoreReview.Action.UNAVAILABLE, entry.path)
                 AppLogger.info(
                     TAG,
                     "[Restore] index references a blob not in the package: ${entry.path} sha=${sha.take(12)}"
@@ -102,11 +114,17 @@ object BackupRestoreFiles {
                 continue
             }
 
+            if (preview != null) {
+                preview.file(dest, entry.path)
+                continue
+            }
             dest.parentFile?.mkdirs()
             if (writeViaStagedSwap(blob, dest, entry.path)) {
                 result.written += 1
                 result.bytes += entry.size
-            }
+                if (RestoreReview.matches(dest, sha) { BackupBlobStore.sha256OfFile(it) }) result.verified++
+                else result.failed++
+            } else result.failed++
         }
         return result
     }

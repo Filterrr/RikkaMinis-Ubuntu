@@ -145,6 +145,24 @@ fun main() = runBlocking {
     val outcome = fileRunner.runStep(step, emptyMap(), "run", 1).report!!.outcomes.single()
     check(outcome.verdict == AcceptanceEngine.Verdict.PASS && outcome.evidenceSha256 == freshSha)
     println("PASS file_exists reads this attempt's artifact instead of a stale root file")
+    val cmd = AcceptanceEngine.Check("cmd", AcceptanceEngine.Kind.COMMAND_EXIT, "nonempty", "out.txt")
+    val (cmdId, gate) = start(WorkflowModel.Definition(listOf(
+        WorkflowModel.Step("command", "command", "run", checks = listOf(cmd)),
+    )))
+    gate.awaitState { it.next is WorkflowModel.Advance.Next }
+    val previousCalls = calls
+    gate.advanceOneStep()
+    gate.awaitState { it.commandApproval != null }
+    gate.answerCommandApproval(false)
+    check(calls == previousCalls && dao.attempts(cmdId).isEmpty())
+    gate.advanceOneStep()
+    gate.awaitState { it.commandApproval != null }
+    check(calls == previousCalls && dao.attempts(cmdId).isEmpty())
+    // This fixture has no Android toybox or cache. A missing binary must not be a PASS.
+    gate.answerCommandApproval(true)
+    gate.awaitState { it.run?.state == "FAILED" }
+    check(calls == previousCalls + 1 && dao.results(cmdId).single().verdict == "ERROR")
+    println("PASS command checks require fresh approval, cancel writes nothing and missing utilities block the run")
     db.sql.close()
     dir.deleteRecursively()
     println("Workflow P1 regression scenarios completed. Real ViewModel/DAO SQL; isolated executor, no device UI.")

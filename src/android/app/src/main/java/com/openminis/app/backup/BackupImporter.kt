@@ -1,6 +1,7 @@
 package com.openminis.app.backup
 
 import android.content.Context
+import com.openminis.app.backup.RestoreReview.Action
 import androidx.room.withTransaction
 import com.openminis.app.data.db.AppDatabase
 import com.openminis.app.data.db.ChatSessionEntity
@@ -58,8 +59,10 @@ class BackupImporter(
          * notices.
          */
         val skipIntegrityCheck: Boolean = false,
+
         /** Required when the package declares `encryption`; ignored otherwise. */
         val passphrase: String? = null,
+        val expectedManifest: BackupManifest? = null,
     )
 
     data class CategoryReport(
@@ -68,6 +71,8 @@ class BackupImporter(
         var updated: Int = 0,
         var skipped: Int = 0,
         var unreadable: Int = 0,
+        var verifiedFiles: Int = 0,
+        var verificationFailures: Int = 0,
         var filesWritten: Int = 0,
         var bytesWritten: Long = 0,
         var sizeSkippedInPackage: Int = 0,
@@ -125,6 +130,10 @@ class BackupImporter(
         val warnings: MutableList<String> = mutableListOf(),
         var durationMillis: Long = 0,
     ) {
+        var databaseChecked = false
+        var databaseHealthy = false
+        val verifiedFiles get() = categories.sumOf { it.verifiedFiles }
+        val verificationFailures get() = categories.sumOf { it.verificationFailures + it.rejectedPaths + it.missingBlobs }
         val totalImported: Int get() = categories.sumOf { it.imported }
         val totalUpdated: Int get() = categories.sumOf { it.updated }
         val totalSkipped: Int get() = categories.sumOf { it.skipped }
@@ -148,11 +157,18 @@ class BackupImporter(
         importBody(packageRoot, options, onProgress, onCount)
     }
 
+    suspend fun preview(packageRoot: File, options: Options): RestoreReview = activityLock.withLock {
+        val sections = linkedMapOf<String, RestoreReview.Section>()
+        importBody(packageRoot, options.copy(skipIntegrityCheck = false), null, null, sections)
+        RestoreReview(sections)
+    }
+
     private suspend fun importBody(
         extractedRoot: File,
         options: Options,
         onProgress: ((String) -> Unit)?,
         onCount: ((Progress) -> Unit)?,
+        preview: MutableMap<String, RestoreReview.Section>? = null,
     ): Report {
         val started = System.currentTimeMillis()
         // iOS zips through NSFileCoordinator, which wraps the tree in an outer
@@ -160,6 +176,9 @@ class BackupImporter(
         val root = BackupZip.packageRoot(extractedRoot)
         val reader = BackupPackageReader(root)
         val manifest = reader.readManifest()
+        if (options.expectedManifest != null && options.expectedManifest != manifest) {
+            throw BackupException("Backup changed. Open it again.")
+        }
 
         val report = Report(
             backupId = manifest.backupId,
@@ -213,6 +232,11 @@ class BackupImporter(
             val wanted = options.categories
                 ?: manifest.categories.keys.mapNotNull(BackupCategory::fromKey).toSet()
 
+            if (preview != null) {
+                inspect(work, fileIndex, wanted, preview, manifest)
+                return report // No live writers, transactions, restores or rescheduling above this line.
+            }
+
             // Order matters: chats writes sessions before the messages that
             // reference them.
             for (category in ORDER.filter { it in wanted }) {
@@ -238,7 +262,7 @@ class BackupImporter(
                             // 基线重新信任一次，篡改就白洗了。
                             restoreSkillPermissions(manifest.skillPermissions)
                         }
-                        BackupCategory.MEMORY -> importMemory(work)
+                        BackupCategory.MEMORY -> importMemory(work, manifest)
                         BackupCategory.MCP_SERVERS -> importMcpServers(work)
                         BackupCategory.PROVIDERS -> importProviders(work)
                         BackupCategory.ENVIRONMENT_VARIABLES -> importEnvironmentVariables(work)
@@ -302,6 +326,15 @@ class BackupImporter(
                         "content was missing from the package."
                 )
             }
+            // A database consistency check, NOT proof that every logical row was restored.
+            if (wanted.any { it == BackupCategory.CHATS || it == BackupCategory.PROJECTS || it == BackupCategory.WORKFLOWS }) {
+                report.databaseChecked = true
+                report.databaseHealthy = runCatching {
+                    val conn = db.openHelper.readableDatabase
+                    conn.query("PRAGMA quick_check").use { it.moveToFirst() && it.getString(0) == "ok" } &&
+                        conn.query("PRAGMA foreign_key_check").use { !it.moveToFirst() }
+                }.getOrDefault(false)
+            }
             report.durationMillis = System.currentTimeMillis() - started
             AppLogger.info(
                 TAG,
@@ -312,6 +345,7 @@ class BackupImporter(
             return report
         } finally {
             keys?.destroy()
+            if (keys != null) File(context.cacheDir, "restore-work").deleteRecursively()
         }
     }
 
@@ -749,7 +783,19 @@ class BackupImporter(
         return report
     }
 
-    private fun importMemory(root: File): CategoryReport {
+    private fun verifyCopy(source: File, dest: File, report: CategoryReport) {
+        val ok = runCatching { BackupBlobStore.sha256OfFile(source) == BackupBlobStore.sha256OfFile(dest) }
+            .getOrDefault(false)
+        if (ok) report.verifiedFiles++ else report.verificationFailures++
+    }
+
+    private fun memoryCovered(rel: String, manifest: BackupManifest): Boolean {
+        val path = "data/memory/$rel"
+        return path in manifest.integrity ||
+            (manifest.encryption != null && "$path.enc" in manifest.integrity)
+    }
+
+    private fun importMemory(root: File, manifest: BackupManifest): CategoryReport {
         val report = CategoryReport(BackupCategory.MEMORY.key)
         val src = File(root, "data/memory")
         if (!src.isDirectory) return report
@@ -757,6 +803,10 @@ class BackupImporter(
         val destRoot = dest.canonicalFile
         for (file in src.walkTopDown().filter { it.isFile }) {
             val rel = file.relativeTo(src).path.replace(File.separatorChar, '/')
+            if (!memoryCovered(rel, manifest)) {
+                report.unreadable++
+                continue
+            }
             val out = File(dest, rel)
             // Same containment rule as the blob path: `data/memory` names come
             // from inside the package too.
@@ -768,6 +818,7 @@ class BackupImporter(
                 continue
             }
             file.copyTo(out, overwrite = true)
+            verifyCopy(file, out, report)
             report.filesWritten += 1
             report.bytesWritten += file.length()
         }
@@ -781,6 +832,7 @@ class BackupImporter(
         val dest = File(context.filesDir, "minis-global/mcp-servers/servers.json")
         dest.parentFile?.mkdirs()
         src.copyTo(dest, overwrite = true)
+        verifyCopy(src, dest, report)
         report.filesWritten = 1
         report.bytesWritten = src.length()
         report.imported = 1
@@ -1036,6 +1088,8 @@ class BackupImporter(
     }
 
     private fun applyFileResult(report: CategoryReport, files: BackupRestoreFiles.Result) {
+        report.verifiedFiles += files.verified
+        report.verificationFailures += files.failed
         report.filesWritten += files.written
         report.bytesWritten += files.bytes
         report.missingBlobs += files.missingBlobs
@@ -1069,20 +1123,7 @@ class BackupImporter(
         readJsonl(dataDir, BackupExtendedSections.PROJECTS_FILE) { rec ->
             val p = rec.obj ?: return@readJsonl
             val existingId = p.str("id")
-            val existingRow = existingId?.let { dao.get(it) }?.let {
-                BackupExtendedSections.ProjectRow(
-                    id = it.id,
-                    name = it.name,
-                    description = it.description,
-                    workspaceSubdir = it.workspaceSubdir,
-                    defaultModelBinding = it.defaultModelBinding,
-                    memoryEnabled = it.memoryOn,
-                    skillsAllowJson = it.skillsAllowJson,
-                    createdAt = it.createdAt,
-                    updatedAt = it.updatedAt,
-                    archivedAt = it.archivedAt,
-                )
-            }
+            val existingRow = projectProjection(existingId?.let { dao.get(it) })
             when (val d = BackupExtendedSections.projectFromRecord(p, existingRow)) {
                 is BackupExtendedSections.Merge.Apply -> {
                     val row = d.value
@@ -1213,13 +1254,7 @@ class BackupImporter(
                 return@readJsonl
             }
             val existing = dao.getTemplate(id)
-            val existingRow = existing?.let {
-                BackupExtendedSections.WorkflowTemplateRow(
-                    id = it.id, name = it.name, description = it.description,
-                    currentVersion = it.currentVersion,
-                    createdAt = it.createdAt, updatedAt = it.updatedAt,
-                )
-            }
+            val existingRow = workflowProjection(existing)
             when (val d = BackupExtendedSections.workflowTemplateFromRecord(t, existingRow)) {
                 is BackupExtendedSections.Merge.Unreadable -> {
                     report.unreadable += 1
@@ -1425,6 +1460,193 @@ class BackupImporter(
         return report
     }
 
+    private suspend fun inspect(
+        root: File,
+        index: List<BackupFileIndexEntry>,
+        wanted: Set<BackupCategory>,
+        sections: MutableMap<String, RestoreReview.Section>,
+        manifest: BackupManifest,
+    ) {
+        val data = File(root, "data")
+        val dao = db.chatDao()
+        val projectDirs = mutableMapOf<String, String>()
+        val chatProjects = mutableMapOf<String, com.openminis.app.data.db.ProjectEntity>()
+        for (cat in (ORDER + BackupCategory.VOICE_CORRECTIONS).filter { it in wanted }) {
+            coroutineContext.ensureActive()
+            val section = RestoreReview.Section()
+            sections[cat.key] = section
+            fun unavailable(id: String? = null) = section.record(Action.UNAVAILABLE, id)
+            fun conflict(id: String) = section.record(Action.CONFLICT, id)
+            fun decoded(d: BackupRecordMapper.Decoded<*>) {
+                when (d) {
+                    is BackupRecordMapper.Decoded.Apply -> section.applyRow(d.isNew, d.id)
+                    is BackupRecordMapper.Decoded.Stale -> conflict(d.id)
+                    BackupRecordMapper.Decoded.Unreadable -> unavailable()
+                }
+            }
+            fun merged(d: BackupExtendedSections.Merge<*>) {
+                when (d) {
+                    is BackupExtendedSections.Merge.Apply -> section.applyRow(d.isNew, d.id)
+                    is BackupExtendedSections.Merge.Stale -> conflict(d.id)
+                    BackupExtendedSections.Merge.Unreadable -> unavailable()
+                }
+            }
+            when (cat) {
+                BackupCategory.CHATS -> {
+                    readJsonl(data, "folders") { rec ->
+                        val f = rec.obj ?: return@readJsonl unavailable()
+                        decoded(BackupRecordMapper.folder(f, f.str("id")?.let { dao.getFolder(it) }))
+                    }
+                    readJsonl(data, "projects") { rec ->
+                        val p = rec.obj ?: return@readJsonl unavailable()
+                        val d = BackupRecordMapper.project(p, p.str("id")?.let { db.projectDao().get(it) })
+                        // The chat dependency writer uses INSERT ABORT, not an update.
+                        if (d is BackupRecordMapper.Decoded.Apply && !d.isNew) conflict(d.id)
+                        else {
+                            decoded(d)
+                            if (d is BackupRecordMapper.Decoded.Apply) chatProjects[d.id] = d.entity
+                        }
+                    }
+                    val parents = mutableSetOf<String>()
+                    readJsonl(data, "sessions") { rec ->
+                        coroutineContext.ensureActive()
+                        val s = rec.obj ?: return@readJsonl unavailable()
+                        val id = s.unwrapNested("session").str("id") ?: return@readJsonl unavailable()
+                        val d = BackupRecordMapper.session(s, dao.getSession(id))
+                        decoded(d)
+                        if (d !is BackupRecordMapper.Decoded.Unreadable) parents.add(id)
+                    }
+                    // Do not SELECT * per message or materialise message histories. Parent
+                    // validity is known; duplicate primary keys and transaction outcome are not.
+                    readJsonl(data, "messages") { rec ->
+                        coroutineContext.ensureActive()
+                        val m = rec.obj?.let(BackupRecordMapper::message)
+                        if (m == null || m.sessionId !in parents) unavailable(m?.id)
+                        else section.record(Action.UNKNOWN, m.id)
+                    }
+                    readJsonl(data, "compact_markers") { rec ->
+                        val m = rec.obj?.let(BackupRecordMapper::compactMarker)
+                        if (m == null || m.sessionId !in parents) unavailable()
+                        else section.record(Action.UNKNOWN)
+                    }
+                }
+                BackupCategory.PROJECTS -> {
+                    db.projectDao().listAll().forEach { projectDirs[it.id] = it.workspaceSubdir }
+                    chatProjects.values.forEach { projectDirs[it.id] = it.workspaceSubdir }
+                    readJsonl(data, BackupExtendedSections.PROJECTS_FILE) { rec ->
+                        val p = rec.obj ?: return@readJsonl unavailable()
+                        val id = p.str("id") ?: return@readJsonl unavailable()
+                        val local = chatProjects[id] ?: db.projectDao().get(id)
+                        val d = BackupExtendedSections.projectFromRecord(p, projectProjection(local))
+                        merged(d)
+                        if (d is BackupExtendedSections.Merge.Apply && d.isNew) projectDirs[id] = d.value.workspaceSubdir
+                    }
+                }
+                BackupCategory.WORKFLOWS -> {
+                    readJsonl(data, BackupExtendedSections.WORKFLOW_TEMPLATES_FILE) { rec ->
+                        val t = rec.obj ?: return@readJsonl unavailable()
+                        val id = t.str("id") ?: return@readJsonl unavailable()
+                        merged(BackupExtendedSections.workflowTemplateFromRecord(t, workflowProjection(db.workflowDao().getTemplate(id))))
+                    }
+                    readJsonl(data, BackupExtendedSections.WORKFLOW_VERSIONS_FILE) { rec ->
+                        val v = rec.obj?.let(BackupExtendedSections::workflowVersionFromRecord)
+                        if (v == null) unavailable() else section.record(Action.UNKNOWN, v.id)
+                    }
+                }
+                BackupCategory.SCHEDULED_TASKS -> {
+                    val now = System.currentTimeMillis()
+                    var local = com.openminis.app.data.ScheduledTaskStore.load(context)
+                    readJsonl(data, BackupExtendedSections.SCHEDULED_TASKS_FILE) { rec ->
+                        val obj = rec.obj ?: return@readJsonl unavailable()
+                        val task = BackupExtendedSections.scheduledTaskFromRecord(obj, now,
+                            nextDailyAt = { h, m, at -> com.openminis.app.scheduled.ScheduledTaskFormat.nextDailyAt(h, m, at) },
+                        ) ?: return@readJsonl unavailable(obj.str("id"))
+                        val updated = BackupExtendedSections.mergeScheduledTask(local, task)
+                        when {
+                            updated == null -> conflict(task.id)
+                            updated.size > com.openminis.app.data.ScheduledTask.MAX_TASKS -> unavailable(task.id)
+                            else -> { local = updated; section.record(Action.ADD, task.id) }
+                        }
+                    }
+                }
+                BackupCategory.PROVIDERS -> {
+                    val file = File(data, "provider_config.json")
+                    val parsed = runCatching { parseProviderConfigLeniently(file.readText()) }.getOrNull()
+                    val ids = app?.providerRepositoryOrNull?.config?.value?.instances?.map { it.id }?.toMutableSet()
+                    if (parsed == null) unavailable(file.name) else {
+                        section.record(Action.UNAVAILABLE, amount = parsed.droppedInstances)
+                        for (item in parsed.config.instances) {
+                            if (ids == null) section.record(Action.UNKNOWN, item.id)
+                            else if (ids.add(item.id)) section.record(Action.ADD, item.id) else conflict(item.id)
+                        }
+                    }
+                }
+                BackupCategory.MEMORY -> {
+                    val src = File(data, "memory")
+                    val dest = File(context.filesDir, "minis-global/memory")
+                    for (file in src.walkTopDown().filter { it.isFile }) {
+                        val name = file.relativeTo(src).path
+                        if (memoryCovered(name, manifest)) section.file(File(dest, name), name)
+                        else unavailable(name)
+                    }
+                }
+                BackupCategory.MCP_SERVERS -> {
+                    if (!File(data, "mcp_servers.json").isFile) unavailable("mcp_servers.json")
+                    else section.file(File(context.filesDir, "minis-global/mcp-servers/servers.json"), "servers.json")
+                }
+                BackupCategory.VOICE_CORRECTIONS -> section.record(Action.UNAVAILABLE,
+                    amount = maxOf(1, manifest.categories[cat.key]?.entries ?: 0))
+                BackupCategory.SUB_AGENTS, BackupCategory.ENVIRONMENT_VARIABLES -> section.record(Action.UNKNOWN,
+                    amount = maxOf(1, manifest.categories[cat.key]?.entries ?: 0))
+                BackupCategory.SHARED_FILES, BackupCategory.SKILLS -> Unit
+            }
+            val dir = when (cat) {
+                BackupCategory.CHATS -> "minis-sessions"
+                BackupCategory.PROJECTS -> com.openminis.app.project.ProjectPolicy.GLOBAL_PROJECTS_SUBDIR
+                BackupCategory.SKILLS -> "minis-global/skills"
+                BackupCategory.SHARED_FILES -> "minis-global/shared"
+                else -> continue
+            }
+            val dest = File(context.filesDir, dir)
+            BackupRestoreFiles.restore(root, index, cat, dest, preview = section) { path ->
+                val parts = path.split('/')
+                when (cat) {
+                    BackupCategory.CHATS -> if (parts.size >= 3 && parts[0] == "chats") File(dest, path.substringAfter('/')) else null
+                    BackupCategory.PROJECTS -> if (parts.size >= 3 && parts[0] == "projects") {
+                        com.openminis.app.project.ProjectPolicy.workspaceSubdir(projectDirs[parts[1]] ?: parts[1])
+                            ?.let { File(File(dest, it), parts.drop(2).joinToString("/")) }
+                    } else null
+                    BackupCategory.SKILLS -> if (path.startsWith("skills/")) File(dest, path.removePrefix("skills/")) else null
+                    BackupCategory.SHARED_FILES -> if (path.startsWith("shared/")) File(dest, path.removePrefix("shared/")) else null
+                    else -> null
+                }
+            }
+        }
+    }
+
+    private fun projectProjection(entity: com.openminis.app.data.db.ProjectEntity?) = entity?.let {
+                BackupExtendedSections.ProjectRow(
+                    id = it.id,
+                    name = it.name,
+                    description = it.description,
+                    workspaceSubdir = it.workspaceSubdir,
+                    defaultModelBinding = it.defaultModelBinding,
+                    memoryEnabled = it.memoryOn,
+                    skillsAllowJson = it.skillsAllowJson,
+                    createdAt = it.createdAt,
+                    updatedAt = it.updatedAt,
+                    archivedAt = it.archivedAt,
+                )
+            }
+
+    private fun workflowProjection(entity: WorkflowTemplateEntity?) = entity?.let {
+                BackupExtendedSections.WorkflowTemplateRow(
+                    id = it.id, name = it.name, description = it.description,
+                    currentVersion = it.currentVersion,
+                    createdAt = it.createdAt, updatedAt = it.updatedAt,
+                )
+            }
+
     // MARK: - Package plumbing
 
     /**
@@ -1494,7 +1716,7 @@ class BackupImporter(
                             BackupFormat.json.parseToJsonElement(line).jsonObject["d"]?.jsonObject
                         )
                     } catch (_: Exception) {
-                        continue
+                        Envelope(null)
                     }
                     onRecord(envelope)
                 }

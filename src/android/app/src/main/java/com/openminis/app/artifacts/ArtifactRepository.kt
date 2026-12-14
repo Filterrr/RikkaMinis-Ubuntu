@@ -54,7 +54,7 @@ class ArtifactRepository(
          * 标错等于承诺失效。
          */
         source: ArtifactSource = ArtifactSource.TOOL_WRITE,
-    ): RecordResult {
+    ): RecordResult = blobs.withPublicationLock {
         val normalized = ArtifactPathPolicy.normalizeRelative(relPath)
             ?: throw IllegalArgumentException("unsafe artifact path: $relPath")
         val sha = blobs.sha256(after)
@@ -74,7 +74,7 @@ class ArtifactRepository(
             parentVersionId = head?.id,
             newSha256 = sha,
         )
-        return when (plan) {
+        when (plan) {
             is ArtifactVersionPlanner.Decision.Reuse -> RecordResult(artifact, head!!, reused = true, degradedState = null)
             is ArtifactVersionPlanner.Decision.Conflict ->
                 throw IllegalStateException("version conflict: ${plan.reason}")
@@ -121,7 +121,7 @@ class ArtifactRepository(
         /** [P2-project-space-fix] 项目根下的产物要带 projectId，否则按项目筛不到。 */
         projectId: String? = null,
         rootKind: ArtifactRootKind = ArtifactRootKind.SESSION_WORKSPACE,
-    ): RecordResult {
+    ): RecordResult = blobs.withPublicationLock {
         val normalized = ArtifactPathPolicy.normalizeRelative(relPath)
             ?: throw IllegalArgumentException("unsafe artifact path: $relPath")
         val artifact = ensureArtifact(
@@ -132,7 +132,7 @@ class ArtifactRepository(
         // 元数据撒谎、每次扫描继续报 modified，且历史里没有恢复那一步。
         val head = dao.headVersion(artifact.id)
         if (head != null && head.sha256.equals(sha256, ignoreCase = true)) {
-            return RecordResult(artifact, head, reused = true, degradedState = null)
+            return@withPublicationLock RecordResult(artifact, head, reused = true, degradedState = null)
         }
         val outcome = runCatching { blobs.storeFile(file) }.getOrNull()
         val stored = outcome is ArtifactBlobStore.Outcome.Stored || outcome is ArtifactBlobStore.Outcome.Duplicate
@@ -150,7 +150,7 @@ class ArtifactRepository(
         )
         dao.insertVersion(version)
         dao.updateArtifactHead(artifact.id, sha256, size, now, runId)
-        return RecordResult(artifact, version, reused = false, degradedState = if (stored) null else ArtifactState.EXPIRED)
+        RecordResult(artifact, version, reused = false, degradedState = if (stored) null else ArtifactState.EXPIRED)
     }
 
     /**
@@ -165,7 +165,7 @@ class ArtifactRepository(
         file: File,
         runId: String?,
         now: Long = System.currentTimeMillis(),
-    ): RecordResult {
+    ): RecordResult = blobs.withPublicationLock {
         val normalized = ArtifactPathPolicy.normalizeRelative(relPath)
             ?: throw IllegalArgumentException("unsafe artifact path: $relPath")
         val sha = blobs.sha256(file)
@@ -177,7 +177,7 @@ class ArtifactRepository(
         // 追加一个新节点并推进 head，否则界面显示的"当前版本"是旧的。
         val head = dao.headVersion(artifact.id)
         if (head != null && head.sha256.equals(sha, ignoreCase = true)) {
-            return RecordResult(artifact, head, reused = true, degradedState = null)
+            return@withPublicationLock RecordResult(artifact, head, reused = true, degradedState = null)
         }
         val seq = (head?.seq ?: 0) + 1
         val outcome = blobs.storeFile(file)
@@ -201,7 +201,7 @@ class ArtifactRepository(
         )
         dao.insertVersion(version)
         dao.updateArtifactHead(artifact.id, sha, size, now, runId)
-        return RecordResult(artifact, version, reused = false, degradedState = null)
+        RecordResult(artifact, version, reused = false, degradedState = null)
     }
 
     /**
@@ -299,7 +299,7 @@ class ArtifactRepository(
         file: File,
         runId: String?,
         now: Long,
-    ) {
+    ) = blobs.withPublicationLock {
         val artifact = ensureArtifact(
             sessionId, projectId, rootKind, entry.relPath, entry.sha256, entry.size, runId, now,
         )

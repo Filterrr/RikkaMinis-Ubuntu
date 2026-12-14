@@ -1438,6 +1438,10 @@
          状态词直接写"已验证/未验证/部分/已过期"，不许用模糊的"可用"。 -->
     <string name="artifacts_title">Artifacts</string>
     <string name="artifacts_scan">Scan workspace</string>
+    <string name="backup_preflight_integrity">Package integrity</string>
+    <string name="backup_preflight_passed">Passed: %1$d member(s)</string>
+    <string name="backup_preflight_failed">Blocked: %2$d issue(s), %1$d hashes listed</string>
+    <string name="backup_preflight_scope">Preview selected categories first. Encrypted backups require a passphrase. Counts are estimates with up to three IDs or paths per outcome. Conflicts may keep local data or abort a category. Message IDs, version writes, credentials, provider details, agents, environment variables, alarms and permission changes are not fully predictable. Local changes and write errors can affect results.</string>
     <string name="artifacts_scan_summary">Scan: +%1$d ~%2$d -%3$d</string>
     <string name="artifacts_scan_partial">Scan was cut short — this list is NOT the whole picture.</string>
     <string name="artifacts_empty">No artifacts recorded for this chat yet</string>
@@ -2557,4 +2561,37 @@
 
     <!-- Sub-agent usability: explicit controls and portable roles. -->
     <string name="sub_agent_role_actions">Role actions</string>
+    <string name="artifacts_cleanup">Manage artifact storage</string>
+    <string name="artifacts_cleanup_total">All sessions: %1$s of stored version content</string>
+    <string name="artifacts_cleanup_retention">Keep unreferenced content for at least</string>
+    <string name="artifacts_cleanup_days">%1$d d</string>
+    <string name="artifacts_cleanup_confirm_title">Artifact storage</string>
+    <string name="artifacts_cleanup_empty">Nothing to clean up.</string>
+    <string name="artifacts_cleanup_preview">Delete %1$d unreferenced files (%2$s)? This cannot be undone. Workspace files and saved versions are not deleted.</string>
+    <string name="artifacts_cleanup_partial">Incomplete scan. Deletion disabled.</string>
+    <string name="artifacts_cleanup_failed">Storage operation failed. Scan again to check the current state.</string>
+    <string name="artifacts_cleanup_result">Deleted %1$d file(s); skipped %2$d.</string>
+    <string name="backup_config_only">Provider settings only · no credentials</string>
+    <string name="backup_config_only_scope">Only provider UUIDs, types, sign-in methods and basic switches. No custom names, endpoints, models, rules, keys, tokens, MCP, variables or other categories. Reconfigure endpoints and sign in after restoring. Applies to package exports only.</string>
+    <string name="backup_review">Preview restore</string>
+    <string name="backup_review_running">Previewing…</string>
+    <string name="backup_review_error">Preview failed. Check the package and passphrase, then try again.</string>
+    <string name="backup_review_add">New: %1$d</string>
+    <string name="backup_review_overwrite">Overwrite: %1$d</string>
+    <string name="backup_review_conflict">Conflicts: %1$d</string>
+    <string name="backup_review_unavailable">Cannot restore: %1$d</string>
+    <string name="backup_review_unknown">Undetermined: %1$d</string>
+    <string name="backup_post_files">File hashes matched: %1$d · missing, rejected or failed: %2$d</string>
+    <string name="backup_post_ok">Database structure and foreign keys passed</string>
+    <string name="backup_post_failed">Database check failed or could not run</string>
+    <string name="backup_post_scope">Checks cover files as written and, where applicable, the main database. They do not verify every record or credential. See category issues below.</string>
+    <string name="workflow_command_confirm">Allow these checks for this step?</string>
+    <string name="workflow_command_scope">Each check uses a private copy of the output (up to 1 MiB) and times out after %1$d seconds. No shell. Cancel to leave the step unstarted.</string>
+    <string name="workflow_command_allow_once">Allow once and run</string>
+    <string name="workflow_new_check">Add a required check</string>
+    <string name="workflow_remove_check">Remove %1$s and save a new version</string>
+    <string name="workflow_check_path">Relative output path</string>
+    <string name="workflow_check_spec">Rule parameters</string>
+    <string name="workflow_check_invalid">Check the path and parameters. Up to four command checks per step.</string>
+    <string name="workflow_check_preset_hint">nonempty: non-empty file · gzip_valid: gzip integrity. Approval required before each step.</string>
 </resources>

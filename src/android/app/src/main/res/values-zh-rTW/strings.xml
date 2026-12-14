@@ -1918,4 +1918,31 @@
     <string name="settings_client_spoof_subtitle">偽裝成 Codex / Claude Code 等程式設計用戶端</string>
     <string name="settings_client_spoof_title">用戶端偽裝</string>
     <!-- [/T-client-spoof] -->
+    <string name="backup_preflight_integrity">備份包完整性</string>
+    <string name="backup_preflight_passed">已通過：%1$d 個成員</string>
+    <string name="backup_preflight_failed">已阻止：%2$d 個問題，清單含 %1$d 項校驗值</string>
+    <string name="backup_preflight_scope">先預演所選分類，加密包需輸入密碼。各項為估算，最多顯示三個 ID 或路徑。衝突可能保留本機資料或中止該分類。訊息 ID 衝突、版本寫入、憑證、供應商細節、子代理、環境變數、鬧鐘及權限變化無法完全預測。本機變動和寫入錯誤可能影響結果。</string>
+    <string name="backup_config_only">僅備份供應商設定，不含憑證</string>
+    <string name="backup_config_only_scope">僅含供應商 UUID、類型、登入方式及基本開關。不含自訂名稱、網址、模型、規則、金鑰、權杖、MCP、變數或其他分類。還原後需重新設定網址並登入。僅適用於備份包匯出。</string>
+    <string name="backup_review">預演還原</string>
+    <string name="backup_review_running">正在預演…</string>
+    <string name="backup_review_error">預演失敗，請檢查備份包和密碼後重試。</string>
+    <string name="backup_review_add">新增：%1$d</string>
+    <string name="backup_review_overwrite">覆寫：%1$d</string>
+    <string name="backup_review_conflict">衝突：%1$d</string>
+    <string name="backup_review_unavailable">無法還原：%1$d</string>
+    <string name="backup_review_unknown">無法預判：%1$d</string>
+    <string name="backup_post_files">檔案雜湊相符：%1$d；缺失、拒絕或失敗：%2$d</string>
+    <string name="backup_post_ok">資料庫結構及外鍵檢查通過</string>
+    <string name="backup_post_failed">資料庫檢查失敗或無法執行</string>
+    <string name="backup_post_scope">僅核驗寫入後的檔案，涉及主資料庫時檢查其一致性，不逐筆核驗記錄或憑證。請查看下方分類問題。</string>
+    <string name="workflow_command_confirm">允許這一步執行以下檢查？</string>
+    <string name="workflow_command_scope">僅檢查產物的暫存副本（最多 1 MiB），每條限時 %1$d 秒，不使用 Shell。取消則不啟動該步驟。</string>
+    <string name="workflow_command_allow_once">允許本次並執行</string>
+    <string name="workflow_new_check">新增必要驗收規則</string>
+    <string name="workflow_remove_check">移除 %1$s 並另存新版本</string>
+    <string name="workflow_check_path">產物相對路徑</string>
+    <string name="workflow_check_spec">規則參數</string>
+    <string name="workflow_check_invalid">請檢查相對路徑和規則參數。每步最多 4 個命令檢查。</string>
+    <string name="workflow_check_preset_hint">nonempty：檔案非空；gzip_valid：gzip 完整性。每次執行前需授權。</string>
 </resources>
