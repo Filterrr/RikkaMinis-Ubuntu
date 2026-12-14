@@ -483,6 +483,9 @@ class MainActivity : ComponentActivity() {
                 // agent triggers a change. Mirrors iOS MinisApp.swift
                 // root-level `.sheet(item: gate.pending)`.
                 com.openminis.app.ui.settings.ConfigConfirmDialogHost()
+                // Foreground-only update check; downloading/installing always
+                // requires a deliberate tap through the About screen.
+                com.openminis.app.ui.settings.AppUpdateHost()
             }
         }
     }
@@ -520,6 +523,14 @@ class MainActivity : ComponentActivity() {
      */
     override fun onStart() {
         super.onStart()
+        // 主界面回到前台时查一次；安全模式别碰网络，先把崩溃资料交给用户。
+        if (!com.openminis.app.crash.CrashFrequencyDetector.isSafeMode() &&
+            !com.openminis.app.crash.CrashFrequencyDetector.isInitSkipped()
+        ) {
+            lifecycleScope.launch {
+                com.openminis.app.data.AppUpdateManager.check(this@MainActivity, automatic = true)
+            }
+        }
         if (!hasResumedFromBackground) {
             hasResumedFromBackground = true
             return

@@ -159,6 +159,7 @@ object Routes {
      */
     const val CHAT = "chat/{sessionId}?focusMessageId={focusMessageId}&projectId={projectId}"
     const val SETTINGS = "settings"
+    const val ABOUT = "about"
     const val PROVIDER_LIST = "providers"
     const val ADD_PROVIDER = "add_provider"
     const val PROVIDER_DETAIL = "provider/{instanceId}"
@@ -923,6 +924,13 @@ fun AppNavigation(
                 onMountedFoldersClick = { navController.safeNavigate(Routes.MOUNTED_FOLDERS) },
                 onSharedFoldersClick = { navController.safeNavigate(Routes.SHARED_FOLDERS) },
                 onBackupClick = { navController.safeNavigate(Routes.BACKUP) },
+                onAboutClick = { navController.safeNavigate(Routes.ABOUT) },
+            )
+        }
+
+        composable(Routes.ABOUT) {
+            com.openminis.app.ui.settings.AboutScreen(
+                onBack = { navController.safePopBackStack() },
             )
         }
 

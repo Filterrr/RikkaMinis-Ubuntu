@@ -55,7 +55,7 @@ HAM=$(jar1 'hamcrest-core-1.3.jar')
 SQLITE=$(jar1 'sqlite-jdbc-*.jar')
 SLF4J=$(jar1 'slf4j-api-*.jar')
 
-ANDROID=$(rg --files -uuu /opt/android-sdk /root/.gradle/caches -g 'android.jar' 2>/dev/null | sort -V | tail -1)
+ANDROID=$(rg --files -uuu /opt/android-sdk /root/.gradle/caches /tmp/androidjar -g 'android.jar' 2>/dev/null | sort -V | tail -1)
 if [ -z "$ANDROID" ]; then echo "android.jar not found" >&2; exit 1; fi
 
 CP="$JSON:$COR:$SER:$SERJ:$JUNIT:$HAM:$SQLITE:$SLF4J:$ANDROID:/tmp/kotlinc/lib/kotlin-stdlib.jar:/tmp/kotlinc/lib/kotlin-stdlib-jdk8.jar:/tmp/kotlinc/lib/kotlin-stdlib-jdk7.jar"
@@ -182,6 +182,8 @@ for f in \
   workflow/WorkflowRunner.kt \
   workflow/WorkflowTemplateDeletion.kt \
   workflow/SubagentStepExecutor.kt \
+  data/AutoUpdatePolicy.kt \
+  data/UpdateReleaseParser.kt \
   ; do
   if [ -f "$SRC/$f" ]; then PROD="$PROD $SRC/$f"; fi
 done
