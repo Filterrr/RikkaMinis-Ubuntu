@@ -944,6 +944,8 @@ class OpenAIProvider constructor(
                     if (it.startsWith(" ")) it.removePrefix(" ") else it
                 }
                 if (payload == "[DONE]") {
+                    // 这一行是流结束标记，不是模型输出事件，时间戳只给下面真正刷出的文本用。
+                    val flushAtNanos = System.nanoTime()
                     // Flush any remaining buffered content from think tag extraction
                     if (hasThinkTags) {
                         flushThinkTags(thinkState)?.let { remaining ->
@@ -951,8 +953,8 @@ class OpenAIProvider constructor(
                                 send(LLMStreamChunk.ThinkingDelta(remaining))
                             } else {
                                 // 刷出来的尾巴也是此刻才到客户端的文本，照样带时钟；
-                                // token 数上游没给 → null，计时器自己会判无效而不是瞎猜。
-                                send(LLMStreamChunk.Text(remaining, eventReceivedAtNanos))
+                                // token 数上游没给 → null，计时器会走字符占比估算档。
+                                send(LLMStreamChunk.Text(remaining, flushAtNanos))
                             }
                         }
                     }
