@@ -76,17 +76,6 @@ object SubagentRoleLimits {
         }
     }
 
-    /** Token ceiling, same convention (0 = no opinion). */
-    fun clampTokens(roleMaxTokens: Long, requestedTokens: Long): Long {
-        val role = roleMaxTokens.coerceAtLeast(0L)
-        val requested = requestedTokens.coerceAtLeast(0L)
-        return when {
-            role == 0L -> requested
-            requested == 0L -> role
-            else -> minOf(role, requested)
-        }
-    }
-
     /**
      * Convenience for the editor/preview: a human line describing what this
      * role will actually be allowed to do. Used by the roster screen so the
@@ -96,7 +85,6 @@ object SubagentRoleLimits {
         allowedTools: List<String>?,
         disallowedTools: List<String>,
         maxMinutes: Int,
-        maxTokens: Long,
     ): String {
         val parts = mutableListOf<String>()
         val allowed = allowedTools?.filter { it.isNotBlank() }?.toSet().orEmpty()
@@ -109,7 +97,6 @@ object SubagentRoleLimits {
             parts += "denied: " + disallowedTools.sorted().take(6).joinToString(", ")
         }
         if (maxMinutes > 0) parts += "≤ $maxMinutes min"
-        if (maxTokens > 0) parts += "≤ $maxTokens tok"
         return parts.joinToString(" · ")
     }
 }

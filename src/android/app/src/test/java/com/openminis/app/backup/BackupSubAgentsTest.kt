@@ -25,9 +25,11 @@ class BackupSubAgentsTest {
         updatedAt: Long = 1_000_000L,
         level: ThinkingLevel? = null,
         instructions: String = "",
+        maxTokens: Long = 0L,
     ) = SubAgentDefinition(
         id = id, name = name, description = "d-$name", instructions = instructions,
         thinkingLevelOverride = level, sortOrder = 0, updatedAt = updatedAt,
+        maxTokens = maxTokens,
     )
 
     private val builtIn = SubAgentDefinition.makeBuiltIn()
@@ -96,10 +98,12 @@ class BackupSubAgentsTest {
 
     @Test
     fun `an unknown agent is added and nothing local is removed`() {
-        val local = listOf(builtIn, def("a", "alpha"))
-        val m = SubAgentRoster.mergeBackup(local, listOf(def("b", "beta")))
+        val local = listOf(builtIn, def("a", "alpha", maxTokens = 111L))
+        val m = SubAgentRoster.mergeBackup(local, listOf(def("b", "beta", maxTokens = Long.MAX_VALUE)))
         assertEquals(1, m.written); assertEquals(0, m.skipped)
         assertEquals(setOf(SubAgentDefinition.BUILT_IN_ID, "a", "b"), m.roster.map { it.id }.toSet())
+        assertEquals(0L, m.roster.first { it.id == "a" }.maxTokens)
+        assertEquals(0L, m.roster.first { it.id == "b" }.maxTokens)
     }
 
     @Test

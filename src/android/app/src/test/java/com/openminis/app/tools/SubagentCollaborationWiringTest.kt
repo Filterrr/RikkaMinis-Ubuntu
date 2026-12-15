@@ -100,11 +100,19 @@ class SubagentCollaborationWiringTest {
     }
 
     @Test
-    fun `runner narrows by the role and clamps both budgets`() {
+    fun `runner narrows role tools and only clamps wall clock minutes`() {
         assertTrue(runner.contains("SubagentRoleLimits.narrowAllowed("))
         assertTrue(runner.contains("SubagentRoleLimits.unionDenied("))
         assertTrue(runner.contains("SubagentRoleLimits.clampMinutes("))
-        assertTrue(runner.contains("SubagentRoleLimits.clampTokens("))
+        assertFalse(runner.contains("SubagentRoleLimits.clampTokens("))
+    }
+
+    @Test
+    fun `legacy cumulative token arguments cannot set a run cap`() {
+        assertFalse(skill.contains("\"max_tokens\" to AgentToolParam("))
+        assertFalse(runner.contains("args.optLong(\"max_tokens\""))
+        assertFalse(runner.contains("SubagentTokenBudget"))
+        assertTrue(runner.contains("Legacy max_tokens arguments are deliberately ignored"))
     }
 
     @Test
@@ -115,7 +123,8 @@ class SubagentCollaborationWiringTest {
         assertTrue(editor.contains("disallowedTools = deniedTools,"))
         assertTrue(editor.contains("allowedTools = allowedTools.takeIf { it.isNotEmpty() }"))
         assertTrue(editor.contains("maxMinutes = maxMinutesText.toIntOrNull()"))
-        assertTrue(editor.contains("maxTokens = maxTokensText.toLongOrNull()"))
+        assertTrue(editor.contains("maxTokens = 0L,"))
+        assertFalse(editor.contains("maxTokensText"))
         // The whole denial list now remains editable; unchanged unrelated denials survive.
         assertTrue(editor.contains("initial?.disallowedTools.orEmpty().joinToString"))
         assertTrue(editor.contains("deniedTools.filterNot { it in tools }"))

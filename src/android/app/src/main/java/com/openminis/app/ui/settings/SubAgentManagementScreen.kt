@@ -429,9 +429,6 @@ private fun SubAgentEditorDialog(
     var maxMinutesText by rememberSaveable {
         mutableStateOf((initial?.maxMinutes ?: 0).takeIf { it > 0 }?.toString().orEmpty())
     }
-    var maxTokensText by rememberSaveable {
-        mutableStateOf((initial?.maxTokens ?: 0L).takeIf { it > 0 }?.toString().orEmpty())
-    }
 
     // [T-subagent-description-editable] The built-in agent's name and
     // description are canonical English constants: the name IS the
@@ -713,15 +710,6 @@ private fun SubAgentEditorDialog(
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
-                    OutlinedTextField(
-                        value = maxTokensText,
-                        onValueChange = { v ->
-                            if (v.length <= 7 && v.all { it.isDigit() }) maxTokensText = v
-                        },
-                        label = { Text(stringResource(R.string.sub_agent_role_max_tokens)) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
                 }
                 // [batch3-role-diagnostics] The roster is a multi-layer
                 // composition; this preview states what will ACTUALLY run
@@ -750,8 +738,8 @@ private fun SubAgentEditorDialog(
                             allowedTools = allowedTools.takeIf { it.isNotEmpty() },
                             maxMinutes = maxMinutesText.toIntOrNull()
                                 ?.coerceIn(0, SubAgentLimits.ROLE_MAX_MINUTES) ?: 0,
-                            maxTokens = maxTokensText.toLongOrNull()
-                                ?.coerceIn(0L, SubAgentLimits.ROLE_MAX_TOKENS) ?: 0L,
+                            // Do not let base.copy() preserve a legacy serialized cap.
+                            maxTokens = 0L,
                         ),
                     )
                 },

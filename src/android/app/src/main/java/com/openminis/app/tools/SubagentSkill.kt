@@ -337,15 +337,9 @@ object SubagentSkill {
      * [feat/subagent-parent-minutes-budget] Turn ceiling for a derived
      * budget: one hour at the calibrated 15 s/turn pace.
      *
-     * The old 100 was explained as a token-reservation bound, but the
-     * reservation is currently inert on purpose — `ChatViewModel` builds the
-     * parent budget with `maxEstimatedTokens = null`, and
-     * [com.openminis.app.agent.runtime.TokenBudgetChildGuard] is a permissive
-     * no-op until that dimension is switched on. A 100-turn ceiling therefore
-     * protected nothing while making a parent's honest "40 minutes" estimate
+     * The old 100-turn ceiling made an honest "40 minutes" estimate
      * undeliverable (100 × 15 s = 25 min). 240 covers the full 3600 s wall
-     * clock; if the token dimension is ever enabled, cap by TOKENS there —
-     * not by silently shortening the turns the parent asked for.
+     * clock. Total token usage is accounting only, never a run-wide quota.
      */
     const val MAX_TURNS_CEILING = 240
 
@@ -919,20 +913,6 @@ object SubagentSkill {
                     "over-estimate only wastes headroom, so when genuinely " +
                     "unsure round UP." +
                     (if (durationHint.isNotBlank()) " $durationHint" else ""),
-            ),
-            // [batch3-token-budget] Hard token ceiling. Distinct from the
-            // wall clock: a run can be fast and still burn the context (or
-            // a big model's output) — the user asked for a spend limit, not
-            // only a duration limit.
-            "max_tokens" to AgentToolParam(
-                "integer",
-                "Optional. HARD ceiling for this run's provider-reported " +
-                    "tokens (input + output). At 80% the sub-agent is told " +
-                    "to wrap up and deliver; at 100% it stops at the next " +
-                    "turn boundary with its partial findings. Omit or 0 = " +
-                    "no token cap (the wall clock and turn cap still " +
-                    "apply). Providers that report no usage cannot be " +
-                    "capped — the runtime never fabricates a count.",
             ),
             // [batch3-dependency-orchestration] Pipeline primitive: wait for
             // other runs before this one starts. The parent orchestrates;

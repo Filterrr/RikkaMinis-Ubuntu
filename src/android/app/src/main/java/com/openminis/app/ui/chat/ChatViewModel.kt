@@ -1664,13 +1664,10 @@ class ChatViewModel(
             override fun modelGroupNames(): List<String> =
                 providerRepository.config.value.modelGroups.map { it.name }
 
-            // [T-subagent-budget-inheritance] Per-spawn guard over the parent
-            // loop's active budget (null between runs). A fresh guard object
-            // per spawn so each child holds an independent reservation and
-            // settles on its own — concurrent siblings must not share a
-            // reservation counter.
-            override fun subagentBudgetGuard(): com.openminis.app.tools.SubagentBudgetGuard? =
-                activeRunBudget?.let { com.openminis.app.agent.runtime.TokenBudgetChildGuard(it) }
+            // Children share the spawn deadline check, never the parent's token
+            // pool. Delegation usage is accounted in SubagentCostLedger only.
+            override fun parentRunDeadlineExpired(): Boolean =
+                activeRunBudget?.isExpired() == true
 
             // [T-subagent-wake-parent] A detached run finishing is an EVENT,
             // not a user request — so it must never preempt a live turn and
@@ -2151,7 +2148,6 @@ class ChatViewModel(
                 allowedTools = def.allowedTools,
                 disallowedTools = def.disallowedTools,
                 maxMinutes = def.maxMinutes,
-                maxTokens = def.maxTokens,
                 // [feat/subagent-roster-routing] The built-in entry's
                 // display name is NOT the wire name, so the runtime needs
                 // the flag to recognise it.

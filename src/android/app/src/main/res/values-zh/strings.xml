@@ -1063,9 +1063,8 @@
     <string name="sub_agent_role_allow_shell">允许执行 shell 命令</string>
     <string name="sub_agent_role_allow_browser">允许浏览器与联网搜索</string>
     <string name="sub_agent_role_allow_writes">允许写文件与应用补丁</string>
-    <string name="sub_agent_role_limits_hint">关闭即对该 agent 的每次运行生效（技能允许也没用）。预算留空 = 不设角色上限。</string>
+    <string name="sub_agent_role_limits_hint">关闭即对该 agent 的每次运行生效（技能允许也没用）。Token 用量仅统计，不设累计上限；设置的最长分钟数仍然生效。</string>
     <string name="sub_agent_role_max_minutes">最长分钟</string>
-    <string name="sub_agent_role_max_tokens">最大 Token</string>
     <string name="notif_subagent_question_channel_name">子 Agent 提问</string>
     <string name="notif_subagent_question_channel_description">子 agent 在等你回答时弹出通知。</string>
     <string name="notif_subagent_question_title">%1$s 正在等你回答</string>

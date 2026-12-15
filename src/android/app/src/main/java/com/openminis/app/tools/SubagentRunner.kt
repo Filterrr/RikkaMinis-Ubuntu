@@ -231,13 +231,8 @@ class SubagentRunner(
         /** Names of configured groups — appended to fail-loud error text (caller bounds the list). */
         fun modelGroupNames(): List<String> = emptyList()
 
-        /**
-         * [T-subagent-budget-inheritance] The parent loop's execution budget
-         * as a child-facing guard, or null when no run budget is active (tests,
-         * or a spawn outside an agent loop). Returning null makes the
-         * inheritance layer a complete no-op.
-         */
-        fun subagentBudgetGuard(): SubagentBudgetGuard? = null
+        /** Only the parent's wall-clock deadline can block another child. */
+        fun parentRunDeadlineExpired(): Boolean = false
 
         /**
          * [feat/subagent-no-spawn-confirm] 派发前要不要人工确认。
@@ -970,12 +965,8 @@ class SubagentRunner(
         // ceiling.
         val budgetConfig = config.copy(maxTurns = runBudget.maxTurns)
         val timeoutSeconds = runBudget.timeoutSeconds
-        // [batch3-token-budget] Per-run hard token ceiling (0 = uncapped).
-        // Provider-reported input + output; unknown usage cannot be capped.
-        val maxTokens = SubagentRoleLimits.clampTokens(
-            delegation?.maxTokens ?: 0L,
-            args.optLong("max_tokens", 0L).coerceAtLeast(0L),
-        )
+        // Legacy max_tokens arguments are deliberately ignored. Run-wide
+        // token usage is never a quota; per-request output sizing is separate.
         // [batch3-dependency-orchestration] Pipeline dependencies. Validate
         // BEFORE any run row exists: an unknown id must spawn nothing.
         val dependsOn = args.optString("depends_on", "")
@@ -1010,18 +1001,7 @@ class SubagentRunner(
         // that expected to share, and cannot share one that expected isolation
         // — the notice below the loop says which mode actually ran.
         val isolationMode = SubagentIsolation.normalize(args.optString("isolation", ""))
-        // Worst case a child can spend: every turn asking up to the (globally
-        // capped) ceiling. Reserved against the parent's pool for the run's
-        // lifetime, settled with the real usage at the end.
-        // [feat/subagent-budget-hardening] TWO numbers, deliberately:
-        //  - the RESERVATION uses the real turn budget (it is a resource
-        //    claim; shrinking it would under-reserve the moment the token
-        //    guard is switched on);
-        //  - the LEDGER's "≤ N tok" readout uses the capped estimate, because
-        //    a 240-turn theoretical maximum reads as a million-token
-        //    commitment and makes every delegation look reckless.
-        val worstCaseChildTokens =
-            budgetConfig.maxTurns.toLong() * subagentOutputCeiling(modelMaxOutputTokens).toLong()
+        // Display estimate only, never a reservation or a spend ceiling.
         val displayCeilingTokens = SubagentSkill.worstCaseTokensForBudget(
             maxTurns = budgetConfig.maxTurns,
             perTurnOutputCeiling = subagentOutputCeiling(modelMaxOutputTokens),
@@ -1042,16 +1022,11 @@ class SubagentRunner(
         // [SubagentBudgetClock.startRun]).
         val deadlineNanos = System.nanoTime() + timeoutSeconds * 1_000_000_000L
 
-        // [T-subagent-budget-inheritance] Pure check before any run exists
-        // (F13): a parent on an expired shared deadline or with zero token
-        // headroom must not spawn at all. Refusing BEFORE registration leaves
-        // nothing behind — no run row, no pill, no journal. The reservation
-        // itself is taken later, inside the loop's try, so a spawn that dies
-        // before execution (queue timeout, cancel-before-start) cannot leak
-        // one.
-        deps.subagentBudgetGuard()?.spawnBlockReason()?.let { reason ->
+        // Check only the parent's deadline before registering a run. Parent
+        // token headroom cannot block children, even if its own cap is enabled.
+        if (deps.parentRunDeadlineExpired()) {
             return ToolExecutionResult(
-                "Error: sub-agent '$skillName' was not spawned — $reason " +
+                "Error: sub-agent '$skillName' was not spawned — the parent's execution deadline has elapsed. " +
                     "Continue the work inline in this turn, or ask the user to " +
                     "compact / start a new chat.",
                 false, toolTitle = "Sub-agent: $skillName",
@@ -1236,7 +1211,7 @@ class SubagentRunner(
                             isolationMode = isolationMode,
                         )
                         executeLoopGuarded(
-                            run, worstCaseChildTokens, displayCeilingTokens, skill.name,
+                            run, displayCeilingTokens, skill.name,
                             readOnly = config.readOnly,
                         ) {
                             executeLoop(
@@ -1256,7 +1231,6 @@ class SubagentRunner(
                                 resumeContext = mergePreamble(resumeContext, runPreamble),
                                 resumeArtifacts = resumeSource?.artifacts.orEmpty(),
                                 resumeArtifactsDir = resumeArtifactsDir,
-                                maxTokens = maxTokens,
                             )
                         }
                     }
@@ -1382,7 +1356,7 @@ class SubagentRunner(
                 )
                 try {
                     val result = executeLoopGuarded(
-                        run, worstCaseChildTokens, displayCeilingTokens, skill.name,
+                        run, displayCeilingTokens, skill.name,
                         readOnly = config.readOnly,
                     ) {
                         executeLoop(
@@ -1402,7 +1376,6 @@ class SubagentRunner(
                             resumeContext = mergePreamble(resumeContext, runPreamble),
                             resumeArtifacts = resumeSource?.artifacts.orEmpty(),
                             resumeArtifactsDir = resumeArtifactsDir,
-                            maxTokens = maxTokens,
                         )
                     }
                     // [fix/subagent-inline-double-render] The report stored on
@@ -2008,33 +1981,13 @@ class SubagentRunner(
     // ── Model loop ───────────────────────────────────────────────────────
 
     /**
-     * [T-subagent-budget-inheritance] Wrap [executeLoop] with the parent
-     * budget's reserve/settle pair. A wrapper rather than per-return-path
-     * calls: the loop has five exits (success, max-turns, TIMED_OUT, cancel,
-     * fatal) and every one of them must settle — a leaked reservation would
-     * permanently shrink the parent's pool, the exact accounting bug this
-     * feature exists to prevent.
-     *
-     * Actual spend is read from the registry's atomic usage totals at settle
-     * time, NOT from a local accumulator — the same -1-means-unknown rule
-     * applies, so an unreported run nets out to a bare release.
-     *
-     * [T-subagent-output-from-model] The worst-case estimate is passed in by
-     * the spawn site (maxTurns × the run model's effective output ceiling),
-     * NOT read off the skill config — the output dimension now lives on the
-     * model (管理提供商 → Max Output Tokens), and the spawn site is the only
-     * place that has resolved which model the run will use.
+     * Wrap every loop exit with usage accounting and durable report storage.
+     * Reported usage belongs to the cost ledger, not the parent's token pool.
+     * The estimate follows the resolved model and never limits execution.
      */
     private suspend fun executeLoopGuarded(
         run: SubagentRunRegistry.Run,
-        worstCaseChildTokens: Long,
-        /**
-         * [feat/subagent-budget-hardening] The CAPPED estimate shown in the
-         * ledger ("~N tok output est."). Separate from [worstCaseChildTokens],
-         * which is the guard's reservation and must stay the real theoretical
-         * maximum.
-         */
-        displayCeilingTokens: Long = worstCaseChildTokens,
+        displayCeilingTokens: Long,
         /**
          * [feat/subagent-roster-routing] P1-3 — the skill name for the
          * ledger entry. It is a PARAMETER because `executeLoopGuarded` is
@@ -2050,29 +2003,13 @@ class SubagentRunner(
         readOnly: Boolean = false,
         block: suspend () -> ToolExecutionResult,
     ): ToolExecutionResult {
-        val guard = deps.subagentBudgetGuard()
-        val reserved = guard != null
-        if (reserved) {
-            guard!!.reserve(worstCaseChildTokens)
-        }
-        // [feat/subagent-roster-routing] P1-3 — book the run's CEILING in
-        // the chat-level ledger. This is independent of the parent's token
-        // budget (whose token dimension is disabled today): the ledger is
-        // what makes the chat's delegation spend VISIBLE, as a ceiling the
-        // runtime's own configuration implies — never as a fabricated
-        // measurement.
+        // This ledger is observability only: unknown usage is not "free",
+        // and a large estimate or actual spend must never stop the run.
         val ledger = deps.subagentCostLedger()
         ledger?.reserve(run.id, skillName, displayCeilingTokens)
         try {
             return block()
         } finally {
-            if (reserved) {
-                val snapshot = registry.runs.value.firstOrNull { it.id == run.id }
-                val actual = snapshot?.let {
-                    it.tokensIn.coerceAtLeast(0).toLong() + it.tokensOut.coerceAtLeast(0).toLong()
-                } ?: 0L
-                runCatching { guard!!.settle(actual) }
-            }
             // Settle what the provider actually reported — and record
             // WHETHER it reported anything, so "unknown" never renders as
             // "free".
@@ -2165,16 +2102,8 @@ class SubagentRunner(
          * not end up split across two numbered folders.
          */
         resumeArtifactsDir: String = "",
-        /**
-         * [batch3-token-budget] Per-run hard token ceiling (0 = uncapped).
-         * Counts provider-reported input + output; the run stops at the next
-         * turn boundary once the total crosses it.
-         */
-        maxTokens: Long = 0L,
     ): ToolExecutionResult {
         runClocks[run.id] = SubagentBudgetClock.startRun(timeoutSeconds)
-        // [batch3-token-budget] 80% warning latch + hard stop at the cap.
-        val tokenBudget = SubagentTokenBudget(maxTokens)
         // [T-subagent-runtime-preamble] Inject a short runtime preamble
         // (current date/time + durable artifacts root) ahead of the skill
         // body. Sub-agents run without any shell-derived context and used
@@ -2368,46 +2297,14 @@ class SubagentRunner(
                 // `history` and journaled. Stopping here — never mid-stream —
                 // means the partial report is always coherent: whatever the
                 // run learned so far survives into the TIMED_OUT result below.
-                // [batch3-token-budget] Per-run hard token ceiling. The
-                // provider-reported total (input + output) is checked at the
-                // TURN BOUNDARY so a stop never cuts a stream mid-flight.
-                val tokenTotal = registry.runs.value.firstOrNull { it.id == run.id }?.let {
-                    (it.tokensIn.coerceAtLeast(0) + it.tokensOut.coerceAtLeast(0)).toLong()
-                } ?: 0L
-                val tokenAction = tokenBudget.check(tokenTotal)
-                if (tokenAction == SubagentTokenBudget.Action.WARN) {
-                    registry.appendNotice(
-                        run.id,
-                        "[token budget: $tokenTotal / ${tokenBudget.maxTokens} used — wrap up " +
-                            "and deliver the report; do not start new work]",
-                    )
-                }
                 val timeExhausted =
                     System.nanoTime() >= (runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos)
-                val tokensExhausted = tokenAction == SubagentTokenBudget.Action.EXHAUSTED
-                if (timeExhausted || tokensExhausted) {
-                    val stopReasonText = if (tokensExhausted) {
-                        "TOKEN BUDGET EXHAUSTED after $tokenTotal of ${tokenBudget.maxTokens} tokens"
-                    } else {
-                        "TIMED OUT after ${timeoutSeconds}s"
-                    }
-                    val stopStatus = if (tokensExhausted) {
-                        SubagentRunRegistry.RunStatus.FAILED
-                    } else {
-                        SubagentRunRegistry.RunStatus.TIMED_OUT
-                    }
-                    val stopOutcome = if (tokensExhausted) {
-                        SubagentRunAssessment.Outcome.FAILED
-                    } else {
-                        SubagentRunAssessment.Outcome.TIMED_OUT
-                    }
-                    val stopError = if (tokensExhausted) {
-                        "token budget exhausted after $tokenTotal of ${tokenBudget.maxTokens} " +
-                            "tokens ($turns turn(s))"
-                    } else {
-                        "exceeded the $timeoutSeconds-second run budget after $turns turn(s)"
-                    }
-                    val stopJournalLabel = if (tokensExhausted) "FAILED" else "TIMED_OUT"
+                if (timeExhausted) {
+                    val stopReasonText = "TIMED OUT after ${timeoutSeconds}s"
+                    val stopStatus = SubagentRunRegistry.RunStatus.TIMED_OUT
+                    val stopOutcome = SubagentRunAssessment.Outcome.TIMED_OUT
+                    val stopError = "exceeded the $timeoutSeconds-second run budget after $turns turn(s)"
+                    val stopJournalLabel = "TIMED_OUT"
                     // [feat/subagent-roster-routing] P1-4 — a TIMED OUT run
                     // must deliver its evidence too. Same defect class as
                     // the crash path: the accumulated text is often empty for

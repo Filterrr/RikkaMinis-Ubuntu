@@ -1,6 +1,7 @@
 package com.openminis.app.tools
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -74,11 +75,10 @@ class SubagentRoleLimitsTest {
     }
 
     @Test
-    fun `token clamp mirrors the minutes rule`() {
-        assertEquals(1_000L, SubagentRoleLimits.clampTokens(1_000, 50_000))
-        assertEquals(500L, SubagentRoleLimits.clampTokens(1_000, 500))
-        assertEquals(1_000L, SubagentRoleLimits.clampTokens(1_000, 0))
-        assertEquals(50_000L, SubagentRoleLimits.clampTokens(0, 50_000))
+    fun `roles have no cumulative token restriction API`() {
+        assertFalse(SubagentRoleLimits::class.java.declaredMethods.any {
+            it.name == "clampTokens"
+        })
     }
 
     @Test
@@ -87,18 +87,17 @@ class SubagentRoleLimitsTest {
             allowedTools = listOf("file_read"),
             disallowedTools = listOf("shell_execute"),
             maxMinutes = 5,
-            maxTokens = 200_000,
         )
         assertTrue(text.contains("tools: file_read"))
         assertTrue(text.contains("denied: shell_execute"))
         assertTrue(text.contains("≤ 5 min"))
-        assertTrue(text.contains("≤ 200000 tok"))
+        assertFalse(text.contains("tok"))
     }
 
     @Test
     fun `describe says runtime default when nothing is pinned`() {
         assertTrue(
-            SubagentRoleLimits.describe(null, emptyList(), 0, 0L).contains("runtime default"),
+            SubagentRoleLimits.describe(null, emptyList(), 0).contains("runtime default"),
         )
     }
 }
