@@ -40,7 +40,7 @@ object SubagentRoleTransfer {
             } ?: JsonNull)
             put("disallowedTools", JsonArray(definition.disallowedTools.map(::JsonPrimitive)))
             put("maxMinutes", definition.maxMinutes)
-            put("maxTokens", definition.maxTokens)
+            put("maxTokens", 0)
         }
         val text = buildJsonObject {
             put("format", FORMAT)
@@ -78,6 +78,8 @@ object SubagentRoleTransfer {
         }
         val minutes = integer(role["maxMinutes"])
         if (minutes !in 0L..SubAgentLimits.ROLE_MAX_MINUTES.toLong()) fail(Failure.INVALID_ROLE)
+        // v1 still requires a numeric Long, but its old quota has no effect.
+        integer(role["maxTokens"])
         val source = SubAgentDefinition(
             name = string(role["name"]),
             description = string(role["description"]),
@@ -87,7 +89,7 @@ object SubagentRoleTransfer {
             allowedTools = if (role["allowedTools"] == JsonNull) null else tools(role["allowedTools"]),
             disallowedTools = tools(role["disallowedTools"]),
             maxMinutes = minutes.toInt(),
-            maxTokens = integer(role["maxTokens"]),
+            maxTokens = 0L,
         )
         validate(source)
         checkCapacity(existing)
@@ -141,6 +143,7 @@ object SubagentRoleTransfer {
         return source.copy(
             id = id, name = name, isBuiltIn = false, sortOrder = existing.size, updatedAt = now,
             allowedTools = source.allowedTools?.toList(), disallowedTools = source.disallowedTools.toList(),
+            maxTokens = 0L,
         )
     }
 
@@ -150,8 +153,7 @@ object SubagentRoleTransfer {
             role.description.isBlank() || role.description.length > SubAgentLimits.DESCRIPTION_MAX_LENGTH ||
             role.instructions.length > SubAgentLimits.INSTRUCTIONS_MAX_LENGTH ||
             role.modelGroupId?.let { it.isBlank() || it.length > 256 || it.any(Char::isISOControl) } == true ||
-            role.maxMinutes !in 0..SubAgentLimits.ROLE_MAX_MINUTES ||
-            role.maxTokens !in 0L..SubAgentLimits.ROLE_MAX_TOKENS
+            role.maxMinutes !in 0..SubAgentLimits.ROLE_MAX_MINUTES
         ) fail(Failure.INVALID_ROLE)
         listOfNotNull(role.name, role.description, role.instructions, role.modelGroupId).forEach {
             if (!validUnicode(it)) fail(Failure.INVALID_ROLE)

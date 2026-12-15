@@ -39,7 +39,7 @@ class SubagentRoleTransferTest {
         val actual = result.definition
         assertFalse(result.modelGroupReset)
         assertNotEquals(source.id, actual.id)
-        assertEquals(source.copy(id = actual.id, updatedAt = 99, sortOrder = 0), actual)
+        assertEquals(source.copy(id = actual.id, updatedAt = 99, sortOrder = 0, maxTokens = 0L), actual)
         assertFalse(actual.isBuiltIn)
     }
 
@@ -52,6 +52,7 @@ class SubagentRoleTransferTest {
             "thinkingLevelOverride", "allowedTools", "disallowedTools", "maxMinutes", "maxTokens"),
             root.getValue("role").jsonObject.keys)
         assertEquals("high", root.getValue("role").jsonObject.getValue("thinkingLevelOverride").jsonPrimitive.content)
+        assertEquals("0", root.getValue("role").jsonObject.getValue("maxTokens").jsonPrimitive.content)
         val defaults = source.copy(modelGroupId = null, thinkingLevelOverride = null,
             allowedTools = null, disallowedTools = emptyList(), maxMinutes = 0, maxTokens = 0)
         val actual = decode(SubagentRoleTransfer.encode(defaults)).definition
@@ -92,6 +93,7 @@ class SubagentRoleTransferTest {
         assertEquals("private-id", source.id)
         assertEquals("Reviewer", source.name)
         assertEquals(source.allowedTools, copy.allowedTools)
+        assertEquals(0L, copy.maxTokens)
         assertEquals(copy.name, SubagentRoleTransfer.decode(SubagentRoleTransfer.encode(source), existing, setOf("group"), 88).definition.name)
     }
 
@@ -174,6 +176,9 @@ class SubagentRoleTransferTest {
             for (value in listOf(JsonPrimitive("7"), JsonPrimitive(1.5), JsonPrimitive(true), JsonNull,
                 JsonPrimitive("999999999999999999999"))) rejectsRole(edited(key to value))
         }
+        for (legacy in listOf(Long.MIN_VALUE, -1L, 0L, 2_000_001L, Long.MAX_VALUE)) {
+            assertEquals(0L, decode(edited("maxTokens" to JsonPrimitive(legacy))).definition.maxTokens)
+        }
         rejectsRole(edited("name" to JsonNull))
         rejectsRole(edited("instructions" to JsonNull))
         rejectsRole(edited("disallowedTools" to JsonNull))
@@ -189,12 +194,35 @@ class SubagentRoleTransferTest {
         assertEquals(ThinkingLevel.HIGH, decode(edited("thinkingLevelOverride" to JsonPrimitive("HIGH"))).definition.thinkingLevelOverride)
     }
 
-    @Test fun rejectsBudgetsInsteadOfClamping() {
+    @Test fun roleMinutesRemainBoundedButLegacyTokensAreIgnored() {
         for (minutes in listOf(-1, 121)) rejectsRole(edited("maxMinutes" to JsonPrimitive(minutes)))
-        for (tokens in listOf(-1L, 2_000_001L, Long.MAX_VALUE)) rejectsRole(edited("maxTokens" to JsonPrimitive(tokens)))
+        for (tokens in listOf(Long.MIN_VALUE, -1L, 0L, 2_000_001L, Long.MAX_VALUE)) {
+            val legacy = source.copy(maxTokens = tokens)
+            val encoded = SubagentRoleTransfer.encode(legacy)
+            val role = Json.parseToJsonElement(encoded).jsonObject.getValue("role").jsonObject
+            assertEquals(JsonPrimitive(0), role.getValue("maxTokens"))
+            assertEquals(0L, decode(edited("maxTokens" to JsonPrimitive(tokens))).definition.maxTokens)
+            assertEquals(0L, SubagentRoleTransfer.duplicate(legacy, emptyList()).maxTokens)
+            assertEquals(tokens, legacy.maxTokens)
+        }
         val maximum = source.copy(maxMinutes = 120, maxTokens = 2_000_000,
             name = "x".repeat(40), description = "x".repeat(200), instructions = "x".repeat(4000))
-        assertEquals(2_000_000L, decode(SubagentRoleTransfer.encode(maximum)).definition.maxTokens)
+        val actual = decode(SubagentRoleTransfer.encode(maximum)).definition
+        assertEquals(120, actual.maxMinutes)
+        assertEquals(0L, actual.maxTokens)
+    }
+
+    @Test fun legacyTokensStillRequireStrictJsonLongSyntax() {
+        val encoded = SubagentRoleTransfer.encode(source)
+        for (raw in listOf("9223372036854775808", "-9223372036854775809", "1.0", "1e3",
+            "+1", "01", "-01", "true", "null", "[]", "{}")) {
+            val text = encoded.replace("\"maxTokens\":0", "\"maxTokens\":$raw")
+            assertNotEquals("Fixture must change for $raw", encoded, text)
+            try { decode(text); fail("Accepted invalid Long: $raw") }
+            catch (e: SubagentRoleTransfer.TransferException) {
+                assertTrue(e.reason == Failure.INVALID_FORMAT || e.reason == Failure.INVALID_ROLE)
+            }
+        }
     }
 
     @Test fun toolRestrictionsAreNeverTrimmedDroppedOrWidened() {
@@ -218,7 +246,7 @@ class SubagentRoleTransferTest {
     }
 
     @Test fun validatesEncodeAndDuplicateToo() {
-        for (bad in listOf(source.copy(allowedTools = emptyList()), source.copy(maxTokens = -1),
+        for (bad in listOf(source.copy(allowedTools = emptyList()),
             source.copy(description = ""), source.copy(disallowedTools = listOf(" bad")))) {
             rejects(Failure.INVALID_ROLE) { SubagentRoleTransfer.encode(bad) }
             rejects(Failure.INVALID_ROLE) { SubagentRoleTransfer.duplicate(bad, emptyList()) }
@@ -253,7 +281,7 @@ class SubagentRoleTransferTest {
         val encoded = SubagentRoleTransfer.encode(source)
         for (text in listOf(
             encoded.replace("\"version\":1", "\"version\":2,\"version\":1"),
-            encoded.replace("\"maxTokens\":12345", "\"maxTokens\":1,\"maxTokens\":12345"),
+            encoded.replace("\"maxTokens\":0", "\"maxTokens\":1,\"maxTokens\":0"),
             encoded.replace("\"name\":", "\"na\\u006de\":\"intruder\",\"name\":"),
             "[".repeat(500) + "]".repeat(500),
             encoded.replace("Reviewer", "\\uD800"),

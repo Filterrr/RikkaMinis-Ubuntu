@@ -422,7 +422,6 @@ internal object ScheduledAgentRunner {
                     allowedTools = def.allowedTools,
                     disallowedTools = def.disallowedTools,
                     maxMinutes = def.maxMinutes,
-                    maxTokens = def.maxTokens,
                     id = def.id,
                     isBuiltIn = def.isBuiltIn,
                 )

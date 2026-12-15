@@ -34,7 +34,7 @@ class SubagentRoleTemplatesTest {
         assertEquals(setOf("file_read"), SubagentRoleLimits.narrowAllowed(role.allowedTools, setOf("file_read", "shell_execute")))
     }
 
-    @Test fun `duplicated built in becomes a valid ordinary editor draft and preserves all limits`() {
+    @Test fun `duplicated built in becomes an ordinary draft and clears legacy token cap`() {
         val source = SubAgentDefinition.makeBuiltIn().copy(
             instructions = "Keep this", modelGroupId = "group", thinkingLevelOverride = ThinkingLevel.HIGH,
             allowedTools = listOf("file_read"), disallowedTools = listOf("shell_execute"),
@@ -51,7 +51,7 @@ class SubagentRoleTemplatesTest {
         assertEquals(source.allowedTools, copy.allowedTools)
         assertEquals(source.disallowedTools, copy.disallowedTools)
         assertEquals(source.maxMinutes, copy.maxMinutes)
-        assertEquals(source.maxTokens, copy.maxTokens)
+        assertEquals(0L, copy.maxTokens)
     }
 
     @Test fun `copy names avoid folded collisions and stay within UTF16 bound`() {

@@ -106,7 +106,6 @@ for f in \
   tools/SubagentStepOutputTrim.kt \
   tools/SubagentToolResultBatch.kt \
   tools/SubagentBudgetClock.kt \
-  tools/SubagentBudgetGuard.kt \
   tools/SubagentResume.kt \
   tools/SubagentResumeArchive.kt \
   tools/SubagentResumeArchiveStore.kt \
@@ -138,7 +137,6 @@ for f in \
   tools/SubagentNameKey.kt \
   tools/SubagentRoleDiagnostics.kt \
   tools/SubagentWorkingMemory.kt \
-  tools/SubagentTokenBudget.kt \
   tools/SubagentHandoff.kt \
   tools/SubagentGroupMemo.kt \
   tools/SubagentIsolation.kt \

@@ -75,7 +75,6 @@ object SubagentDelegation {
         val allowedTools: List<String>? = null,
         val disallowedTools: List<String> = emptyList(),
         val maxMinutes: Int = 0,
-        val maxTokens: Long = 0L,
     )
 
     /**
@@ -148,7 +147,6 @@ object SubagentDelegation {
                     allowedTools = builtIn.allowedTools,
                     disallowedTools = builtIn.disallowedTools,
                     maxMinutes = builtIn.maxMinutes,
-                    maxTokens = builtIn.maxTokens,
                 )
             }
             // No configured roster at all: fall back to the general
@@ -188,7 +186,6 @@ object SubagentDelegation {
                 allowedTools = cfg.allowedTools,
                 disallowedTools = cfg.disallowedTools,
                 maxMinutes = cfg.maxMinutes,
-                maxTokens = cfg.maxTokens,
             )
         }
 
@@ -225,7 +222,6 @@ object SubagentDelegation {
         val allowedTools: List<String>? = null,
         val disallowedTools: List<String> = emptyList(),
         val maxMinutes: Int = 0,
-        val maxTokens: Long = 0L,
         /**
          * [feat/subagent-roster-routing] The roster entry's stable id.
          *

@@ -29,15 +29,8 @@ object SubAgentLimits {
     /** Child-session only; bounded so one definition cannot eat the child's context. */
     const val INSTRUCTIONS_MAX_LENGTH = 4000
 
-    /**
-     * [feat/subagent-role-limits] Bounds for the roster's standing budgets.
-     *
-     * Minutes follow the spawn knob's own ceiling (a role that said "9999
-     * minutes" would silently outlive every run the user can reason about);
-     * tokens are bounded so the ×4 suffix clamp in the editor cannot overflow.
-     */
+    /** The role-level wall-clock budget follows the spawn knob's ceiling. */
     const val ROLE_MAX_MINUTES = 120
-    const val ROLE_MAX_TOKENS = 2_000_000L
     const val ROLE_MAX_TOOLS = 64
 }
 
@@ -110,7 +103,7 @@ data class SubAgentDefinition(
      * SMALLER value wins: a budget is a ceiling, not a request.
      */
     var maxMinutes: Int = 0,
-    /** Standing per-run token ceiling. 0 = no opinion; smaller wins. */
+    /** Legacy serialized field; retained for compatibility and always normalized to 0. */
     var maxTokens: Long = 0L,
     val isBuiltIn: Boolean = false,
     var sortOrder: Int = 0,
@@ -168,7 +161,7 @@ data class SubAgentDefinition(
             .distinct()
             .take(SubAgentLimits.ROLE_MAX_TOOLS),
         maxMinutes = maxMinutes.coerceIn(0, SubAgentLimits.ROLE_MAX_MINUTES),
-        maxTokens = maxTokens.coerceIn(0L, SubAgentLimits.ROLE_MAX_TOKENS),
+        maxTokens = 0L,
     )
 
     /** Whether any field was over its limit — used only to decide whether to log. */

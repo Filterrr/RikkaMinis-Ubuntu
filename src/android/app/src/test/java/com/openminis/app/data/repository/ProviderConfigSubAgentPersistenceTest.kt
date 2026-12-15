@@ -7,6 +7,7 @@ import com.openminis.app.data.db.toProviderConfig
 import com.openminis.app.data.db.toSnapshot
 import com.openminis.app.data.model.ProviderConfig
 import com.openminis.app.data.model.SubAgentDefinition
+import com.openminis.app.data.model.SubAgentRoster
 import com.openminis.app.data.model.ThinkingLevel
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -83,6 +84,27 @@ class ProviderConfigSubAgentPersistenceTest {
         assertEquals(original.maxMinutes, back.maxMinutes)
         assertEquals(original.maxTokens, back.maxTokens)
         assertEquals(original.sortOrder, back.sortOrder)
+
+        // DB mapping preserves the wire value; the repository's roster boundary normalizes it.
+        val normalized = SubAgentRoster.normalize(restored.subAgents)
+        assertTrue(normalized.all { it.maxTokens == 0L })
+        val savedAgain = ProviderConfig(subAgents = normalized.toMutableList())
+            .toSnapshot(json).toProviderConfig(json)
+        assertTrue(savedAgain.subAgents.all { it.maxTokens == 0L })
+    }
+
+    @Test
+    fun `clamp and roster normalization discard every legacy token value only`() {
+        for (legacy in listOf(Long.MIN_VALUE, -1L, 0L, 120_000L, Long.MAX_VALUE)) {
+            val original = roster()[1].copy(maxTokens = legacy)
+            assertEquals(original.copy(maxTokens = 0L), original.clamped())
+            assertEquals(legacy, original.maxTokens)
+            val normalized = SubAgentRoster.normalize(listOf(
+                SubAgentDefinition.makeBuiltIn().copy(maxTokens = legacy), original,
+            ))
+            assertTrue(normalized.all { it.maxTokens == 0L })
+            assertEquals(original.copy(maxTokens = 0L), normalized[1])
+        }
     }
 
     @Test
