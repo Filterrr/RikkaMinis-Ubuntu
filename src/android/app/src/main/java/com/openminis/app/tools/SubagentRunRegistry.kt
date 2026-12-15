@@ -355,6 +355,8 @@ class SubagentRunRegistry {
          * SubagentSkill.artifactsDirFor(id).
          */
         val workspaceDir: String = "",
+        /** Selected role/profile name when different from the runtime skill. */
+        val agentDisplayName: String = "",
     ) {
         val isActive: Boolean get() = status == RunStatus.RUNNING || status == RunStatus.QUEUED
         val isExecuting: Boolean get() = status == RunStatus.RUNNING
@@ -471,6 +473,7 @@ class SubagentRunRegistry {
         identityKey: String = "",
         /** Optional explicit key; different keys intentionally create copies. */
         idempotencyKey: String? = null,
+        agentDisplayName: String = "",
     ): Run {
         val run = Run(
             id = nextId("subagent"),
@@ -497,6 +500,7 @@ class SubagentRunRegistry {
             roleSummary = roleSummary,
             identityKey = identityKey,
             idempotencyKey = idempotencyKey,
+            agentDisplayName = agentDisplayName,
         )
         // Newest first — the pill shows the freshest run; detail page lists
         // history the same way.
@@ -651,6 +655,7 @@ class SubagentRunRegistry {
         identityKey: String = "",
         idempotencyKey: String? = null,
         allowReuse: Boolean = true,
+        agentDisplayName: String = "",
     ): RegisterOutcome = synchronized(registerLock) {
         val duplicate = if (!allowReuse) null else _runs.value.firstOrNull {
             it.isActive &&
@@ -662,7 +667,7 @@ class SubagentRunRegistry {
             register(
                 blockId, skillId, skillName, query, title, maxTurns, sessionId, groupId,
                 queued, timeoutSeconds, agentKind, toolsHash, profileVersion, roleSummary,
-                identityKey, idempotencyKey,
+                identityKey, idempotencyKey, agentDisplayName,
             ),
             reused = false,
         )

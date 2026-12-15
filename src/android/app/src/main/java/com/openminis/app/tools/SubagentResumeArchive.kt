@@ -70,6 +70,8 @@ internal object SubagentResumeArchive {
         // B 的空目录——成果分裂。旧档案没有这个键，解析回退到空串，由
         // 调用方按 artifactsDirFor(runId) 兜底——增量字段，不升版本。
         val workspaceDir: String = "",
+        /** Selected role name, separate from the implementation skill. */
+        val agentDisplayName: String = "",
     )
 
     fun toJson(snapshot: Snapshot): String {
@@ -94,6 +96,7 @@ internal object SubagentResumeArchive {
             .put("profileVersion", snapshot.profileVersion)
             .put("roleSummary", snapshot.roleSummary)
             .put("workspaceDir", snapshot.workspaceDir)
+            .put("agentDisplayName", snapshot.agentDisplayName)
             .toString()
     }
 
@@ -131,6 +134,7 @@ internal object SubagentResumeArchive {
             profileVersion = obj.optInt("profileVersion", 0),
             roleSummary = obj.optString("roleSummary", ""),
             workspaceDir = obj.optString("workspaceDir", "").trim(),
+            agentDisplayName = obj.optString("agentDisplayName", ""),
         )
     }
 }

@@ -75,6 +75,8 @@ object SubagentDelegation {
         val allowedTools: List<String>? = null,
         val disallowedTools: List<String> = emptyList(),
         val maxMinutes: Int = 0,
+        /** Selected configured role name; blank means use the runtime's own name. */
+        val displayName: String = "",
     )
 
     /**
@@ -147,6 +149,7 @@ object SubagentDelegation {
                     allowedTools = builtIn.allowedTools,
                     disallowedTools = builtIn.disallowedTools,
                     maxMinutes = builtIn.maxMinutes,
+                    displayName = if (builtIn.isBuiltIn) "" else builtIn.name.trim(),
                 )
             }
             // No configured roster at all: fall back to the general
@@ -186,6 +189,7 @@ object SubagentDelegation {
                 allowedTools = cfg.allowedTools,
                 disallowedTools = cfg.disallowedTools,
                 maxMinutes = cfg.maxMinutes,
+                displayName = if (cfg.isBuiltIn) "" else cfg.name.trim(),
             )
         }
 

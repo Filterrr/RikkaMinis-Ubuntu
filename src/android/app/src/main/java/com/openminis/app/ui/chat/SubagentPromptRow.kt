@@ -458,15 +458,10 @@ private fun StackRunRow(
         }
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // [fix/subagent-stack-identity] The name used to be `run.title`
-                // — the model's free-form tool_title, defaulting to the literal
-                // "Sub-agent". Three parallel delegations all read "Sub-agent",
-                // and the built-in runtime (the most common case) showed the
-                // most generic word of all even though a localized name for it
-                // already exists. Now: built-in → localized name + badge;
-                // skill/role → its name, with the title as the disambiguator.
+                // Actual profile/skill name is the title's identity;
+                // only the default General profile gets the localized label.
                 val identity = SubagentStackSummary.identity(run)
-                val nameText = if (identity.builtIn) {
+                val nameText = if (identity.useGeneralLabel) {
                     stringResource(R.string.sub_agent_builtin_name)
                 } else {
                     identity.label

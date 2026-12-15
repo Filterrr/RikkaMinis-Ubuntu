@@ -1133,6 +1133,7 @@ class SubagentRunner(
             // 最终工具集指纹、profile 版本、role 摘要。文件与快照都会变，
             // 这三个不会。
             agentKind = if (profile != null) "profile" else "skill",
+            agentDisplayName = delegation?.displayName.orEmpty(),
             toolsHash = scopeFingerprint,
             profileVersion = profile?.version ?: 0,
             roleSummary = roleExtra.take(120),
@@ -1924,6 +1925,7 @@ class SubagentRunner(
                         // [T-subagent-audit] 一起落盘：进程重启后，
                         // 这四个字段是唯一还能说明"那次跑的是什么"的证据。
                         agentKind = s.agentKind,
+                        agentDisplayName = s.agentDisplayName,
                         toolsHash = s.toolsHash,
                         profileVersion = s.profileVersion,
                         roleSummary = s.roleSummary,
