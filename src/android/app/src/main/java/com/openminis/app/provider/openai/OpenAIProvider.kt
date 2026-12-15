@@ -950,7 +950,9 @@ class OpenAIProvider constructor(
                             if (thinkState.insideTag) {
                                 send(LLMStreamChunk.ThinkingDelta(remaining))
                             } else {
-                                send(LLMStreamChunk.Text(remaining))
+                                // 刷出来的尾巴也是此刻才到客户端的文本，照样带时钟；
+                                // token 数上游没给 → null，计时器自己会判无效而不是瞎猜。
+                                send(LLMStreamChunk.Text(remaining, eventReceivedAtNanos))
                             }
                         }
                     }
@@ -962,6 +964,7 @@ class OpenAIProvider constructor(
                     break
                 }
 
+                val eventReceivedAtNanos = System.nanoTime()
                 val event = try { JSONObject(payload) } catch (e: Exception) {
                     com.openminis.app.logging.AppLogger.warning(
                         "OpenAIProvider",
@@ -972,6 +975,8 @@ class OpenAIProvider constructor(
                 if (com.openminis.app.BuildConfig.DEBUG) {
                     android.util.Log.d("ToolChain[Provider]", "RAW SSE: $payload")
                 }
+                if (event.optString("type").contains("audio") ||
+                    event.optString("type").contains("image_generation")) send(LLMStreamChunk.NonTextOutput)
                 sseEventCount++
 
                 // T321: per-event delta-field summary. Only counts/lengths,
@@ -1035,7 +1040,10 @@ class OpenAIProvider constructor(
                         }
                         type == "response.output_text.delta" -> {
                             val delta = event.optString("delta", "")
-                            if (delta.isNotEmpty()) send(LLMStreamChunk.Text(delta))
+                            if (delta.isNotEmpty()) send(LLMStreamChunk.Text(
+                                delta, eventReceivedAtNanos,
+                                com.openminis.app.data.usage.exactTextDeltaTokenCount(event.optJSONArray("logprobs")),
+                            ))
                         }
                         // function_call item announced — capture call_id + name, start accumulator.
                         type == "response.output_item.added" -> {
@@ -1239,9 +1247,17 @@ class OpenAIProvider constructor(
                             if (text.isNotEmpty()) {
                                 val extracted = extractThinkTags(text, thinkState)
                                 if (extracted.thinking.isNotEmpty()) send(LLMStreamChunk.ThinkingDelta(extracted.thinking))
-                                if (extracted.visible.isNotEmpty()) send(LLMStreamChunk.Text(extracted.visible))
+                                if (extracted.visible.isNotEmpty()) send(LLMStreamChunk.Text(
+                                    extracted.visible, eventReceivedAtNanos,
+                                    if (extracted.visible == text && extracted.thinking.isEmpty())
+                                        com.openminis.app.data.usage.exactTextDeltaTokenCount(
+                                            choice.optJSONObject("logprobs")?.optJSONArray("content"),
+                                        ) else null,
+                                ))
                             }
                         }
+
+                        if (delta?.has("audio") == true) send(LLMStreamChunk.NonTextOutput)
 
                         // Tool calls (parallel: keyed by index)
                         val toolCalls = delta?.optJSONArray("tool_calls")
@@ -1300,7 +1316,7 @@ class OpenAIProvider constructor(
                     if (thinkState.insideTag) {
                         send(LLMStreamChunk.ThinkingDelta(remaining))
                     } else {
-                        send(LLMStreamChunk.Text(remaining))
+                        send(LLMStreamChunk.Text(remaining, System.nanoTime()))
                     }
                 }
             }
@@ -2173,6 +2189,9 @@ class OpenAIProvider constructor(
             outputTokens = usage.optInt("completion_tokens", 0),
             cacheReadInputTokens = cacheRead,
             latestContextTokens = promptTokens,
+            reasoningOutputTokens = usage.optJSONObject("completion_tokens_details")
+                ?.takeIf { it.has("reasoning_tokens") && !it.isNull("reasoning_tokens") }
+                ?.optInt("reasoning_tokens"),
         )
     }
 
@@ -2889,6 +2908,9 @@ class OpenAIProvider constructor(
             outputTokens = usage.optInt("output_tokens", 0),
             cacheReadInputTokens = cacheRead,
             latestContextTokens = inputTokens,
+            reasoningOutputTokens = usage.optJSONObject("output_tokens_details")
+                ?.takeIf { it.has("reasoning_tokens") && !it.isNull("reasoning_tokens") }
+                ?.optInt("reasoning_tokens"),
         )
     }
 

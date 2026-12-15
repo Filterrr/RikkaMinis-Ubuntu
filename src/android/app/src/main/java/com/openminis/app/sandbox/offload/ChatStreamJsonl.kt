@@ -3,6 +3,7 @@ package com.openminis.app.sandbox.offload
 import com.openminis.app.data.model.LLMMediaAttachment
 import com.openminis.app.data.model.LLMStreamChunk
 import com.openminis.app.data.model.LLMUsage
+import com.openminis.app.data.usage.TextGenerationSample
 import org.json.JSONObject
 
 /**
@@ -44,7 +45,12 @@ object ChatStreamJsonl {
     /** Encode a chunk as a single JSONL line (no trailing newline). */
     fun encode(chunk: LLMStreamChunk): String = when (chunk) {
         LLMStreamChunk.Started -> """{"t":"started"}"""
-        is LLMStreamChunk.Text -> JSONObject().put("t", "text").put("v", chunk.text).toString()
+        is LLMStreamChunk.Text -> JSONObject().put("t", "text").put("v", chunk.text)
+            .apply {
+                chunk.receivedAtNanos?.let { put("producer_ns", it) }
+                chunk.tokenCount?.let { put("token_count", it) }
+            }.toString()
+        LLMStreamChunk.NonTextOutput -> JSONObject().put("t", "non_text_output").toString()
         is LLMStreamChunk.ThinkingDelta -> JSONObject().put("t", "td").put("v", chunk.text).toString()
         is LLMStreamChunk.ReasoningContent -> JSONObject().put("t", "rc").put("v", chunk.content).toString()
         is LLMStreamChunk.ToolUseStart -> JSONObject()
@@ -68,6 +74,12 @@ object ChatStreamJsonl {
             .put("cache_creation", chunk.usage.cacheCreationInputTokens ?: 0)
             .put("cache_read", chunk.usage.cacheReadInputTokens ?: 0)
             .put("ctx", chunk.usage.latestContextTokens)
+            .put("reasoning_out", chunk.usage.reasoningOutputTokens ?: JSONObject.NULL)
+            .put("output_excludes_reasoning", chunk.usage.outputTokensExcludeReasoning)
+            .toString()
+        is LLMStreamChunk.GenerationTiming -> JSONObject()
+            .put("t", "generation_timing")
+            .put("sample", chunk.sample?.toJson() ?: JSONObject.NULL)
             .toString()
         is LLMStreamChunk.Finished -> JSONObject()
             .put("t", "finished").put("stop", chunk.stopReason ?: "").put("truncated", chunk.truncated).toString()
@@ -128,7 +140,12 @@ object ChatStreamJsonl {
         val obj = try { JSONObject(t) } catch (_: Exception) { return null }
         return when (obj.optString("t", "")) {
             "started" -> LLMStreamChunk.Started
-            "text" -> LLMStreamChunk.Text(obj.optString("v", ""))
+            "text" -> LLMStreamChunk.Text(
+                obj.optString("v", ""),
+                obj.takeIf { it.has("producer_ns") && !it.isNull("producer_ns") }?.optLong("producer_ns"),
+                obj.takeIf { it.has("token_count") && !it.isNull("token_count") }?.optInt("token_count"),
+            )
+            "non_text_output" -> LLMStreamChunk.NonTextOutput
             "td" -> LLMStreamChunk.ThinkingDelta(obj.optString("v", ""))
             "rc" -> LLMStreamChunk.ReasoningContent(obj.optString("v", ""))
             "tu_start" -> LLMStreamChunk.ToolUseStart(obj.optString("id", ""), obj.optString("name", ""))
@@ -146,7 +163,13 @@ object ChatStreamJsonl {
                     cacheCreationInputTokens = obj.optInt("cache_creation", 0).takeIf { it > 0 },
                     cacheReadInputTokens = obj.optInt("cache_read", 0).takeIf { it > 0 },
                     latestContextTokens = obj.optInt("ctx", 0),
+                    reasoningOutputTokens = obj.takeIf { it.has("reasoning_out") && !it.isNull("reasoning_out") }
+                        ?.optInt("reasoning_out"),
+                    outputTokensExcludeReasoning = obj.optBoolean("output_excludes_reasoning", false),
                 )
+            )
+            "generation_timing" -> LLMStreamChunk.GenerationTiming(
+                TextGenerationSample.fromJson(obj.optJSONObject("sample")),
             )
             "finished" -> LLMStreamChunk.Finished(
                 stopReason = obj.optString("stop", "").ifEmpty { null },
