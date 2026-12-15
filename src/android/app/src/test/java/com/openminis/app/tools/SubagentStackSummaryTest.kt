@@ -434,10 +434,43 @@ class SubagentStackSummaryTest {
     @Test
     fun `the built-in runtime is identified as built-in`() {
         val id = SubagentStackSummary.identity(
-            run("x", skillName = "general", title = "Sub-agent", agentKind = "profile"),
+            run("x", skillName = "General", title = "Sub-agent", agentKind = "profile"),
         )
-        assertTrue("caller renders the localized built-in name", id.builtIn)
+        assertTrue(id.builtIn)
+        assertTrue("only General renders the localized general label", id.useGeneralLabel)
         assertNull("'Sub-agent' carries no identity", id.detail)
+    }
+
+    @Test
+    fun `a selected non-general profile displays its actual name`() {
+        val id = SubagentStackSummary.identity(
+            run(
+                "x",
+                skillName = "Researcher",
+                title = "Sub-agent",
+                agentKind = "profile",
+            ),
+        )
+        assertTrue("the runtime is still built-in", id.builtIn)
+        assertFalse("do not replace every profile with the general label", id.useGeneralLabel)
+        assertEquals("Researcher", id.label)
+        assertNull("the generic tool title is not useful detail", id.detail)
+    }
+
+    @Test
+    fun `a selected profile keeps its name alongside a real task title`() {
+        val id = SubagentStackSummary.identity(
+            run(
+                "x",
+                skillName = "Coder",
+                title = "fix the parser",
+                agentKind = "profile",
+            ),
+        )
+        assertTrue(id.builtIn)
+        assertFalse(id.useGeneralLabel)
+        assertEquals("Coder", id.label)
+        assertEquals("fix the parser", id.detail)
     }
 
     @Test

@@ -153,8 +153,8 @@ fun SubagentDetailScreen(
     val identity = run?.let(SubagentStackSummary::identity)
     val builtInName = stringResource(R.string.sub_agent_builtin_name)
     val pageTitle = when {
-        identity == null -> builtInName
-        identity.builtIn -> builtInName
+        identity == null -> stringResource(R.string.subagent_stack_title)
+        identity.useGeneralLabel -> builtInName
         else -> identity.label
     }
     val turnLabel = run?.let { stringResource(R.string.subagent_detail_turns, it.turn, it.maxTurns) }
