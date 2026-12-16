@@ -166,7 +166,6 @@ class GeminiProvider(
                 if (!l.startsWith("data: ")) continue
                 val payload = l.removePrefix("data: ")
 
-                val eventReceivedAtNanos = System.nanoTime()
                 val json = try { JSONObject(payload) } catch (_: Exception) { continue }
 
                 if (!started) {
@@ -175,9 +174,6 @@ class GeminiProvider(
                 }
 
                 // Separate thought parts from text parts
-                if (com.openminis.app.data.usage.containsNonTextModelOutput(json)) {
-                    send(LLMStreamChunk.NonTextOutput)
-                }
                 val (text, thinking) = extractTextAndThinking(json)
                 if (thinking.isNotEmpty()) {
                     contentChars += thinking.length
@@ -185,14 +181,7 @@ class GeminiProvider(
                 }
                 if (text.isNotEmpty()) {
                     contentChars += text.length
-                    send(LLMStreamChunk.Text(
-                        text, eventReceivedAtNanos,
-                        json.optJSONObject("usageMetadata")?.let { meta ->
-                            // First text chunk requires its actual cumulative candidate count.
-                            if (meta.has("candidatesTokenCount") && !meta.isNull("candidatesTokenCount"))
-                                meta.optInt("candidatesTokenCount").takeIf { it > 0 } else null
-                        },
-                    ))
+                    send(LLMStreamChunk.Text(text))
                 }
 
                 // Extract function calls from streaming response
@@ -556,7 +545,6 @@ class GeminiProvider(
             cacheCreationInputTokens = null,
             cacheReadInputTokens = cacheRead,
             latestContextTokens = totalInput,
-            outputTokensExcludeReasoning = true,
         )
     }
 

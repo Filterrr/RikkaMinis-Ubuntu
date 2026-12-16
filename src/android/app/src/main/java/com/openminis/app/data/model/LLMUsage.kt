@@ -15,8 +15,4 @@ data class LLMUsage(
      * Mirrors iOS's latestContextTokens.
      */
     val latestContextTokens: Int = 0,
-    /** Reasoning subset of outputTokens, only when explicitly reported upstream. */
-    val reasoningOutputTokens: Int? = null,
-    /** Gemini candidatesTokenCount already excludes thoughtsTokenCount. */
-    val outputTokensExcludeReasoning: Boolean = false,
 )
