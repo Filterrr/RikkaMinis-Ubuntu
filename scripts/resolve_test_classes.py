@@ -62,6 +62,8 @@ EXTRA_TEST_NAMES = {
     # [feat/assistant-question-badges] 待答跳转/徽标的纯逻辑 + 接线守卫。
     "PendingQuestionNavigationTest",
     "PendingQuestionBadgesContractTest",
+    # [T-ask-user-timeout] 持久化行把 withTimeoutOrNull 丢了那次回归的守卫。
+    "AssistantQuestionTimeoutTest",
     # Offline tool policy and boot/reset wiring must run locally too.
     "BundledDownloadToolsTest",
     "ToolOutputRedactionTest",

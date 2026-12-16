@@ -243,6 +243,7 @@ else
     "$TEST_ROOT/com/openminis/app/ui/chat/AssistantQuestionUiContractTest.kt" \
     "$TEST_ROOT/com/openminis/app/ui/chat/PendingQuestionNavigationTest.kt" \
     "$TEST_ROOT/com/openminis/app/ui/chat/PendingQuestionBadgesContractTest.kt" \
+    "$TEST_ROOT/com/openminis/app/ui/chat/AssistantQuestionTimeoutTest.kt" \
     ; do
     if [ -f "$extra" ]; then TESTS="$TESTS $extra"; fi
   done
