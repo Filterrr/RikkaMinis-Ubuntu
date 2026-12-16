@@ -430,6 +430,10 @@
             android:name=".notification.NotificationDecisionReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".notification.AssistantQuestionAnswerReceiver"
+            android:exported="false" />
+
         <!-- Notification listener — lets android-notification read active notifications.
              User must enable this manually in Settings → Notifications → Device &
              app notifications → Notification access. -->

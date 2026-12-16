@@ -2520,4 +2520,17 @@
     <string name="workflow_check_spec">规则参数</string>
     <string name="workflow_check_invalid">请检查相对路径和规则参数。每步最多 4 个命令检查。</string>
     <string name="workflow_check_preset_hint">nonempty：文件非空；gzip_valid：gzip 完整性。每次运行前需授权。</string>
+    <string name="assistant_question_channel_name">助手提问</string>
+    <string name="assistant_question_channel_description">显示等待你回答的助手问题。</string>
+    <string name="assistant_question_answered_title">已回答：%1$s</string>
+    <string name="assistant_question_step_count">第 %1$d 题，共 %2$d 题</string>
+    <string name="assistant_question_send">提交回答</string>
+    <string name="assistant_question_notification_answered">回答已保存，打开对话继续。</string>
+    <string name="assistant_question_free_text">输入你的回答</string>
+    <string name="assistant_question_continue">继续</string>
+    <string name="assistant_question_skip">跳过</string>
+    <string name="assistant_question_title">助手提问</string>
+    <string name="assistant_question_reply">回复</string>
+    <string name="assistant_question_yes">是</string>
+    <string name="assistant_question_no">否</string>
 </resources>

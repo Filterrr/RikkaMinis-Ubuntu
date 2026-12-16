@@ -57,6 +57,8 @@ def _read(path):
 # to COMPILE as well as what to RUN — and it failed to compile in CI
 # after the scheduler's API changed underneath it.
 EXTRA_TEST_NAMES = {
+    "AssistantQuestionSchemaTest",
+    "AssistantQuestionUiContractTest",
     # Offline tool policy and boot/reset wiring must run locally too.
     "BundledDownloadToolsTest",
     "ToolOutputRedactionTest",

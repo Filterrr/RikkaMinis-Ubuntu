@@ -238,6 +238,8 @@ else
   for extra in \
     "$TEST_ROOT/com/openminis/app/tools/ToolOutputRedactionTest.kt" \
     "$TEST_ROOT/com/openminis/app/tools/ToolOutputRedactionWiringTest.kt" \
+    "$TEST_ROOT/com/openminis/app/tools/AssistantQuestionSchemaTest.kt" \
+    "$TEST_ROOT/com/openminis/app/ui/chat/AssistantQuestionUiContractTest.kt" \
     ; do
     if [ -f "$extra" ]; then TESTS="$TESTS $extra"; fi
   done

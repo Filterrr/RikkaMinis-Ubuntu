@@ -63,6 +63,10 @@ import com.openminis.app.data.repository.ChatRepository
 import com.openminis.app.data.repository.MessageSearchMatch
 import com.openminis.app.data.repository.MemoryRepository
 import com.openminis.app.data.repository.ProviderRepository
+import com.openminis.app.data.repository.AssistantQuestionRepository
+import com.openminis.app.data.db.PendingQuestionEntity
+import com.openminis.app.tools.AskUserStep
+import com.openminis.app.notification.AssistantQuestionNotifier
 import com.openminis.app.provider.ImageBudget
 import com.openminis.app.provider.LLMProvider
 import com.openminis.app.provider.ProviderFactory
@@ -869,6 +873,39 @@ class ChatViewModel(
     private var pendingProjectModelBinding: String? = null
 
     val isStreaming: StateFlow<Boolean> = _isStreaming.asStateFlow()
+
+    private val assistantQuestionRepository by lazy(LazyThreadSafetyMode.NONE) {
+        AssistantQuestionRepository(context.applicationContext)
+    }
+    private val _assistantQuestions = MutableStateFlow<List<PendingQuestionEntity>>(emptyList())
+    val assistantQuestions: StateFlow<List<PendingQuestionEntity>> = _assistantQuestions.asStateFlow()
+    private var assistantQuestionObservation: Job? = null
+    private var assistantQuestionSessionId: String? = null
+
+    private fun observeAssistantQuestions(session: String) {
+        if (assistantQuestionSessionId == session && assistantQuestionObservation?.isActive == true) return
+        assistantQuestionObservation?.cancel()
+        assistantQuestionSessionId = session
+        _assistantQuestions.value = emptyList()
+        assistantQuestionObservation = viewModelScope.launch {
+            assistantQuestionRepository.observeSession(session).collect { rows -> _assistantQuestions.value = rows }
+        }
+    }
+
+    fun answerAssistantQuestion(id: String, expectedStep: Int, selectedIndex: Int?, text: String?, skip: Boolean = false) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (assistantQuestionRepository.answer(id, expectedStep, selectedIndex, text, skip)) {
+                val row = assistantQuestionRepository.get(id) ?: return@launch
+                AssistantQuestionNotifier.dismiss(context, id)
+                if (row.status == PendingQuestionEntity.STATUS_PENDING) {
+                    val step = row.steps().getOrNull(row.currentStep) ?: return@launch
+                    AssistantQuestionNotifier.show(context, row.id, row.sessionId, row.title,
+                        step.question, step.options, row.currentStep, row.steps().size, step.allowFreeText)
+                }
+                else AssistantQuestionNotifier.showAnswered(context, id, row.title, row.resultBody())
+            }
+        }
+    }
 
     /**
      * T261: tool detail sheet visibility, persistent across LazyColumn
@@ -4974,6 +5011,7 @@ class ChatViewModel(
     }.getOrDefault(false)
 
     private fun loadSession() {
+        observeAssistantQuestions(activeSessionId)
         // T-android-crash-detected-halt: when CrashFrequencyDetector
         // tripped (#459, ≥3 crashes in last hour), skip the heavy
         // session-restore path entirely. Re-running the same persisted
@@ -5031,6 +5069,7 @@ class ChatViewModel(
                 }
                 return@launch
             }
+            observeAssistantQuestions(activeSessionId)
 
             // Existing session: load from DB
             val restoreComposerRevision = 0L
@@ -5257,6 +5296,11 @@ class ChatViewModel(
             // bulk-addAll here because loadSession runs once at init before
             // any sender writes into agentHistory.
             agentHistory.addAll(loaded.llmHistory)
+            // Restore durable tool results to context but never auto-run network work.
+            val deliveries = withContext(Dispatchers.IO) { assistantQuestionRepository.deliver(activeSessionId) }
+            for (delivery in deliveries) {
+                agentHistory.add(delivery.message.toLLMMessage())
+            }
             val tHangDiagAfterAgentHistory = System.currentTimeMillis()
             println(
                 "[T-HANG-DIAG] agentHistory rebuilt session=$sessionId tookMs=${tHangDiagAfterAgentHistory - tHangDiagAfterTransform}",
@@ -5297,6 +5341,10 @@ class ChatViewModel(
                     }
                 }
                 applyCompactMarkerGraying(ordered, marker, loaded.messages, historyDbIds)
+            }
+            if (deliveries.isNotEmpty()) {
+                val deliveryRows = withContext(Dispatchers.IO) { parseRows(deliveries.map { it.message }) }
+                _messages.value = _messages.value + buildChatMessages(deliveryRows)
             }
 
             // [T-android-thinking-indicator-linger] Session (re)load rebuilds
@@ -5344,10 +5392,13 @@ class ChatViewModel(
                         // question card is the affordance; a Resume banner
                         // here would re-run the call and ask the same thing
                         // twice.
-                        val pendingAskToolIds = AskUserTail
-                            .pendingToolIds(askUserQueue.requests.value)
+                        val pendingAskToolIds = buildSet {
+                            askUserQueue.requests.value.forEach { ask -> ask.toolUseId?.let(::add) }
+                            assistantQuestions.value.filter { it.status == PendingQuestionEntity.STATUS_PENDING }
+                                .forEach { add(it.toolUseId) }
+                        }
                         val waitingOnQuestion =
-                            AskUserTail.awaitsAnswer(tailToolUseIds, pendingAskToolIds)
+                            tailToolUseIds.any { it in pendingAskToolIds }
                         !waitingOnQuestion && tailToolUseIds.isNotEmpty()
                     }
                     else -> false
@@ -14980,65 +15031,50 @@ class ChatViewModel(
     ): ToolExecutionResult {
         val args = try { JSONObject(argsJson) } catch (_: Exception) { JSONObject() }
         val question = args.optString("question", "").trim()
-        if (question.isEmpty()) {
+        if (question.isEmpty() && args.optJSONArray("wizard") == null) {
             return ToolExecutionResult("Error: 'question' is required", false)
         }
-        val options = buildList {
-            val arr = args.optJSONArray("options")
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    val v = arr.optString(i, "").trim()
-                    if (v.isNotEmpty()) add(v)
-                }
-            }
+        val steps = parseAssistantQuestionSteps(args)
+            ?: return ToolExecutionResult("Error: 'question' is required", false)
+        val id = toolUseId?.takeIf { it.isNotBlank() } ?: java.util.UUID.randomUUID().toString()
+        val title = askingAgentLabel?.takeIf { it.isNotBlank() }
+            ?: args.optString("tool_title", "A question for you")
+        val row = withContext(Dispatchers.IO) {
+            assistantQuestionRepository.create(activeSessionId, id, title, steps)
         }
-        val allowFreeText = args.optBoolean("allow_free_text", options.isEmpty())
-        val timeoutSeconds = args.optInt("timeout_seconds", 300).coerceIn(30, 1800)
+        val first = steps.first()
+        runCatching {
+            AssistantQuestionNotifier.show(context, row.id, row.sessionId, row.title,
+                first.question, first.options, 0, steps.size, first.allowFreeText)
+        }
+        val completed = assistantQuestionRepository.observeSession(row.sessionId).first { rows ->
+            rows.firstOrNull { it.id == row.id }?.status != PendingQuestionEntity.STATUS_PENDING
+        }.first { it.id == row.id }
+        return ToolExecutionResult(completed.resultBody(), completed.status == PendingQuestionEntity.STATUS_ANSWERED)
+    }
 
-        val (request, deferred) = askUserQueue.submit(question, options, allowFreeText, toolUseId)
-        // [feat/subagent-ask-notify] A child's question must not sit invisible.
-        if (!askingAgentLabel.isNullOrBlank()) {
-            com.openminis.app.notification.SubagentAskNotifier.notify(
-                context = context,
-                sessionId = sessionId,
-                agentLabel = askingAgentLabel,
-                question = question,
-                questionId = request.id,
-            )
-        }
-        val answer = try {
-            kotlinx.coroutines.withTimeoutOrNull(timeoutSeconds * 1000L) { deferred.await() }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            // Turn cancelled while parked: drop the ask so a stale dialog can't
-            // outlive the run that asked it.
-            askUserQueue.remove(request.id)
-            throw e
-        }
-        askUserQueue.remove(request.id)
-        // The in-app dialog may have answered it while the tray row stayed up.
-        if (!askingAgentLabel.isNullOrBlank()) {
-            com.openminis.app.notification.SubagentAskNotifier.clear(context, request.id)
-        }
-
-        if (answer == null) {
-            return ToolExecutionResult(
-                "No answer: the user did not respond within ${timeoutSeconds}s. " +
-                    "Do not ask again for the same thing — proceed with your best judgment " +
-                    "(state the assumption in your answer) or finish and ask in the reply.",
-                false,
-            )
-        }
-        val picked = request.options.getOrNull(answer.selectedIndex)
-        val text = answer.text?.trim()?.takeIf { it.isNotEmpty() }
-        val body = buildString {
-            append("User answered")
-            if (picked != null) append(": \"$picked\"")
-            if (text != null) {
-                if (picked != null) append("\nFree-text note: $text") else append(": $text")
+    private fun parseAssistantQuestionSteps(args: JSONObject): List<AskUserStep>? {
+        val wizard = args.optJSONArray("wizard")
+        if (wizard != null) {
+            val steps = mutableListOf<AskUserStep>()
+            for (i in 0 until wizard.length()) {
+                val step = wizard.optJSONObject(i) ?: continue
+                val q = step.optString("question", "").trim()
+                if (q.isEmpty()) continue
+                val options = step.optJSONArray("options")?.let { arr ->
+                    (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() }
+                }.orEmpty()
+                val free = step.optBoolean("allow_free_text", step.optBoolean("allowFreeText", options.isEmpty()))
+                runCatching { AskUserStep(q, options, free) }.getOrNull()?.let(steps::add)
             }
-            if (picked == null && text == null) append(": (dismissed without an answer)")
+            return steps.takeIf { it.isNotEmpty() }
         }
-        return ToolExecutionResult(body, true)
+        val q = args.optString("question", "").trim().takeIf { it.isNotEmpty() } ?: return null
+        val options = args.optJSONArray("options")?.let { arr ->
+            (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() }
+        }.orEmpty()
+        val free = args.optBoolean("allow_free_text", options.isEmpty())
+        return runCatching { listOf(AskUserStep(q, options, free)) }.getOrNull()
     }
 
     /** [T-ask-user] UI 回答入口。index = -1 表示没有点选项。 */
