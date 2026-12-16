@@ -575,6 +575,10 @@ fun ChatScreen(
     // Callers needing the full history (compact / fork / regenerate / send)
     // continue to read viewModel.messages directly inside the VM.
     val messages by viewModel.uiMessages.collectAsState()
+    val assistantQuestions by viewModel.assistantQuestions.collectAsState()
+    val pendingAssistantQuestions = remember(assistantQuestions) {
+        assistantQuestions.filter { it.status == "pending" }
+    }
     val hasOlderMessages by viewModel.hasOlderMessages.collectAsState()
     val isStreaming by viewModel.isStreaming.collectAsState()
     val canResume by viewModel.canResume.collectAsState()
@@ -4506,6 +4510,16 @@ fun ChatScreen(
                                 followState = followReducer(followState, FollowEvent.Resume)
                             })
                         }
+                    }
+                    // Persistent questions stay in the transcript; the legacy dialog remains separate.
+                    items(
+                        items = pendingAssistantQuestions,
+                        key = { "assistant_question_${it.id}" },
+                        contentType = { "assistant_question" },
+                    ) { question ->
+                        AssistantQuestionCard(question = question, onAnswer = { id, expectedStep, selectedIndex, text, skip ->
+                            viewModel.answerAssistantQuestion(id, expectedStep, selectedIndex, text, skip)
+                        }, modifier = Modifier.padding(vertical = 6.dp))
                     }
                     // [forward-stable] Bottom sentinel — the single target of
                     // every "scroll to bottom" request and the authoritative

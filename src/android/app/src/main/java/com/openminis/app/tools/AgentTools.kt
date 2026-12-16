@@ -271,14 +271,13 @@ object AgentTools {
 
     private fun askUserDefinition(): AgentToolDefinition = AgentToolDefinition(
         name = "ask_user",
-        description = "Ask the user a question and WAIT for the answer inside the current turn. " +
+        description = "Ask the user one or more questions and WAIT for answers inside the current turn. " +
             "Use it only when a decision is genuinely ambiguous and getting it wrong would be " +
             "expensive — not for choices you can make from the request, not for permission " +
             "(tools have their own approval), not to confirm that you understood. " +
             "Provide 2-6 short options when they are mutually exclusive; set allow_free_text " +
-            "when the answer is open-ended. The turn pauses until the user answers or " +
-            "timeout_seconds elapses (default 300); on timeout you get a 'no answer' result and " +
-            "must proceed with your best judgment or stop.",
+            "when the answer is open-ended. Use wizard for sequential questions; saved questions " +
+            "remain available after app restart until answered or skipped.",
         parameters = mapOf(
             "tool_title" to AgentToolParam(
                 "string",
@@ -301,14 +300,29 @@ object AgentTools {
                 "Whether the user may type an answer instead of tapping an option (default: " +
                     "true when no options were given).",
             ),
+            "wizard" to AgentToolParam(
+                "array",
+                "Optional sequential steps; when supplied, replaces question/options.",
+                items = com.openminis.app.data.model.AgentToolSchema(
+                    type = "object",
+                    properties = mapOf(
+                        "question" to AgentToolParam("string", "One concrete question for this step."),
+                        "options" to AgentToolParam("array", "Optional mutually exclusive choices.",
+                            items = com.openminis.app.data.model.AgentToolSchema(type = "string")),
+                        "allow_free_text" to AgentToolParam("boolean", "Whether free-text answers are allowed."),
+                    ),
+                    required = listOf("question"),
+                    propertyOrdering = listOf("question", "options", "allow_free_text"),
+                ),
+            ),
             "timeout_seconds" to AgentToolParam(
                 "integer",
                 "How long to wait for an answer, 30-1800 (default 300). After this the call " +
                     "returns 'no answer'.",
             ),
         ),
-        required = listOf("tool_title", "question"),
-        propertyOrdering = listOf("tool_title", "question", "options", "allow_free_text", "timeout_seconds"),
+        required = listOf("tool_title"),
+        propertyOrdering = listOf("tool_title", "question", "options", "allow_free_text", "wizard", "timeout_seconds"),
     )
 
     private fun shellJobDefinition(): AgentToolDefinition = AgentToolDefinition(

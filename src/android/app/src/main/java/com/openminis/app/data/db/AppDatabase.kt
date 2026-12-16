@@ -25,8 +25,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WorkflowStepAttemptEntity::class,
         AcceptanceCheckEntity::class,
         AcceptanceResultEntity::class,
+        PendingQuestionEntity::class,
     ],
-    version = 20,
+    version = 21,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -44,6 +45,8 @@ abstract class AppDatabase : RoomDatabase() {
 
     /** [P3-workflow] 工作流模板 / 运行 / 验收。 */
     abstract fun workflowDao(): WorkflowDao
+
+    abstract fun pendingQuestionDao(): PendingQuestionDao
 
     companion object {
         @Volatile
@@ -515,6 +518,27 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS pending_questions (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        session_id TEXT NOT NULL,
+                        tool_use_id TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        steps_json TEXT NOT NULL,
+                        current_step INTEGER NOT NULL DEFAULT 0,
+                        answers_json TEXT NOT NULL DEFAULT '[]',
+                        status TEXT NOT NULL DEFAULT 'pending',
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_pending_questions_session_id_status ON pending_questions(session_id, status)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_pending_questions_tool_use_id ON pending_questions(tool_use_id)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -524,6 +548,7 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                     .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
                     .addMigrations(MIGRATION_19_20)
+                    .addMigrations(MIGRATION_20_21)
                     .build()
                     .also { INSTANCE = it }
             }

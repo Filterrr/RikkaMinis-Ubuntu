@@ -2622,4 +2622,17 @@
     <string name="workflow_check_spec">Rule parameters</string>
     <string name="workflow_check_invalid">Check the path and parameters. Up to four command checks per step.</string>
     <string name="workflow_check_preset_hint">nonempty: non-empty file · gzip_valid: gzip integrity. Approval required before each step.</string>
+    <string name="assistant_question_channel_name">Assistant questions</string>
+    <string name="assistant_question_channel_description">Questions awaiting your response.</string>
+    <string name="assistant_question_answered_title">Answered: %1$s</string>
+    <string name="assistant_question_step_count">Question %1$d of %2$d</string>
+    <string name="assistant_question_send">Submit answers</string>
+    <string name="assistant_question_notification_answered">Your answer was saved. Open the chat to continue.</string>
+    <string name="assistant_question_free_text">Your answer</string>
+    <string name="assistant_question_continue">Continue</string>
+    <string name="assistant_question_skip">Skip</string>
+    <string name="assistant_question_title">Assistant question</string>
+    <string name="assistant_question_reply">Reply</string>
+    <string name="assistant_question_yes">Yes</string>
+    <string name="assistant_question_no">No</string>
 </resources>
