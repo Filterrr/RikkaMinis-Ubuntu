@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CallSplit
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AccessTime
@@ -201,6 +202,17 @@ fun ChatHistoryDrawer(
 
     val messageCounts by remember(chatRepository) { chatRepository.observeMessageCountsPerSession() }
         .collectAsState(initial = emptyMap())
+    // [feat/assistant-question-badges] 全库待答 → sessionId 计数。
+    // 抽屉是用户"看哪个对话在等我"的地方，所以徽标必须从这里出：
+    // 每个会话各开一个 Flow 会在长列表上炸成 N 条查询，一条全库流就够。
+    val pendingQuestionRows by remember(chatRepository) {
+        chatRepository.observePendingQuestions()
+    }.collectAsState(initial = emptyList())
+    val pendingCounts = remember(pendingQuestionRows) {
+        pendingQuestionCounts(
+            pendingQuestionRows.map { PendingQuestionTarget(it.sessionId, it.id) },
+        )
+    }
     val visibleSessions = remember(sessions, messageCounts) {
         sessions.filter {
             // [P1-draft-loss] A promoted draft deliberately has NO message:
@@ -559,6 +571,7 @@ fun ChatHistoryDrawer(
                             forkLineage = lineage,
                             onOpenForkParent = onOpenForkParent,
                             projectName = if (selectedProject == null) session.projectId?.let { projectNames[it] } else null,
+                            pendingQuestionCount = pendingCounts[session.id] ?: 0,
                         )
                     }
                     item { Spacer(modifier = Modifier.height(8.dp)) }
@@ -596,7 +609,11 @@ fun ChatHistoryDrawer(
                             // a long scrolled list it is the only thing telling
                             // the user how much is in a section they have not
                             // finished reading.
-                            DrawerSectionHeader(period, group.size)
+                            DrawerSectionHeader(
+                                period,
+                                group.size,
+                                groupPendingQuestionCount(group.map { it.id }, pendingCounts),
+                            )
                         }
                         items(group, key = { it.id }) { session ->
                             val lineage = remember(session.source) {
@@ -615,6 +632,7 @@ fun ChatHistoryDrawer(
                                 forkLineage = lineage,
                                 onOpenForkParent = onOpenForkParent,
                                 projectName = if (selectedProject == null) session.projectId?.let { projectNames[it] } else null,
+                                pendingQuestionCount = pendingCounts[session.id] ?: 0,
                             )
                         }
                     }
@@ -1049,7 +1067,7 @@ private fun deleteSessionAndCleanup(chatRepository: ChatRepository, id: String) 
 }
 
 @Composable
-private fun DrawerSectionHeader(period: DatePeriod, count: Int) {
+private fun DrawerSectionHeader(period: DatePeriod, count: Int, pendingQuestions: Int = 0) {
     val title = when (period) {
         DatePeriod.PINNED -> stringResource(R.string.sessionlist_section_pinned)
         DatePeriod.TODAY -> stringResource(R.string.sessionlist_section_today)
@@ -1113,6 +1131,36 @@ private fun DrawerSectionHeader(period: DatePeriod, count: Int) {
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
         )
+        // [feat/assistant-question-badges] 分组徽标：这一组里合计几题待答。
+        // 只给数字太干，前面挂个小问号圆点，让"3"不会被读成会话数。
+        if (pendingQuestions > 0) {
+            Spacer(modifier = Modifier.width(8.dp))
+            val groupBadgeLabel = stringResource(R.string.assistant_question_group_badge, pendingQuestions)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .background(
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(6.dp),
+                    )
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                    .semantics { contentDescription = groupBadgeLabel },
+            ) {
+                Icon(
+                    imageVector = Icons.Default.HelpOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(10.dp),
+                )
+                Spacer(modifier = Modifier.width(2.dp))
+                Text(
+                    text = pendingQuestions.toString(),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
     }
 }
 
@@ -1171,6 +1219,12 @@ private fun DrawerSessionRow(
      * 分别属于哪个项目"，一眼能看出来。null = 不属于任何项目。
      */
     projectName: String? = null,
+    /**
+     * [feat/assistant-question-badges] 这个会话里还有几题等你回答。
+     * 0 = 不画徽标。行左侧分类图标右上角挂一个小红点数字，比塞进标题行更省宽度，
+     * 也不会挤掉标题的 ellipsis。
+     */
+    pendingQuestionCount: Int = 0,
 ) {
     // [ui-contrast] isDark goes into the remember key so a cached style never
     // survives an in-app theme switch carrying the other palette's colours.
@@ -1251,6 +1305,31 @@ private fun DrawerSessionRow(
                         .background(style.color, CircleShape)
                         .align(Alignment.BottomEnd),
                 )
+            }
+            // [feat/assistant-question-badges] 待答徽标：数字挂在分类图标右上角。
+            // 只画数字不画图标，13dp 的高对比容器在 34dp 方块上还看得清；
+            // 超过 9 题显示 9+，不然一个三位数会把徽标撑成一条。
+            if (pendingQuestionCount > 0) {
+                val badgeLabel = stringResource(R.string.assistant_question_row_badge, pendingQuestionCount)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 1.dp, end = 1.dp)
+                        .heightIn(min = 13.dp)
+                        .widthIn(min = 13.dp)
+                        .background(MaterialTheme.colorScheme.error, CircleShape)
+                        .padding(horizontal = 3.dp, vertical = 1.dp)
+                        .semantics { contentDescription = badgeLabel },
+                ) {
+                    Text(
+                        text = if (pendingQuestionCount > 9) "9+" else pendingQuestionCount.toString(),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onError,
+                        maxLines = 1,
+                    )
+                }
             }
         }
 

@@ -2533,4 +2533,11 @@
     <string name="assistant_question_reply">回复</string>
     <string name="assistant_question_yes">是</string>
     <string name="assistant_question_no">否</string>
+    <!-- [feat/assistant-question-badges] 待答问题的跨对话提示 -->
+    <string name="assistant_question_jump_button">待回答 %1$d/%2$d</string>
+    <string name="assistant_question_jump_hint">跳到下一张待回答问题卡片</string>
+    <string name="assistant_question_other_chats">另外 %1$d 个对话有 %2$d 个问题等你回答</string>
+    <string name="assistant_question_other_chats_action">去看看</string>
+    <string name="assistant_question_row_badge">%1$d 待答</string>
+    <string name="assistant_question_group_badge">%1$d 待答</string>
 </resources>
