@@ -15047,9 +15047,27 @@ class ChatViewModel(
             AssistantQuestionNotifier.show(context, row.id, row.sessionId, row.title,
                 first.question, first.options, 0, steps.size, first.allowFreeText)
         }
+        // [T-subagent-ask-user] A CHILD's question also has to reach the tray:
+        // the inline card only exists in THIS chat, so a detached run parked on
+        // a question is invisible everywhere else. The durable row above is the
+        // answer path; this is only the "you have a question" signal.
+        if (!askingAgentLabel.isNullOrBlank()) {
+            runCatching {
+                com.openminis.app.notification.SubagentAskNotifier.notify(
+                    context = context,
+                    sessionId = row.sessionId,
+                    agentLabel = askingAgentLabel,
+                    question = first.question,
+                    questionId = row.id,
+                )
+            }
+        }
         val completed = assistantQuestionRepository.observeSession(row.sessionId).first { rows ->
             rows.firstOrNull { it.id == row.id }?.status != PendingQuestionEntity.STATUS_PENDING
         }.first { it.id == row.id }
+        runCatching {
+            com.openminis.app.notification.SubagentAskNotifier.clear(context, row.id)
+        }
         return ToolExecutionResult(completed.resultBody(), completed.status == PendingQuestionEntity.STATUS_ANSWERED)
     }
 
