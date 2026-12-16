@@ -15087,11 +15087,45 @@ class ChatViewModel(
                 )
             }
         }
-        val completed = assistantQuestionRepository.observeSession(row.sessionId).first { rows ->
-            rows.firstOrNull { it.id == row.id }?.status != PendingQuestionEntity.STATUS_PENDING
-        }.first { it.id == row.id }
+        // [T-ask-user-timeout] 持久化行不能把 turn 永久挂住。schema 里
+        // timeout_seconds 是明写的契约（30-1800，默认 300），旧的内存队列
+        // 用 withTimeoutOrNull 包着 deferred.await()；换成 Room 行之后这层
+        // 包装被丢了 —— 没人回答就冻死整轮。这里补回来，别他妈再丢。
+        val timeoutSeconds = args.optInt("timeout_seconds", 300).coerceIn(30, 1800)
+        val completed = try {
+            kotlinx.coroutines.withTimeoutOrNull(timeoutSeconds * 1000L) {
+                assistantQuestionRepository.observeSession(row.sessionId).first { rows ->
+                    rows.firstOrNull { it.id == row.id }?.status != PendingQuestionEntity.STATUS_PENDING
+                }.first { it.id == row.id }
+            }
+        } catch (cancelled: CancellationException) {
+            // 轮次在等答案时被取消：把行标成 cancelled，免得一张没人看得见的
+            // 卡片活得比问它的那一轮还久，然后把取消继续往上抛。
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                runCatching { assistantQuestionRepository.cancel(row.id) }
+            }
+            throw cancelled
+        }
         runCatching {
             com.openminis.app.notification.SubagentAskNotifier.clear(context, row.id)
+        }
+        if (completed == null) {
+            // 到点没人答。先 CAS 成 cancelled，再回读：万一是竞态里刚好答上了，
+            // 用真答案，别把用户刚点的回答扔掉。
+            val settled = withContext(Dispatchers.IO) {
+                assistantQuestionRepository.cancel(row.id)
+                assistantQuestionRepository.get(row.id)
+            }
+            runCatching { AssistantQuestionNotifier.dismiss(context, row.id) }
+            if (settled != null && settled.status == PendingQuestionEntity.STATUS_ANSWERED) {
+                return ToolExecutionResult(settled.resultBody(), true)
+            }
+            return ToolExecutionResult(
+                "No answer: the user did not respond within ${timeoutSeconds}s. " +
+                    "Do not ask again for the same thing — proceed with your best judgment " +
+                    "(state the assumption in your answer) or finish and ask in the reply.",
+                false,
+            )
         }
         return ToolExecutionResult(completed.resultBody(), completed.status == PendingQuestionEntity.STATUS_ANSWERED)
     }
