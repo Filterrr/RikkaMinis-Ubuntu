@@ -237,7 +237,6 @@ class AnthropicProvider(
                 val payload = l.removePrefix("data: ")
                 if (payload == "[DONE]") break
 
-                val eventReceivedAtNanos = System.nanoTime()
                 val event = try { JSONObject(payload) } catch (_: Exception) { continue }
                 android.util.Log.d("ToolChain[Provider]", "RAW SSE: $payload")
                 val eventType = event.safeOptString("type", "")
@@ -266,7 +265,7 @@ class AnthropicProvider(
                                 val text = delta.safeOptString("text", "")
                                 if (text.isNotEmpty()) {
                                     contentChars += text.length
-                                    send(LLMStreamChunk.Text(text, eventReceivedAtNanos))
+                                    send(LLMStreamChunk.Text(text))
                                 }
                             }
                             "thinking_delta" -> {

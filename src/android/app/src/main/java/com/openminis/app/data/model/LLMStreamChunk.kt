@@ -1,24 +1,11 @@
 package com.openminis.app.data.model
 
-import com.openminis.app.data.usage.TextGenerationSample
 import org.json.JSONObject
 
 sealed class LLMStreamChunk {
     data object Started : LLMStreamChunk()
-    data class Text(
-        val text: String,
-        /** Producer-side monotonic stamp. Null on legacy/one-shot/replayed text. */
-        val receivedAtNanos: Long? = null,
-        /** Exact number of tokens IN THIS CHUNK, only if supplied upstream.
-         *  Null means the provider gave none; the timer then falls back to a
-         *  character-share estimate instead of guessing a tokenizer. */
-        val tokenCount: Int? = null,
-    ) : LLMStreamChunk()
+    data class Text(val text: String) : LLMStreamChunk()
     data class Usage(val usage: LLMUsage) : LLMStreamChunk()
-    /** Worker-measured text throughput; null means this response was not measurable. */
-    data class GenerationTiming(val sample: TextGenerationSample?) : LLMStreamChunk()
-    /** Raw multimodal output may be discarded by rendering; timing must still reject it. */
-    data object NonTextOutput : LLMStreamChunk()
     data class Finished(
         val stopReason: String?,
         /** True when the model response ended without a server-emitted

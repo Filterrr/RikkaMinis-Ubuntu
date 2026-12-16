@@ -379,8 +379,7 @@
     <string name="token_usage_section_tokens">Tokens (Session Total)</string>
     <string name="token_usage_input_with_cache">Input (incl. cache)</string>
     <string name="token_usage_output">Output</string>
-    <string name="token_usage_output_speed">Text generation speed (observed)</string>
-    <string name="token_usage_output_speed_note">Client-observed: text tokens produced between the first and last streamed chunk, divided by that interval, over %1$d measurable response(s). ≈ marks responses where the upstream gave no per-chunk token counts and the split was apportioned by characters. Excludes TTFT, thinking, tools and media; — means not measurable. Never server-side decode speed.</string>
+    <string name="token_usage_output_speed">Output Speed</string>
     <string name="token_usage_section_cache">Cache (Session Total)</string>
     <string name="token_usage_cache_read">Cache Read</string>
     <string name="token_usage_cache_write">Cache Write</string>

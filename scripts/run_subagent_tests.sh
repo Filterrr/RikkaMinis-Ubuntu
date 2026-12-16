@@ -79,10 +79,6 @@ for f in \
   data/model/AgentToolDefinition.kt \
   data/model/ThinkingLevel.kt \
   data/model/LLMUsage.kt \
-  data/model/LLMStreamChunk.kt \
-  data/usage/TextGenerationTiming.kt \
-  data/model/LLMError.kt \
-  sandbox/offload/ChatStreamJsonl.kt \
   data/model/LLMMessage.kt \
   data/model/AgentContentPart.kt \
   provider/RequestSanitizers.kt \
