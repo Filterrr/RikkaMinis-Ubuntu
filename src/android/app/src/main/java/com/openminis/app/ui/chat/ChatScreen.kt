@@ -37,6 +37,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -578,6 +579,20 @@ fun ChatScreen(
     val assistantQuestions by viewModel.assistantQuestions.collectAsState()
     val pendingAssistantQuestions = remember(assistantQuestions) {
         assistantQuestions.filter { it.status == "pending" }
+    }
+    // [feat/assistant-question-badges] 全库待答：会话行徽标 / 分组徽标 / 跨对话横幅。
+    // 只算一次 map，抽屉和横幅共用；原始列表在 VM 里已经是 pending-only。
+    val allPendingQuestions by viewModel.allPendingQuestions.collectAsState()
+    val pendingCountsBySession = remember(allPendingQuestions) {
+        pendingQuestionCounts(
+            allPendingQuestions.map { PendingQuestionTarget(it.sessionId, it.id) },
+        )
+    }
+    // 「待回答问题」按钮的循环游标：-1 = 还没跳过，第一次落在第 1 张。
+    // 只按 sessionId 记住 —— 答掉一题后列表变短不该把游标重置回 1，
+    // 否则用户点第 3 张、答完、再点又回到第 1 张，来回兜圈。
+    var pendingQuestionCursor by remember(sessionId) {
+        androidx.compose.runtime.mutableStateOf(-1)
     }
     val hasOlderMessages by viewModel.hasOlderMessages.collectAsState()
     val isStreaming by viewModel.isStreaming.collectAsState()
@@ -3112,6 +3127,25 @@ fun ChatScreen(
                 }
             }
 
+            // [feat/assistant-question-badges] 跨对话待答横幅。放在消息区上方而不是
+            // 叠在列表里：它要一直可见，滚到历史深处也得提醒"别处还在等你"，
+            // 但又不能盖住正文。
+            val otherPendingSessions = remember(pendingCountsBySession, sessionId) {
+                otherSessionPendingCount(pendingCountsBySession, sessionId)
+            }
+            val otherPendingTotal = remember(pendingCountsBySession, sessionId) {
+                otherSessionPendingTotal(pendingCountsBySession, sessionId)
+            }
+            PendingQuestionsBanner(
+                sessionCount = otherPendingSessions,
+                questionTotal = otherPendingTotal,
+                onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    historyDrawerScope.launch { historyDrawerState.open() }
+                },
+            )
+
             // Messages + scroll-to-bottom button
             Box(modifier = Modifier.weight(1f)) {
                 // [porcelain-ui] 海鸥水印垫在消息列表底下：日间 4% / 夜间 4.8%
@@ -4769,6 +4803,64 @@ fun ChatScreen(
                             imageVector = Icons.Default.KeyboardArrowDown,
                             contentDescription = "Scroll to bottom",
                             modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+
+                // [feat/assistant-question-badges] 「待回答问题」跳转按钮。
+                //
+                // 问题卡片钉在转录尾部（… 消息 → resume 横幅 → 问题卡片 ×N → 底部哨兵），
+                // 一屏长会话里用户根本滚不到那儿。这个按钮一次跳一张，到尾回卷，
+                // 按钮上直接写"第几张/共几张"，不用猜点了几下。
+                //
+                // 下标从尾巴倒数（见 pendingQuestionItemIndex）：头部"加载更早"、
+                // resume 横幅、工具折叠怎么变都不影响尾部偏移，比数 flatItems 稳。
+                if (pendingAssistantQuestions.isNotEmpty()) {
+                    val questionBaseBottom = if (lastToolBlocks.isNotEmpty()) 80.dp else 8.dp
+                    // 下-FAB 也在同一角落；问题按钮永远排在最上面一格，两者不打架。
+                    val questionStack = questionBaseBottom +
+                        (if (!followState.isFollowing && contentOverflows.value && messages.isNotEmpty()) 46.dp else 0.dp) +
+                        (if (messages.isNotEmpty() && isFarFromTop.value && isFarFromBottom.value) 46.dp else 0.dp)
+                    androidx.compose.material3.ExtendedFloatingActionButton(
+                        onClick = {
+                            val next = nextPendingQuestionIndex(pendingQuestionCursor, pendingAssistantQuestions.size)
+                            val idx = pendingQuestionItemIndex(
+                                totalItems = listState.layoutInfo.totalItemsCount,
+                                pendingCount = pendingAssistantQuestions.size,
+                                questionIndex = next,
+                            )
+                            if (idx == null) {
+                                // 列表还没量出来：先退到底部，卡片就在那儿，别瞎滚。
+                                coroutineScope.launch {
+                                    safeBottomScrollIndex(listState.layoutInfo.totalItemsCount)
+                                        ?.let { tracedScrollToItem("PENDING-Q-NO-INDEX", it, 0) }
+                                }
+                            } else {
+                                pendingQuestionCursor = next
+                                coroutineScope.launch { tracedScrollToItem("PENDING-Q", idx, 0) }
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 12.dp, bottom = questionStack + 46.dp)
+                            .shadow(4.dp, CircleShape),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.HelpOutline,
+                            contentDescription = stringResource(R.string.assistant_question_jump_hint),
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.assistant_question_jump_button,
+                                pendingQuestionCursor.coerceIn(0, pendingAssistantQuestions.size - 1) + 1,
+                                pendingAssistantQuestions.size,
+                            ),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
                         )
                     }
                 }

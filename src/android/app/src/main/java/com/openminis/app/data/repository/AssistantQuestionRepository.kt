@@ -18,6 +18,12 @@ class AssistantQuestionRepository internal constructor(private val database: App
 
     fun observeSession(sessionId: String): Flow<List<PendingQuestionEntity>> = dao.observeSession(sessionId)
 
+    /**
+     * [feat/assistant-question-badges] 全库待答流（跨会话）。抽屉横幅、会话行
+     * 徽标、分组徽标都从这一条订阅派生，别各自去轮询。
+     */
+    fun observeAllPending(): Flow<List<PendingQuestionEntity>> = dao.observeAllPending()
+
     suspend fun create(sessionId: String, toolUseId: String, title: String, steps: List<AskUserStep>): PendingQuestionEntity {
         require(sessionId.isNotBlank() && toolUseId.isNotBlank() && title.isNotBlank())
         require(steps.isNotEmpty()) { "At least one question step is required" }

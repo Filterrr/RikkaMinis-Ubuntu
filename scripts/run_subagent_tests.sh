@@ -155,6 +155,7 @@ for f in \
   ui/chat/StopScope.kt \
   ui/chat/DrawerSessionFilter.kt \
   ui/chat/DrawerProjectFilter.kt \
+  ui/chat/PendingQuestionNavigation.kt \
   tools/SubagentModelChoice.kt \
   backup/BackupFormat.kt \
   backup/RestoreReview.kt \
@@ -240,6 +241,8 @@ else
     "$TEST_ROOT/com/openminis/app/tools/ToolOutputRedactionWiringTest.kt" \
     "$TEST_ROOT/com/openminis/app/tools/AssistantQuestionSchemaTest.kt" \
     "$TEST_ROOT/com/openminis/app/ui/chat/AssistantQuestionUiContractTest.kt" \
+    "$TEST_ROOT/com/openminis/app/ui/chat/PendingQuestionNavigationTest.kt" \
+    "$TEST_ROOT/com/openminis/app/ui/chat/PendingQuestionBadgesContractTest.kt" \
     ; do
     if [ -f "$extra" ]; then TESTS="$TESTS $extra"; fi
   done

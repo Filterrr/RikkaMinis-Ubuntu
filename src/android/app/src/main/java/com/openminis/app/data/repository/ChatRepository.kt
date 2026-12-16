@@ -81,6 +81,16 @@ class ChatRepository(
     fun observeMessageCountsPerSession(): Flow<Map<String, Int>> =
         dao.messageCountsPerSession()
 
+    /**
+     * [feat/assistant-question-badges] 全库待答问题流。
+     *
+     * 抽屉/横幅/徽标都从这里派生：一条查询盯一张表，Room 在 pending_questions
+     * 变动时自动重发。database 为 null 的老单测构造返回空流 —— 没库就没问题，
+     * 不是错误。
+     */
+    fun observePendingQuestions(): Flow<List<com.openminis.app.data.db.PendingQuestionEntity>> =
+        database?.pendingQuestionDao()?.observeAllPending() ?: kotlinx.coroutines.flow.emptyFlow()
+
     suspend fun createSession(
         modelId: String,
         title: String? = null,

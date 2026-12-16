@@ -879,6 +879,27 @@ class ChatViewModel(
     }
     private val _assistantQuestions = MutableStateFlow<List<PendingQuestionEntity>>(emptyList())
     val assistantQuestions: StateFlow<List<PendingQuestionEntity>> = _assistantQuestions.asStateFlow()
+
+    /**
+     * [feat/assistant-question-badges] 全库待答问题（跨会话）。
+     *
+     * 抽屉的会话行徽标 / 分组徽标 / 「其他对话有问题」横幅都从这一条流派生。
+     * 不复用 [assistantQuestions]：那个只盯当前会话，草稿会话根本没有 sessionId，
+     * 而横幅必须在任何屏幕状态下都能报出"别处还等着你"。
+     */
+    private val _allPendingQuestions = MutableStateFlow<List<PendingQuestionEntity>>(emptyList())
+    val allPendingQuestions: StateFlow<List<PendingQuestionEntity>> = _allPendingQuestions.asStateFlow()
+    private var allPendingObservation: Job? = null
+
+    private fun observeAllPendingQuestions() {
+        if (allPendingObservation?.isActive == true) return
+        allPendingObservation = viewModelScope.launch {
+            assistantQuestionRepository.observeAllPending().collect { rows ->
+                _allPendingQuestions.value = rows
+            }
+        }
+    }
+
     private var assistantQuestionObservation: Job? = null
     private var assistantQuestionSessionId: String? = null
 
@@ -4561,6 +4582,10 @@ class ChatViewModel(
 
     init {
         loadSession()
+        // [feat/assistant-question-badges] 全库待答订阅一开机就挂上：抽屉横幅
+        // 和会话徽标不依赖"用户先点进那个会话"，所以不能等 observeAssistantQuestions
+        // 的按会话订阅来喂。
+        observeAllPendingQuestions()
         // [composer-draft-v1] Restore the persisted unsent text of a resumed
         // draft session (__new__<id>) after a cold start. Non-draft sessions
         // keep the in-memory behavior (their VM survives in the store while

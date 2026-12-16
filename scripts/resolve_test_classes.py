@@ -59,6 +59,9 @@ def _read(path):
 EXTRA_TEST_NAMES = {
     "AssistantQuestionSchemaTest",
     "AssistantQuestionUiContractTest",
+    # [feat/assistant-question-badges] 待答跳转/徽标的纯逻辑 + 接线守卫。
+    "PendingQuestionNavigationTest",
+    "PendingQuestionBadgesContractTest",
     # Offline tool policy and boot/reset wiring must run locally too.
     "BundledDownloadToolsTest",
     "ToolOutputRedactionTest",

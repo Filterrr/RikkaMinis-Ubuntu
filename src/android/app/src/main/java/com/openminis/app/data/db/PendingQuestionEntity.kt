@@ -104,6 +104,16 @@ interface PendingQuestionDao {
     @Query("SELECT * FROM pending_questions WHERE status = 'pending' ORDER BY created_at")
     suspend fun allPending(): List<PendingQuestionEntity>
 
+    /**
+     * [feat/assistant-question-badges] 全库待答观察流。
+     *
+     * 抽屉横幅和会话行徽标要的就是它：一条 SQL、一张索引（session_id+status）
+     * 就够，不用给每个会话各开一个 Flow。Room 在 pending_questions 表变动时
+     * 自动重发，答完一题标记变 answered 立刻从结果里消失。
+     */
+    @Query("SELECT * FROM pending_questions WHERE status = 'pending' ORDER BY created_at")
+    fun observeAllPending(): Flow<List<PendingQuestionEntity>>
+
     /** Single-statement compare-and-set: stale taps and duplicate delivery lose. */
     @Query("UPDATE pending_questions SET current_step = :nextStep, answers_json = :answersJson, status = :status, updated_at = :now WHERE id = :id AND status = 'pending' AND current_step = :expectedStep")
     suspend fun compareAndSetAnswer(id: String, expectedStep: Int, nextStep: Int, answersJson: String, status: String, now: Long = System.currentTimeMillis()): Int
