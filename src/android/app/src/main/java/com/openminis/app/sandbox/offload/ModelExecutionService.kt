@@ -1,5 +1,7 @@
 package com.openminis.app.sandbox.offload
 
+import com.openminis.app.data.usage.measureTextGeneration
+
 import android.app.Service
 import android.content.Intent
 import android.os.IBinder
@@ -1414,6 +1416,8 @@ class ModelExecutionService : Service() {
                             temperature = temperature,
                             tools = tools,
                             thinkingLevel = thinkingLevel,
+                        ).measureTextGeneration(
+                            thinkingRequested = thinkingLevel != com.openminis.app.data.model.ThinkingLevel.OFF,
                         ).collect { chunk ->
                             if (cancelFile.exists()) throw ModelExecutionCancelledException()
                             if (!httpMarked) {

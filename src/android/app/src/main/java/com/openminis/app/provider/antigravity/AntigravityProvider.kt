@@ -394,6 +394,7 @@ class AntigravityProvider(
                 val payload = l.removePrefix("data: ").trim()
                 if (payload.isEmpty() || payload == "[]") continue
 
+                val eventReceivedAtNanos = System.nanoTime()
                 val json = try { JSONObject(payload) } catch (_: Exception) { continue }
 
                 // SSE chunks carry {"response": {...gemini-shaped...}} — unwrap
@@ -405,6 +406,9 @@ class AntigravityProvider(
                     started = true
                 }
 
+                if (com.openminis.app.data.usage.containsNonTextModelOutput(chunk)) {
+                    send(LLMStreamChunk.NonTextOutput)
+                }
                 val (text, thinking) = extractTextAndThinking(chunk)
                 if (thinking.isNotEmpty()) {
                     contentChars += thinking.length
@@ -412,7 +416,14 @@ class AntigravityProvider(
                 }
                 if (text.isNotEmpty()) {
                     contentChars += text.length
-                    send(LLMStreamChunk.Text(text))
+                    send(LLMStreamChunk.Text(
+                        text, eventReceivedAtNanos,
+                        chunk.optJSONObject("usageMetadata")?.let { meta ->
+                            // First text chunk requires its actual cumulative candidate count.
+                            if (meta.has("candidatesTokenCount") && !meta.isNull("candidatesTokenCount"))
+                                meta.optInt("candidatesTokenCount").takeIf { it > 0 } else null
+                        },
+                    ))
                 }
 
                 val functionCalls = extractFunctionCalls(chunk)
@@ -805,6 +816,7 @@ class AntigravityProvider(
             cacheCreationInputTokens = null,
             cacheReadInputTokens = cacheRead,
             latestContextTokens = totalInput,
+            outputTokensExcludeReasoning = true,
         )
     }
 
