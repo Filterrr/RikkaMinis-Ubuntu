@@ -419,7 +419,10 @@ object ConfigBackup {
                 // the receiving device's same-day entries. Manual full backups
                 // keep carrying every file (memoryFileNames == null).
                 if (memoryFileNames != null && info.name !in memoryFileNames) continue
-                val content = runCatching { memoryRepo.readFile(info.name) }.getOrNull() ?: continue
+                // [PAR-261116-02] Raw read: readFile() strips SOUL.md's user
+                // profile lines for the editor, and a backup must carry the
+                // file byte-for-byte.
+                val content = runCatching { memoryRepo.readFileRaw(info.name) }.getOrNull() ?: continue
                 memoryFiles.put(JSONObject().apply {
                     put("name", info.name)
                     put("content", content)
@@ -1071,7 +1074,10 @@ object ConfigBackup {
                 }
                 val content = m.optString("content", "")
                 try {
-                    memoryRepo.saveFile(name, content)
+                    // [PAR-261116-02] Raw write: saveFile() merges THIS device's
+                    // profile lines into SOUL.md, which would silently replace
+                    // the profile the backup carried.
+                    memoryRepo.saveFileRaw(name, content)
                     memoryFilesImported++
                 } catch (t: Throwable) {
                     skipped.add("memory file \"$name\": ${t.message ?: "write failed"}")

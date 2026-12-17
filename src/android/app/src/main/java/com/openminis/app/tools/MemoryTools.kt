@@ -109,8 +109,16 @@ object MemoryTools {
             val content = obj.optString("content", "")
             val toolTitle = obj.optString("tool_title", "memory_write")
 
+            // [FIX-261125-37] A trim notice the model copied into `content`
+            // would be saved in the daily memory. The dispatch gate refuses it
+            // first; this is the handler's own check, so no other caller can
+            // route around it.
+            val placeholder = com.openminis.app.data.ContextOffload
+                .placeholderRefusal("memory_write", "content", content, "the daily memory")
             if (content.isBlank()) {
                 ToolResult("Error: Missing required 'content' parameter", false, toolTitle)
+            } else if (placeholder != null) {
+                ToolResult(placeholder, false, toolTitle)
             } else {
                 val result = repository.writeMemory(content)
                 val success = result.startsWith("Memory saved")

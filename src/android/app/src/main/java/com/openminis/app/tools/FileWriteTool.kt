@@ -37,6 +37,14 @@ object FileWriteTool {
                 return ToolExecutionResult("Error: 'path' is required", false, toolTitle = toolTitle)
             }
 
+            // [FIX-261125-37] Handler-side guard behind the dispatch gate: a
+            // trimmed-argument notice the model copied into `content` must not
+            // overwrite the file it describes.
+            com.openminis.app.data.ContextOffload
+                .placeholderRefusal("file_write", "content", content, "the file at $path")?.let {
+                    return ToolExecutionResult(it, false, toolTitle = toolTitle)
+                }
+
             FileTransactions.requireAbsolute(path)
 
             // T219: read-only mount guard. Reject before opening so we don't
