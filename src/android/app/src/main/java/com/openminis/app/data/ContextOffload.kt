@@ -2,6 +2,7 @@ package com.openminis.app.data
 
 import android.content.Context
 import com.openminis.app.logging.AppLogger
+import org.json.JSONObject
 import java.io.File
 
 /**
@@ -29,6 +30,37 @@ object ContextOffload {
     /** Sentinel prefix on stub strings — the agent loop checks this to skip
      *  re-offloading parts that have already been processed. Mirrors iOS. */
     const val OFFLOADED_PREFIX = "[CONTEXT OFFLOADED]"
+
+    /**
+     * [T-offload-stub-system-reminder] (GH#374) Tag carried by the current
+     * stub format. The pruned-argument notice is wrapped in a
+     * `＜system-reminder＞` envelope so the model reads it as a meta-instruction
+     * about a REMOVED argument instead of as content it may copy into its next
+     * call. The legacy plain-text form read like content ("Content (~N
+     * tokens…) saved to: …"), which is exactly why a model re-issuing its own
+     * earlier `file_write` pasted the placeholder back in. Mirrors iOS
+     * `offloadedStubNoticeTag`.
+     */
+    const val SYSTEM_NOTICE_TAG = "[Minis System Notice]"
+
+    /**
+     * Envelope opener for the current stub format. Kept separate from
+     * [SYSTEM_NOTICE_TAG] so detection can require BOTH — a bare
+     * `＜system-reminder＞` is legitimately emitted by other subsystems (the
+     * bashism reminder, the privacy-mode redaction note), and must not be
+     * mistaken for an offload stub. Mirrors iOS `offloadedStubEnvelope`.
+     */
+    const val SYSTEM_REMINDER_OPEN = "＜system-reminder＞"
+
+    /**
+     * [FIX-261125-37 step A] (iOS `trimmedArgumentValue`) What a trimmed or
+     * offloaded ARGUMENT's value becomes in the history the model sees: a
+     * short neutral token, the key kept. Rikka has no trim ladder of its own
+     * yet, but sessions synced from iOS / a peer build carry it, and a call
+     * that re-uses it writes "[omitted]" over a real file. Refused by
+     * [placeholderArgumentKey] on the whole-value match only.
+     */
+    const val TRIMMED_ARGUMENT_VALUE = "[omitted]"
 
     /**
      * Host-side persistent dir for [sessionId]'s tool offloads. Lazily
@@ -144,8 +176,7 @@ object ContextOffload {
      * offloaded stub still conveys structure, line count, and exit/tail
      * status without blowing up context.
      */
-    fun buildPreview(
-        content: String,
+    fun buildPreview(        content: String,
         headLines: Int = 8,
         tailLines: Int = 8,
         maxChars: Int = 800,
@@ -162,6 +193,106 @@ object ContextOffload {
             "$head\n... ($omitted lines omitted, total $totalLines lines) ...\n$tail"
         }
         return if (raw.length <= maxChars) raw else raw.take(maxChars) + "\n... (preview truncated)"
+    }
+
+    /**
+     * [T-offload-placeholder-write-guard] (GH#374) True when [value] is an
+     * offload placeholder rather than real content.
+     *
+     * The offload pass rewrites a historical `file_write`'s `content` argument
+     * to [stub] to reclaim its tokens, and that rewritten call is what the
+     * model sees from then on. A call re-issued from it — a retry, a resumed
+     * pending call, the model copying its own earlier call — therefore carries
+     * this ~130-character reference where the file body used to be, and the
+     * write tools cannot tell the difference: the arguments are complete and
+     * well-formed, so the placeholder lands on disk over the user's real file
+     * and is reported as a success whose byte count matches the placeholder.
+     *
+     * Leading whitespace is trimmed so a payload a provider prefixed with a
+     * newline is still caught, and the test is a PREFIX so genuine content that
+     * merely mentions the marker mid-body still writes.
+     */
+    fun isOffloadPlaceholder(value: String): Boolean {
+        val trimmed = value.trimStart()
+        // Current format: the ＜system-reminder＞ envelope AND the notice tag.
+        if (trimmed.startsWith(SYSTEM_REMINDER_OPEN) && trimmed.contains(SYSTEM_NOTICE_TAG)) {
+            return true
+        }
+        // Legacy format. NOT transitional: it is still present in every session
+        // persisted before this change, and in history synced from a peer on an
+        // older build, so these keep arriving for as long as such histories do.
+        return trimmed.startsWith(OFFLOADED_PREFIX)
+    }
+
+    /**
+     * [FIX-261125-37] (iOS `offloadPlaceholderArgumentKey`) The top-level
+     * string argument of a tool call that is an offload / trim placeholder,
+     * or null. Any tool, any key.
+     *
+     * The model writes these placeholders itself. Unguarded, shell_execute
+     * ran the notice, memory_write saved it into the daily memory, and
+     * subagent_task / user_ask passed it on.
+     *
+     * file_edit `old_string` stays allowed: as a search string a placeholder
+     * just does not match, and the edit tool already says so. Keys are visited
+     * sorted, so the reported key is stable.
+     */
+    fun placeholderArgumentKey(toolName: String, args: JSONObject): String? {
+        for (key in args.keys().asSequence().sorted()) {
+            if (toolName == "file_edit" && key == "old_string") continue
+            val value = args.opt(key) as? String ?: continue
+            // [FIX-261125-37 step A] A copy of the neutral value that now stands
+            // in for trimmed arguments is not real content either (whole value only).
+            if (isOffloadPlaceholder(value) || value.trim() == TRIMMED_ARGUMENT_VALUE) return key
+        }
+        return null
+    }
+
+    /**
+     * [FIX-261125-37] The dispatch gate in front of every tool: the model-facing
+     * error when [argsJson] carries a placeholder argument (logged as
+     * `[ToolRepair] REFUSED offload-placeholder ...`), else null. Arguments
+     * that do not parse are left to the tool's own validation.
+     */
+    fun placeholderGate(toolName: String, toolId: String, argsJson: String): String? {
+        val args = runCatching { JSONObject(argsJson) }.getOrNull() ?: return null
+        val key = placeholderArgumentKey(toolName, args) ?: return null
+        val path = args.optString("path").ifEmpty { args.optString("file_path") }
+        AppLogger.warning(
+            "ToolPreflight",
+            "[ToolRepair] REFUSED offload-placeholder tool=$toolName id=$toolId field=$key path=$path",
+        )
+        return placeholderArgumentError(toolName, key, if (path.isEmpty()) "" else "the file at $path")
+    }
+
+    /**
+     * [FIX-261125-37] What the model is told when a call is refused for a
+     * placeholder argument; same wording as iOS `offloadPlaceholderArgumentError`.
+     * It names the cause (a copy of the notice the model itself wrote), never
+     * quotes the notice, and asks for the full argument — no pointer to a file
+     * to read: a shortened-argument notice names none, and the sizes and paths
+     * in a copied notice are invented.
+     */
+    fun placeholderArgumentError(toolName: String, key: String, target: String): String =
+        "Error: This $toolName call was NOT executed. Its `$key` argument is not real content: " +
+            "it is a copy of the context-trim notice that stands in for long arguments of earlier " +
+            "calls in this conversation. You wrote it in this call yourself; it holds none of the text " +
+            "it describes, and its sizes and paths are not real. Nothing was run, written or " +
+            "sent${if (target.isEmpty()) "" else "; $target is unchanged"}.\n\n" +
+            "Issue the call again with the complete `$key` written out in full."
+
+    /**
+     * [FIX-261125-37] A handler's own check behind the dispatch gate (file_write,
+     * file_edit, memory_write, shell_execute), so no other caller can route
+     * around it: the error for [value] when it is a placeholder, else null.
+     */
+    fun placeholderRefusal(tool: String, field: String, value: String, target: String): String? {
+        if (!isOffloadPlaceholder(value)) return null
+        AppLogger.warning(
+            "ToolRepair",
+            "[ToolRepair] REFUSED offload-placeholder tool=$tool field=$field site=handler target=$target",
+        )
+        return placeholderArgumentError(tool, field, target)
     }
 
     private const val TAG = "ContextOffload"

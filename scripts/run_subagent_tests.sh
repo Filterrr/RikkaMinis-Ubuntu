@@ -156,6 +156,11 @@ for f in \
   ui/chat/DrawerSessionFilter.kt \
   ui/chat/DrawerProjectFilter.kt \
   ui/chat/PendingQuestionNavigation.kt \
+  agent/SoulRawEdit.kt \
+  workspace/MemoryRollupEngine.kt \
+  tools/FileTransactions.kt \
+  tools/MemoryTools.kt \
+  data/repository/MemoryRepository.kt \
   tools/SubagentModelChoice.kt \
   backup/BackupFormat.kt \
   backup/RestoreReview.kt \
@@ -244,6 +249,7 @@ else
     "$TEST_ROOT/com/openminis/app/ui/chat/PendingQuestionNavigationTest.kt" \
     "$TEST_ROOT/com/openminis/app/ui/chat/PendingQuestionBadgesContractTest.kt" \
     "$TEST_ROOT/com/openminis/app/ui/chat/AssistantQuestionTimeoutTest.kt" \
+    "$TEST_ROOT/com/openminis/app/tools/MemoryUpstreamGuardTest.kt" \
     ; do
     if [ -f "$extra" ]; then TESTS="$TESTS $extra"; fi
   done
@@ -257,6 +263,7 @@ fi
 ANDROIDISH=""
 for f in \
   data/EnvVarRedactor.kt \
+  data/ContextOffload.kt \
   data/EnvVarPrivacyStore.kt \
   tools/SubagentJournalRedaction.kt \
   tools/SubagentJournalIndex.kt \

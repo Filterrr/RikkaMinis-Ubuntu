@@ -11450,6 +11450,16 @@ class ChatViewModel(
         // bridge, which is now where checkPermission runs.
         val toolTitle = try { JSONObject(argsJson).optString("tool_title", name) } catch (_: Exception) { name }
 
+        // [FIX-261125-37] (iOS 6408bfb0d) Every tool, every top-level string
+        // argument (file_edit `old_string` aside): a context-trim notice the
+        // model copied into a NEW call is refused before anything runs. The
+        // model writes these itself in long sessions (INV-261125-OFFLOADARG);
+        // run, they became a shell command, a daily-memory entry, a sub agent
+        // task or a question to the user.
+        com.openminis.app.data.ContextOffload.placeholderGate(name, toolId, argsJson)?.let {
+            return ToolExecutionResult(it, false, toolTitle = toolTitle)
+        }
+
         // [feat/main-agent-plan-mode] SECOND gate. The schema filter in
         // agentTools hides write tools, but a model can still emit a name from
         // its prior context, a cached tool list or a provider quirk — the
@@ -12042,6 +12052,13 @@ class ChatViewModel(
 
                 if (command.isBlank()) {
                     return ToolExecutionResult("Error: 'command' is required", false, toolTitle = toolTitle)
+                }
+                // [FIX-261125-37] The handler's own check behind the dispatch
+                // gate: a trim notice the model copied into `command` would go
+                // to the shell (`syntax error`, which reads like a quoting
+                // slip).
+                ContextOffload.placeholderRefusal("shell_execute", "command", command, "")?.let {
+                    return ToolExecutionResult(it, false, toolTitle = toolTitle)
                 }
 
             // [T-android-overlay-finalize item 1] Removed the
@@ -13094,6 +13111,18 @@ class ChatViewModel(
         val integrationFragment = buildIntegrationStatus()
         val globalMemoryFragment = if (memoryOn) memoryRepository?.loadGlobalMemoryFragment() else null
         val dailyMemoryFragment = if (memoryOn) memoryRepository?.loadRecentDailyMemoryFragment() else null
+        // [XSessionDiag] Hypothesis 3: ties the memory-injection sizes to a
+        // SESSION id. MemoryRepository itself has no session context, so its
+        // own `memory/daily-inject` line (which names the source files) cannot
+        // say who received them — this line is the join key between the two.
+        // Emitted once per system-prompt build, not per request iteration.
+        com.openminis.app.logging.AppLogger.info(
+            "XSessionDiag",
+            "[XSessionDiag] prompt/memory: session=${activeSessionId.take(8)} " +
+                "memoryEnabled=$memoryOn " +
+                "globalChars=${globalMemoryFragment?.length ?: 0} " +
+                "dailyChars=${dailyMemoryFragment?.length ?: 0}",
+        )
         val rollupSizeHint = if (memoryOn) memoryRepository?.dailyLogSizeSummary() else null
         val rollupBytes = if (memoryOn) memoryRepository?.largestDailyLogBytes() ?: 0L else 0L
         val rollupFragment = if (memoryOn) memoryRepository?.loadRollupFragment() else null

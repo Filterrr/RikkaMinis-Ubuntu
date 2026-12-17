@@ -41,6 +41,15 @@ object FileEditTool {
                 return ToolExecutionResult("Error: 'old_string' is required and cannot be empty", false, toolTitle = toolTitle)
             }
 
+            // [FIX-261125-37] Handler-side guard behind the dispatch gate: a
+            // trimmed-argument notice in `new_string` must not be written into
+            // the file. `old_string` stays allowed — as a search string a
+            // placeholder just does not match.
+            com.openminis.app.data.ContextOffload
+                .placeholderRefusal("file_edit", "new_string", newString, "the file at $path")?.let {
+                    return ToolExecutionResult(it, false, toolTitle = toolTitle)
+                }
+
             FileTransactions.requireAbsolute(path)
 
             // T219: read-only mount guard — see FileWriteTool for rationale.
