@@ -64,6 +64,8 @@ EXTRA_TEST_NAMES = {
     "PendingQuestionBadgesContractTest",
     # [fix/memory-upstream-guards] 上游三件记忆防护 + XSessionDiag 的回归。
     "MemoryUpstreamGuardTest",
+    # Memory/SOUL parser regression tests share the same pure JVM harness.
+    "SoulStoreTest",
     # [T-ask-user-timeout] 持久化行把 withTimeoutOrNull 丢了那次回归的守卫。
     "AssistantQuestionTimeoutTest",
     # Offline tool policy and boot/reset wiring must run locally too.

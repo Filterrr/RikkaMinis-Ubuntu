@@ -128,6 +128,30 @@ class SoulStoreTest {
     }
 
     @Test
+    fun `structured save keeps profile frontmatter lines`() {
+        val source = """---
+name: "Mia"
+style: "warm"
+lang: "auto"
+user_name: "阿明"
+user_name_at: 1794650000123
+user_call: "明哥"
+user_call_at: 1794650000456
+user_icon: "icon.png"
+user_icon_at: 1794650000789
+---
+
+old body
+""".trimIndent()
+        val parsed = SoulMDParser.parse(source)
+        val saved = SoulMDParser.serialize(parsed.copy(body = "new body"))
+        assertTrue(saved.contains("user_name: \"阿明\""))
+        assertTrue(saved.contains("user_call: \"明哥\""))
+        assertTrue(saved.contains("user_icon: \"icon.png\""))
+        assertTrue(saved.contains("new body"))
+    }
+
+    @Test
     fun `serialize does not write emoji line`() {
         val file = SoulFile(SoulMetadata("Alice", "🔥", "x", "auto"), "body")
         val text = SoulMDParser.serialize(file)

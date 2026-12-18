@@ -31,6 +31,16 @@ class MemoryRepository(private val memoryDir: File) {
         // memory_rollup tool (see MemoryRollupEngine.ROLLUP_FILE).
         private const val ROLLUP_FILE =
             com.openminis.app.workspace.MemoryRollupEngine.ROLLUP_FILE
+        // Only date-named files are daily logs. SOUL.md is configuration and
+        // MEMORY-ROLLUP.md is a generated index; neither belongs in rollup
+        // sizing or memory_get's daily scope.
+        private val DAILY_LOG_NAME = Regex("""\d{4}-\d{2}-\d{2}\.md""")
+        private val ENTRY_MARKER = Regex(
+            """<!-- (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) -->(?:\r\n|\n|\r|\z)""",
+        )
+        private val ENTRY_MARKER_LINE = Regex(
+            """^\s*<!-- (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) -->\s*$""",
+        )
         private const val MAX_INJECT_LINES = 200
         // [fix/send-prompt-bloat] Byte ceiling on the MEMORY-ROLLUP.md system-
         // prompt injection. The rollup grows monotonically with every
@@ -90,7 +100,7 @@ class MemoryRepository(private val memoryDir: File) {
     fun dailyLogSizeSummary(): String? {
         val sizes = dailyLogSizes() ?: return null
         val total = sizes.sumOf { it.second }
-        val largest = sizes.first()
+        val largest = sizes.firstOrNull() ?: return null
         return "largest daily log ${largest.first} (${formatFileSize(largest.second)}), " +
             "total ${sizes.size} logs ${formatFileSize(total)}"
     }
@@ -105,14 +115,14 @@ class MemoryRepository(private val memoryDir: File) {
 
     private fun dailyLogSizes(): List<Pair<String, Long>>? {
         return memoryDir.listFiles()
-            ?.filter {
-                it.extension == "md" &&
-                    it.name != GLOBAL_FILE &&
-                    it.name != ROLLUP_FILE
-            }
+            ?.filter(::isDailyLogFile)
             ?.map { it.name to it.length() }
             ?.sortedByDescending { it.second }
     }
+
+    /** Only date-named files are daily logs. */
+    private fun isDailyLogFile(file: File): Boolean =
+        file.isFile && DAILY_LOG_NAME.matches(file.name)
 
     // -- memory_write --
 
@@ -191,7 +201,7 @@ class MemoryRepository(private val memoryDir: File) {
         // content is a distillation of the daily logs, so searching it would
         // duplicate every entry and waste the search line/byte budget.
         val dailyFiles = memoryDir.listFiles()
-            ?.filter { it.extension == "md" && it.name != GLOBAL_FILE && it.name != ROLLUP_FILE }
+            ?.filter(::isDailyLogFile)
             ?.sortedByDescending { it.name }
             ?: emptyList()
 
@@ -228,14 +238,18 @@ class MemoryRepository(private val memoryDir: File) {
             val budget = lineCap - totalLines
 
             val entry: String? = if (keywordList.isEmpty()) {
-                // Return file preview
+                // Return newest complete entries first. The log is append-
+                // ordered, so the file head hides the newest memories once
+                // the line cap is reached.
                 val lines = content.lines()
-                val take = minOf(lines.size, budget)
-                val preview = lines.take(take).joinToString("\n")
-                val truncated = if (lines.size > take) " (showing first $take of ${lines.size} lines)" else ""
-                totalLines += take
+                val previewLines = newestFirstLines(content, budget)
+                val shown = previewLines.size
+                val truncated = if (lines.size > shown) {
+                    " (showing newest $shown of ${lines.size} lines)"
+                } else ""
+                totalLines += shown
                 totalMatchedFiles += 1
-                "[$label$truncated]\n$preview"
+                "[$label$truncated]\n${previewLines.joinToString("\n")}"
             } else {
                 // Keyword search with ±2 context window
                 val lines = content.lines()
@@ -418,18 +432,20 @@ class MemoryRepository(private val memoryDir: File) {
             if (file.exists()) {
                 val content = try { file.readText() } catch (_: Exception) { "" }
                 if (content.isNotEmpty()) {
-                    val lines = content.lines()
-                    // [P1-append] Entries are now appended (newest at bottom).
-                    // Reverse so system prompt gets newest-first, matching old prepend.
-                    val preview = lines.takeLast(MAX_INJECT_LINES).reversed().joinToString("\n")
+                    // [P1-append] Entries are appended (newest at bottom).
+                    // Reverse complete entry blocks, never individual lines:
+                    // reversing lines corrupts headings, lists and code blocks.
+                    val preview = newestFirstLines(content, MAX_INJECT_LINES)
+                        .joinToString("\n")
                     val label = when (dayOffset) {
                         0 -> "Today's"
                         1 -> "Yesterday's"
                         else -> dateStr
                     }
                     var entry = "$label daily log ($dateStr.md):\n$preview"
-                    if (lines.size > MAX_INJECT_LINES) {
-                        entry += "\n... (${lines.size - MAX_INJECT_LINES} more lines, use memory_get to search)"
+                    val lineCount = content.lines().size
+                    if (lineCount > MAX_INJECT_LINES) {
+                        entry += "\n... (${lineCount - MAX_INJECT_LINES} more lines, use memory_get to search)"
                     }
                     fragments.add(entry)
                     injectedFiles.add("$dateStr.md")
@@ -504,12 +520,14 @@ class MemoryRepository(private val memoryDir: File) {
             deletable = false,
         ))
 
-        // Daily logs sorted descending. Exclude the rollup product file —
-        // it's an auto-generated distilled index owned by memory_rollup, not a
-        // user-editable log; listing it here would let the user delete/edit it
-        // and break the rollup idempotency anchor.
+        // Daily logs plus SOUL.md are shown in the generic file viewer. The
+        // rollup remains hidden because it is generated and not user-editable.
         val dailyFiles = memoryDir.listFiles()
-            ?.filter { it.extension == "md" && it.name != GLOBAL_FILE && it.name != ROLLUP_FILE }
+            ?.filter {
+                it.extension == "md" &&
+                    it.name != GLOBAL_FILE &&
+                    it.name != ROLLUP_FILE
+            }
             ?.sortedByDescending { it.name }
             ?: emptyList()
 
@@ -521,7 +539,7 @@ class MemoryRepository(private val memoryDir: File) {
                 isGlobal = false,
                 modifiedDate = dateFmt.format(Date(file.lastModified())),
                 fileSize = formatFileSize(file.length()),
-                preview = firstContentLineFromFile(file),
+                preview = newestContentLineFromFile(file),
                 deletable = file.name != SOUL_FILE,
             ))
         }
@@ -615,33 +633,29 @@ class MemoryRepository(private val memoryDir: File) {
      * memory and shouldn't be silently mutated by an undo button.
      */
     fun revokeEntry(writtenContent: String): EntryMutationResult {
-        val trimmedTarget = writtenContent.trim()
-        val candidates = candidateDateStrings()
-        val markerRegex = Regex("""<!-- \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} -->\n""")
-
-        for (dateStr in candidates) {
-            val file = File(memoryDir, "$dateStr.md")
-            if (!file.exists()) continue
-            val content = try { file.readText() } catch (_: Exception) { continue }
-
-            val matches = markerRegex.findAll(content).toList()
-            if (matches.isEmpty()) continue
-
-            for ((i, match) in matches.withIndex()) {
-                val bodyStart = match.range.last + 1
-                val entryEnd = matches.getOrNull(i + 1)?.range?.first ?: content.length
-                val body = content.substring(bodyStart, entryEnd)
-                if (body.trim() != trimmedTarget) continue
-
-                val newContent = content.removeRange(match.range.first, entryEnd)
-                return try {
-                    file.writeText(newContent)
-                    AppLogger.info(TAG, "Revoked memory entry from $dateStr.md")
-                    EntryMutationResult.Success(dateStr)
-                } catch (e: Exception) {
-                    AppLogger.error(TAG, "Failed to write $dateStr.md after revoke: ${e.message}")
-                    EntryMutationResult.IOError(e.message ?: "Unknown I/O error")
+        val normalizedTarget = normalizeNewlines(writtenContent).trim()
+        for (dateStr in candidateDateStrings()) {
+            val result = mutateEntryFile(dateStr) { content ->
+                val matches = ENTRY_MARKER.findAll(content).toList()
+                var replacement: String? = null
+                for ((i, match) in matches.withIndex()) {
+                    val bodyStart = match.range.last + 1
+                    val entryEnd = matches.getOrNull(i + 1)?.range?.first ?: content.length
+                    val body = normalizeNewlines(content.substring(bodyStart, entryEnd)).trim()
+                    if (body == normalizedTarget) {
+                        replacement = content.removeRange(match.range.first, entryEnd)
+                        break
+                    }
                 }
+                replacement
+            }
+            when (result) {
+                is EntryMutationResult.Success -> {
+                    AppLogger.info(TAG, "Revoked memory entry from $dateStr.md")
+                    return result
+                }
+                is EntryMutationResult.IOError -> return result
+                EntryMutationResult.NotFound, null -> Unit
             }
         }
         return EntryMutationResult.NotFound
@@ -649,45 +663,86 @@ class MemoryRepository(private val memoryDir: File) {
 
     /**
      * Replace the body of an existing memory_write entry whose body matches
-     * [oldContent], substituting [newContent]. Same scoping/matching rules as
-     * [revokeEntry]. Mirrors iOS `MemoryWriteDetailView.replaceEntryInLog()`.
+     * [oldContent]. The read/transform/replace is serialized with
+     * memory_write, file_write and file_edit, and accepts LF or CRLF logs.
      */
     fun replaceEntryBody(oldContent: String, newContent: String): EntryMutationResult {
-        val trimmedOld = oldContent.trim()
+        val normalizedOld = normalizeNewlines(oldContent).trim()
         val trimmedNew = newContent.trim()
-        val candidates = candidateDateStrings()
-        val markerRegex = Regex("""<!-- \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} -->\n""")
-
-        for (dateStr in candidates) {
-            val file = File(memoryDir, "$dateStr.md")
-            if (!file.exists()) continue
-            val content = try { file.readText() } catch (_: Exception) { continue }
-
-            val matches = markerRegex.findAll(content).toList()
-            if (matches.isEmpty()) continue
-
-            for ((i, match) in matches.withIndex()) {
-                val bodyStart = match.range.last + 1
-                val entryEnd = matches.getOrNull(i + 1)?.range?.first ?: content.length
-                val body = content.substring(bodyStart, entryEnd)
-                if (body.trim() != trimmedOld) continue
-
-                // iOS replaces with `trimmed + "\n\n"` so the on-disk
-                // separator between entries stays uniform.
-                val replacement = "$trimmedNew\n\n"
-                val newFileContent = content.replaceRange(bodyStart, entryEnd, replacement)
-                return try {
-                    file.writeText(newFileContent)
-                    AppLogger.info(TAG, "Replaced memory entry body in $dateStr.md")
-                    EntryMutationResult.Success(dateStr)
-                } catch (e: Exception) {
-                    AppLogger.error(TAG, "Failed to write $dateStr.md after edit: ${e.message}")
-                    EntryMutationResult.IOError(e.message ?: "Unknown I/O error")
+        for (dateStr in candidateDateStrings()) {
+            val result = mutateEntryFile(dateStr) { content ->
+                val matches = ENTRY_MARKER.findAll(content).toList()
+                val newline = if (content.contains("\r\n")) "\r\n" else "\n"
+                val normalizedNew = normalizeNewlines(trimmedNew).replace("\n", newline)
+                var replacement: String? = null
+                for ((i, match) in matches.withIndex()) {
+                    val bodyStart = match.range.last + 1
+                    val entryEnd = matches.getOrNull(i + 1)?.range?.first ?: content.length
+                    val body = normalizeNewlines(content.substring(bodyStart, entryEnd)).trim()
+                    if (body == normalizedOld) {
+                        replacement = content.replaceRange(
+                            bodyStart,
+                            entryEnd,
+                            "$normalizedNew$newline$newline",
+                        )
+                        break
+                    }
                 }
+                replacement
+            }
+            when (result) {
+                is EntryMutationResult.Success -> {
+                    AppLogger.info(TAG, "Replaced memory entry body in $dateStr.md")
+                    return result
+                }
+                is EntryMutationResult.IOError -> return result
+                EntryMutationResult.NotFound, null -> Unit
             }
         }
         return EntryMutationResult.NotFound
     }
+
+    /**
+     * Read, transform and atomically replace one daily log under the same
+     * cooperative lock used by file_write/file_edit/memory_write. Returning
+     * null means the file or matching entry was absent; an IOError means the
+     * match was found but the replacement could not be committed.
+     */
+    private fun mutateEntryFile(
+        dateStr: String,
+        transform: (String) -> String?,
+    ): EntryMutationResult? {
+        val file = File(memoryDir, "$dateStr.md")
+        if (!file.exists()) return null
+        return try {
+            com.openminis.app.tools.FileTransactions.withLocks(listOf(file)) { locked ->
+                val target = locked.single()
+                val before = com.openminis.app.tools.FileTransactions.readExisting(target)
+                    ?: return@withLocks null
+                val current = before.toString(Charsets.UTF_8)
+                val replacement = transform(current) ?: return@withLocks null
+                val commit = com.openminis.app.tools.FileTransactions.commit(
+                    listOf(
+                        com.openminis.app.tools.FileTransactions.Change(
+                            target,
+                            before,
+                            replacement.toByteArray(Charsets.UTF_8),
+                        ),
+                    ),
+                )
+                if (commit.nonAtomicPaths.isNotEmpty()) {
+                    AppLogger.warning(TAG, "memory entry mutation used non-atomic replace for ${commit.nonAtomicPaths}")
+                }
+                EntryMutationResult.Success(dateStr)
+            }
+        } catch (e: Exception) {
+            AppLogger.error(TAG, "Failed to mutate $dateStr.md: ${e.message}")
+            EntryMutationResult.IOError(e.message ?: "Unknown I/O error")
+        }
+    }
+
+    private fun normalizeNewlines(value: String): String =
+        value.replace("\r\n", "\n").replace("\r", "\n")
 
     private fun candidateDateStrings(): List<String> {
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -703,6 +758,54 @@ class MemoryRepository(private val memoryDir: File) {
         if (kb < 1024) return "%.1f KB".format(kb)
         val mb = kb / 1024.0
         return "%.1f MB".format(mb)
+    }
+
+    /**
+     * Return newest complete entries first while preserving each entry's line
+     * order. The append-based log format makes a plain `reversed()` wrong: it
+     * reverses headings, list items and code lines too.
+     */
+    private fun newestFirstLines(content: String, maxLines: Int): List<String> {
+        if (maxLines <= 0 || content.isEmpty()) return emptyList()
+        val lines = content.lines()
+        if (lines.isEmpty()) return emptyList()
+
+        val blocks = mutableListOf<List<String>>()
+        var current = mutableListOf<String>()
+        var sawMarker = false
+        for (line in lines) {
+            if (ENTRY_MARKER_LINE.matches(line)) {
+                if (current.isNotEmpty()) blocks.add(current)
+                current = mutableListOf()
+                sawMarker = true
+            }
+            current.add(line)
+        }
+        if (current.isNotEmpty()) blocks.add(current)
+
+        // Marker-less files are not append-structured logs. Keep their tail
+        // intact instead of inventing an entry order.
+        if (!sawMarker) return lines.takeLast(maxLines)
+
+        val selected = mutableListOf<String>()
+        var remaining = maxLines
+        for (block in blocks.asReversed()) {
+            if (remaining <= 0) break
+            if (block.size <= remaining) {
+                selected.addAll(block)
+                remaining -= block.size
+            } else if (selected.isEmpty()) {
+                // The newest entry alone is larger than the cap. Preserve its
+                // internal order and keep its newest tail.
+                selected.addAll(block.takeLast(remaining))
+                break
+            } else {
+                // Do not prepend a partial older entry: that would make the
+                // displayed boundary ambiguous and buys no newer information.
+                break
+            }
+        }
+        return selected
     }
 
     /**
@@ -727,6 +830,27 @@ class MemoryRepository(private val memoryDir: File) {
                 }
                 "(empty)"
             }
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    /** O(1)-memory preview of the newest entry in an append-ordered log. */
+    private fun newestContentLineFromFile(file: File): String {
+        return try {
+            var newest: String? = null
+            file.bufferedReader().useLines { lines ->
+                lines.forEach { line ->
+                    if (ENTRY_MARKER_LINE.matches(line)) {
+                        newest = null
+                    } else if (newest == null && line.isNotBlank() &&
+                        !line.trimStart().startsWith("<!--")
+                    ) {
+                        newest = line.take(100)
+                    }
+                }
+            }
+            newest ?: "(empty)"
         } catch (_: Exception) {
             ""
         }

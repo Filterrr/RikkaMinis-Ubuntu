@@ -77,7 +77,12 @@ data class SoulMetadata(
     }
 }
 
-data class SoulFile(val metadata: SoulMetadata, val body: String)
+data class SoulFile(
+    val metadata: SoulMetadata,
+    val body: String,
+    /** Profile frontmatter owned by the user-profile subsystem. */
+    val profileFrontmatter: List<String> = emptyList(),
+)
 
 /**
  * Lightweight YAML-frontmatter parser. Intentionally NOT a real YAML
@@ -115,6 +120,11 @@ object SoulMDParser {
         var emoji = SoulMetadata.DEFAULT.emoji
         var style = SoulMetadata.DEFAULT.style
         var lang = SoulMetadata.DEFAULT.lang
+        val profileFrontmatter = mutableListOf<String>()
+        val profileKeys = setOf(
+            "user_name", "user_name_at", "user_call", "user_call_at",
+            "user_icon", "user_icon_at",
+        )
         for (raw in frontmatter) {
             val line = raw.trim()
             val colon = line.indexOf(':')
@@ -130,10 +140,11 @@ object SoulMDParser {
                 "emoji" -> if (value.isNotEmpty()) emoji = value
                 "style" -> style = value
                 "lang" -> if (value.isNotEmpty()) lang = value
+                in profileKeys -> profileFrontmatter.add(raw)
                 else -> Unit
             }
         }
-        return SoulFile(SoulMetadata(name, emoji, style, lang), body)
+        return SoulFile(SoulMetadata(name, emoji, style, lang), body, profileFrontmatter)
     }
 
     /**
@@ -147,12 +158,27 @@ object SoulMDParser {
      * kept in memory for round-trip safety) but the line is dropped on the
      * next save, naturally migrating disk state to the new schema.
      */
-    fun serialize(file: SoulFile): String {
+    fun serialize(file: SoulFile, preservedProfileLines: List<String> = emptyList()): String {
         val sb = StringBuilder()
         sb.append("---\n")
         sb.append("name: \"").append(escape(file.metadata.name)).append("\"\n")
         sb.append("style: \"").append(escape(file.metadata.style)).append("\"\n")
         sb.append("lang: \"").append(escape(file.metadata.lang)).append("\"\n")
+        // Settings → Soul and minis-config edit structured fields, but the
+        // same frontmatter also carries profile fields owned by another
+        // surface. Preserve those exact lines instead of silently deleting
+        // them on every structured save.
+        val profileKeys = setOf(
+            "user_name", "user_name_at", "user_call", "user_call_at",
+            "user_icon", "user_icon_at",
+        )
+        val profileLines = (file.profileFrontmatter + preservedProfileLines)
+            .filter { line ->
+                val key = line.substringBefore(':', "").trim().lowercase()
+                key in profileKeys
+            }
+            .distinctBy { line -> line.substringBefore(':', "").trim().lowercase() }
+        profileLines.forEach { line -> sb.append(line).append("\n") }
         sb.append("---\n\n")
         sb.append(file.body)
         if (!sb.endsWith("\n")) sb.append("\n")
@@ -395,7 +421,12 @@ lang: "auto"
     fun save(context: Context, file: SoulFile) {
         val target = fileLocation(context)
         target.parentFile?.mkdirs()
-        val text = SoulMDParser.serialize(file)
+        val preservedProfileLines = if (target.exists()) {
+            runCatching { SoulRawEdit.profileLines(target.readText()) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        val text = SoulMDParser.serialize(file, preservedProfileLines)
         val tmp = File(target.parentFile, "${target.name}.tmp")
         tmp.writeText(text)
         if (!tmp.renameTo(target)) {
