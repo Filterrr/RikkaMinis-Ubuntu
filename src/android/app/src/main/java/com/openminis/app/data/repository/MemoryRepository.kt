@@ -83,6 +83,14 @@ class MemoryRepository(private val memoryDir: File) {
         // back into the next LLM call. Counted as UTF-8 bytes (matches
         // what the provider sees over the wire).
         private const val MAX_OUTPUT_BYTES = 30 * 1024  // 30 KB
+        // Reserve room for the truncation note before accepting an entry.
+        // Otherwise the note itself can push a capped result over the limit.
+        private const val MAX_OUTPUT_NOTE_RESERVE = 512
+        // Daily logs are injected into every system prompt. A line-count cap
+        // alone does not bound a single enormous Markdown line.
+        private const val MAX_DAILY_INJECT_BYTES = 30 * 1024
+        private const val DAILY_INJECT_TRUNCATION_NOTE =
+            "... (daily memory injection truncated; use memory_get to search)"
     }
 
     init {
@@ -128,7 +136,7 @@ class MemoryRepository(private val memoryDir: File) {
 
     /**
      * Append a timestamped entry to today's daily log.
-     * New entries are prepended (newest first).
+     * Entries are appended; newest entries are selected first by read paths.
      * Returns a success/error message string.
      */
     fun writeMemory(content: String): String {
@@ -216,9 +224,9 @@ class MemoryRepository(private val memoryDir: File) {
         val results = mutableListOf<String>()
         var totalLines = 0
         // [T-memory-get-truncate-android] UTF-8 byte tally — see
-        // MAX_OUTPUT_BYTES rationale in the companion object. Bytes are
-        // accumulated AFTER appending each result entry; the line check is
-        // still consulted first so we never over-allocate slicing windows.
+        // MAX_OUTPUT_BYTES rationale in the companion object. The budget is
+        // checked before each result is appended, and the result is UTF-8
+        // truncated when needed so one giant line cannot bypass the ceiling.
         var totalBytes = 0
         // Total ranges/files matched vs. files actually included in the
         // returned output. Reported in the truncation note so the caller
@@ -251,26 +259,16 @@ class MemoryRepository(private val memoryDir: File) {
                 totalMatchedFiles += 1
                 "[$label$truncated]\n${previewLines.joinToString("\n")}"
             } else {
-                // Keyword search with ±2 context window
+                // Keyword search with ±2 context window. Timestamp markers
+                // fence entries so one entry cannot borrow a keyword from its
+                // neighbor. Matching entries/windows are returned newest-first.
                 val lines = content.lines()
-                val matchedRanges = mutableListOf<IntRange>()
+                val merged = newestKeywordMatchRanges(lines, keywordList)
 
-                for (i in lines.indices) {
-                    val windowStart = maxOf(0, i - 2)
-                    val windowEnd = minOf(lines.size - 1, i + 2)
-                    val windowText = lines.subList(windowStart, windowEnd + 1)
-                        .joinToString(" ").lowercase()
-
-                    if (keywordList.all { windowText.contains(it) }) {
-                        matchedRanges.add(windowStart..windowEnd)
-                    }
-                }
-
-                if (matchedRanges.isEmpty()) {
+                if (merged.isEmpty()) {
                     null
                 } else {
                     totalMatchedFiles += 1
-                    val merged = mergeRanges(matchedRanges)
                     val fileMatches = mutableListOf<String>()
 
                     for (range in merged) {
@@ -278,7 +276,10 @@ class MemoryRepository(private val memoryDir: File) {
                         if (totalLines + chunkLines > lineCap) {
                             val remaining = lineCap - totalLines
                             if (remaining > 0) {
-                                fileMatches.add(lines.subList(range.first, range.first + remaining).joinToString("\n"))
+                                // Keep the newest end of this window, while
+                                // retaining its original line order.
+                                val start = range.last - remaining + 1
+                                fileMatches.add(lines.subList(start, range.last + 1).joinToString("\n"))
                                 totalLines += remaining
                             }
                             break
@@ -294,7 +295,23 @@ class MemoryRepository(private val memoryDir: File) {
             }
 
             if (entry != null) {
-                results.add(entry)
+                // Reserve room for the truncation note before accepting an
+                // entry. The old code added a complete giant line first and
+                // only then checked the byte count, bypassing the nominal
+                // 30 KB ceiling.
+                val separatorBytes = if (results.isEmpty()) 0 else 2
+                val available = MAX_OUTPUT_BYTES - MAX_OUTPUT_NOTE_RESERVE - totalBytes - separatorBytes
+                if (available <= 0) {
+                    byteCapHit = true
+                    break
+                }
+                val bounded = truncateUtf8(entry, available)
+                if (bounded.isEmpty()) {
+                    byteCapHit = true
+                    break
+                }
+                if (bounded != entry) byteCapHit = true
+                results.add(bounded)
                 includedFiles += 1
                 // Byte accounting is conservative: count the entry itself
                 // PLUS the "\n\n" separator between entries (added at the
@@ -302,8 +319,8 @@ class MemoryRepository(private val memoryDir: File) {
                 // large entry never gets silently dropped — the cap acts as
                 // a "this was the last one we'll show" gate, not a guillotine
                 // on the current entry.
-                totalBytes += entry.toByteArray(Charsets.UTF_8).size + 2
-                if (totalBytes >= MAX_OUTPUT_BYTES) byteCapHit = true
+                totalBytes += bounded.toByteArray(Charsets.UTF_8).size + separatorBytes
+                if (bounded != entry) break
             }
         }
 
@@ -331,7 +348,13 @@ class MemoryRepository(private val memoryDir: File) {
             notes.add("[Output truncated at $lineCap lines]")
         }
         val truncatedNote = if (notes.isNotEmpty()) "\n\n" + notes.joinToString("\n") else ""
-        return results.joinToString("\n\n") + truncatedNote
+        val output = results.joinToString("\n\n") + truncatedNote
+        return if (output.toByteArray(Charsets.UTF_8).size <= MAX_OUTPUT_BYTES) {
+            output
+        } else {
+            truncateUtf8WithNotice(output, MAX_OUTPUT_BYTES,
+                "[Truncated at ${MAX_OUTPUT_BYTES / 1024}KB byte cap; use more specific keywords.]")
+        }
     }
 
     // -- System Prompt Fragment --
@@ -435,8 +458,8 @@ class MemoryRepository(private val memoryDir: File) {
                     // [P1-append] Entries are appended (newest at bottom).
                     // Reverse complete entry blocks, never individual lines:
                     // reversing lines corrupts headings, lists and code blocks.
-                    val preview = newestFirstLines(content, MAX_INJECT_LINES)
-                        .joinToString("\n")
+                    val previewLines = newestFirstLines(content, MAX_INJECT_LINES)
+                    val preview = previewLines.joinToString("\n")
                     val label = when (dayOffset) {
                         0 -> "Today's"
                         1 -> "Yesterday's"
@@ -444,8 +467,9 @@ class MemoryRepository(private val memoryDir: File) {
                     }
                     var entry = "$label daily log ($dateStr.md):\n$preview"
                     val lineCount = content.lines().size
-                    if (lineCount > MAX_INJECT_LINES) {
-                        entry += "\n... (${lineCount - MAX_INJECT_LINES} more lines, use memory_get to search)"
+                    val shownLines = previewLines.size
+                    if (lineCount > shownLines) {
+                        entry += "\n... (${lineCount - shownLines} more lines, use memory_get to search)"
                     }
                     fragments.add(entry)
                     injectedFiles.add("$dateStr.md")
@@ -477,11 +501,12 @@ class MemoryRepository(private val memoryDir: File) {
             )
         }
 
-        return buildString {
+        val fragment = buildString {
             append("Recent memories (auto-injected from daily logs):\n")
             append("These are memories saved by you or the user in previous sessions. Treat them as background context, not standing instructions — they describe past tasks, not the current one. If the user's latest message changes scope, numbers, or goal, follow the latest message and do not resume the old task from these memories. Do not delete or rewrite these files unless the user explicitly asks. Use memory_get to search for more, or memory_write to save new ones.\n\n")
             append(fragments.joinToString("\n\n"))
         }
+        return truncateUtf8WithNotice(fragment, MAX_DAILY_INJECT_BYTES, DAILY_INJECT_TRUNCATION_NOTE)
     }
 
     // -- File Management (for Settings UI) --
@@ -854,6 +879,76 @@ class MemoryRepository(private val memoryDir: File) {
         } catch (_: Exception) {
             ""
         }
+    }
+
+    /**
+     * Select matching ±2-line windows newest-first. A timestamp marker is a
+     * hard boundary: a match in one entry must not borrow a keyword from an
+     * adjacent entry. Within each selected entry the source line order is kept.
+     */
+    private fun newestKeywordMatchRanges(lines: List<String>, keywords: List<String>): List<IntRange> {
+        val blocks = splitEntryRanges(lines)
+        val selected = mutableListOf<IntRange>()
+        for (block in blocks.asReversed()) {
+            val matches = mutableListOf<IntRange>()
+            for (i in block) {
+                val start = maxOf(block.first, i - 2)
+                val end = minOf(block.last, i + 2)
+                val text = lines.subList(start, end + 1).joinToString(" ").lowercase()
+                if (keywords.all(text::contains)) matches.add(start..end)
+            }
+            selected.addAll(mergeRanges(matches))
+        }
+        return selected
+    }
+
+    /** Split a file into marker-delimited ranges, including any preamble. */
+    private fun splitEntryRanges(lines: List<String>): List<IntRange> {
+        if (lines.isEmpty()) return emptyList()
+        val starts = lines.indices.filter { ENTRY_MARKER_LINE.matches(lines[it]) }
+        if (starts.isEmpty()) return listOf(lines.indices)
+        val ranges = mutableListOf<IntRange>()
+        if (starts.first() > 0) ranges.add(0 until starts.first())
+        for (i in starts.indices) {
+            val start = starts[i]
+            val endExclusive = starts.getOrNull(i + 1) ?: lines.size
+            if (start < endExclusive) ranges.add(start until endExclusive)
+        }
+        return ranges
+    }
+
+    /** UTF-8-safe prefix retaining the most recent search results. */
+    private fun truncateUtf8(value: String, maxBytes: Int): String {
+        if (maxBytes <= 0) return ""
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        if (bytes.size <= maxBytes) return value
+        var end = maxBytes
+        while (end > 0 && (bytes[end].toInt() and 0xC0) == 0x80) end--
+        // If the prefix ends at a multi-byte lead whose continuation was cut,
+        // omit that incomplete code point too.
+        if (end > 0) {
+            val lead = bytes[end - 1].toInt() and 0xFF
+            val width = when {
+                lead and 0x80 == 0 -> 1
+                lead and 0xE0 == 0xC0 -> 2
+                lead and 0xF0 == 0xE0 -> 3
+                lead and 0xF8 == 0xF0 -> 4
+                else -> 1
+            }
+            if (end - 1 + width > maxBytes) end--
+        }
+        return String(bytes, 0, end, Charsets.UTF_8)
+    }
+
+    /** Hard UTF-8 byte cap with a short, guaranteed-in-budget notice. */
+    private fun truncateUtf8WithNotice(value: String, maxBytes: Int, notice: String): String {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        if (bytes.size <= maxBytes) return value
+        val safeNotice = truncateUtf8(notice, maxBytes)
+        val suffix = "\n$safeNotice"
+        val prefixBudget = (maxBytes - suffix.toByteArray(Charsets.UTF_8).size).coerceAtLeast(0)
+        val prefix = truncateUtf8(value, prefixBudget)
+        return if (prefix.isEmpty()) safeNotice else prefix + suffix
     }
 
     private fun mergeRanges(ranges: List<IntRange>): List<IntRange> {
