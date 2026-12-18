@@ -310,7 +310,110 @@ class MemoryUpstreamGuardTest {
         assertTrue(onDisk.contains("Be brief."))
     }
 
-    // ── 4. XSessionDiag names files and session ───────────────────────────
+    // ── 4. Memory file classification/order and structured SOUL saves ────
+
+    @Test
+    fun `append-ordered logs inject newest entries without reversing lines`() {
+        val repo = repo()
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+        File(memoryDir(), "$today.md").writeText(
+            "<!-- $today 09:00:00 -->\n## OLD\nold first\nold second\n\n" +
+                "<!-- $today 10:00:00 -->\n## NEW\nnew first\nnew second\n\n",
+        )
+
+        val fragment = repo.loadRecentDailyMemoryFragment()!!
+        assertTrue(fragment.indexOf("## NEW") < fragment.indexOf("## OLD"))
+        assertTrue(fragment.indexOf("## NEW") < fragment.indexOf("new first"))
+        assertTrue(fragment.indexOf("new first") < fragment.indexOf("new second"))
+        assertTrue(fragment.indexOf("## OLD") < fragment.indexOf("old first"))
+        assertTrue(fragment.indexOf("old first") < fragment.indexOf("old second"))
+    }
+
+    @Test
+    fun `memory search and rollup sizing ignore SOUL and full dump keeps newest logs`() {
+        val repo = repo()
+        File(memoryDir(), "SOUL.md").writeText("---\nname: X\n---\n" + "persona\n".repeat(600))
+        File(memoryDir(), "2026-08-25.md").writeText(
+            "<!-- 2026-08-25 10:00:00 -->\nDAILY_LOG_MARKER\n",
+        )
+
+        assertFalse(repo.getMemory("persona", "daily").contains("SOUL.md"))
+        assertFalse(repo.dailyLogSizeSummary()!!.contains("SOUL.md"))
+        assertTrue(repo.getMemory("", "daily").contains("DAILY_LOG_MARKER"))
+
+        val many = buildString {
+            for (n in 1..40) {
+                append("<!-- 2026-08-26 10:00:00 -->\n## ENTRY$n\n")
+                repeat(20) { append("body $n-$it\n") }
+            }
+        }
+        File(memoryDir(), "2026-08-26.md").writeText(many)
+        val dump = repo.getMemory("", "daily")
+        assertEquals("40", Regex("## ENTRY(\\d+)").find(dump)!!.groupValues[1])
+    }
+
+    @Test
+    fun `entry mutations accept CRLF and use the shared transaction path`() {
+        val repo = repo()
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+        File(memoryDir(), "$today.md").writeText(
+            "<!-- $today 10:00:00 -->\r\n## NOTE\r\nold body\r\n\r\n",
+        )
+
+        assertTrue(
+            repo.replaceEntryBody("## NOTE\nold body", "## NOTE\nnew body") is
+                MemoryRepository.EntryMutationResult.Success,
+        )
+        assertTrue(File(memoryDir(), "$today.md").readText().contains("new body"))
+        assertTrue(
+            repo.revokeEntry("## NOTE\nnew body") is
+                MemoryRepository.EntryMutationResult.Success,
+        )
+
+        val src = ProductionSources.read("data/repository/MemoryRepository.kt")
+        val mutation = src.substringAfter("private fun mutateEntryFile")
+        assertTrue(mutation.contains("FileTransactions.withLocks(listOf(file))"))
+        assertTrue(mutation.contains("FileTransactions.commit("))
+    }
+
+    @Test
+    fun `file list preview shows newest append-ordered entry`() {
+        val repo = repo()
+        File(memoryDir(), "2026-08-27.md").writeText(
+            "<!-- 2026-08-27 09:00:00 -->\nOLDEST\n\n" +
+                "<!-- 2026-08-27 18:00:00 -->\nNEWEST\n\n",
+        )
+        val preview = repo.listAllFiles().first { it.name == "2026-08-27.md" }.preview
+        assertEquals("NEWEST", preview)
+    }
+
+    @Test
+    fun `structured Soul serialization preserves profile frontmatter`() {
+        val source = """---
+name: "Mia"
+style: "warm"
+lang: "auto"
+user_name: "阿明"
+user_name_at: 1794650000123
+user_call: "明哥"
+user_call_at: 1794650000456
+user_icon: "icon.png"
+user_icon_at: 1794650000789
+---
+
+old body
+""".trimIndent()
+        val parsed = com.openminis.app.agent.SoulMDParser.parse(source)
+        val saved = com.openminis.app.agent.SoulMDParser.serialize(parsed.copy(body = "new body"))
+        assertTrue(saved.contains("user_name: \"阿明\""))
+        assertTrue(saved.contains("user_call: \"明哥\""))
+        assertTrue(saved.contains("user_icon: \"icon.png\""))
+        assertTrue(saved.contains("new body"))
+    }
+
+    // ── 5. XSessionDiag names files and session ───────────────────────────
 
     @Test
     fun `the daily-log injection logs which files it injected`() {

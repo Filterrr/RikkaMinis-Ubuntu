@@ -249,7 +249,8 @@ else
     "$TEST_ROOT/com/openminis/app/ui/chat/PendingQuestionNavigationTest.kt" \
     "$TEST_ROOT/com/openminis/app/ui/chat/PendingQuestionBadgesContractTest.kt" \
     "$TEST_ROOT/com/openminis/app/ui/chat/AssistantQuestionTimeoutTest.kt" \
-    "$TEST_ROOT/com/openminis/app/tools/MemoryUpstreamGuardTest.kt" \
+    "$REPO/src/android/app/src/test/java/com/openminis/app/tools/MemoryUpstreamGuardTest.kt" \
+    "$REPO/src/android/app/src/test/java/com/openminis/app/agent/SoulStoreTest.kt" \
     ; do
     if [ -f "$extra" ]; then TESTS="$TESTS $extra"; fi
   done
