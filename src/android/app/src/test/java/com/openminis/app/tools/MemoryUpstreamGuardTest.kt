@@ -390,6 +390,91 @@ class MemoryUpstreamGuardTest {
     }
 
     @Test
+    fun `keyword search prefers newest entries within the line budget`() {
+        val repo = repo()
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+        File(memoryDir(), "$today.md").writeText(buildString {
+            for (n in 1..20) {
+                append("<!-- $today 10:${n.toString().padStart(2, '0')}:00 -->\n## ENTRY$n\nneedle\n")
+                repeat(10) { append("padding-$n-$it\n") }
+                append("\n")
+            }
+        })
+
+        val result = repo.getMemory("needle", "daily")
+        val titles = Regex("(?m)^## ENTRY(\\d+)$")
+            .findAll(result)
+            .map { it.groupValues[1] }
+            .toList()
+        assertTrue("the newest matching entry must survive the 60-line cap: $titles", "20" in titles)
+        assertTrue("older matching entries should be dropped first: $titles", "1" !in titles)
+        assertTrue("results are returned newest-first", titles.first() == "20")
+    }
+
+    @Test
+    fun `memory_get byte cap truncates oversized UTF-8 entries safely`() {
+        val repo = repo()
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+        File(memoryDir(), "$today.md").writeText(
+            "<!-- $today 10:00:00 -->\n## HUGE\nneedle ${"房".repeat(40_000)}\n",
+        )
+
+        val result = repo.getMemory("needle", "daily")
+        val bytes = result.toByteArray(Charsets.UTF_8)
+        assertTrue("memory_get must stay within the 30 KB hard cap: ${bytes.size}", bytes.size <= 30 * 1024)
+        assertTrue(result.contains("Truncated"))
+        assertFalse("UTF-8 truncation must not insert replacement characters", result.contains('\uFFFD'))
+    }
+
+    @Test
+    fun `daily prompt injection obeys byte cap and reports actual omitted lines`() {
+        val repo = repo()
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+        val oldBody = (1..180).joinToString("\n") { "old-$it" }
+        val newBody = (1..40).joinToString("\n") { "new-$it" }
+        val content = "<!-- $today 09:00:00 -->\n## OLD\n$oldBody\n\n" +
+            "<!-- $today 10:00:00 -->\n## NEW\n$newBody\n\n"
+        File(memoryDir(), "$today.md").writeText(content)
+
+        val prompt = repo.loadRecentDailyMemoryFragment()!!
+        val section = prompt.substringAfter("$today.md):\n")
+        val displayedLines = section.substringBefore("\n... (").lines().size
+        val actualOmitted = content.lines().size - displayedLines
+        val reportedOmitted = Regex("\\.\\.\\. \\((\\d+) more lines")
+            .find(prompt)!!.groupValues[1].toInt()
+        assertEquals(actualOmitted, reportedOmitted)
+
+        File(memoryDir(), "$today.md").writeText(
+            "<!-- $today 10:00:00 -->\n## HUGE\n" + "记忆".repeat(40_000),
+        )
+        val hugePrompt = repo.loadRecentDailyMemoryFragment()!!
+        assertTrue(
+            "daily prompt must stay within its byte cap",
+            hugePrompt.toByteArray(Charsets.UTF_8).size <= 30 * 1024,
+        )
+        assertTrue(hugePrompt.contains("daily memory injection truncated"))
+        assertFalse(hugePrompt.contains('\uFFFD'))
+    }
+
+    @Test
+    fun `keyword windows never borrow matches across timestamp entry boundaries`() {
+        val repo = repo()
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+        File(memoryDir(), "$today.md").writeText(
+            "<!-- $today 09:00:00 -->\n## NEW_ENTRY\nkeyword-new\n\n" +
+                "<!-- $today 10:00:00 -->\n## OLD_ENTRY\nonly-older\n\n",
+        )
+
+        val result = repo.getMemory("keyword-new", "daily")
+        assertTrue(result.contains("## NEW_ENTRY"))
+        assertFalse("a context window must stop at the next timestamp marker", result.contains("## OLD_ENTRY"))
+    }
+
+    @Test
     fun `structured Soul serialization preserves profile frontmatter`() {
         val source = """---
 name: "Mia"
