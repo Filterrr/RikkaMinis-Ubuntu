@@ -9144,6 +9144,9 @@ class ChatViewModel(
             // block opens (which happens after a tool_use / thinking break
             // interrupts the text run).
             val turnTextSb = StringBuilder()
+            // Retain a bounded exact-chunk history so delayed transport replays
+            // are caught without scanning the full answer or dropping short words.
+            val recentlyEmittedTextChunks = LinkedHashSet<String>()
             var currentTextBlockSb: StringBuilder? = null
             // [T-android-tool-splits-reply-fix] Index (into allToolBlocks) of
             // THIS turn's single text block, used only when the provider's
@@ -9302,6 +9305,27 @@ class ChatViewModel(
                         }
                     }
                     is LLMStreamChunk.Text -> {
+                        // Check the new fragment against text already accepted
+                        // for this turn BEFORE mutating any output buffer. Some
+                        // gateways replay an overlapping delta or send cumulative
+                        // snapshots; appending them verbatim repeats visible text.
+                        val textDelta = nonDuplicatedStreamingDelta(
+                            turnTextSb,
+                            chunk.text,
+                            recentlyEmittedChunks = recentlyEmittedTextChunks,
+                        )
+                        if (textDelta.isEmpty()) return@collect
+                        if (chunk.text.length >= MINIMUM_REPLAY_CHUNK_LENGTH) {
+                            recentlyEmittedTextChunks.add(chunk.text)
+                            if (recentlyEmittedTextChunks.size > 64) {
+                                val oldest = recentlyEmittedTextChunks.iterator()
+                                if (oldest.hasNext()) {
+                                    oldest.next()
+                                    oldest.remove()
+                                }
+                            }
+                        }
+
                         // Mark thinking block as done when text starts flowing
                         val thinkIdx = allToolBlocks.indexOfFirst { it.kind == "thinking" && it.id == "thinking_$turn" }
                         if (thinkIdx >= 0 && allToolBlocks[thinkIdx].toolStatus != ToolBlockStatus.SUCCESS) {
@@ -9309,7 +9333,7 @@ class ChatViewModel(
                         }
                         // T307: append-only on the StringBuilder; .toString()
                         // is taken once below at flush time, not per delta.
-                        turnTextSb.append(chunk.text)
+                        turnTextSb.append(textDelta)
                         // Append to the trailing text block — or open a new one if the last
                         // block isn't a text block (i.e. a tool call or thinking was in between).
                         // This preserves the chronological interleaving of text and tool calls
@@ -9336,22 +9360,22 @@ class ChatViewModel(
                                     "[T-android-tool-splits-reply-fix] post-tool_calls content delta merged into pre-tool text block (model=${currentProvider.model.id})",
                                 )
                             }
-                            currentTextBlockSb!!.append(chunk.text)
+                            currentTextBlockSb!!.append(textDelta)
                             currentTextBlockSb!!
                         } else if (!monolithic && lastIdx >= 0 && allToolBlocks[lastIdx].kind == "text" && currentTextBlockSb != null) {
-                            currentTextBlockSb!!.append(chunk.text)
+                            currentTextBlockSb!!.append(textDelta)
                             currentTextBlockSb!!
                         } else {
                             // New text run — either first text after a tool_use/thinking
                             // break, or first text in this turn. Open a fresh block AND
                             // a fresh accumulator. The new block's content carries the
                             // first delta verbatim; subsequent deltas append to the SB.
-                            val freshSb = StringBuilder(chunk.text)
+                            val freshSb = StringBuilder(textDelta)
                             currentTextBlockSb = freshSb
                             val block = AssistantBlock(
                                 id = "text_${turn}_${allToolBlocks.size}_${blockSeq++}",
                                 kind = "text",
-                                content = chunk.text,
+                                content = textDelta,
                             )
                             if (monolithic) {
                                 // Single text block per response. If tool blocks
@@ -9381,11 +9405,11 @@ class ChatViewModel(
                         // opens (or a newline lands during a short reply). Pending
                         // text lives in `pendingChunkSb` so the stream-end final
                         // flush at line ~3580 can drain it.
-                        pendingChunkSb.append(chunk.text)
+                        pendingChunkSb.append(textDelta)
                         val len = turnTextSb.length
                         val unflushed = len - lastFlushedLen
                         val throttle = textDeltaThrottleMs(len)
-                        val newlineFlush = len < 5_000 && chunk.text.contains('\n') && unflushed >= 50
+                        val newlineFlush = len < 5_000 && textDelta.contains('\n') && unflushed >= 50
                         val nowMs = System.currentTimeMillis()
                         if (nowMs - lastUiUpdateMs >= throttle || newlineFlush) {
                             lastUiUpdateMs = nowMs
@@ -10354,6 +10378,38 @@ class ChatViewModel(
             // seam in the others (e.g. history keeping the dup would teach
             // the model to keep duplicating on the next request).
             val turnTextRaw = turnTextSb.toString()
+            // [T-truncated-stream-retry] A first EOF-truncated text-only turn
+            // is a failed attempt, not a completed assistant turn. The old
+            // order folded and persisted its partial text, then removed only
+            // the in-memory history row before retrying. The clean response
+            // was consequently appended after the already-visible partial,
+            // and the partial was left in the database as a second answer.
+            // Discard the attempt before ANY fold/history/persistence work.
+            if (shouldRetryTruncatedTurn(
+                    truncated = turnTruncated,
+                    hasToolCalls = toolCalls.isNotEmpty(),
+                    alreadyRetried = didRetryTruncatedTurn,
+                )
+            ) {
+                didRetryTruncatedTurn = true
+                AppLogger.warning(
+                    TAG_STREAM,
+                    "truncated turn discarded before persistence — retrying once (turn=$turn) partialChars=${turnTextRaw.length}",
+                )
+                agentTraceRecorder.turnEnd(
+                    turn = turn,
+                    tokensIn = lastUsage?.inputTokens,
+                    tokensOut = lastUsage?.outputTokens,
+                    finishReason = turnFinishReason,
+                    durationMs = System.currentTimeMillis() - turnStartMs,
+                )
+                rollbackTurnBlocksTo(allToolBlocks, turnStartBlockIndex)
+                withContext(Dispatchers.Main) {
+                    updateAssistantMessage(assistantId, accumulatedText, true, allToolBlocks)
+                }
+                continue
+            }
+
             var turnText = turnTextRaw
             var trimmedSeamChars = 0
             if (lastTurnWasLengthWall && turnTextRaw.isNotEmpty()) {
@@ -10640,30 +10696,6 @@ class ChatViewModel(
                 }
                 // Auto-title after first exchange
                 if (turn == 0) generateSessionTitleIfNeeded()
-
-                // [T-truncated-stream-retry] The provider signalled the model
-                // turn ended WITHOUT a server finish_reason (EOF / connection
-                // drop mid-stream). The user may have seen a partial answer
-                // (or a blank bubble) that never got a proper end — silently
-                // accepting it loses the tail of the reply. Retry ONCE with the
-                // accumulated context re-appended, mirroring the empty-turn
-                // one-shot guard: it can never loop, and a second truncation
-                // falls through to the normal break below (the user keeps the
-                // partial content + an inline hint is surfaced by the caller).
-                if (turnTruncated && !didRetryTruncatedTurn) {
-                    didRetryTruncatedTurn = true
-                    AppLogger.warning(
-                        TAG_STREAM,
-                        "truncated turn detected (no finish_reason) — retrying one round (turn=$turn) hasVisibleContent=$hasVisibleContent"
-                    )
-                    // Drop this turn's just-appended assistant role from
-                    // agentHistory so the retry continuations cleanly. The
-                    // partial text is NOT persisted as the final assistant
-                    // message — the retry either completes it or the second
-                    // truncation leaves the in-progress bubble intact.
-                    agentHistory.removeAt(agentHistory.size - 1)
-                    continue
-                }
 
                 // T9: close out the final turn (no tool calls → normal completion)
                 agentTraceRecorder.turnEnd(
