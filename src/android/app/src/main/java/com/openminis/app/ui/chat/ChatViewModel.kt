@@ -10354,6 +10354,38 @@ class ChatViewModel(
             // seam in the others (e.g. history keeping the dup would teach
             // the model to keep duplicating on the next request).
             val turnTextRaw = turnTextSb.toString()
+            // [T-truncated-stream-retry] A first EOF-truncated text-only turn
+            // is a failed attempt, not a completed assistant turn. The old
+            // order folded and persisted its partial text, then removed only
+            // the in-memory history row before retrying. The clean response
+            // was consequently appended after the already-visible partial,
+            // and the partial was left in the database as a second answer.
+            // Discard the attempt before ANY fold/history/persistence work.
+            if (shouldRetryTruncatedTurn(
+                    truncated = turnTruncated,
+                    hasToolCalls = toolCalls.isNotEmpty(),
+                    alreadyRetried = didRetryTruncatedTurn,
+                )
+            ) {
+                didRetryTruncatedTurn = true
+                AppLogger.warning(
+                    TAG_STREAM,
+                    "truncated turn discarded before persistence — retrying once (turn=$turn) partialChars=${turnTextRaw.length}",
+                )
+                agentTraceRecorder.turnEnd(
+                    turn = turn,
+                    tokensIn = lastUsage?.inputTokens,
+                    tokensOut = lastUsage?.outputTokens,
+                    finishReason = turnFinishReason,
+                    durationMs = System.currentTimeMillis() - turnStartMs,
+                )
+                rollbackTurnBlocksTo(allToolBlocks, turnStartBlockIndex)
+                withContext(Dispatchers.Main) {
+                    updateAssistantMessage(assistantId, accumulatedText, true, allToolBlocks)
+                }
+                continue
+            }
+
             var turnText = turnTextRaw
             var trimmedSeamChars = 0
             if (lastTurnWasLengthWall && turnTextRaw.isNotEmpty()) {
@@ -10640,30 +10672,6 @@ class ChatViewModel(
                 }
                 // Auto-title after first exchange
                 if (turn == 0) generateSessionTitleIfNeeded()
-
-                // [T-truncated-stream-retry] The provider signalled the model
-                // turn ended WITHOUT a server finish_reason (EOF / connection
-                // drop mid-stream). The user may have seen a partial answer
-                // (or a blank bubble) that never got a proper end — silently
-                // accepting it loses the tail of the reply. Retry ONCE with the
-                // accumulated context re-appended, mirroring the empty-turn
-                // one-shot guard: it can never loop, and a second truncation
-                // falls through to the normal break below (the user keeps the
-                // partial content + an inline hint is surfaced by the caller).
-                if (turnTruncated && !didRetryTruncatedTurn) {
-                    didRetryTruncatedTurn = true
-                    AppLogger.warning(
-                        TAG_STREAM,
-                        "truncated turn detected (no finish_reason) — retrying one round (turn=$turn) hasVisibleContent=$hasVisibleContent"
-                    )
-                    // Drop this turn's just-appended assistant role from
-                    // agentHistory so the retry continuations cleanly. The
-                    // partial text is NOT persisted as the final assistant
-                    // message — the retry either completes it or the second
-                    // truncation leaves the in-progress bubble intact.
-                    agentHistory.removeAt(agentHistory.size - 1)
-                    continue
-                }
 
                 // T9: close out the final turn (no tool calls → normal completion)
                 agentTraceRecorder.turnEnd(

@@ -39,6 +39,18 @@ package com.openminis.app.ui.chat
  *  punctuation joins untouched. */
 const val LENGTH_WALL_MIN_SEAM_OVERLAP = 3
 
+/**
+ * Whether an incomplete, text-only provider turn should be discarded and
+ * retried once. A truncated attempt must be rejected BEFORE it is folded into
+ * the visible/persisted assistant answer; otherwise the clean retry is
+ * appended after the partial text and appears as duplicate generation.
+ */
+internal fun shouldRetryTruncatedTurn(
+    truncated: Boolean,
+    hasToolCalls: Boolean,
+    alreadyRetried: Boolean,
+): Boolean = truncated && !hasToolCalls && !alreadyRetried
+
 /** Hard cap for the overlap scan (performance: the scan is O(n*m) worst case
  *  via indexOf; capped so a pathological megabyte turn cannot stall the loop). */
 private const val LENGTH_WALL_SEAM_SCAN_CAP = 8192

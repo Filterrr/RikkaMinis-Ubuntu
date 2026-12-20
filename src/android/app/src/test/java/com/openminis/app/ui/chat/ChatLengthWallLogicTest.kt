@@ -19,6 +19,30 @@ import org.junit.Test
  */
 class ChatLengthWallLogicTest {
 
+    @Test fun `truncated text-only attempt is discarded for one retry`() {
+        assertTrue(shouldRetryTruncatedTurn(truncated = true, hasToolCalls = false, alreadyRetried = false))
+        assertFalse(shouldRetryTruncatedTurn(truncated = false, hasToolCalls = false, alreadyRetried = false))
+        assertFalse(shouldRetryTruncatedTurn(truncated = true, hasToolCalls = true, alreadyRetried = false))
+        assertFalse(shouldRetryTruncatedTurn(truncated = true, hasToolCalls = false, alreadyRetried = true))
+    }
+
+    @Test fun `discarded partial stream is not appended to clean retry output`() {
+        val previousTurns = "Earlier tool-assisted result."
+        val partialAttempt = "The answer started but the connection dropped."
+        val retryAnswer = "The complete answer."
+
+        // Production retries the first truncated text-only attempt before the
+        // turn-fold/persist path; the later complete response is the only text
+        // from that attempt window which becomes part of the assistant answer.
+        val afterTruncatedAttempt = if (
+            shouldRetryTruncatedTurn(truncated = true, hasToolCalls = false, alreadyRetried = false)
+        ) previousTurns else previousTurns + partialAttempt
+        val finalAnswer = afterTruncatedAttempt + retryAnswer
+
+        assertEquals(previousTurns + retryAnswer, finalAnswer)
+        assertFalse(finalAnswer.contains(partialAttempt))
+    }
+
     // ── lengthWallSeamOverlap ─────────────────────────────────────────────
 
     @Test fun `overlap detects exact suffix-prefix match`() {
