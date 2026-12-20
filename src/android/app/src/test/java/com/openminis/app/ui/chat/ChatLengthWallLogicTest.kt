@@ -43,6 +43,53 @@ class ChatLengthWallLogicTest {
         assertFalse(finalAnswer.contains(partialAttempt))
     }
 
+    @Test fun `stream overlap delta removes already emitted suffix prefix`() {
+        assertEquals("ld!", nonDuplicatedStreamingDelta("Hello, wor", "world!"))
+    }
+
+    @Test fun `cumulative snapshot contributes only unseen suffix`() {
+        assertEquals(" world", nonDuplicatedStreamingDelta("Hello", "Hello world"))
+    }
+
+    @Test fun `exact and stale cumulative snapshots are ignored`() {
+        assertEquals("", nonDuplicatedStreamingDelta("Hello world", "Hello world"))
+        assertEquals("", nonDuplicatedStreamingDelta("Hello world", "Hello"))
+    }
+
+    @Test fun `repeated identical chunks are not appended twice`() {
+        val once = nonDuplicatedStreamingDelta("Answer ends here.", "ends here.")
+        assertEquals("", once)
+    }
+
+    @Test fun `exact chunk replay after an intervening delta is dropped`() {
+        val history = setOf("A first sentence.")
+        assertEquals(
+            "",
+            nonDuplicatedStreamingDelta(
+                "A first sentence. Then a result is here.",
+                "A first sentence.",
+                recentlyEmittedChunks = history,
+            ),
+        )
+    }
+
+    @Test fun `short unrelated repeated word is retained`() {
+        assertEquals("the", nonDuplicatedStreamingDelta("This is the first item. The next is", "the"))
+    }
+
+    @Test fun `legitimate short continuation without sufficient seam is kept`() {
+        assertEquals("ok", nonDuplicatedStreamingDelta("Hello", "ok"))
+        assertEquals("llo", nonDuplicatedStreamingDelta("Hello", "llo", minimumOverlap = 4))
+    }
+
+    @Test fun `sequential deltas preserve output while filtering a replay`() {
+        val output = StringBuilder()
+        listOf("The result is ", "42.", " result is 42.", " Done.").forEach { chunk ->
+            output.append(nonDuplicatedStreamingDelta(output, chunk))
+        }
+        assertEquals("The result is 42. Done.", output.toString())
+    }
+
     // ── lengthWallSeamOverlap ─────────────────────────────────────────────
 
     @Test fun `overlap detects exact suffix-prefix match`() {

@@ -51,6 +51,82 @@ internal fun shouldRetryTruncatedTurn(
     alreadyRetried: Boolean,
 ): Boolean = truncated && !hasToolCalls && !alreadyRetried
 
+/**
+ * Return only the part of [incoming] that is not already present at the end of
+ * [current]. Model adapters normally send deltas, but a few gateways replay
+ * overlapping chunks or cumulative snapshots. This check runs before any
+ * StringBuilder, text block, UI snapshot, or history buffer is mutated.
+ *
+ * Cumulative snapshots are recognized directly: a snapshot extending the
+ * entire current output contributes only its new suffix; an older snapshot is
+ * ignored. Delta seams use a linear-time KMP scan, with a three-character
+ * minimum to avoid eating ordinary one/two-character language continuations.
+ */
+internal fun nonDuplicatedStreamingDelta(
+    current: CharSequence,
+    incoming: String,
+    recentlyEmittedChunks: Set<String> = emptySet(),
+    minimumOverlap: Int = 3,
+): String {
+    if (incoming.isEmpty()) return ""
+    if (current.isEmpty()) return incoming
+
+    // Progressive cumulative snapshot (or an exact replay of the snapshot).
+    if (incoming.length >= current.length && startsWith(current, incoming)) {
+        return incoming.substring(current.length)
+    }
+    // A shorter snapshot that is a prefix of the current output is stale.
+    if (incoming.length < current.length && startsWith(incoming, current)) return ""
+    // A gateway can replay an older delta after another chunk landed. Use a
+    // bounded exact-chunk history at the caller rather than rescanning the
+    // entire answer on every token; short common words are never fingerprints.
+    if (incoming.length >= MINIMUM_REPLAY_CHUNK_LENGTH && incoming in recentlyEmittedChunks) return ""
+    if (incoming.length < minimumOverlap) return incoming
+
+    // The overlap cannot exceed the incoming delta, so only scan the matching
+    // sized suffix of current. KMP keeps repeated-character chunks linear.
+    val pattern = incoming
+    val prefix = IntArray(pattern.length)
+    for (i in 1 until pattern.length) {
+        var matched = prefix[i - 1]
+        while (matched > 0 && pattern[i] != pattern[matched]) {
+            matched = prefix[matched - 1]
+        }
+        if (pattern[i] == pattern[matched]) matched++
+        prefix[i] = matched
+    }
+
+    var matched = 0
+    val start = (current.length - pattern.length).coerceAtLeast(0)
+    for (i in start until current.length) {
+        val char = current[i]
+        while (matched > 0 && (matched == pattern.length || pattern[matched] != char)) {
+            matched = prefix[matched - 1]
+        }
+        if (matched < pattern.length && pattern[matched] == char) matched++
+    }
+    return if (matched >= minimumOverlap) incoming.substring(matched) else incoming
+}
+
+private fun startsWith(prefix: CharSequence, text: CharSequence): Boolean {
+    if (prefix.length > text.length) return false
+    for (i in 0 until prefix.length) if (prefix[i] != text[i]) return false
+    return true
+}
+
+private fun containsSequence(text: CharSequence, needle: String): Boolean {
+    if (needle.isEmpty() || needle.length > text.length) return false
+    val lastStart = text.length - needle.length
+    for (start in 0..lastStart) {
+        var i = 0
+        while (i < needle.length && text[start + i] == needle[i]) i++
+        if (i == needle.length) return true
+    }
+    return false
+}
+
+internal const val MINIMUM_REPLAY_CHUNK_LENGTH = 8
+
 /** Hard cap for the overlap scan (performance: the scan is O(n*m) worst case
  *  via indexOf; capped so a pathological megabyte turn cannot stall the loop). */
 private const val LENGTH_WALL_SEAM_SCAN_CAP = 8192
