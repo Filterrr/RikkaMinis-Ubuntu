@@ -842,12 +842,13 @@ internal fun buildFlatChatItems(
             out.add(dedupe(FlatChatItem.AssistantHeader(message.id)))
         }
 
-        val blocks = message.toolBlocks
         // [T-dedup-pill-hide] Same-turn dedupe drops (ToolBlockStatus.DEDUPLICATED)
         // are bookkeeping, not work: the identical call already ran and its
-        // result is in the transcript. Rendering them as pills made one logical
-        // tool step appear 2-3 times ("更新任务清单" × N). Hide them from the
-        // pill list — the detail sheet / trace still shows them.
+        // result is in the transcript. Remove them before ANY flat-row
+        // calculation, not only from the pill list. Otherwise a message made
+        // solely of dedup drops still creates an empty tool-run card, and the
+        // hidden blocks skew firstToolIndex / foldThisRun / text indices.
+        val blocks = visibleMessageBlocks(message.toolBlocks)
         val toolPillBlocks = visibleToolPillBlocks(blocks)
         val lastTextIdx = blocks.indexOfLast { it.kind == "text" }
         val hasAnyTextBlock = lastTextIdx >= 0
