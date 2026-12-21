@@ -359,12 +359,23 @@ object ProviderExecutionGateway {
         n: Int = 1,
         size: String? = null,
         quality: String? = null,
+        aspectRatio: String? = null,
+        imageSize: String? = null,
+        generationConfig: Map<String, String> = emptyMap(),
+        credentialIndex: Int = 0,
     ): SendResult {
         val genInput = JSONObject().apply {
             put("prompt", prompt)
-            put("n", maxOf(1, n))
+            put("n", n.coerceIn(1, 4))
             size?.takeIf { it.isNotBlank() }?.let { put("size", it) }
             quality?.takeIf { it.isNotBlank() }?.let { put("quality", it) }
+            if (!aspectRatio.isNullOrBlank() || !imageSize.isNullOrBlank() || generationConfig.isNotEmpty()) {
+                put("generation_config", JSONObject().apply {
+                    aspectRatio?.takeIf { it.isNotBlank() }?.let { put("aspect_ratio", it) }
+                    imageSize?.takeIf { it.isNotBlank() }?.let { put("image_size", it) }
+                    for ((key, value) in generationConfig) put(key, value)
+                })
+            }
         }.toString()
         return send(
             context = context,
@@ -377,6 +388,7 @@ object ProviderExecutionGateway {
             imageParts = emptyList(),
             inputJson = genInput,
             outputExt = "png",
+            credentialIndex = credentialIndex,
             // [R4-budget-parity] Image generation queues server-side for a
             // long time; same adaptive budget treatment as chat.
             firstChunkBudgetMs = com.openminis.app.diagnostics.ProviderHealthTracker

@@ -44,6 +44,9 @@ class GeminiProvider(
 ) : LLMProvider {
     override val name = "Google"
     override var instanceContext: com.openminis.app.data.model.ProviderInstance? = null
+    /** Optional per-call image-generation settings injected by ModelExecutionService. */
+    var imageGenerationAspectRatio: String? = null
+    var imageGenerationSize: String? = null
     // Gemini contents: a final role="model" content part is a valid prefill —
     // continueContent / partial model turn is natively supported.
     override val supportsPrefill: Boolean get() = true
@@ -353,10 +356,17 @@ class GeminiProvider(
         val outputs = model.outputModalities.orEmpty()
         when {
             "audio" in outputs -> config.put("responseModalities", JSONArray().put("AUDIO"))
-            "image" in outputs -> config.put(
-                "responseModalities",
-                JSONArray().put("TEXT").put("IMAGE"),
-            )
+            "image" in outputs -> {
+                config.put("responseModalities", JSONArray().put("TEXT").put("IMAGE"))
+                val imageConfig = JSONObject()
+                imageGenerationAspectRatio?.takeIf { it.isNotBlank() }?.let {
+                    imageConfig.put("aspectRatio", it)
+                }
+                imageGenerationSize?.takeIf { it.isNotBlank() }?.let {
+                    imageConfig.put("imageSize", it)
+                }
+                if (imageConfig.length() > 0) config.put("imageConfig", imageConfig)
+            }
         }
 
         body.put("generationConfig", config)

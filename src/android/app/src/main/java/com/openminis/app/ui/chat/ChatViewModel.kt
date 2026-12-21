@@ -90,6 +90,7 @@ import com.openminis.app.tools.FileWriteTool
 import com.openminis.app.tools.ToolCallPreflight
 import com.openminis.app.tools.MemoryRollupTool
 import com.openminis.app.tools.MemoryTools
+import com.openminis.app.tools.ImageGenerateTool
 import com.openminis.app.tools.ReadImageTool
 import com.openminis.app.tools.SubagentOrchestration
 import com.openminis.app.tools.SubagentCostLedger
@@ -1643,6 +1644,14 @@ class ChatViewModel(
             // resolves against exactly what the user's URL bar would.
             override suspend fun executeWebSearch(argsJson: String) =
                 this@ChatViewModel.executeWebSearchTool(argsJson)
+            override suspend fun executeImageGenerate(argsJson: String) =
+                ImageGenerateTool.execute(
+                    argsJson = argsJson,
+                    context = context,
+                    sessionId = activeSessionId,
+                    candidates = imageGenerationCandidates(),
+                    credentialIndexFor = { entryId -> imageCredentialIndex(entryId) },
+                )
 
             // [T-subagent-ask-user] The child parks on the SAME per-chat
             // queue the main loop uses, so the dialog appears where the user
@@ -2144,7 +2153,25 @@ class ChatViewModel(
             // like the memory toggle above. Only then does the directive's
             // "the runtime refuses them" stay true.
             planMode = _planMode.value,
+            imageModelHint = ImageGenerateTool.modelHint(imageGenerationCandidates()).takeIf { it.isNotBlank() },
         )
+
+    private fun imageCredentialIndex(entryId: String): Int {
+        val entry = providerRepository.config.value.modelEntries.firstOrNull { it.id == entryId }
+        val count = entry?.let { providerRepository.instance(it.providerInstanceId)?.credentialCount } ?: 1
+        return groupRouter.preferredCredential(entryId, count)
+    }
+
+    private fun imageGenerationCandidates(): List<ImageGenerateTool.Candidate> {
+        val out = mutableListOf<ImageGenerateTool.Candidate>()
+        for (entry in providerRepository.resolvedAgentLoopEntries()) {
+            val instance = providerRepository.instance(entry.providerInstanceId) ?: continue
+            if (!instance.isEnabled || !ImageGenerateTool.supports(instance)) continue
+            if (!ImageGenerateTool.hasImageOutput(entry.model, instance.providerType)) continue
+            out += ImageGenerateTool.Candidate(entry.id, ImageGenerateTool.effectiveModel(entry.model, instance.providerType), instance)
+        }
+        return out
+    }
 
     /**
      * [T-subagent-model-routing] The routable model list, read live from the
@@ -11575,6 +11602,13 @@ class ChatViewModel(
                 // bindMounts map and would surface another session's
                 // /var/minis/{workspace,attachments,offloads,browser} files.
                 ReadImageTool.NAME -> ReadImageTool.execute(argsJson, activeSessionId, context)
+                ImageGenerateTool.NAME -> ImageGenerateTool.execute(
+                    argsJson = argsJson,
+                    context = context,
+                    sessionId = activeSessionId,
+                    candidates = imageGenerationCandidates(),
+                    credentialIndexFor = { entryId -> imageCredentialIndex(entryId) },
+                )
                 "shell_execute" -> executeShellCommand(argsJson, toolId, toolBlocks, assistantId, currentText)
                 "browser_use" -> executeBrowserUseTool(argsJson)
                 "web_search" -> executeWebSearchTool(argsJson)
@@ -14849,6 +14883,7 @@ class ChatViewModel(
         "file_edit" -> "Edit File"
         "browser_use" -> "Browse Web"
         "read_image" -> "Read Image"
+        "image_generate" -> "Generate Image"
         "memory_write" -> "Write Memory"
         "memory_get" -> "Read Memory"
         "web_search" -> "Search Web"

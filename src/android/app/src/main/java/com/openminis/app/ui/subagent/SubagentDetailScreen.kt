@@ -716,6 +716,7 @@ private fun stepIcon(toolName: String): androidx.compose.ui.graphics.vector.Imag
     "file_write" -> Icons.Default.Bolt
     "file_edit" -> Icons.Default.EditNote
     "read_image" -> Icons.Default.Image
+    "image_generate" -> Icons.Default.Image
     "memory_write", "memory_get", "memory_rollup" -> Icons.Default.Psychology
     else -> Icons.Default.Radar
 }

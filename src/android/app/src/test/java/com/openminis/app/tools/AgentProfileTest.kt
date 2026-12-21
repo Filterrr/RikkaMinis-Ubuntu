@@ -43,6 +43,7 @@ class AgentProfileTest {
         val general = AgentProfiles.default()
         assertEquals("general", general.id)
         assertTrue(AgentCapability.FILE_READ in general.capabilities)
+        assertTrue(AgentCapability.IMAGE_GENERATE in general.capabilities)
         assertTrue(AgentCapability.FILE_WRITE in general.capabilities)
         assertTrue(AgentCapability.SHELL in general.capabilities)
     }

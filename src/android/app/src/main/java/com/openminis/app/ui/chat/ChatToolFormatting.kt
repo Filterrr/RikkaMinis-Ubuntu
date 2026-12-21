@@ -48,6 +48,7 @@ internal fun toolAccentColor(toolName: String): Color {
         "file_edit" -> if (dark) ToolAccentsDark.fileEdit else ToolAccents.fileEdit
         "browser_use" -> if (dark) ToolAccentsDark.browser else ToolAccents.browser
         "read_image" -> if (dark) ToolAccentsDark.image else ToolAccents.image
+        "image_generate" -> if (dark) ToolAccentsDark.image else ToolAccents.image
         "memory_write", "memory_get" ->
             if (dark) ToolAccentsDark.memory else ToolAccents.memory
         "web_search" -> if (dark) ToolAccentsDark.search else ToolAccents.search
@@ -71,6 +72,7 @@ internal fun toolIconFor(toolName: String) = when (toolName) {
     "file_edit" -> Icons.Default.EditNote             // iOS: square.and.pencil
     "browser_use" -> Icons.Default.Language            // iOS: globe
     "read_image" -> Icons.Default.Image                // iOS: photo
+    "image_generate" -> Icons.Default.Image            // generated image preview
     "memory_write", "memory_get" -> Icons.Default.Psychology // iOS: brain.head.profile
     "web_search" -> Icons.Default.Search               // iOS: magnifyingglass
     "spawn_agent", "join_subagents", "wait_any" -> Icons.Default.Radar  // [T-subagent-ui] / [T-subagent-orchestration]

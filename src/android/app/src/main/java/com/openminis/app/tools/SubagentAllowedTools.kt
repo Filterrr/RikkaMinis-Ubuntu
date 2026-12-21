@@ -97,6 +97,7 @@ object SubagentAllowedTools {
         "file_write",
         "file_edit",
         "read_image",
+        "image_generate",
         "browser_use",
         "todo_write",
         "web_search",

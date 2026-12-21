@@ -182,6 +182,7 @@ internal fun friendlyToolTitle(toolName: String): String = when (toolName) {
     "file_edit" -> "Edit File"
     "browser_use" -> "Browse Web"
     "read_image" -> "Read Image"
+    "image_generate" -> "Generate Image"
     "memory_write" -> "Write Memory"
     "memory_get" -> "Read Memory"
     "web_search" -> "Search Web"

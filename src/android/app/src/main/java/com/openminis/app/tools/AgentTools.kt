@@ -55,6 +55,9 @@ object AgentTools {
          * cannot see; the dispatcher ALSO refuses a forced call.
          */
         subagentEnabled: Boolean = true,
+        // Null disables native image generation; a non-null value means the
+        // caller has at least one configured image-output model available.
+        imageModelHint: String? = null,
         // [feat/main-agent-plan-mode] When true, the schema keeps ONLY the
         // read-only research surface (see PlanModeGate.SCHEMA_TOOLS). This is
         // the request-side half of the gate; the runtime half lives in
@@ -74,6 +77,7 @@ object AgentTools {
         if (supportsImageInput) {
             add(ReadImageTool.definition())
         }
+        imageModelHint?.let { add(ImageGenerateTool.definition(it)) }
         add(browserUseDefinition())
         // [T-todo-tool] Task-list maintenance: the agent rewrites its plan
         // via todo_write; the chat top bar shows a floating badge with the

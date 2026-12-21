@@ -31,6 +31,7 @@ class ToolConcurrencyPolicyTest {
         assertFalse(ToolConcurrencyPolicy.isParallelSafe("file_write", """{"path":"/x/y.txt"}"""))
         assertFalse(ToolConcurrencyPolicy.isParallelSafe("file_edit", """{"path":"/x/y.txt"}"""))
         assertFalse(ToolConcurrencyPolicy.isParallelSafe("memory_write", """{"content":"hi"}"""))
+        assertFalse(ToolConcurrencyPolicy.isParallelSafe("image_generate", """{"prompt":"a cat"}"""))
     }
 
     @Test fun unknownTool_isNotParallelSafe() {
