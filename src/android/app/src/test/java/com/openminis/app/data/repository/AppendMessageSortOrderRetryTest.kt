@@ -115,6 +115,9 @@ class AppendMessageSortOrderRetryTest {
         override suspend fun runSessionsMetaQuery(query: androidx.sqlite.db.SupportSQLiteQuery): List<SessionMetaRow> = emptyList()
         override suspend fun runMessageSearchQuery(query: androidx.sqlite.db.SupportSQLiteQuery): List<MessageSearchRow> = emptyList()
         override suspend fun loadMessagesPage(sessionId: String, offset: Int, limit: Int): List<MessageEntity> = emptyList()
+        override suspend fun loadLatestMessages(sessionId: String, limit: Int): List<MessageEntity> = emptyList()
+        override suspend fun loadMessagesBefore(sessionId: String, beforeSortOrder: Int, beforeCreatedAt: Long, limit: Int): List<MessageEntity> = emptyList()
+        override suspend fun loadAllMessagesForContext(sessionId: String): List<MessageEntity> = emptyList()
         override suspend fun messageCountForSession(sessionId: String): Int = 0
         override fun messageCountsPerSession(): Flow<Map<String, Int>> = flowOf(emptyMap())
         override suspend fun deleteEmptySessions(activeIds: List<String>, staleBefore: Long): Int = 0
