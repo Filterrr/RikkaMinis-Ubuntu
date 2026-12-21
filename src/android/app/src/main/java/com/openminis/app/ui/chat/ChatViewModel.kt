@@ -12394,13 +12394,6 @@ class ChatViewModel(
         return ToolExecutionResult(output, readable.success)
     }
 
-    /**
-     * [T-todo-tool] todo_write executor. Claude Code TodoWrite semantics:
-     * the `todos` array REPLACES the whole list. Parsed leniently —
-     * non-conforming status strings clamp to pending, empty list = clear
-     * the board. Storage is the process-wide [TodoStore] (session-keyed);
-     * the top-bar badge and sheet read it reactively.
-     */
     // ── [T-agent-data-tools] handlers: thin adapters over AppDatabase / repos ──
 
     private suspend fun executeSessionSearchTool(argsJson: String): ToolExecutionResult =
@@ -12491,6 +12484,13 @@ class ChatViewModel(
         return WorkflowListTool.execute(argsJson, dao.listTemplates(), dao.runsForSession(activeSessionId))
     }
 
+    /**
+     * [T-todo-tool] todo_write executor. Claude Code TodoWrite semantics:
+     * the `todos` array REPLACES the whole list. Parsed leniently —
+     * non-conforming status strings clamp to pending, empty list = clear
+     * the board. Storage is the process-wide [TodoStore] (session-keyed);
+     * the top-bar badge and sheet read it reactively.
+     */
     private fun executeTodoWriteTool(argsJson: String): ToolExecutionResult {
         val args = try { JSONObject(argsJson) } catch (_: Exception) { JSONObject() }
         // [FIX-todo-args-shape] Models frequently stringify the array (a
