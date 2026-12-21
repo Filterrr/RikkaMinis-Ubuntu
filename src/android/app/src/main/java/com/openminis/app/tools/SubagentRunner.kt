@@ -139,6 +139,13 @@ class SubagentRunner(
                 false,
             )
 
+        /** Native image generation uses the parent chat's configured model candidates. */
+        suspend fun executeImageGenerate(argsJson: String): ToolExecutionResult =
+            ToolExecutionResult(
+                "Error: image_generate is unavailable in this sub-agent host. Report the capability gap instead of retrying through shell.",
+                false,
+            )
+
         /**
          * [T-subagent-ask-user] Park this run on a question to the user.
          *
@@ -3743,6 +3750,20 @@ class SubagentRunner(
             // (configured engine + render wait + readable extraction), so a
             // sub-agent's search behaves identically to the parent's.
             "web_search" -> deps.executeWebSearch(argsJson)
+            "image_generate" -> {
+                val clock = runClocks[runId]
+                clock?.pause()
+                val result = try {
+                    deps.executeImageGenerate(argsJson)
+                } finally {
+                    clock?.resume()
+                }
+                result.imageLinuxPath?.takeIf { it.isNotBlank() && artifactPathExists(it) }?.let { imagePath ->
+                    artifacts?.add(imagePath)
+                    registry.addArtifact(runId, imagePath, SubagentArtifactSize.of(imagePath))
+                }
+                result
+            }
             // [T-subagent-ask-user] Mirrors the main loop: the call parks this
             // run on the SAME per-chat queue the chat dialog renders, so the
             // answer resumes the child in place — no new turn boundary, no

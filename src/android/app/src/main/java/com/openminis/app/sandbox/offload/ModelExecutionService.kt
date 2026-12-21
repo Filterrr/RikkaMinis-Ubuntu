@@ -1125,6 +1125,14 @@ class ModelExecutionService : Service() {
         val outputExt = req.optString("output_ext", "").ifEmpty { null }
         val isMediaOutput = outputExt in listOf("png", "jpg", "jpeg", "webp", "gif")
         val openAI = provider as? com.openminis.app.provider.openai.OpenAIProvider
+        if (isMediaOutput) {
+            val gemini = provider as? com.openminis.app.provider.gemini.GeminiProvider
+            if (gemini != null) {
+                val imageConfig = parseGeminiImageConfig(inputJson)
+                gemini.imageGenerationAspectRatio = imageConfig.first
+                gemini.imageGenerationSize = imageConfig.second
+            }
+        }
 
         // 1) Image generation route (media output ext + OpenAI-compat provider)
         if (openAI != null && isMediaOutput) {
@@ -1744,6 +1752,15 @@ class ModelExecutionService : Service() {
         val obj = try { val t = inputJson.trim(); if (t.startsWith("{")) JSONObject(t) else null }
         catch (_: Exception) { null } ?: return null
         return obj.optString("endpoint", "").ifEmpty { null }
+    }
+
+    private fun parseGeminiImageConfig(inputJson: String): Pair<String?, String?> {
+        val obj = try { val t = inputJson.trim(); if (t.startsWith("{")) JSONObject(t) else null }
+        catch (_: Exception) { null } ?: return null to null
+        val gc = obj.optJSONObject("generation_config") ?: return null to null
+        val ratio = gc.optString("aspect_ratio", "").trim().takeIf { it.isNotEmpty() }
+        val size = gc.optString("image_size", "").trim().takeIf { it.isNotEmpty() }
+        return ratio to size
     }
 
     private fun parseImageGenConfig(inputJson: String): ImageGenConfig {

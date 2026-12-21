@@ -18,6 +18,8 @@ package com.openminis.app.tools
  * Why RikkaMinis can safely parallelize these:
  *  - file_read / read_image / memory_get are pure reads with no shared
  *    mutable state.
+ *  - image_generate spends provider quota and writes an attachment, so it
+ *    intentionally remains a serial barrier.
  *  - BrowserTabPool.execute is already concurrency-safe: calls are
  *    serialized per-tab via a per-tab Mutex, and different tabs run
  *    concurrently.

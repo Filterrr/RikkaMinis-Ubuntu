@@ -324,7 +324,7 @@ object SubagentSkill {
     val REPORT_WRITE_TOOLS: Set<String> = setOf("file_write", "file_edit")
 
     /** Tools capped by the long-tool gate (shell has its own, tighter cap). */
-    val LONG_RUNNING_TOOLS: Set<String> = setOf("shell_execute", "browser_use", "web_search")
+    val LONG_RUNNING_TOOLS: Set<String> = setOf("shell_execute", "browser_use", "web_search", "image_generate")
 
     /**
      * Maximum parent-declared budget: the wall-clock ceiling expressed in

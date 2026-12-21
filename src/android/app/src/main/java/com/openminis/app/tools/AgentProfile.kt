@@ -58,6 +58,7 @@ internal object AgentProfiles {
         capabilities = setOf(
             AgentCapability.FILE_READ,
             AgentCapability.FILE_WRITE,
+            AgentCapability.IMAGE_GENERATE,
             AgentCapability.SHELL,
             AgentCapability.BROWSER,
             AgentCapability.WEB_SEARCH,

@@ -80,6 +80,9 @@ enum class AgentCapability {
      */
     SELF_INSPECT,
 
+    /** Generate an image through a configured provider (`image_generate`). */
+    IMAGE_GENERATE,
+
     /**
      * [T-ask-user] Park the current turn on a question to the user
      * (`ask_user`).
@@ -120,6 +123,7 @@ object AgentCapabilities {
     fun capabilityOf(toolName: String): AgentCapability? = when (toolName) {
         "file_read" -> AgentCapability.FILE_READ
         "read_image" -> AgentCapability.FILE_READ
+        "image_generate" -> AgentCapability.IMAGE_GENERATE
         "file_write" -> AgentCapability.FILE_WRITE
         "file_edit" -> AgentCapability.FILE_WRITE
         "apply_patch" -> AgentCapability.FILE_WRITE
@@ -179,6 +183,7 @@ object AgentCapabilities {
 
     fun toolsOf(capability: AgentCapability): Set<String> = when (capability) {
         AgentCapability.FILE_READ -> setOf("file_read", "read_image")
+        AgentCapability.IMAGE_GENERATE -> setOf("image_generate")
         AgentCapability.FILE_WRITE -> setOf("file_write", "file_edit", "apply_patch")
         AgentCapability.SHELL -> setOf("shell_execute", "shell_job")
         AgentCapability.BROWSER -> setOf("browser_use")
@@ -194,6 +199,7 @@ object AgentCapabilities {
 
     val SUBAGENT_BASE: Set<AgentCapability> = setOf(
         AgentCapability.FILE_READ,
+        AgentCapability.IMAGE_GENERATE,
         AgentCapability.FILE_WRITE,
         AgentCapability.SHELL,
         AgentCapability.BROWSER,

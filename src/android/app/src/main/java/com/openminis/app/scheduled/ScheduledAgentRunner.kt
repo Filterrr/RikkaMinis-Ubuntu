@@ -444,6 +444,7 @@ internal object ScheduledAgentRunner {
                     def.name == SubagentOrchestrationTools.CANCEL_NAME ||
                     def.name == SubagentOrchestrationTools.STATUS_NAME ||
                     def.name == SubagentOrchestrationTools.STEER_NAME ||
+                    def.name == "image_generate" ||
                     def.name == "list_agents"
             }
 

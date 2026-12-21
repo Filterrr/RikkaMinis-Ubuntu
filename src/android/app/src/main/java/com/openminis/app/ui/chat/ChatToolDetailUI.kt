@@ -1052,8 +1052,8 @@ internal fun ToolDetailSheet(
                         )
                     }
 
-                    // ── read_image: inline image preview + metadata (iOS parity) ──
-                    "read_image" -> {
+                    // ── read_image / image_generate: inline image preview ──
+                    "read_image", "image_generate" -> {
                         val imgPath = block.imageFilePath
                         // T285: async decode (was sync inside remember{}, blocking the
                         // composition thread when the chat list scrolled into view).

@@ -40,6 +40,8 @@ object ToolRetrySafetyRegistry {
         "memory_rollup" to RetrySafety.NON_IDEMPOTENT_WRITE,
         // 启动子 agent 有外部副作用
         "spawn_agent" to RetrySafety.NON_IDEMPOTENT_WRITE,
+        // 图片生成消耗付费额度并写入新附件，重试不能视为幂等
+        "image_generate" to RetrySafety.NON_IDEMPOTENT_WRITE,
         // 混合读写 → 保守 UNKNOWN
         "browser_use" to RetrySafety.UNKNOWN,
         // 通用 shell 命令：无法从命令字符串证明安全性

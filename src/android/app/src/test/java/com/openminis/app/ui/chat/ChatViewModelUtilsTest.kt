@@ -68,6 +68,7 @@ class ChatViewModelUtilsTest {
         assertEquals("Read Memory", friendlyToolTitle("memory_get"))
         assertEquals("Write Memory", friendlyToolTitle("memory_write"))
         assertEquals("Read Image", friendlyToolTitle("read_image"))
+        assertEquals("Generate Image", friendlyToolTitle("image_generate"))
     }
 
     @Test fun `friendlyToolTitle unknown snake_case is title-cased`() {
