@@ -512,18 +512,21 @@ internal fun AssistantMessageView(
         // Render blocks in original order — text, thinking, and tool calls interleaved
         // exactly as they arrived in the stream (each assistant turn may contain multiple
         // text ↔ tool_use transitions, which must be preserved for coherent reading).
-        val toolPillBlocks = message.toolBlocks.filter { it.kind == "tool_use" }
-        val lastThinkingId = message.toolBlocks.lastOrNull { it.kind == "thinking" }?.id
+        // 同回合去重丢掉的重复调用只是记账，不画成第二颗 pill——与扁平路径
+        // 的 [T-dedup-pill-hide]、悬浮工具条共用 ToolPillFilter 这份判断。
+        val visibleBlocks = visibleMessageBlocks(message.toolBlocks)
+        val toolPillBlocks = visibleToolPillBlocks(visibleBlocks)
+        val lastThinkingId = visibleBlocks.lastOrNull { it.kind == "thinking" }?.id
         // [T-android-thinking-auto-collapse] Mirror the FlatChatItem path's
         // `isLastBlockOverall` so the legacy renderer's ThinkingBlock also
         // flips !isStreaming when a sibling block arrives (id of the last
         // block of ANY kind in the message). See ChatFlatItems builder.
-        val lastBlockIdOverall = message.toolBlocks.lastOrNull()?.id
+        val lastBlockIdOverall = visibleBlocks.lastOrNull()?.id
         // Backward compat: if there are no text blocks but message.content is non-empty
         // (e.g. legacy sessions saved before the text-block migration), fall back to
         // rendering message.content after all tool blocks.
-        val hasAnyTextBlock = message.toolBlocks.any { it.kind == "text" }
-        val lastTextBlockIndex = message.toolBlocks.indexOfLast { it.kind == "text" }
+        val hasAnyTextBlock = visibleBlocks.any { it.kind == "text" }
+        val lastTextBlockIndex = visibleBlocks.indexOfLast { it.kind == "text" }
         // [T-fold-consecutive-tools] 折叠判定放在这里，因为实际渲染走的是
         // 聚合路径（AGGREGATE_MESSAGE_ITEMS=true）——扁平路径里那套
         // AssistantToolRunGroup 在当前配置下根本不执行。
@@ -535,16 +538,16 @@ internal fun AssistantMessageView(
             if (message.isStreaming || !ToolFoldSettings.enabled) {
                 emptyList()
             } else {
-                val inputs = message.toolBlocks.map { foldInput(it) }
+                val inputs = visibleBlocks.map { foldInput(it) }
                 val withNotes = ToolFoldPlanner.markingNotes(inputs) { idx ->
-                    ToolFoldPlanner.isSingleLine(message.toolBlocks[idx].content)
+                    ToolFoldPlanner.isSingleLine(visibleBlocks[idx].content)
                 }
                 ToolFoldPlanner.plan(withNotes, enabled = true, keepLastN = 3)
             }
         }
         var foldExpanded by remember(message.id) { mutableStateOf(false) }
 
-        message.toolBlocks.forEachIndexed { index, block ->
+        visibleBlocks.forEachIndexed { index, block ->
             val foldedRun = foldGroups.firstOrNull { index in it.range }
             if (foldedRun != null && index == foldedRun.range.first) {
                 FoldedToolRunRow(
@@ -635,7 +638,7 @@ internal fun AssistantMessageView(
         }
 
         // Typing indicator when streaming with no content yet (info-only blocks don't count)
-        val hasRealBlocks = message.toolBlocks.any { it.kind != "info" }
+        val hasRealBlocks = visibleBlocks.any { it.kind != "info" }
         if (message.isStreaming && message.content.isEmpty() && !hasRealBlocks) {
             TypingIndicator()
         }
