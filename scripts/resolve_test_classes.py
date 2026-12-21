@@ -159,6 +159,9 @@ EXTRA_TEST_NAMES = {
     "GrepCoreTest",
     "HtmlTextTest",
     "AppDataFormatTest",
+    # [perf/runtime-memory-optimizations] PDF/chat paging/VM LRU/image sampling.
+    "PdfPreviewMemoryTest",
+    "ImageBudgetSamplingTest",
 }
 
 

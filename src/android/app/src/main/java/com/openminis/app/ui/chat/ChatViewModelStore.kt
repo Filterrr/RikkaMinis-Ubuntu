@@ -18,12 +18,59 @@ object ChatViewModelStore {
     private const val TAG = "ChatVMStore"
 
     /**
+     * [perf/runtime-memory-optimizations] Upper bound on cached session VMs.
+     * Without a cap every session the user ever opens keeps its UI window,
+     * agentHistory and other per-VM state alive for the process lifetime.
+     * The least-recently-used INACTIVE store is evicted beyond this bound;
+     * stores with active work (streaming / tool / compact / sub-agent) are
+     * never evicted — they are re-checked on subsequent eviction attempts.
+     */
+    internal const val MAX_CACHED_STORES: Int = 6
+
+    /**
+     * Per-session busy checks registered by each live ChatViewModel in its
+     * init and removed in onCleared. Survives ChatScreen disposal on purpose:
+     * a streaming turn keeps running after the user leaves the chat, so its
+     * VM must stay protected from LRU eviction.
+     */
+    private val activeWorkChecks = HashMap<String, () -> Boolean>()
+
+    /** Registered by ChatViewModel.init; removed in onCleared. */
+    @Synchronized
+    internal fun registerActiveWorkCheck(sessionId: String, check: () -> Boolean) {
+        activeWorkChecks[sessionId] = check
+    }
+
+    @Synchronized
+    internal fun unregisterActiveWorkCheck(sessionId: String) {
+        activeWorkChecks.remove(sessionId)
+    }
+
+    /**
+     * Predicate consulted by eviction: true when the session's VM has
+     * background work that must survive (streaming / tools / sub-agents).
+     * Tests can replace it for determinism.
+     */
+    @Volatile
+    internal var hasActiveWorkProvider: (String) -> Boolean = { key ->
+        val snapshot = synchronized(activeWorkChecks) { activeWorkChecks.toMap() }
+        val direct = snapshot[key]
+        if (direct != null) direct() else {
+            snapshot.entries
+                .firstOrNull { resolveKey(it.key) == key }
+                ?.value?.invoke() ?: false
+        }
+    }
+
+    /**
      * One ViewModelStore per canonical sessionId. Each store contains at most
      * one ChatViewModel (the one created by our factory). When we want to drop
      * a session's VM, we call `clear()` on its store which triggers
      * `onCleared`.
      */
-    private val stores = mutableMapOf<String, ViewModelStore>()
+    private val stores = object : LinkedHashMap<String, ViewModelStore>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ViewModelStore>): Boolean = false
+    }
 
     /**
      * Draft → canonical mapping. When a draft ("__new__...") session is
@@ -43,9 +90,60 @@ object ChatViewModelStore {
             Log.d(TAG, "allocate store for $key (total=${stores.size + 1})")
             ViewModelStore()
         }
+        // Access-order refresh: getOrPut on a LinkedHashMap(accessOrder=true)
+        // already touches existing entries via get(); keep explicit for clarity.
+        stores[key] = store
         return object : ViewModelStoreOwner {
             override val viewModelStore: ViewModelStore = store
         }
+    }
+
+    /**
+     * Evict least-recently-used stores beyond [MAX_CACHED_STORES]. Skips the
+     * foregrounded session and any store whose VM still has active work
+     * ([hasActiveWorkProvider]). Returns the number evicted.
+     *
+     * Runs in two passes: first stores with no live VM (no registered busy
+     * check — pure cache entries), then idle VMs. Busy VMs are always kept.
+     * Aliases are only dropped when they belong to the evicted store.
+     */
+    @Synchronized
+    internal fun evictInactiveStores(maxRetained: Int = MAX_CACHED_STORES): Int {
+        if (stores.size <= maxRetained) return 0
+        var evicted = 0
+        val protected = HashSet<String>()
+        activeSessionIdInternal?.let { protected.add(resolveKey(it)) }
+        // Pass 1: entries with no registered VM (empty stores) are free to go.
+        // Pass 2: idle VMs (registered check returns false).
+        for (pass in 0..1) {
+            val iterator = stores.entries.iterator()
+            while (stores.size > maxRetained && iterator.hasNext()) {
+                val entry = iterator.next()
+                if (entry.key in protected) continue
+                val hasCheck = synchronized(activeWorkChecks) {
+                    activeWorkChecks.containsKey(entry.key) ||
+                        activeWorkChecks.keys.any { resolveKey(it) == entry.key }
+                }
+                if (pass == 0 && hasCheck) continue
+                if (pass == 1 && !hasCheck) continue
+                // Only ask the VM when a check exists; empty stores have no
+                // busy state. hasActiveWorkProvider is a test seam that can
+                // still force a deterministic verdict.
+                val busy = if (hasCheck) {
+                    runCatching { hasActiveWorkProvider(entry.key) }.getOrDefault(true)
+                } else {
+                    runCatching { hasActiveWorkProvider(entry.key) }.getOrDefault(false)
+                }
+                if (busy) continue
+                iterator.remove()
+                // Drop draft aliases pointing at the evicted store only.
+                aliases.entries.removeAll { it.value == entry.key }
+                runCatching { entry.value.clear() }
+                evicted++
+                Log.d(TAG, "evict store ${entry.key} (remaining=${stores.size})")
+            }
+        }
+        return evicted
     }
 
     /**
@@ -87,6 +185,10 @@ object ChatViewModelStore {
     @Synchronized
     fun setActiveSession(sessionId: String?) {
         activeSessionIdInternal = sessionId
+        // [perf/runtime-memory-optimizations] When a chat screen becomes
+        // foreground, opportunistically trim inactive cached VMs beyond the
+        // LRU bound. Safe: active-work sessions are protected inside.
+        if (sessionId != null) evictInactiveStores()
     }
 
     /**

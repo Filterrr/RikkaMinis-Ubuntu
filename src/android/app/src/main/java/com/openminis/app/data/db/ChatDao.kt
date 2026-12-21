@@ -439,4 +439,39 @@ interface ChatDao {
 
     @Query("DELETE FROM folders WHERE id = :id")
     suspend fun deleteFolder(id: String)
+
+    // ---- [perf/runtime-memory-optimizations] true keyset paging ----------
+    // The chat screen loads only the newest page on open and pages backward
+    // as the user scrolls. Both queries order by (sort_order, created_at) so
+    // the tie-breaker matches loadMessagesPage.
+
+    @Query("""
+        SELECT * FROM messages
+        WHERE session_id = :sessionId
+        ORDER BY sort_order DESC, created_at DESC
+        LIMIT :limit
+    """)
+    suspend fun loadLatestMessages(sessionId: String, limit: Int): List<MessageEntity>
+
+    @Query("""
+        SELECT * FROM messages
+        WHERE session_id = :sessionId
+          AND (sort_order < :beforeSortOrder
+               OR (sort_order = :beforeSortOrder AND created_at < :beforeCreatedAt))
+        ORDER BY sort_order DESC, created_at DESC
+        LIMIT :limit
+    """)
+    suspend fun loadMessagesBefore(
+        sessionId: String,
+        beforeSortOrder: Int,
+        beforeCreatedAt: Long,
+        limit: Int,
+    ): List<MessageEntity>
+
+    @Query("""
+        SELECT * FROM messages
+        WHERE session_id = :sessionId
+        ORDER BY sort_order ASC, created_at ASC
+    """)
+    suspend fun loadAllMessagesForContext(sessionId: String): List<MessageEntity>
 }

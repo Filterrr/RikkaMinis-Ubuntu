@@ -54,6 +54,19 @@ object ImageBudget {
     /** Default re-encode JPEG quality (0-100). */
     const val JPEG_QUALITY = 80
 
+    /**
+     * Largest power-of-two subsampling factor that keeps a decode at least
+     * [maxEdge] on its longest side (never undershoots: the exact downscale
+     * happens after the sampled decode). Shared by the composer, session
+     * restore, and compressBytes so every path samples before decoding.
+     */
+    fun sampleSizeFor(width: Int, height: Int, maxEdge: Int = MAX_EDGE_PX): Int {
+        if (width <= 0 || height <= 0 || maxEdge <= 0) return 1
+        var sample = 1
+        while (width / sample > maxEdge * 2 || height / sample > maxEdge * 2) sample *= 2
+        return sample
+    }
+
     private const val TAG = "ImageBudget"
 
     /**
@@ -87,8 +100,7 @@ object ImageBudget {
             val w0 = boundsOpts.outWidth
             val h0 = boundsOpts.outHeight
             if (w0 <= 0 || h0 <= 0) return input
-            var sample = 1
-            while (w0 / sample > maxEdge * 2 || h0 / sample > maxEdge * 2) sample *= 2
+            val sample = sampleSizeFor(w0, h0, maxEdge)
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
             val decoded = BitmapFactory.decodeByteArray(input, 0, input.size, decodeOpts)
                 ?: return input

@@ -346,6 +346,16 @@ class ChatViewModel(
         // [T-android-stream-flush-dualpath] Newline fast-path thresholds (iOS parity).
         private const val NEWLINE_FLUSH_MIN_CHARS = 50
         private const val NEWLINE_FLUSH_MAX_LEN = 5_000
+        // [perf/runtime-memory-optimizations] True DB-backed paging.
+        /** Rows loaded per UI page on open and per "load older" request. */
+        const val MESSAGE_PAGE_SIZE: Int = 200
+        /**
+         * Maximum DB rows materialised into the LLM-facing agentHistory at
+         * session load (newest-first selection, re-ordered ascending). Older
+         * rows stay in the DB and are reachable through the UI window; a
+         * compact summary, if present, covers everything before its anchor.
+         */
+        const val CONTEXT_HISTORY_MAX_ROWS: Int = 400
         // [T-android-larky-longsession-followup] see uiMessages / hasOlderMessages.
         /** Tail window size used by [uiMessages] when a session exceeds it. */
         const val INITIAL_VISIBLE_MESSAGE_CAP: Int = 200
@@ -491,67 +501,49 @@ class ChatViewModel(
 
     private val mediaStore = com.openminis.app.data.storage.MediaStore(context)
 
+    /**
+     * [perf/runtime-memory-optimizations] DB-backed UI window.
+     *
+     * `_messages` used to be the canonical FULL session list: loadSession()
+     * read every row, built both UI + LLM representations, and kept both
+     * resident for the lifetime of the ViewModel. The tail cap below only
+     * limited what the LazyColumn rendered — not memory.
+     *
+     * Now `_messages` holds ONLY the currently loaded UI window (newest
+     * [MESSAGE_PAGE_SIZE] rows, grown backwards by [loadOlderMessages] which
+     * fetches the next page from Room). `_hasOlderMessages` tracks whether
+     * the DB has rows older than the window's oldest loaded row.
+     *
+     * All existing callers that read `messages` continue to work against the
+     * window; operations that need true full history (fork, truncate,
+     * regenerate, compaction, retry) query the repository directly.
+     */
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val messages: StateFlow<List<ChatMessage>> = _messages.asStateFlow()
 
-    // ── Long-session window cap ────────────────────────────────────────
-    //
-    // [T-android-larky-longsession-followup] On sessions with hundreds of
-    // ChatMessage entries (Larky's 612-row monster, totalChars ~1.9MB)
-    // feeding the whole list into the LazyColumn pipeline caused cascading
-    // main-thread cost: per-frame regex/matcher churn from streaming-side
-    // detection, repeated AnnotatedString construction for re-anchored
-    // items, and LRU thrash on the markdown caches. The list-virtualization
-    // is fine on its own, but the streaming pipeline (combine + sample) and
-    // the FlatChat flattening both walk the full list every tick.
-    //
-    // Strategy: keep `_messages` as the canonical full list (every legacy
-    // caller — compact / fork / regenerate / agentHistory / send pipeline —
-    // still sees the whole thing) and expose a derived `uiMessages` that
-    // takes the TAIL N. ChatScreen consumes `uiMessages`; everything else
-    // keeps reading `messages`. When the list is short (<= cap) the derived
-    // value IS the source list (same reference), so this is zero-overhead
-    // for normal sessions.
-    //
-    // Users scroll up through the windowed slice; when they reach the top
-    // of the tail-window AND older messages exist, [loadOlderMessages]
-    // bumps the cap by [WINDOW_STEP] and the derived flow re-emits with
-    // the older slice included.
-    //
-    // Reset on session load (different sessionId) is wired in loadSession.
+    /** Whether the DB still has rows older than the loaded UI window. */
+    private val _hasOlderMessages = MutableStateFlow(false)
+    val hasOlderMessages: StateFlow<Boolean> = _hasOlderMessages.asStateFlow()
 
-    private val _visibleMessageCap = MutableStateFlow(INITIAL_VISIBLE_MESSAGE_CAP)
-    /**
-     * Current tail cap. Reflective via [uiMessages]; bump with
-     * [loadOlderMessages] when the user scrolls past the windowed top.
-     * Reset to [INITIAL_VISIBLE_MESSAGE_CAP] each time [loadSession]
-     * (re)mounts a session — different sessions shouldn't inherit each
-     * other's caps.
-     */
-    val visibleMessageCap: StateFlow<Int> = _visibleMessageCap.asStateFlow()
+    /** True while a loadOlderMessages page fetch is in flight. */
+    private val _loadingOlderMessages = MutableStateFlow(false)
+    val loadingOlderMessages: StateFlow<Boolean> = _loadingOlderMessages.asStateFlow()
+
+    /** Compatibility flow reporting the current UI window size (diagnostics). */
+    private val _visibleMessageCapCompat = MutableStateFlow(0)
+    val visibleMessageCap: StateFlow<Int> = _visibleMessageCapCompat.asStateFlow()
 
     /**
-     * Tail-windowed view of [messages] for ChatScreen's LazyColumn. For
-     * sessions with `count <= LONG_SESSION_THRESHOLD` or `count <= cap`
-     * this returns the EXACT SAME list reference as `_messages.value` —
-     * Compose / collectAsState gets identity-equal snapshots, no extra
-     * allocation, no behavior change for normal sessions.
+     * UI-collection sink. `_messages` is already the bounded window, so this
+     * is now just the defensive internal-bridge filter (same contract as
+     * before). No subList windowing happens here anymore.
      */
     val uiMessages: StateFlow<List<ChatMessage>> =
-        kotlinx.coroutines.flow.combine(_messages, _visibleMessageCap) { raw, cap ->
+        kotlinx.coroutines.flow.combine(_messages, _visibleMessageCapCompat) { raw, _ ->
             // [T-bridge-message-ui-leak-android] Single UI-collection sink for
-            // EVERY path that pushes messages to the list (loadSession, live
-            // stream append, compact rebuild, snapshot reload, sync refresh…).
-            // Filter the internal role-alternation bridge here so it can never
-            // surface as a chat bubble regardless of which path produced it —
-            // the Android analog of iOS applySnapshot (T-bridge-message-ui-leak).
-            // Today the bridge lives in agentHistory only (never in _messages),
-            // so this is defensive; it guards against a future refactor routing
-            // the bridge into _messages. Only allocate a new list when a bridge
-            // is actually present, keeping the identity-equal fast path intact.
-            val full = if (raw.any { it.isInternalBridge }) raw.filterNot { it.isInternalBridge } else raw
-            if (full.size <= LONG_SESSION_THRESHOLD || full.size <= cap) full
-            else full.subList(full.size - cap, full.size)
+            // EVERY path that pushes messages to the list. Filter the internal
+            // role-alternation bridge so it can never surface as a bubble.
+            if (raw.any { it.isInternalBridge }) raw.filterNot { it.isInternalBridge } else raw
         }.stateIn(
             viewModelScope,
             kotlinx.coroutines.flow.SharingStarted.Eagerly,
@@ -559,33 +551,97 @@ class ChatViewModel(
         )
 
     /**
-     * Whether the current session has older messages above the window.
-     * ChatScreen uses this to show / hide the "Load older messages" header
-     * pill on the LazyColumn.
-     */
-    val hasOlderMessages: StateFlow<Boolean> =
-        kotlinx.coroutines.flow.combine(_messages, _visibleMessageCap) { full, cap ->
-            full.size > LONG_SESSION_THRESHOLD && full.size > cap
-        }.stateIn(
-            viewModelScope,
-            kotlinx.coroutines.flow.SharingStarted.Eagerly,
-            false,
-        )
-
-    /**
-     * Bump the visible cap by [VISIBLE_MESSAGE_CAP_STEP], saturating at
-     * the total message count. Safe to call when there are no older
-     * messages — it's a no-op (cap clamps to size). Called by the
-     * LazyColumn's "load older" header when the user reaches the top of
-     * the windowed slice.
+     * Fetch the next older page from Room and prepend it to the UI window.
+     * Called by the LazyColumn's "Load older messages" header. Safe to call
+     * repeatedly: the in-flight flag rejects concurrent fetches, and an empty
+     * page (or one that cannot advance the oldest loaded row) clears
+     * [hasOlderMessages].
      */
     fun loadOlderMessages() {
-        val totalNow = _messages.value.size
-        if (totalNow <= LONG_SESSION_THRESHOLD) return
-        val next = (_visibleMessageCap.value + VISIBLE_MESSAGE_CAP_STEP).coerceAtMost(totalNow)
-        if (next != _visibleMessageCap.value) {
-            _visibleMessageCap.value = next
+        if (_loadingOlderMessages.value) return
+        if (!_hasOlderMessages.value) return
+        val current = _messages.value
+        if (current.isEmpty()) {
+            _hasOlderMessages.value = false
+            return
         }
+        _loadingOlderMessages.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val sid = activeSessionId
+                // The oldest VISIBLE bubble may be a merged assistant bubble
+                // whose `id` is the LAST row id of the merge, or an ephemeral
+                // system row (sysinfo / compact divider) with no DB row.
+                // Walk the window from the top until we find a persisted
+                // source row to page before.
+                var oldestRow: com.openminis.app.data.db.MessageEntity? = null
+                for (m in current) {
+                    val candidates = m.sourceDbIds.ifEmpty { listOf(m.id) }
+                    // sourceDbIds are stored in ascending DB order; use the
+                    // FIRST row id (the oldest row of a merged bubble).
+                    val found = candidates.firstNotNullOfOrNull { cid ->
+                        chatRepository.dao.getMessage(cid)
+                    }
+                    if (found != null) {
+                        oldestRow = found
+                        break
+                    }
+                }
+                if (oldestRow == null) {
+                    _hasOlderMessages.value = false
+                    return@launch
+                }
+                var cursorSort = oldestRow.sortOrder
+                var cursorCreated = oldestRow.createdAt
+                var olderChat: List<ChatMessage> = emptyList()
+                var exhausted = false
+                // Pure tool_result carrier rows produce no visible bubble;
+                // keep scanning backwards (bounded) until we find a page with
+                // at least one visible message or run out of rows.
+                var hops = 0
+                while (olderChat.isEmpty() && hops < 8) {
+                    hops++
+                    val page = chatRepository.dao.loadMessagesBefore(
+                        sessionId = sid,
+                        beforeSortOrder = cursorSort,
+                        beforeCreatedAt = cursorCreated,
+                        limit = MESSAGE_PAGE_SIZE,
+                    )
+                    if (page.isEmpty()) {
+                        exhausted = true
+                        break
+                    }
+                    cursorSort = page.last().sortOrder
+                    cursorCreated = page.last().createdAt
+                    olderChat = withContext(Dispatchers.Default) {
+                        buildChatMessages(parseRows(page.asReversed()))
+                    }
+                }
+                val moreOlder = if (exhausted) false else {
+                    chatRepository.dao.loadMessagesBefore(
+                        sessionId = sid,
+                        beforeSortOrder = cursorSort,
+                        beforeCreatedAt = cursorCreated,
+                        limit = 1,
+                    ).isNotEmpty()
+                }
+                withContext(Dispatchers.Main) {
+                    if (olderChat.isNotEmpty()) {
+                        _messages.value = mergeOlderChatMessagesForPaging(olderChat, _messages.value)
+                    }
+                    _hasOlderMessages.value = moreOlder
+                    _visibleMessageCapCompat.value = _messages.value.size
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "loadOlderMessages failed: ${e.message}")
+            } finally {
+                _loadingOlderMessages.value = false
+            }
+        }
+    }
+
+    private fun updateVisibleMessageCapCompat() {
+        _visibleMessageCapCompat.value = _messages.value.size
     }
 
     /**
@@ -1312,6 +1368,13 @@ class ChatViewModel(
         if (_isCompacting.value) return true
         return subagentRunRegistry.runs.value.any { it.isActive }
     }
+
+    /**
+     * [perf/runtime-memory-optimizations] Predicate for
+     * [ChatViewModelStore.evictInactiveStores]: true when this VM must not be
+     * cleared by the LRU sweep because background work still depends on it.
+     */
+    internal fun hasActiveBackgroundWork(): Boolean = hasActiveWriters()
 
     val workflowExecutionScope: kotlinx.coroutines.CoroutineScope by lazy {
         kotlinx.coroutines.CoroutineScope(
@@ -3596,24 +3659,28 @@ class ChatViewModel(
                 // (AIChatViewModel+Compaction.swift:644-657). Walk back from
                 // the original anchorIdx until we find an entry whose id is
                 // both non-empty AND present in rawDbIds.
-                val rawDbIds: Set<String> = try {
-                    chatRepository.dao.loadMessages(sid).map { it.id }.toSet()
-                } catch (e: Exception) {
-                    Log.w(TAG, "[Compact] loadMessages for raw-id verify failed: ${e.message}")
-                    emptySet()
-                }
-                val verifiedAnchorIdx: Int = if (rawDbIds.isEmpty()) {
-                    // DB read failed; trust the in-memory walk-back result.
-                    anchorIdx
-                } else {
-                    var i = anchorIdx
-                    while (i >= 0) {
-                        val id = history[i].dbMessageId
-                        if (!id.isNullOrEmpty() && id in rawDbIds) break
-                        i -= 1
+                // [perf/runtime-memory-optimizations] Verify the anchor by
+                // targeted row lookups (newest→oldest in the in-memory slice)
+                // instead of loading every message id in the session.
+                var verifiedAnchorIdx: Int = anchorIdx
+                var probeIdx = anchorIdx
+                var probeDbReadFailed = false
+                while (probeIdx >= 0) {
+                    val id = history[probeIdx].dbMessageId
+                    if (!id.isNullOrEmpty()) {
+                        val exists = try {
+                            chatRepository.dao.getMessage(id) != null
+                        } catch (e: Exception) {
+                            probeDbReadFailed = true
+                            Log.w(TAG, "[Compact] getMessage for raw-id verify failed: ${e.message}")
+                            true // trust in-memory anchor when DB read fails
+                        }
+                        if (exists) break
                     }
-                    i
+                    probeIdx -= 1
                 }
+                if (probeIdx >= 0) verifiedAnchorIdx = probeIdx
+                if (probeDbReadFailed) verifiedAnchorIdx = anchorIdx
                 if (verifiedAnchorIdx < 0) {
                     Log.w(TAG, "[Compact] No agentHistory entry has a DB-persisted dbMessageId; aborting")
                     withContext(Dispatchers.Main) {
@@ -3625,7 +3692,7 @@ class ChatViewModel(
                     AppLogger.warning(
                         TAG,
                         "[Compact] anchor walked back from idx=$anchorIdx to idx=$verifiedAnchorIdx " +
-                            "(closest with id in rawDbIds). Unsynced tail entries will fall on the active side of the divider.",
+                            "(closest with a persisted row). Unsynced tail entries will fall on the active side of the divider.",
                     )
                 }
                 val lastCompactedDbId = history[verifiedAnchorIdx].dbMessageId
@@ -3841,6 +3908,24 @@ class ChatViewModel(
     private fun reloadSessionFromDb() {
         if (realSessionId.isEmpty() && sessionId.isEmpty()) return
         loadSession()
+    }
+
+    /**
+     * [perf/runtime-memory-optimizations] Load a bounded LLM context from DB:
+     * newest [CONTEXT_HISTORY_MAX_ROWS] rows, ascending. Used by retry /
+     * regenerate / rerun / switch-model re-sync paths so they never pull the
+     * full session history back into memory.
+     */
+    private suspend fun loadBoundedContextHistory(sid: String): List<com.openminis.app.data.db.MessageEntity> {
+        val newestDesc = chatRepository.dao.loadLatestMessages(sid, CONTEXT_HISTORY_MAX_ROWS)
+        return newestDesc.asReversed()
+    }
+
+    /** Replace agentHistory with the bounded DB context window. */
+    private suspend fun rebuildAgentHistoryBounded(sid: String) {
+        val rows = loadBoundedContextHistory(sid)
+        agentHistory.clear()
+        for (entity in rows) agentHistory.add(entity.toLLMMessage())
     }
 
     /**
@@ -4625,6 +4710,10 @@ class ChatViewModel(
     internal var realSessionId: String = if (isDraft) "" else sessionId
 
     init {
+        // [perf/runtime-memory-optimizations] Register busy-state check so the
+        // process-level ChatViewModelStore never LRU-evicts a session whose
+        // background stream / tool / sub-agent work is still running.
+        ChatViewModelStore.registerActiveWorkCheck(sessionId) { hasActiveBackgroundWork() }
         loadSession()
         // [feat/assistant-question-badges] 全库待答订阅一开机就挂上：抽屉横幅
         // 和会话徽标不依赖"用户先点进那个会话"，所以不能等 observeAssistantQuestions
@@ -5241,7 +5330,10 @@ class ChatViewModel(
             // (#466/#470) — we only move work, not gating.
             val tHangDiagBeforeLoad = System.currentTimeMillis()
             data class LoadedSessionData(
-                val messages: List<com.openminis.app.data.db.MessageEntity>,
+                /** Newest UI page rows, ascending. */
+                val uiRows: List<com.openminis.app.data.db.MessageEntity>,
+                /** True when older rows exist in the DB beyond the UI page. */
+                val hasOlder: Boolean,
                 val ordered: List<ChatMessage>,
                 val llmHistory: List<LLMMessage>,
                 val loadMs: Long,
@@ -5250,60 +5342,76 @@ class ChatViewModel(
             com.openminis.app.diagnostics.PerfLongCtx.step(sessionId, "db.query.begin")
             val loaded = withContext(Dispatchers.IO) {
                 val tIoBeforeLoad = System.currentTimeMillis()
-                val rows = chatRepository.loadMessages(sessionId)
+                // [perf/runtime-memory-optimizations] True DB-backed paging:
+                // fetch only the newest MESSAGE_PAGE_SIZE rows for the UI
+                // window (plus one probe row to know whether older rows
+                // exist), instead of loading the entire session into memory.
+                val newestDesc = chatRepository.dao.loadLatestMessages(
+                    sessionId,
+                    MESSAGE_PAGE_SIZE + 1,
+                )
+                val hasOlder = newestDesc.size > MESSAGE_PAGE_SIZE
+                val uiRows = newestDesc.take(MESSAGE_PAGE_SIZE).asReversed()
                 val tIoAfterLoad = System.currentTimeMillis()
                 com.openminis.app.diagnostics.PerfLongCtx.step(
                     sessionId,
                     "db.query.end",
-                    "count=${rows.size}",
+                    "uiRows=${uiRows.size} hasOlder=$hasOlder",
                 )
-                // Parse partsJson once, then build both UI and LLM representations
-                // from the parsed data. Eliminates the duplicate JSONArray/JSONObject
-                // allocations that were the second contributor to the GC storm
-                // (see T-android-gc-storm-hang-crash).
-                val parsed = parseRows(rows)
-                val chatUi = buildChatMessages(parsed)
+                // UI window: parse + build only the rows being shown.
+                val uiParsed = parseRows(uiRows)
+                val chatUi = buildChatMessages(uiParsed)
                 val tIoAfterTransform = System.currentTimeMillis()
                 com.openminis.app.diagnostics.PerfLongCtx.step(
                     sessionId,
                     "toChatMessages.end",
                     "count=${chatUi.size}",
                 )
-                val llm = buildLlmMessages(parsed)
-                var totalPartsChars = 0L
-                for (row in parsed) {
-                    totalPartsChars += row.sourceChars
+                // LLM context: newest CONTEXT_HISTORY_MAX_ROWS rows only.
+                // Older history remains in Room and is reachable through the
+                // UI's "load older" paging / compaction summary. If the UI
+                // page already covers the whole session, reuse the parsed
+                // rows instead of querying twice.
+                val contextRowsDesc = if (!hasOlder && uiRows.size <= CONTEXT_HISTORY_MAX_ROWS) {
+                    uiRows.asReversed()
+                } else {
+                    chatRepository.dao.loadLatestMessages(sessionId, CONTEXT_HISTORY_MAX_ROWS)
                 }
+                val contextRows = contextRowsDesc.asReversed()
+                val contextParsed = if (contextRows.size == uiRows.size &&
+                    contextRows.firstOrNull()?.id == uiRows.firstOrNull()?.id &&
+                    contextRows.lastOrNull()?.id == uiRows.lastOrNull()?.id
+                ) uiParsed else parseRows(contextRows)
+                val llm = buildLlmMessages(contextParsed)
+                var totalPartsChars = 0L
+                for (row in contextParsed) totalPartsChars += row.sourceChars
                 com.openminis.app.diagnostics.PerfLongCtx.step(
                     sessionId,
                     "toLLMMessage.end",
                     "count=${llm.size} totalPartsChars=$totalPartsChars",
                 )
                 LoadedSessionData(
-                    messages = rows,
+                    uiRows = uiRows,
+                    hasOlder = hasOlder,
                     ordered = chatUi,
                     llmHistory = llm,
                     loadMs = tIoAfterLoad - tIoBeforeLoad,
                     transformMs = tIoAfterTransform - tIoAfterLoad,
                 )
             }
-            val messages = loaded.messages
+            val messages = loaded.uiRows
             val ordered = loaded.ordered
             val tHangDiagAfterLoad = tHangDiagBeforeLoad + loaded.loadMs
             val tHangDiagAfterTransform = tHangDiagAfterLoad + loaded.transformMs
             println(
                 "[T-HANG-DIAG] loadMessages session=$sessionId count=${messages.size} " +
-                    "tookMs=${loaded.loadMs}",
+                    "hasOlder=${loaded.hasOlder} tookMs=${loaded.loadMs}",
             )
             println(
                 "[T-HANG-DIAG] toChatMessages session=$sessionId tookMs=${loaded.transformMs}",
             )
             // Per-message size sketch + oversize-row scan. Pure diagnostics —
-            // does a full second pass over partsJson with several substring
-            // searches per row, so on a 405-row session with 1MB total it
-            // adds material main-thread time. Fire-and-forget on the IO
-            // dispatcher so it can't contribute to the GC-storm hang the
-            // rest of this task is trying to fix.
+            // fire-and-forget on IO so it never blocks the UI path.
             viewModelScope.launch(Dispatchers.IO) {
                 var totalChars = 0L
                 var maxChars = 0
@@ -5325,15 +5433,6 @@ class ChatViewModel(
                         "totalChars=$totalChars maxChars=$maxChars toolMessages=$withTools " +
                         "attachmentMessages=$withAttachments",
                 )
-
-                // [T-HANG-DIAG] for any message ≥ 50_000 chars, log size /
-                // role / createdAt / structural type markers only — NEVER
-                // the partsJson content (or any prefix/suffix of it). Earlier
-                // versions echoed head500/tail500 to localise the culprit;
-                // now that the cause is known (oversized tool_result inlines)
-                // and FileReadTool / AIChatViewModel.executeFileRead enforce
-                // an 80 KB hard cap upstream, only metadata is needed for
-                // future audits.
                 val OVERSIZE_THRESHOLD = 50_000
                 val oversized = messages.filter { it.partsJson.length >= OVERSIZE_THRESHOLD }
                 if (oversized.isNotEmpty()) {
@@ -5359,11 +5458,8 @@ class ChatViewModel(
                 }
             }
 
-            // Rebuild agentHistory from persisted messages.
-            // Pre-built off-Main inside the withContext(Dispatchers.IO) block
-            // above to avoid re-parsing partsJson on the UI thread. Safe to
-            // bulk-addAll here because loadSession runs once at init before
-            // any sender writes into agentHistory.
+            // Rebuild agentHistory from the bounded context window.
+            agentHistory.clear()
             agentHistory.addAll(loaded.llmHistory)
             // Restore durable tool results to context but never auto-run network work.
             val deliveries = withContext(Dispatchers.IO) { assistantQuestionRepository.deliver(activeSessionId) }
@@ -5377,9 +5473,7 @@ class ChatViewModel(
 
             // Restore the most-recent compact summary, if any, so the first
             // outgoing turn after reopening a compacted session still sees
-            // the folded-away context via [effectiveAgentHistory]. Also gray
-            // out every UI message that falls before the marker's boundary —
-            // mirrors iOS Phase 2.5 restore (AIChatViewModel.swift:3360+).
+            // the folded-away context via [effectiveAgentHistory].
             val marker = runCatching { chatRepository.dao.latestCompactMarker(sessionId) }
                 .onFailure { Log.w(TAG, "latestCompactMarker failed: ${it.message}") }
                 .getOrNull()
@@ -5391,25 +5485,20 @@ class ChatViewModel(
                 "stateflow.emit.begin",
                 "count=${ordered.size}",
             )
-            // [T-android-larky-longsession-followup] Reset the tail
-            // window to its initial cap on every session (re)load. Without
-            // this a freshly opened session would inherit the previous
-            // session's enlarged cap (set via loadOlderMessages), defeating
-            // the windowing intent on the first paint of every new session.
-            _visibleMessageCap.value = INITIAL_VISIBLE_MESSAGE_CAP
+            _visibleMessageCapCompat.value = ordered.size
+            _hasOlderMessages.value = loaded.hasOlder
             _messages.value = if (marker == null) {
                 ordered
             } else {
                 // Phase 2.5: build the historyDbIds set used by the
                 // createdAt self-heal to filter to anchors that are
-                // actually represented in agentHistory. Mirrors iOS
-                // AIChatViewModel+Persistence.swift:406-408.
+                // actually represented in agentHistory.
                 val historyDbIds: Set<String> = buildSet {
                     for (m in loaded.llmHistory) {
                         m.dbMessageId?.takeIf { it.isNotEmpty() }?.let { add(it) }
                     }
                 }
-                applyCompactMarkerGraying(ordered, marker, loaded.messages, historyDbIds)
+                applyCompactMarkerGraying(ordered, marker, loaded.uiRows, historyDbIds)
             }
             if (deliveries.isNotEmpty()) {
                 val deliveryRows = withContext(Dispatchers.IO) { parseRows(deliveries.map { it.message }) }
@@ -6059,8 +6148,8 @@ class ChatViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val sid = realSessionId.takeIf { it.isNotEmpty() } ?: sessionId
-                val dbMessages = chatRepository.loadMessages(sid)
-                val lastUserSortOrder = dbMessages.findLast { it.role == "user" }?.sortOrder
+                val lastUserSortOrder = chatRepository.dao.loadLatestMessages(sid, 400)
+                    .firstOrNull { it.role == "user" }?.sortOrder
                 if (lastUserSortOrder != null) {
                     chatRepository.deleteMessagesAfter(sid, lastUserSortOrder + 1)
                 }
@@ -6070,8 +6159,7 @@ class ChatViewModel(
                 // may have persisted).
                 agentHistory.clear()
                 toolLoopDetector.reset()
-                val remaining = chatRepository.loadMessages(sid)
-                for (entity in remaining) agentHistory.add(entity.toLLMMessage())
+                rebuildAgentHistoryBounded(sid)
                 // Drop stream-flush side-channel state for messages the rollback
                 // removed, so no stale delta can resurrect on a kept bubble
                 // (mirrors rerunFromToolBlock).
@@ -6515,12 +6603,15 @@ class ChatViewModel(
             try {
                 val sid = realSessionId.takeIf { it.isNotEmpty() } ?: sessionId
 
-                // Locate the DB assistant row holding the target tool_use, and
-                // the parts-array index of that tool_use within it.
-                val dbMessages = chatRepository.loadMessages(sid)
+                // [perf/runtime-memory-optimizations] Locate the target row
+                // via the bubble's own sourceDbIds (newest first) instead of
+                // loading the whole session. A merged bubble carries several
+                // row ids; the tool_use lives in one of them.
                 var cutRow: MessageEntity? = null
                 var cutPartIdx = -1
-                outer@ for (entity in dbMessages) {
+                val candidateIds = asstMsg.sourceDbIds.ifEmpty { listOf(asstMsg.id) }
+                for (rowId in candidateIds) {
+                    val entity = chatRepository.dao.getMessage(rowId) ?: continue
                     if (entity.role != "assistant") continue
                     val arr = try { org.json.JSONArray(entity.partsJson) } catch (_: Exception) { continue }
                     for (i in 0 until arr.length()) {
@@ -6530,9 +6621,10 @@ class ChatViewModel(
                         if (tuId == targetToolUseId) {
                             cutRow = entity
                             cutPartIdx = i
-                            break@outer
+                            break
                         }
                     }
+                    if (cutRow != null) break
                 }
                 val row = cutRow
                 if (row == null || cutPartIdx < 0) {
@@ -6616,11 +6708,8 @@ class ChatViewModel(
                 }
 
                 // Rebuild agentHistory from the trimmed DB state.
-                agentHistory.clear()
                 toolLoopDetector.reset()
-                for (entity in chatRepository.loadMessages(sid)) {
-                    agentHistory.add(entity.toLLMMessage())
-                }
+                rebuildAgentHistoryBounded(sid)
 
                 streamLaunched = runRerunStreamTail(initialProvider, "rerunFromToolBlock")
             } finally {
@@ -6736,52 +6825,25 @@ class ChatViewModel(
             try {
             val sid = realSessionId.takeIf { it.isNotEmpty() } ?: sessionId
 
-            // Find the DB sort_order cutoff for this user message.
-            // UI visible user messages are the N-th user msg with actual text content.
-            // Count which visible user message this is (0-based).
-            val visibleUserIndex = messages.subList(0, index + 1).count { it.role == "user" } - 1
-            val dbMessages = chatRepository.loadMessages(sid)
-            // Walk DB rows, counting visible user messages (those with non-toolResult text)
-            var visibleUserCount = 0
-            var cutoffSortOrder = -1
-            for (entity in dbMessages) {
-                if (entity.role == "user") {
-                    // Check if this user message has visible text (not toolResult-only).
-                    // [T-ios-retry-anchor-synthetic-user] Synthetic user rows the
-                    // agent loop persists WITHOUT a UI bubble — resume()'s
-                    // stop-continue "<system-reminder>" message — must not count,
-                    // or the cutoff anchors one user message too early and the
-                    // retried bubble (plus the whole last turn) is silently
-                    // dropped from the rebuilt history (mirrors the iOS fix).
-                    val hasText = try {
-                        val arr = org.json.JSONArray(entity.partsJson)
-                        (0 until arr.length()).any { i ->
-                            val o = arr.getJSONObject(i)
-                            val v = o.optString("value", "")
-                            o.optString("type") == "text" && v.isNotBlank() &&
-                                !v.trimStart().startsWith("<system-reminder>")
-                        }
-                    } catch (_: Exception) { true }
-                    if (hasText) {
-                        if (visibleUserCount == visibleUserIndex) {
-                            cutoffSortOrder = entity.sortOrder + 1
-                            break
-                        }
-                        visibleUserCount++
-                    }
-                }
+            // [perf/runtime-memory-optimizations] Resolve the cutoff from the
+            // tapped bubble's own DB row(s) — no full-session load and no
+            // ordinal scan that breaks once the UI holds only a window page.
+            // For a merged user bubble use its LAST source row (the turn's
+            // trailing row) so everything after this turn is dropped.
+            val targetRowIds = message.sourceDbIds.ifEmpty { listOf(message.id) }
+            var cutoffSortOrder: Int? = null
+            for (rowId in targetRowIds) {
+                val order = chatRepository.dao.getMessage(rowId)?.sortOrder ?: continue
+                if (cutoffSortOrder == null || order > cutoffSortOrder) cutoffSortOrder = order
             }
-            if (cutoffSortOrder >= 0) {
+            cutoffSortOrder = cutoffSortOrder?.let { it + 1 }
+            if (cutoffSortOrder != null) {
                 chatRepository.deleteMessagesAfter(sid, cutoffSortOrder)
             }
 
-            // Rebuild agentHistory from remaining DB messages
-            agentHistory.clear()
+            // Rebuild agentHistory from the bounded context window
             toolLoopDetector.reset()
-            val remaining = chatRepository.loadMessages(sid)
-            for (entity in remaining) {
-                agentHistory.add(entity.toLLMMessage())
-            }
+            rebuildAgentHistoryBounded(sid)
 
             streamLaunched = runRerunStreamTail(provider, "retryFromMessage")
             } finally {
@@ -7079,59 +7141,23 @@ class ChatViewModel(
         revokeMemoryWritesInDeletedMessages(deletedMessages)
 
         val sid = realSessionId.takeIf { it.isNotEmpty() } ?: sessionId
-        // Visible-user index of the *edited* message — count user turns
-        // strictly before `index`, which is the 0-based ordinal of the
-        // edited turn itself.
-        val visibleUserIndex = messages.subList(0, index).count { it.role == "user" }
-        val dbMessages = chatRepository.loadMessages(sid)
-        var visibleUserCount = 0
-        var cutoffSortOrder = -1
-        for (entity in dbMessages) {
-            if (entity.role == "user") {
-                val hasText = try {
-                    val arr = org.json.JSONArray(entity.partsJson)
-                    (0 until arr.length()).any { i ->
-                        val o = arr.getJSONObject(i)
-                        // [T-android-retry-attachment-loss] Exclude the now-
-                        // persisted <user-attached-files> XML text part so this
-                        // "is this a visible user bubble?" count stays identical
-                        // to pre-XML-persistence behaviour. An attachments-only
-                        // turn must NOT flip to hasText just because the XML
-                        // inventory is now a text part — that would shift the
-                        // retry/edit cutoff onto the wrong message.
-                        // [T-ios-retry-anchor-synthetic-user] Likewise exclude
-                        // resume()'s synthetic stop-continue <system-reminder>
-                        // user row — it has no UI bubble, so counting it shifts
-                        // the cutoff one user message too early.
-                        o.optString("type") == "text" &&
-                            stripAttachedFilesXml(o.optString("value", "")).isNotBlank() &&
-                            !o.optString("value", "").trimStart().startsWith("<system-reminder>")
-                    }
-                } catch (_: Exception) { true }
-                if (hasText) {
-                    if (visibleUserCount == visibleUserIndex) {
-                        // ChatDao.deleteMessagesAfter is `sort_order >= keepCount`
-                        // → passing this row's sortOrder deletes IT and everything
-                        // after, which is exactly what edit semantics want.
-                        cutoffSortOrder = entity.sortOrder
-                        break
-                    }
-                    visibleUserCount++
-                }
-            }
+        // [perf/runtime-memory-optimizations] Direct row-based cutoff: delete
+        // from the edited message's FIRST source row onward. No full-session
+        // load, and works with a paged UI window.
+        val editedRowIds = messages[index].sourceDbIds.ifEmpty { listOf(messageId) }
+        var cutoffSortOrder: Int? = null
+        for (rowId in editedRowIds) {
+            val order = chatRepository.dao.getMessage(rowId)?.sortOrder ?: continue
+            if (cutoffSortOrder == null || order < cutoffSortOrder) cutoffSortOrder = order
         }
-        if (cutoffSortOrder >= 0) {
+        if (cutoffSortOrder != null) {
             chatRepository.deleteMessagesAfter(sid, cutoffSortOrder)
         }
-        agentHistory.clear()
         toolLoopDetector.reset()
-        val remaining = chatRepository.loadMessages(sid)
-        for (entity in remaining) {
-            agentHistory.add(entity.toLLMMessage())
-        }
+        rebuildAgentHistoryBounded(sid)
         AppLogger.info(
             TAG_STREAM,
-            "✏️ truncateBeforeEdit cutoffSortOrder=$cutoffSortOrder remaining=${remaining.size}"
+            "✏️ truncateBeforeEdit cutoffSortOrder=$cutoffSortOrder"
         )
     }
 
@@ -8087,9 +8113,8 @@ class ChatViewModel(
             // (poppedAssistant is non-null Boolean here — the null case was
             // returned above.)
             if (poppedAssistant) {
-                val dbMessages = chatRepository.loadMessages(sid)
-                val trailingAssistantSortOrder = dbMessages
-                    .lastOrNull { it.role == "assistant" }?.sortOrder
+                val trailingAssistantSortOrder = chatRepository.dao.loadLatestMessages(sid, 1)
+                    .firstOrNull { it.role == "assistant" }?.sortOrder
                 if (trailingAssistantSortOrder != null) {
                     chatRepository.deleteMessagesAfter(sid, trailingAssistantSortOrder)
                     AppLogger.info(
@@ -13453,28 +13478,31 @@ class ChatViewModel(
     // ─── Misc Helpers ────────────────────────────────────────────────────
 
     /**
-     * T209: resize image bytes for the LLM inference payload only — the
-     * full-resolution original is preserved on disk (mediaStore + uploads
-     * dir) so chat history fullscreen view, agent shell `cat`, and
-     * `read_image` all see the user's original picture, matching iOS.
-     *
-     * Returns null when the source already fits within [maxEdge] (caller
-     * should fall back to [rawBytes]) or on any decode/compress failure.
+     * File-backed variant of [resizeImageBytes]: bounds + inSampleSize decode
+     * straight from the persisted original, so the caller never has to load
+     * the full-resolution file into a ByteArray first. Returns null when the
+     * image already fits within [maxEdge] (caller can read the file bytes for
+     * the request payload) or on decode/encode failure.
      */
-    private fun resizeImageBytes(
-        rawBytes: ByteArray,
+    private fun resizeImageFileToBytes(
+        file: File,
         mimeType: String,
         maxEdge: Int = 2000,
     ): ByteArray? {
         return try {
-            val original = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size) ?: return null
-            if (original.width <= maxEdge && original.height <= maxEdge) {
-                original.recycle()
-                return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            val srcW = bounds.outWidth
+            val srcH = bounds.outHeight
+            if (srcW <= 0 || srcH <= 0) return null
+            if (srcW <= maxEdge && srcH <= maxEdge) return null
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = ImageBudget.sampleSizeFor(srcW, srcH, maxEdge)
             }
+            val original = BitmapFactory.decodeFile(file.absolutePath, decodeOpts) ?: return null
             val scale = maxEdge.toFloat() / maxOf(original.width, original.height)
-            val w = (original.width * scale).toInt()
-            val h = (original.height * scale).toInt()
+            val w = (original.width * scale).toInt().coerceAtLeast(1)
+            val h = (original.height * scale).toInt().coerceAtLeast(1)
             val scaled = Bitmap.createScaledBitmap(original, w, h, true)
             val out = ByteArrayOutputStream()
             val format = if (mimeType.contains("png")) Bitmap.CompressFormat.PNG
@@ -13567,59 +13595,55 @@ class ChatViewModel(
 
         for (attachment in attachments) {
             if (attachment.isImage) {
-                // T209: read the original image bytes once and reuse them
-                // for storage + uploads dir; only the LLM inference payload
-                // gets the resized copy. Pre-T209 the resized JPEG was used
-                // for all three, so chat history fullscreen view and agent
-                // shell tools (read_image / cat) saw a 1024px JPEG instead
-                // of the user's original picture. Matches iOS canonical
-                // (AIChatViewModel.swift L1595-1617).
-                val rawBytes = try {
-                    context.contentResolver.openInputStream(attachment.uri)?.use { it.readBytes() }
-                } catch (e: Exception) {
-                    Log.w(TAG, "image read failed for ${attachment.fileName}: ${e.message}")
-                    null
-                } ?: continue
-                val ref = try {
-                    mediaStore.saveMedia(
-                        data = rawBytes,
-                        mimeType = attachment.mimeType,
-                        sessionId = sessionId,
-                        originalFileName = attachment.fileName,
-                    )
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to persist image attachment ${attachment.fileName}", e)
-                    continue
-                }
-                // Resize only for the LLM payload — token-efficient and a
-                // close-enough sketch of the picture for the model. Falls
-                // back to raw bytes if the source is already small or the
-                // decode/compress step fails.
-                val inferenceBytes = resizeImageBytes(rawBytes, attachment.mimeType, maxEdge = 2000)
-                    ?: rawBytes
-
-                // Mirror ORIGINAL bytes into the iSH uploads dir under a
-                // unique safe name so agent shell tools see the full-res
-                // image. Don't fail the send if this write fails —
-                // image_url in the request still carries (resized) bytes;
-                // the model just won't be able to ask the agent to re-read
-                // the same file from shell.
-                //
-                // Done BEFORE ImagePart construction so the linuxPath is
-                // attached to the part — request-level image budgeting
-                // uses it to emit a re-fetchable text placeholder when
-                // the cumulative payload would exceed the per-request cap.
+                // [perf/runtime-memory-optimizations] Stream the original to
+                // disk FIRST and never hold it as one ByteArray in the main
+                // process heap. Old path: readBytes() raw (a 48MP JPEG can be
+                // 10-20MB, a PNG far more) → saveMedia(raw) → decode full-size
+                // bitmap → resize → writeBytes(raw) to uploads. All copies
+                // coexisted. New path:
+                //  1. stream-copy to the uploads file (original preserved);
+                //  2. stream-copy that file into MediaStore (durable mediaRef);
+                //  3. bounds + inSampleSize decode from the file → small
+                //     inference JPEG (≤2000px), the ONLY bytes kept in memory.
                 val safeName = uniqueUploadFileName(uploadsHostDir, attachment.fileName)
                 val dest = java.io.File(uploadsHostDir, safeName)
-                val uploadOk = try { dest.writeBytes(rawBytes); true } catch (e: Exception) {
-                    Log.w(TAG, "uploads write failed for ${attachment.fileName}: ${e.message}")
+                val uploadOk = try {
+                    context.contentResolver.openInputStream(attachment.uri)?.use { input ->
+                        dest.outputStream().use { output -> input.copyTo(output) }
+                    } != null
+                } catch (e: Exception) {
+                    Log.w(TAG, "image upload write failed for ${attachment.fileName}: ${e.message}")
+                    runCatching { dest.delete() }
                     false
                 }
-                val linuxPath = if (uploadOk) "/var/minis/attachments/uploads/$safeName" else null
-                if (linuxPath != null) {
-                    imageUploadPaths.add(linuxPath)
-                    metas.add(UploadMeta(linuxPath = linuxPath, size = rawBytes.size.toLong(), modifiedIso = nowStr))
+                if (!uploadOk) {
+                    Log.w(TAG, "image read failed for ${attachment.fileName}: empty stream")
+                    continue
                 }
+                val ref = try {
+                    dest.inputStream().use { input ->
+                        mediaStore.saveMediaStreamed(
+                            source = input,
+                            mimeType = attachment.mimeType,
+                            sessionId = sessionId,
+                            originalFileName = attachment.fileName,
+                        )
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to persist image attachment ${attachment.fileName}", e)
+                    runCatching { dest.delete() }
+                    null
+                } ?: continue
+
+                // Bounds-first, sampled decode → inference bytes. Null when the
+                // source already fits in 2000px (use the file bytes then, but
+                // only for the request payload).
+                val inferenceBytes = resizeImageFileToBytes(dest, attachment.mimeType, maxEdge = 2000)
+                    ?: dest.readBytes()
+
+                val linuxPath = "/var/minis/attachments/uploads/$safeName"
+                imageUploadPaths.add(linuxPath)
+                metas.add(UploadMeta(linuxPath = linuxPath, size = dest.length(), modifiedIso = nowStr))
 
                 imageParts.add(LLMMessage.ImagePart(inferenceBytes, attachment.mimeType, linuxPath = linuxPath))
                 val savedFile = java.io.File(mediaStore.mediaBaseDir, ref.relativePath)
@@ -14560,6 +14584,7 @@ class ChatViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        ChatViewModelStore.unregisterActiveWorkCheck(sessionId)
         // [T-subagent-ui] VM is going away — drop the sub-agent run history
         // with it (the registry is per-VM by design).
         subagentRunRegistry.clear()
@@ -14955,19 +14980,14 @@ class ChatViewModel(
                         if (!mime.startsWith("image/")) continue
                         val file = java.io.File(mediaStore.mediaBaseDir, rel)
                         if (!file.exists()) continue
-                        val bytes = try { file.readBytes() } catch (_: Exception) { continue }
                         val restoredPath = part.linuxPath
-                        // [fix/restore-inference-resize] Session restore used to
-                        // load ORIGINAL-resolution bytes straight into agentHistory
-                        // (a 12MP photo ≈ 8MB pinned per image; a 10-image session
-                        // restore spikes resident memory by ~80–100MB permanently).
-                        // Re-encode to the same 2000px inference payload every other
-                        // entry path (composer / browser screenshot / read_image)
-                        // uses — the full-res original stays on disk in the media
-                        // store and remains addressable via linuxPath (read_image /
-                        // shell cat). Null → source already ≤2000px or re-encode
-                        // failed: fall back to raw bytes (previous behavior).
-                        val inferenceBytes = resizeImageBytes(bytes, mime, maxEdge = 2000) ?: bytes
+                        // [perf/runtime-memory-optimizations] File-backed
+                        // sampled decode first: only fall back to reading the
+                        // file when it already fits ≤2000px (then the bytes ARE
+                        // the small inference payload). No full-res ByteArray +
+                        // full-res Bitmap coexistence during restore.
+                        val inferenceBytes = resizeImageFileToBytes(file, mime, maxEdge = 2000)
+                            ?: try { file.readBytes() } catch (_: Exception) { continue }
                         imageParts.add(LLMMessage.ImagePart(inferenceBytes, mime, linuxPath = restoredPath))
                         contentParts.add(AgentContentPart.ImageData(inferenceBytes, mime, linuxPath = restoredPath))
                     }
@@ -15887,4 +15907,38 @@ internal fun buildTurnPartsPure(
         }
     }
     return out
+}
+
+/**
+ * Prepend an older UI page, coalescing the page boundary when both sides
+ * are assistant bubbles (buildChatMessages merges consecutive assistant
+ * rows within a page; the same rule must hold across pages).
+ */
+internal fun mergeOlderChatMessagesForPaging(
+    older: List<ChatMessage>,
+    current: List<ChatMessage>,
+): List<ChatMessage> {
+    if (older.isEmpty() || current.isEmpty()) return older + current
+    val lastOlder = older.last()
+    val firstCurrent = current.first()
+    if (lastOlder.role != "assistant" || firstCurrent.role != "assistant") {
+        return older + current
+    }
+    val seen = mutableSetOf<String>()
+    val combinedBlocks = (lastOlder.toolBlocks + firstCurrent.toolBlocks)
+        .asReversed()
+        .filter { seen.add(it.id) }
+        .asReversed()
+    val combinedText = when {
+        lastOlder.content.isBlank() -> firstCurrent.content
+        firstCurrent.content.isBlank() -> lastOlder.content
+        else -> lastOlder.content + "\n\n" + firstCurrent.content
+    }
+    val merged = firstCurrent.copy(
+        content = combinedText,
+        toolBlocks = combinedBlocks,
+        sourceDbIds = lastOlder.sourceDbIds + firstCurrent.sourceDbIds,
+        error = firstCurrent.error ?: lastOlder.error,
+    )
+    return older.dropLast(1) + merged + current.drop(1)
 }

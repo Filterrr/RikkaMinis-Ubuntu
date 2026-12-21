@@ -157,6 +157,9 @@ for f in \
   tools/SubagentChildTranscript.kt \
   data/session/SessionTree.kt \
   ui/chat/StopScope.kt \
+  ui/sandbox/PdfPreviewMemory.kt \
+  ui/sandbox/ByteBudgetLruCache.kt \
+  provider/ImageBudget.kt \
   ui/chat/DrawerSessionFilter.kt \
   ui/chat/DrawerProjectFilter.kt \
   ui/chat/PendingQuestionNavigation.kt \
