@@ -110,6 +110,29 @@ enum class AgentCapability {
      * is a shared resource.
      */
     SCHEDULE,
+
+    /**
+     * [T-agent-http-tools] Generic HTTP access (`http_request`, `web_fetch`).
+     * Sub-agents already reach the network through shell/browser, so this is
+     * grantable to them; the structured tools just remove the curl quoting
+     * tax. Never a provider call — ProviderBoundary stays satisfied.
+     */
+    HTTP,
+
+    /**
+     * [T-agent-data-tools] Read-only views over the user's own app data
+     * (session history, artifacts, skills, projects, models, usage, workflow
+     * templates). Parent-only: a sub-agent must not read the parent's other
+     * chats or artifacts (same isolation rule as memory).
+     */
+    APP_DATA,
+
+    /**
+     * [T-agent-data-tools] Device output actions (system share sheet, TTS
+     * read-aloud). Parent-only: they open UI / play audio on the user's
+     * device and are only meaningful in the foreground chat.
+     */
+    DEVICE_OUTPUT,
 }
 
 object AgentCapabilities {
@@ -162,6 +185,26 @@ object AgentCapabilities {
         // sandbox, same command surface, so they ride the SHELL capability
         // rather than inventing a second grant path.
         "shell_job" -> AgentCapability.SHELL
+        // [T-agent-file-tools] structured read-only file tools
+        "file_glob" -> AgentCapability.FILE_READ
+        "grep_search" -> AgentCapability.FILE_READ
+        "pdf_extract" -> AgentCapability.FILE_READ
+        "ocr" -> AgentCapability.FILE_READ
+        // [T-agent-http-tools]
+        "http_request" -> AgentCapability.HTTP
+        "web_fetch" -> AgentCapability.HTTP
+        // [T-agent-data-tools]
+        "session_search" -> AgentCapability.APP_DATA
+        "artifact_list" -> AgentCapability.APP_DATA
+        "skill_list" -> AgentCapability.APP_DATA
+        "skill_read" -> AgentCapability.APP_DATA
+        "project_list" -> AgentCapability.APP_DATA
+        "project_bind" -> AgentCapability.APP_DATA
+        "model_list" -> AgentCapability.APP_DATA
+        "usage_summary" -> AgentCapability.APP_DATA
+        "workflow_list" -> AgentCapability.APP_DATA
+        "share_text" -> AgentCapability.DEVICE_OUTPUT
+        "read_aloud" -> AgentCapability.DEVICE_OUTPUT
         else -> null
     }
 
@@ -182,7 +225,7 @@ object AgentCapabilities {
         capabilities.flatMapTo(mutableSetOf()) { toolsOf(it) }
 
     fun toolsOf(capability: AgentCapability): Set<String> = when (capability) {
-        AgentCapability.FILE_READ -> setOf("file_read", "read_image")
+        AgentCapability.FILE_READ -> setOf("file_read", "read_image", "file_glob", "grep_search", "pdf_extract", "ocr")
         AgentCapability.IMAGE_GENERATE -> setOf("image_generate")
         AgentCapability.FILE_WRITE -> setOf("file_write", "file_edit", "apply_patch")
         AgentCapability.SHELL -> setOf("shell_execute", "shell_job")
@@ -195,6 +238,12 @@ object AgentCapabilities {
         AgentCapability.SELF_INSPECT -> setOf("agent_status")
         AgentCapability.ASK_USER -> setOf("ask_user")
         AgentCapability.SCHEDULE -> setOf("schedule_task")
+        AgentCapability.HTTP -> setOf("http_request", "web_fetch")
+        AgentCapability.APP_DATA -> setOf(
+            "session_search", "artifact_list", "skill_list", "skill_read",
+            "project_list", "project_bind", "model_list", "usage_summary", "workflow_list",
+        )
+        AgentCapability.DEVICE_OUTPUT -> setOf("share_text", "read_aloud")
     }
 
     val SUBAGENT_BASE: Set<AgentCapability> = setOf(
@@ -206,6 +255,9 @@ object AgentCapabilities {
         // [T-subagent-websearch] Research sub-agents are the main consumer of
         // search; without this they fall back to hand-rolled navigation.
         AgentCapability.WEB_SEARCH,
+        // [T-agent-http-tools] sub-agents already reach the network through
+        // shell/browser; these are the structured equivalents.
+        AgentCapability.HTTP,
         AgentCapability.SELF_INSPECT,
         // [T-subagent-ask-user] A child can ask the user instead of guessing.
         // See AgentCapability.ASK_USER for why the old "parent only" rule was

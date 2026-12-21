@@ -36,6 +36,11 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Web
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Refresh
@@ -717,6 +722,11 @@ private fun stepIcon(toolName: String): androidx.compose.ui.graphics.vector.Imag
     "file_edit" -> Icons.Default.EditNote
     "read_image" -> Icons.Default.Image
     "image_generate" -> Icons.Default.Image
+    "file_glob" -> Icons.Default.Folder
+    "grep_search" -> Icons.Default.Search
+    "pdf_extract" -> Icons.Default.PictureAsPdf
+    "ocr" -> Icons.Default.TextFields
+    "http_request", "web_fetch" -> Icons.Default.Web
     "memory_write", "memory_get", "memory_rollup" -> Icons.Default.Psychology
     else -> Icons.Default.Radar
 }

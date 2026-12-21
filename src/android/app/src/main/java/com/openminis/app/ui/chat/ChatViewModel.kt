@@ -92,6 +92,23 @@ import com.openminis.app.tools.MemoryRollupTool
 import com.openminis.app.tools.MemoryTools
 import com.openminis.app.tools.ImageGenerateTool
 import com.openminis.app.tools.ReadImageTool
+import com.openminis.app.tools.FileGlobTool
+import com.openminis.app.tools.GrepSearchTool
+import com.openminis.app.tools.PdfExtractTool
+import com.openminis.app.tools.OcrTool
+import com.openminis.app.tools.HttpRequestTool
+import com.openminis.app.tools.WebFetchTool
+import com.openminis.app.tools.SessionSearchTool
+import com.openminis.app.tools.ArtifactListTool
+import com.openminis.app.tools.SkillListTool
+import com.openminis.app.tools.SkillReadTool
+import com.openminis.app.tools.ProjectListTool
+import com.openminis.app.tools.ProjectBindTool
+import com.openminis.app.tools.ModelListTool
+import com.openminis.app.tools.UsageSummaryTool
+import com.openminis.app.tools.WorkflowListTool
+import com.openminis.app.tools.ShareTextTool
+import com.openminis.app.tools.ReadAloudTool
 import com.openminis.app.tools.SubagentOrchestration
 import com.openminis.app.tools.SubagentCostLedger
 import com.openminis.app.tools.SubagentRosterHint
@@ -11612,6 +11629,26 @@ class ChatViewModel(
                 "shell_execute" -> executeShellCommand(argsJson, toolId, toolBlocks, assistantId, currentText)
                 "browser_use" -> executeBrowserUseTool(argsJson)
                 "web_search" -> executeWebSearchTool(argsJson)
+                // [T-agent-file-tools] structured read-only file tools
+                "file_glob" -> FileGlobTool.execute(argsJson, activeSessionId, context)
+                "grep_search" -> GrepSearchTool.execute(argsJson, activeSessionId, context)
+                "pdf_extract" -> PdfExtractTool.execute(argsJson, activeSessionId, context)
+                "ocr" -> OcrTool.execute(argsJson, activeSessionId, context)
+                // [T-agent-http-tools]
+                "http_request" -> HttpRequestTool.execute(argsJson)
+                "web_fetch" -> WebFetchTool.execute(argsJson)
+                // [T-agent-data-tools]
+                "session_search" -> executeSessionSearchTool(argsJson)
+                "artifact_list" -> executeArtifactListTool(argsJson)
+                "skill_list" -> executeSkillListTool(argsJson)
+                "skill_read" -> executeSkillReadTool(argsJson)
+                "project_list" -> executeProjectListTool(argsJson)
+                "project_bind" -> executeProjectBindTool(argsJson)
+                "model_list" -> executeModelListTool(argsJson)
+                "usage_summary" -> executeUsageSummaryTool(argsJson)
+                "workflow_list" -> executeWorkflowListTool(argsJson)
+                "share_text" -> ShareTextTool.execute(argsJson, context)
+                "read_aloud" -> ReadAloudTool.execute(argsJson, context)
                 "todo_write" -> executeTodoWriteTool(argsJson)
                 "memory_write" -> executeMemoryWriteTool(argsJson)
                 "memory_get" -> executeMemoryGetTool(argsJson)
@@ -12355,6 +12392,96 @@ class ChatViewModel(
             else it
         }
         return ToolExecutionResult(output, readable.success)
+    }
+
+    // ── [T-agent-data-tools] handlers: thin adapters over AppDatabase / repos ──
+
+    private suspend fun executeSessionSearchTool(argsJson: String): ToolExecutionResult =
+        SessionSearchTool.execute(argsJson, chatRepository, activeSessionId)
+
+    private suspend fun executeArtifactListTool(argsJson: String): ToolExecutionResult =
+        ArtifactListTool.execute(
+            argsJson,
+            com.openminis.app.data.db.AppDatabase.getInstance(context).artifactDao(),
+            activeSessionId,
+        )
+
+    private fun executeSkillListTool(argsJson: String): ToolExecutionResult {
+        val rows = skillRepository?.skills?.value.orEmpty().map {
+            SkillListTool.Row(it.id, it.name, it.description, it.version, it.isEnabled, it.frontmatter)
+        }
+        return SkillListTool.execute(argsJson, rows)
+    }
+
+    private fun executeSkillReadTool(argsJson: String): ToolExecutionResult {
+        val rows = skillRepository?.skills?.value.orEmpty().map {
+            SkillReadTool.Row(it.id, it.name, it.version, it.body, it.frontmatter)
+        }
+        return SkillReadTool.execute(argsJson, rows)
+    }
+
+    private suspend fun executeProjectListTool(argsJson: String): ToolExecutionResult {
+        val dao = com.openminis.app.data.db.AppDatabase.getInstance(context).projectDao()
+        val rows = dao.listActive().map { ProjectListTool.Row(it.id, it.name, it.description) }
+        return ProjectListTool.execute(argsJson, rows, currentProjectId())
+    }
+
+    private suspend fun executeProjectBindTool(argsJson: String): ToolExecutionResult {
+        val args = try {
+            JSONObject(argsJson)
+        } catch (e: Exception) {
+            return ToolExecutionResult("Error: invalid project_bind arguments: ${e.message}", false, toolTitle = ProjectBindTool.NAME)
+        }
+        val title = args.optString("tool_title", ProjectBindTool.NAME).ifBlank { ProjectBindTool.NAME }
+        val query = args.optString("project", "").trim()
+        if (query.isEmpty()) {
+            return ToolExecutionResult("Error: 'project' is required (name or id, or 'none').", false, toolTitle = title)
+        }
+        val dao = com.openminis.app.data.db.AppDatabase.getInstance(context).projectDao()
+        val targetId: String? = if (query.equals("none", true) || query.equals("null", true)) null else {
+            val p = dao.get(query) ?: dao.findByName(query)
+                ?: return ToolExecutionResult("Error: project not found: $query (use project_list)", false, toolTitle = title)
+            p.id
+        }
+        if (isDraft) {
+            // Draft session has no DB row yet — remember the binding in memory,
+            // same as the project picker does; it is written on first persist.
+            onProjectBound(targetId)
+            return ToolExecutionResult(
+                "Project binding recorded; it takes effect after the first message is sent: ${targetId ?: "(none)"}",
+                true, toolTitle = title,
+            )
+        }
+        val store = com.openminis.app.project.ProjectStore(context, dao)
+        return when (val r = store.bindSession(activeSessionId, targetId)) {
+            is com.openminis.app.project.ProjectStore.Result.Ok -> {
+                onProjectBound(targetId)
+                ToolExecutionResult("Session bound to project: ${targetId ?: "(none)"}.", true, toolTitle = title)
+            }
+            is com.openminis.app.project.ProjectStore.Result.Rejected ->
+                ToolExecutionResult("Error: ${r.reason}", false, toolTitle = title)
+        }
+    }
+
+    private fun executeModelListTool(argsJson: String): ToolExecutionResult =
+        ModelListTool.execute(
+            argsJson,
+            providerRepository.resolvedAgentLoopEntries(),
+            providerRepository.instances.associateBy { it.id },
+        )
+
+    private suspend fun executeUsageSummaryTool(argsJson: String): ToolExecutionResult {
+        val args = try { JSONObject(argsJson) } catch (_: Exception) { JSONObject() }
+        val days = args.optInt("days", 30).coerceIn(0, 3650)
+        val now = System.currentTimeMillis()
+        val since = if (days <= 0) null else now - days.toLong() * 24L * 3600L * 1000L
+        val records = chatRepository.usageRecords(since, if (since == null) null else now + 1L)
+        return UsageSummaryTool.execute(argsJson, records)
+    }
+
+    private suspend fun executeWorkflowListTool(argsJson: String): ToolExecutionResult {
+        val dao = com.openminis.app.data.db.AppDatabase.getInstance(context).workflowDao()
+        return WorkflowListTool.execute(argsJson, dao.listTemplates(), dao.runsForSession(activeSessionId))
     }
 
     /**
@@ -14884,6 +15011,23 @@ class ChatViewModel(
         "browser_use" -> "Browse Web"
         "read_image" -> "Read Image"
         "image_generate" -> "Generate Image"
+        "file_glob" -> "Find Files"
+        "grep_search" -> "Search Files"
+        "pdf_extract" -> "Extract PDF Text"
+        "ocr" -> "Read Image Text"
+        "http_request" -> "HTTP Request"
+        "web_fetch" -> "Fetch Web Page"
+        "session_search" -> "Search Sessions"
+        "artifact_list" -> "List Artifacts"
+        "skill_list" -> "List Skills"
+        "skill_read" -> "Read Skill"
+        "project_list" -> "List Projects"
+        "project_bind" -> "Bind Project"
+        "model_list" -> "List Models"
+        "usage_summary" -> "Token Usage"
+        "workflow_list" -> "List Workflows"
+        "share_text" -> "Share Text"
+        "read_aloud" -> "Read Aloud"
         "memory_write" -> "Write Memory"
         "memory_get" -> "Read Memory"
         "web_search" -> "Search Web"

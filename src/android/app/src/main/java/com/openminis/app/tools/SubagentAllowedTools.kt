@@ -106,6 +106,28 @@ object SubagentAllowedTools {
         // [T-subagent-ask-user] Grantable to a child; a skill's allowlist
         // naming it must not be reported as a typo.
         "ask_user",
+        // [T-agent-file-tools] structured read-only file tools
+        "file_glob",
+        "grep_search",
+        "pdf_extract",
+        "ocr",
+        // [T-agent-http-tools]
+        "http_request",
+        "web_fetch",
+        // [T-agent-data-tools] parent-only (not grantable to sub-agents, but
+        // still legal names in a skill's allowlist — listing them here keeps
+        // unknownAllowedTools from flagging them as typos).
+        "session_search",
+        "artifact_list",
+        "skill_list",
+        "skill_read",
+        "project_list",
+        "project_bind",
+        "model_list",
+        "usage_summary",
+        "workflow_list",
+        "share_text",
+        "read_aloud",
     )
 
     /**

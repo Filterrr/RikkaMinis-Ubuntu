@@ -2,8 +2,22 @@ package com.openminis.app.ui.chat
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.Inventory
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Web
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Image
@@ -49,6 +63,15 @@ internal fun toolAccentColor(toolName: String): Color {
         "browser_use" -> if (dark) ToolAccentsDark.browser else ToolAccents.browser
         "read_image" -> if (dark) ToolAccentsDark.image else ToolAccents.image
         "image_generate" -> if (dark) ToolAccentsDark.image else ToolAccents.image
+        // [T-agent-file-tools] / [T-agent-http-tools] reuse the read/search hues
+        "file_glob", "grep_search" -> if (dark) ToolAccentsDark.search else ToolAccents.search
+        "pdf_extract", "ocr" -> if (dark) ToolAccentsDark.fileRead else ToolAccents.fileRead
+        "http_request", "web_fetch" -> if (dark) ToolAccentsDark.browser else ToolAccents.browser
+        // [T-agent-data-tools]
+        "session_search", "artifact_list", "skill_list", "skill_read",
+        "project_list", "project_bind", "model_list", "usage_summary", "workflow_list" ->
+            if (dark) ToolAccentsDark.memory else ToolAccents.memory
+        "share_text", "read_aloud" -> if (dark) ToolAccentsDark.fallback else ToolAccents.fallback
         "memory_write", "memory_get" ->
             if (dark) ToolAccentsDark.memory else ToolAccents.memory
         "web_search" -> if (dark) ToolAccentsDark.search else ToolAccents.search
@@ -73,6 +96,21 @@ internal fun toolIconFor(toolName: String) = when (toolName) {
     "browser_use" -> Icons.Default.Language            // iOS: globe
     "read_image" -> Icons.Default.Image                // iOS: photo
     "image_generate" -> Icons.Default.Image            // generated image preview
+    "file_glob" -> Icons.Default.Folder
+    "grep_search" -> Icons.Default.Search
+    "pdf_extract" -> Icons.Default.PictureAsPdf
+    "ocr" -> Icons.Default.TextFields
+    "http_request" -> Icons.Default.Web
+    "web_fetch" -> Icons.Default.Public
+    "session_search" -> Icons.Default.History
+    "artifact_list" -> Icons.Default.Inventory
+    "skill_list", "skill_read" -> Icons.Default.Extension
+    "project_list", "project_bind" -> Icons.Default.AccountTree
+    "model_list" -> Icons.Default.Hub
+    "usage_summary" -> Icons.Default.DataUsage
+    "workflow_list" -> Icons.Default.AltRoute
+    "share_text" -> Icons.Default.Share
+    "read_aloud" -> Icons.Default.VolumeUp
     "memory_write", "memory_get" -> Icons.Default.Psychology // iOS: brain.head.profile
     "web_search" -> Icons.Default.Search               // iOS: magnifyingglass
     "spawn_agent", "join_subagents", "wait_any" -> Icons.Default.Radar  // [T-subagent-ui] / [T-subagent-orchestration]

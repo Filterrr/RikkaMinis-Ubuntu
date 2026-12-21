@@ -572,6 +572,12 @@ class MinisApp : Application(), ImageLoaderFactory {
         // Initialize models.dev registry (loads from bundled asset, refreshes in background)
         ModelsDevApi.init(this)
 
+        // [T-agent-file-tools] pdfbox-android loads fonts/CMaps from its own
+        // resources; init once here (it is a cheap idempotent call).
+        runCatching {
+            com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(applicationContext)
+        }
+
         // Initialize sandbox singletons (does not trigger extraction)
         RootfsManager.getInstance(this)
         ExecutionCoordinator.init(this)

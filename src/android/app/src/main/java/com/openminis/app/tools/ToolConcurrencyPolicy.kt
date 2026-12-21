@@ -46,6 +46,22 @@ object ToolConcurrencyPolicy {
         "memory_get",
         "agent_status",
         "list_agents",
+        // [T-agent-file-tools] pure reads (RE2J scan / glob walk)
+        "file_glob",
+        "grep_search",
+        "pdf_extract",
+        "ocr",
+        // [T-agent-http-tools] GET-only page fetch
+        "web_fetch",
+        // [T-agent-data-tools] read-only DB queries
+        "session_search",
+        "artifact_list",
+        "skill_list",
+        "skill_read",
+        "project_list",
+        "model_list",
+        "usage_summary",
+        "workflow_list",
     )
 
     /**

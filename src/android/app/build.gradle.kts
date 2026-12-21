@@ -311,6 +311,14 @@ dependencies {
     // Workflow templates are user data. Avoid a backtracking regex engine.
     implementation("com.google.re2j:re2j:1.8")
 
+    // [T-agent-file-tools] pdf_extract: pdfbox-android (Apache 2.0). Stock
+    // PdfRenderer only rasterizes pages — it has no text extraction API.
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    // [T-agent-file-tools] ocr: bundled ML Kit text recognition (works offline,
+    // no Google Play Services dependency).
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+
     // Coil (image loading)
     implementation("io.coil-kt:coil-compose:2.7.0")
 

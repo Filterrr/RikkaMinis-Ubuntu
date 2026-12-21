@@ -97,6 +97,23 @@ object PlanModeGate {
         "ask_user",
         "list_agents",
         "memory_get",
+        // [T-agent-file-tools] read-only file discovery / extraction
+        "file_glob",
+        "grep_search",
+        "pdf_extract",
+        "ocr",
+        // [T-agent-http-tools] web_fetch is a GET; http_request can mutate
+        // (POST/PUT/DELETE) so it stays out of plan mode (plannedOut).
+        "web_fetch",
+        // [T-agent-data-tools] read-only views over the user's own data
+        "session_search",
+        "artifact_list",
+        "skill_list",
+        "skill_read",
+        "project_list",
+        "model_list",
+        "usage_summary",
+        "workflow_list",
     )
 
     /** True when [toolName] may appear in the plan-mode schema. */
