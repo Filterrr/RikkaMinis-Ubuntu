@@ -1647,8 +1647,8 @@ class ChatViewModel(
             override suspend fun executeImageGenerate(argsJson: String) =
                 ImageGenerateTool.execute(
                     argsJson = argsJson,
-                    context = context,
-                    sessionId = activeSessionId,
+                    context = this@ChatViewModel.context,
+                    sessionId = this@ChatViewModel.activeSessionId,
                     candidates = imageGenerationCandidates(),
                     credentialIndexFor = { entryId -> imageCredentialIndex(entryId) },
                 )

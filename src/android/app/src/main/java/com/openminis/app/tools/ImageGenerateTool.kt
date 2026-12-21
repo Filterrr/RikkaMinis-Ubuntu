@@ -194,18 +194,19 @@ object ImageGenerateTool {
         else -> "png"
     }
 
-    private fun saveAtomically(target: File, data: ByteArray): File? = try {
-        val parent = target.parentFile ?: return null
-        if (!parent.isDirectory && !parent.mkdirs()) return null
-        val temp = File.createTempFile(".image_generate_", ".tmp", parent)
-        try {
-            FileOutputStream(temp).use { it.write(data); it.fd.sync() }
-            if (!temp.renameTo(target)) return null
-            target
-        } finally {
-            if (temp.exists()) temp.delete()
+    private fun saveAtomically(target: File, data: ByteArray): File? {
+        return try {
+            val parent = target.parentFile ?: return null
+            if (!parent.isDirectory && !parent.mkdirs()) return null
+            val temp = File.createTempFile(".image_generate_", ".tmp", parent)
+            try {
+                FileOutputStream(temp).use { it.write(data); it.fd.sync() }
+                if (!temp.renameTo(target)) null else target
+            } finally {
+                if (temp.exists()) temp.delete()
+            }
+        } catch (_: Exception) {
+            null
         }
-    } catch (_: Exception) {
-        null
     }
 }
