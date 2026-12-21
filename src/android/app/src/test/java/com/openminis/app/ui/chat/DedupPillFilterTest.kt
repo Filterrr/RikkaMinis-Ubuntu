@@ -50,12 +50,34 @@ class DedupPillFilterTest {
     }
 
     @Test
-    fun `all deduplicated message renders an empty pill list`() {
+    fun `all deduplicated message does not render an empty tool group`() {
         val msg = assistantMessage(listOf(
             toolBlock("t1", ToolBlockStatus.DEDUPLICATED),
         ))
-        val tools = toolRunGroupTools(buildFlatChatItems(listOf(msg)))
-        assertTrue(tools.isEmpty())
+        val rows = buildFlatChatItems(listOf(msg))
+        // DEDUPLICATED is bookkeeping only. The flat path must not publish an
+        // empty AssistantToolRunGroup just because the raw message had a
+        // tool_use block.
+        assertTrue(rows.none { it is FlatChatItem.AssistantToolRunGroup })
+    }
+
+    @Test
+    fun `deduplicated block does not block folding of real tools`() {
+        val msg = assistantMessage(listOf(
+            toolBlock("t1", ToolBlockStatus.SUCCESS),
+            toolBlock("dup", ToolBlockStatus.DEDUPLICATED),
+            toolBlock("t2", ToolBlockStatus.SUCCESS),
+            toolBlock("t3", ToolBlockStatus.SUCCESS),
+            AssistantBlock(id = "answer", kind = "text", content = "done"),
+        ))
+        val group = buildFlatChatItems(listOf(msg))
+            .filterIsInstance<FlatChatItem.AssistantToolRunGroup>()
+            .single()
+        // After removing the bookkeeping block, the three real terminal tools
+        // form the foldable run before the answer. The hidden block must not
+        // turn the run into an unfinished barrier.
+        assertEquals(listOf("t1", "t2", "t3"), group.tools.map { it.id })
+        assertTrue(group.foldedByDefault)
     }
 
     @Test

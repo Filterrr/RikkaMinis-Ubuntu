@@ -16,8 +16,8 @@ import org.junit.Test
  * AssistantMessageView 是纯 composable，沙箱 JVM 渲染不了，所以用源码静态断言
  * （跟 AssistantMessageShardRegressionTest 同一套用法）锁住契约：
  *  1. 共享过滤 ToolPillFilter.kt 存在，且 DEDUPLICATED 被排除；
- *  2. 聚合渲染器用 visibleMessageBlocks / visibleToolPillBlocks，不再直接
- *     filter { it.kind == "tool_use" } 或 forEach message.toolBlocks；
+ *  2. 聚合渲染器与扁平 builder 都先过滤可见块，不再直接使用原始 toolBlocks
+ *     计算工具组；
  *  3. 底部悬浮工具条与 bottomReserve 判定同样排除 DEDUPLICATED。
  */
 class DedupAggregateRenderGuardTest {
@@ -90,6 +90,21 @@ class DedupAggregateRenderGuardTest {
         assertTrue(
             "buildFlatChatItems must call visibleToolPillBlocks(blocks)",
             flatSource.contains("val toolPillBlocks = visibleToolPillBlocks(blocks)"),
+        )
+    }
+
+    @Test
+    fun `flat builder removes dedup blocks before row calculations`() {
+        val start = flatSource.indexOf("internal fun buildFlatChatItems(")
+        assertTrue("buildFlatChatItems not found", start >= 0)
+        val body = flatSource.substring(start)
+        assertTrue(
+            "flat builder must derive blocks through visibleMessageBlocks",
+            body.contains("val blocks = visibleMessageBlocks(message.toolBlocks)"),
+        )
+        assertTrue(
+            "flat builder must derive the first tool from the filtered blocks",
+            body.contains("val firstToolIndex = blocks.indexOfFirst { it.kind == \"tool_use\" }"),
         )
     }
 
