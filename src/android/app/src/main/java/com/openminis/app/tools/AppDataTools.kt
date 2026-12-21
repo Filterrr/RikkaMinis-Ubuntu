@@ -257,7 +257,7 @@ object ReadAloudTool {
         propertyOrdering = listOf("tool_title", "action", "text"),
     )
 
-    fun execute(argsJson: String, context: Context): ToolExecutionResult {
+    suspend fun execute(argsJson: String, context: Context): ToolExecutionResult {
         val args = try {
             JSONObject(argsJson)
         } catch (e: Exception) {
@@ -273,12 +273,40 @@ object ReadAloudTool {
         if (text.isEmpty()) {
             return ToolExecutionResult("Error: 'text' is required for action=speak.", false, toolTitle = title)
         }
-        ReadAloudController.speak(context, text)
-        val ready = ReadAloudController.isReady
-        return ToolExecutionResult(
-            if (ready) "Reading aloud (${text.length} chars)."
-            else "TTS engine is still initializing — nothing spoken yet. Call read_aloud again in a second.",
-            ready, toolTitle = title,
-        )
+        // TTS init is async: the FIRST call used to no-op because
+        // TextToSpeechManager.speak() returns early while !isInitialized.
+        // Kick the engine (creates + inits it), then wait up to 2 s — the
+        // same budget android-speak uses — before speaking for real.
+        //
+        // MUST run on the main thread: TextToSpeech's constructor creates a
+        // `new Handler()`, which throws "Can't create handler inside thread
+        // that has not called Looper.prepare()" on a Dispatchers.IO thread
+        // (the agent loop runs there). ChatScreen's own read-aloud button is
+        // on Main, which is why this never showed up before.
+        return try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                ReadAloudController.speak(context, text)
+            }
+            var waited = 0
+            while (!ReadAloudController.isReady && waited < 2_000) {
+                kotlinx.coroutines.delay(50)
+                waited += 50
+            }
+            if (!ReadAloudController.isReady) {
+                return ToolExecutionResult(
+                    "TTS engine is not ready after ${waited}ms (no engine installed, or still initializing). " +
+                        "Ask the user to check Settings → System TTS.",
+                    false, toolTitle = title,
+                )
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                ReadAloudController.speak(context, text)
+            }
+            ToolExecutionResult("Reading aloud (${text.length} chars).", true, toolTitle = title)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ToolExecutionResult("Error: read_aloud failed: ${e.message ?: e.javaClass.simpleName}", false, toolTitle = title)
+        }
     }
 }

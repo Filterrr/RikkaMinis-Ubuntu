@@ -18,8 +18,11 @@ object GlobCore {
     fun matchesPathOnly(pattern: String): Boolean = pattern.contains('/')
 
     /** Convert a glob to a regex string (anchored). Exposed for tests. */
-    fun toRegex(pattern: String): String {
-        val sb = StringBuilder("^")
+    fun toRegex(pattern: String): String = "^" + toRegexBody(pattern) + "$"
+
+    /** Unanchored regex body — braces recurse through here so `{*.kt,*.md}` works. */
+    private fun toRegexBody(pattern: String): String {
+        val sb = StringBuilder()
         var i = 0
         val n = pattern.length
         while (i < n) {
@@ -47,7 +50,7 @@ object GlobCore {
                         sb.append("(?:")
                         alts.forEachIndexed { idx, alt ->
                             if (idx > 0) sb.append('|')
-                            sb.append(Regex.escape(alt))
+                            sb.append(toRegexBody(alt))
                         }
                         sb.append(')')
                         i = close
@@ -57,20 +60,32 @@ object GlobCore {
             }
             i++
         }
-        sb.append("$")
         return sb.toString()
     }
+
+    /**
+     * A glob compiled once and matched many times — the tools walk thousands
+     * of files, and recompiling the regex per path was pure waste.
+     */
+    class Compiled(pattern: String) {
+        private val pathOnly = matchesPathOnly(pattern)
+        private val regex = Regex(toRegex(pattern))
+
+        fun matches(relPath: String): Boolean {
+            val normalized = relPath.trimStart('/')
+            val target = if (pathOnly) normalized else normalized.substringAfterLast('/')
+            return regex.matches(target)
+        }
+    }
+
+    fun compile(pattern: String): Compiled = Compiled(pattern)
 
     /**
      * Does [relPath] (slash-separated, relative to the search root) match
      * [pattern]? A slash-free pattern is matched against the basename only,
      * so `*.kt` finds `src/deep/Main.kt`.
      */
-    fun matches(pattern: String, relPath: String): Boolean {
-        val normalized = relPath.trimStart('/')
-        val target = if (matchesPathOnly(pattern)) normalized else normalized.substringAfterLast('/')
-        return Regex(toRegex(pattern)).matches(target)
-    }
+    fun matches(pattern: String, relPath: String): Boolean = compile(pattern).matches(relPath)
 
     /** Quick case-insensitive check for a pattern that matches everything. */
     fun isMatchAll(pattern: String): Boolean = pattern.isEmpty() || pattern == "*" || pattern == "**" || pattern == "**/*"

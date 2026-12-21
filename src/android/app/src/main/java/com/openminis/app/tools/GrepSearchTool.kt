@@ -39,6 +39,14 @@ object GrepSearchTool {
     )
 
     fun execute(argsJson: String, sessionId: String?, context: Context?): ToolExecutionResult {
+        return try {
+            executeImpl(argsJson, sessionId, context)
+        } catch (e: Exception) {
+            ToolExecutionResult("Error: grep_search failed: ${e.message ?: e.javaClass.simpleName}", false, toolTitle = NAME)
+        }
+    }
+
+    private fun executeImpl(argsJson: String, sessionId: String?, context: Context?): ToolExecutionResult {
         val args = try {
             JSONObject(argsJson)
         } catch (e: Exception) {
@@ -67,6 +75,7 @@ object GrepSearchTool {
             return ToolExecutionResult("Error: cannot resolve path: ${e.message}", false, toolTitle = title)
         }
 
+        val matcher = glob?.let { GlobCore.compile(it) }
         val out = ArrayList<String>()
         var hitCap = false
         var filesScanned = 0
@@ -81,7 +90,11 @@ object GrepSearchTool {
             }
             if (GrepCore.looksBinary(bytes)) return
             val text = bytes.toString(Charsets.UTF_8)
-            val rel = file.canonicalPath.removePrefix("$baseCanonical${File.separator}")
+            // Single-file searches have no relative path — show the file name
+            // instead of an empty prefix (":12: text").
+            val rel = if (base.isFile) file.name else runCatching {
+                file.canonicalPath.removePrefix("$baseCanonical${File.separator}")
+            }.getOrDefault(file.name)
             val (matches, capped) = GrepCore.scan(text, compiled, maxResults - out.size + 1, contextLines)
             if (matches.isNotEmpty()) {
                 filesWithMatches++
@@ -122,7 +135,7 @@ object GrepSearchTool {
                         continue
                     }
                     val rel = canonical.removePrefix("$baseCanonical${File.separator}")
-                    if (glob != null && !GlobCore.matches(glob, rel)) continue
+                    if (matcher != null && !matcher.matches(rel)) continue
                     if (filesScanned >= MAX_SCANNED_FILES) {
                         hitCap = true
                         break

@@ -72,7 +72,9 @@ object SessionSearchTool {
                     ToolExecutionResult("[session_search | messages | query=$query | ${hits.size} hit(s)]\n$body", true, toolTitle = title)
                 }
                 else -> {
-                    val sessions = chatRepository.searchSessions(query)
+                    // Child sessions are internal sub-agent transcripts the
+                    // drawer hides — surfacing them would just be noise.
+                    val sessions = chatRepository.searchSessions(query).filter { !it.isChild }
                     val list = if (scope == "current") sessions.filter { it.id == activeSessionId } else sessions
                     if (list.isEmpty()) {
                         return ToolExecutionResult("[session_search | sessions | query=$query | 0 sessions]", true, toolTitle = title)
