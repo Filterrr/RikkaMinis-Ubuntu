@@ -43,6 +43,14 @@ object FileGlobTool {
     )
 
     fun execute(argsJson: String, sessionId: String?, context: Context?): ToolExecutionResult {
+        return try {
+            executeImpl(argsJson, sessionId, context)
+        } catch (e: Exception) {
+            ToolExecutionResult("Error: file_glob failed: ${e.message ?: e.javaClass.simpleName}", false, toolTitle = NAME)
+        }
+    }
+
+    private fun executeImpl(argsJson: String, sessionId: String?, context: Context?): ToolExecutionResult {
         val args = try {
             JSONObject(argsJson)
         } catch (e: Exception) {
@@ -66,13 +74,14 @@ object FileGlobTool {
         } catch (e: Exception) {
             return ToolExecutionResult("Error: cannot resolve path: ${e.message}", false, toolTitle = title)
         }
+        val matcher = GlobCore.compile(pattern)
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
         val lines = ArrayList<String>()
         var scanned = 0
         var truncated = false
 
         if (base.isFile) {
-            if (GlobCore.matches(pattern, base.name)) {
+            if (matcher.matches(base.name)) {
                 lines.add("${base.name}\t${base.length()} B\t${fmt.format(Date(base.lastModified()))}")
             }
         } else {
@@ -101,12 +110,12 @@ object FileGlobTool {
                     if (canonical != baseCanonical && !canonical.startsWith("$baseCanonical${File.separator}")) continue
                     val rel = canonical.removePrefix("$baseCanonical${File.separator}")
                     if (child.isDirectory) {
-                        if (includeDirs && GlobCore.matches(pattern, rel)) {
+                        if (includeDirs && matcher.matches(rel)) {
                             lines.add("$rel/\t-\t${fmt.format(Date(child.lastModified()))}")
                             if (lines.size >= maxResults) break
                         }
                         if (depth < MAX_DEPTH) stack.addLast(child to depth + 1)
-                    } else if (GlobCore.matches(pattern, rel)) {
+                    } else if (matcher.matches(rel)) {
                         lines.add("$rel\t${child.length()} B\t${fmt.format(Date(child.lastModified()))}")
                         if (lines.size >= maxResults) break
                     }

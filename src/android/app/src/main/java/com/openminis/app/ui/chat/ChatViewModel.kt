@@ -12396,37 +12396,64 @@ class ChatViewModel(
 
     // ── [T-agent-data-tools] handlers: thin adapters over AppDatabase / repos ──
 
+    /**
+     * Run a data-tool handler with an exception barrier: a DAO error must come
+     * back as a failed tool result, never escape into the agent loop's outer
+     * catch (which would abort the whole run).
+     */
+    private suspend fun guardedDataTool(
+        name: String,
+        block: suspend () -> ToolExecutionResult,
+    ): ToolExecutionResult = try {
+        block()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ToolExecutionResult("Error: $name failed: ${e.message ?: e.javaClass.simpleName}", false, toolTitle = name)
+    }
+
     private suspend fun executeSessionSearchTool(argsJson: String): ToolExecutionResult =
-        SessionSearchTool.execute(argsJson, chatRepository, activeSessionId)
+        guardedDataTool("session_search") { SessionSearchTool.execute(argsJson, chatRepository, activeSessionId) }
 
     private suspend fun executeArtifactListTool(argsJson: String): ToolExecutionResult =
-        ArtifactListTool.execute(
-            argsJson,
-            com.openminis.app.data.db.AppDatabase.getInstance(context).artifactDao(),
-            activeSessionId,
-        )
-
-    private fun executeSkillListTool(argsJson: String): ToolExecutionResult {
-        val rows = skillRepository?.skills?.value.orEmpty().map {
-            SkillListTool.Row(it.id, it.name, it.description, it.version, it.isEnabled, it.frontmatter)
+        guardedDataTool("artifact_list") {
+            ArtifactListTool.execute(
+                argsJson,
+                com.openminis.app.data.db.AppDatabase.getInstance(context).artifactDao(),
+                activeSessionId,
+            )
         }
-        return SkillListTool.execute(argsJson, rows)
-    }
 
-    private fun executeSkillReadTool(argsJson: String): ToolExecutionResult {
-        val rows = skillRepository?.skills?.value.orEmpty().map {
-            SkillReadTool.Row(it.id, it.name, it.version, it.body, it.frontmatter)
+    private suspend fun executeSkillListTool(argsJson: String): ToolExecutionResult =
+        guardedDataTool("skill_list") {
+            val rows = skillRepository?.skills?.value.orEmpty().map {
+                SkillListTool.Row(it.id, it.name, it.description, it.version, it.isEnabled, it.frontmatter)
+            }
+            SkillListTool.execute(argsJson, rows)
         }
-        return SkillReadTool.execute(argsJson, rows)
-    }
 
-    private suspend fun executeProjectListTool(argsJson: String): ToolExecutionResult {
-        val dao = com.openminis.app.data.db.AppDatabase.getInstance(context).projectDao()
-        val rows = dao.listActive().map { ProjectListTool.Row(it.id, it.name, it.description) }
-        return ProjectListTool.execute(argsJson, rows, currentProjectId())
-    }
+    private suspend fun executeSkillReadTool(argsJson: String): ToolExecutionResult =
+        guardedDataTool("skill_read") {
+            val rows = skillRepository?.skills?.value.orEmpty().map {
+                SkillReadTool.Row(it.id, it.name, it.version, it.body, it.frontmatter)
+            }
+            SkillReadTool.execute(argsJson, rows)
+        }
 
-    private suspend fun executeProjectBindTool(argsJson: String): ToolExecutionResult {
+    private suspend fun executeProjectListTool(argsJson: String): ToolExecutionResult =
+        guardedDataTool("project_list") {
+            val dao = com.openminis.app.data.db.AppDatabase.getInstance(context).projectDao()
+            val rows = dao.listActive().map { ProjectListTool.Row(it.id, it.name, it.description) }
+            // The persisted row is the source of truth (pendingProjectId is only
+            // the draft-session memory and can lag behind a rebind from elsewhere).
+            val bound = if (isDraft) currentProjectId() else chatRepository.getSession(activeSessionId)?.projectId
+            ProjectListTool.execute(argsJson, rows, bound)
+        }
+
+    private suspend fun executeProjectBindTool(argsJson: String): ToolExecutionResult =
+        guardedDataTool("project_bind") { executeProjectBindToolImpl(argsJson) }
+
+    private suspend fun executeProjectBindToolImpl(argsJson: String): ToolExecutionResult {
         val args = try {
             JSONObject(argsJson)
         } catch (e: Exception) {
@@ -12463,26 +12490,30 @@ class ChatViewModel(
         }
     }
 
-    private fun executeModelListTool(argsJson: String): ToolExecutionResult =
-        ModelListTool.execute(
-            argsJson,
-            providerRepository.resolvedAgentLoopEntries(),
-            providerRepository.instances.associateBy { it.id },
-        )
+    private suspend fun executeModelListTool(argsJson: String): ToolExecutionResult =
+        guardedDataTool("model_list") {
+            ModelListTool.execute(
+                argsJson,
+                providerRepository.resolvedAgentLoopEntries(),
+                providerRepository.instances.associateBy { it.id },
+            )
+        }
 
-    private suspend fun executeUsageSummaryTool(argsJson: String): ToolExecutionResult {
-        val args = try { JSONObject(argsJson) } catch (_: Exception) { JSONObject() }
-        val days = args.optInt("days", 30).coerceIn(0, 3650)
-        val now = System.currentTimeMillis()
-        val since = if (days <= 0) null else now - days.toLong() * 24L * 3600L * 1000L
-        val records = chatRepository.usageRecords(since, if (since == null) null else now + 1L)
-        return UsageSummaryTool.execute(argsJson, records)
-    }
+    private suspend fun executeUsageSummaryTool(argsJson: String): ToolExecutionResult =
+        guardedDataTool("usage_summary") {
+            val args = try { JSONObject(argsJson) } catch (_: Exception) { JSONObject() }
+            val days = args.optInt("days", 30).coerceIn(0, 3650)
+            val now = System.currentTimeMillis()
+            val since = if (days <= 0) null else now - days.toLong() * 24L * 3600L * 1000L
+            val records = chatRepository.usageRecords(since, if (since == null) null else now + 1L)
+            UsageSummaryTool.execute(argsJson, records)
+        }
 
-    private suspend fun executeWorkflowListTool(argsJson: String): ToolExecutionResult {
-        val dao = com.openminis.app.data.db.AppDatabase.getInstance(context).workflowDao()
-        return WorkflowListTool.execute(argsJson, dao.listTemplates(), dao.runsForSession(activeSessionId))
-    }
+    private suspend fun executeWorkflowListTool(argsJson: String): ToolExecutionResult =
+        guardedDataTool("workflow_list") {
+            val dao = com.openminis.app.data.db.AppDatabase.getInstance(context).workflowDao()
+            WorkflowListTool.execute(argsJson, dao.listTemplates(), dao.runsForSession(activeSessionId))
+        }
 
     /**
      * [T-todo-tool] todo_write executor. Claude Code TodoWrite semantics:

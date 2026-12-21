@@ -61,6 +61,12 @@ object PdfExtractTool {
             doc.use {
                 val pageCount = it.numberOfPages
                 val wanted = parsePageRange(pageSpec, pageCount)
+                if (wanted != null && wanted.isEmpty()) {
+                    return ToolExecutionResult(
+                        "Error: 'pages=$pageSpec' matched no pages (document has $pageCount page(s); use e.g. 1-3 or 2).",
+                        false, toolTitle = title,
+                    )
+                }
                 val stripper = com.tom_roush.pdfbox.text.PDFTextStripper()
                 val sb = StringBuilder()
                 if (wanted == null) {
