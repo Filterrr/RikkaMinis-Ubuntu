@@ -848,9 +848,7 @@ internal fun buildFlatChatItems(
         // result is in the transcript. Rendering them as pills made one logical
         // tool step appear 2-3 times ("更新任务清单" × N). Hide them from the
         // pill list — the detail sheet / trace still shows them.
-        val toolPillBlocks = blocks.filter {
-            it.kind == "tool_use" && it.toolStatus != ToolBlockStatus.DEDUPLICATED
-        }
+        val toolPillBlocks = visibleToolPillBlocks(blocks)
         val lastTextIdx = blocks.indexOfLast { it.kind == "text" }
         val hasAnyTextBlock = lastTextIdx >= 0
         // Only the last cancelled tool_use in the message gets the Retry button —

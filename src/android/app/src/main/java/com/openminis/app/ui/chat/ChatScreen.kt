@@ -3226,7 +3226,8 @@ fun ChatScreen(
                                  else mergeStreamingOverlay(messages, streamingById, viewModel.currentStreamEpoch())
                     merged.any { msg ->
                         msg.role == "assistant" && msg.toolBlocks.any { tb ->
-                            tb.toolStatus != null && tb.kind != "thinking" && tb.kind != "info"
+                            tb.toolStatus != null && tb.kind != "thinking" && tb.kind != "info" &&
+                                !isDedupBookkeepingBlock(tb)
                         }
                     }
                 }
@@ -4648,7 +4649,10 @@ fun ChatScreen(
                         val merged = if (stream.isEmpty()) msgs else mergeStreamingOverlay(msgs, stream, viewModel.currentStreamEpoch())
                         merged.filter { it.role == "assistant" }
                             .flatMap { it.toolBlocks }
-                            .filter { it.toolStatus != null && it.kind != "thinking" && it.kind != "info" }
+                            .filter {
+                                it.toolStatus != null && it.kind != "thinking" && it.kind != "info" &&
+                                    !isDedupBookkeepingBlock(it)
+                            }
                     }.collect { lastToolBlocks = it }
                 }
                 val allToolBlocks = lastToolBlocks
