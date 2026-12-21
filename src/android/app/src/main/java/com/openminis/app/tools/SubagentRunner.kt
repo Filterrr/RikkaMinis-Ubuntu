@@ -3750,6 +3750,15 @@ class SubagentRunner(
             // (configured engine + render wait + readable extraction), so a
             // sub-agent's search behaves identically to the parent's.
             "web_search" -> deps.executeWebSearch(argsJson)
+            // [T-agent-file-tools] structured read-only file tools — same
+            // executors as the main agent (session-scoped path resolution).
+            "file_glob" -> FileGlobTool.execute(argsJson, deps.activeSessionId(), context)
+            "grep_search" -> GrepSearchTool.execute(argsJson, deps.activeSessionId(), context)
+            "pdf_extract" -> PdfExtractTool.execute(argsJson, deps.activeSessionId(), context)
+            "ocr" -> OcrTool.execute(argsJson, deps.activeSessionId(), context)
+            // [T-agent-http-tools]
+            "http_request" -> HttpRequestTool.execute(argsJson)
+            "web_fetch" -> WebFetchTool.execute(argsJson)
             "image_generate" -> {
                 val clock = runClocks[runId]
                 clock?.pause()

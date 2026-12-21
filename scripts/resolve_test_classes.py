@@ -154,6 +154,11 @@ EXTRA_TEST_NAMES = {
     "ProjectSessionQueryTest",
     "PorcelainLayoutWiringTest",
     "PorcelainDrawerPresentationTest",
+    # [T-agent-file-tools] 纯 JVM 的 glob/grep/html/usage 格式化核心测试。
+    "GlobCoreTest",
+    "GrepCoreTest",
+    "HtmlTextTest",
+    "AppDataFormatTest",
 }
 
 

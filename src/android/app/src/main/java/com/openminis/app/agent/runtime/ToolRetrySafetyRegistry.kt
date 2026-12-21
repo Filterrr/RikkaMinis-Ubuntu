@@ -42,6 +42,27 @@ object ToolRetrySafetyRegistry {
         "spawn_agent" to RetrySafety.NON_IDEMPOTENT_WRITE,
         // 图片生成消耗付费额度并写入新附件，重试不能视为幂等
         "image_generate" to RetrySafety.NON_IDEMPOTENT_WRITE,
+        // [T-agent-file-tools] 结构化只读文件工具
+        "file_glob" to RetrySafety.READ_ONLY,
+        "grep_search" to RetrySafety.READ_ONLY,
+        "pdf_extract" to RetrySafety.READ_ONLY,
+        "ocr" to RetrySafety.READ_ONLY,
+        // [T-agent-http-tools] GET 可重试，但 http_request 也带 POST/PUT/DELETE
+        "web_fetch" to RetrySafety.READ_ONLY,
+        "http_request" to RetrySafety.UNKNOWN,
+        // [T-agent-data-tools] 只读查询
+        "session_search" to RetrySafety.READ_ONLY,
+        "artifact_list" to RetrySafety.READ_ONLY,
+        "skill_list" to RetrySafety.READ_ONLY,
+        "skill_read" to RetrySafety.READ_ONLY,
+        "project_list" to RetrySafety.READ_ONLY,
+        "model_list" to RetrySafety.READ_ONLY,
+        "usage_summary" to RetrySafety.READ_ONLY,
+        "workflow_list" to RetrySafety.READ_ONLY,
+        // 有外部副作用
+        "project_bind" to RetrySafety.NON_IDEMPOTENT_WRITE,
+        "share_text" to RetrySafety.NON_IDEMPOTENT_WRITE,
+        "read_aloud" to RetrySafety.NON_IDEMPOTENT_WRITE,
         // 混合读写 → 保守 UNKNOWN
         "browser_use" to RetrySafety.UNKNOWN,
         // 通用 shell 命令：无法从命令字符串证明安全性

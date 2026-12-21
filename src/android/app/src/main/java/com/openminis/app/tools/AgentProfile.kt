@@ -62,6 +62,8 @@ internal object AgentProfiles {
             AgentCapability.SHELL,
             AgentCapability.BROWSER,
             AgentCapability.WEB_SEARCH,
+            // [T-agent-http-tools] structured HTTP + readable fetch
+            AgentCapability.HTTP,
             // [T-subagent-ask-user] A profile may ask the user instead of
             // guessing when the task is genuinely ambiguous.
             AgentCapability.ASK_USER,

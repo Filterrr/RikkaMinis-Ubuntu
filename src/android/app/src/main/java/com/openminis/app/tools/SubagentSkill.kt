@@ -324,7 +324,12 @@ object SubagentSkill {
     val REPORT_WRITE_TOOLS: Set<String> = setOf("file_write", "file_edit")
 
     /** Tools capped by the long-tool gate (shell has its own, tighter cap). */
-    val LONG_RUNNING_TOOLS: Set<String> = setOf("shell_execute", "browser_use", "web_search", "image_generate")
+    val LONG_RUNNING_TOOLS: Set<String> = setOf(
+        "shell_execute", "browser_use", "web_search", "image_generate",
+        // [T-agent-http-tools] network calls + OCR / PDF parsing can run for
+        // tens of seconds; the budget gate must not start them at the end.
+        "http_request", "web_fetch", "pdf_extract", "ocr",
+    )
 
     /**
      * Maximum parent-declared budget: the wall-clock ceiling expressed in

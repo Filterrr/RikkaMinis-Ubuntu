@@ -86,6 +86,10 @@ for f in \
   tools/AgentProfile.kt \
   tools/SkillWriteGuard.kt \
   tools/AgentCapabilities.kt \
+  tools/GlobCore.kt \
+  tools/GrepCore.kt \
+  tools/HtmlText.kt \
+  tools/AppDataFormat.kt \
   agent/SoulStore.kt \
   agent/SystemPromptBuilder.kt \
   agent/SystemPromptAssembler.kt \

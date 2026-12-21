@@ -140,6 +140,28 @@ object AgentTools {
             // memory tools — rolling up makes no sense when memory is off.
             add(MemoryRollupTool.agentToolDefinition())
         }
+        // [T-agent-file-tools] structured read-only file discovery + extraction
+        // (file_glob / grep_search / pdf_extract / ocr). Replaces hand-rolled
+        // find/grep/curl through shell_execute.
+        add(FileGlobTool.definition())
+        add(GrepSearchTool.definition())
+        add(PdfExtractTool.definition())
+        add(OcrTool.definition())
+        // [T-agent-http-tools] generic HTTP + readable page fetch
+        add(HttpRequestTool.definition())
+        add(WebFetchTool.definition())
+        // [T-agent-data-tools] the app's own data (parent-only capabilities)
+        add(SessionSearchTool.definition())
+        add(ArtifactListTool.definition())
+        add(SkillListTool.definition())
+        add(SkillReadTool.definition())
+        add(ProjectListTool.definition())
+        add(ProjectBindTool.definition())
+        add(ModelListTool.definition())
+        add(UsageSummaryTool.definition())
+        add(WorkflowListTool.definition())
+        add(ShareTextTool.definition())
+        add(ReadAloudTool.definition())
     }.let { tools ->
         // [feat/main-agent-plan-mode] Request-side filter. Kept OUTSIDE
         // buildList so every existing branch above reads unchanged, and so

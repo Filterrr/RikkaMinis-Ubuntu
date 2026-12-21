@@ -128,12 +128,36 @@ class PlanModeRosterParityTest {
         "MemoryRollupTool" to "memory_rollup",
         "AgentProfiles" to "list_agents",
         "SubagentOrchestrationTools" to "join_subagents",
+        // [T-agent-file-tools]
+        "FileGlobTool" to "file_glob",
+        "GrepSearchTool" to "grep_search",
+        "PdfExtractTool" to "pdf_extract",
+        "OcrTool" to "ocr",
+        // [T-agent-http-tools]
+        "HttpRequestTool" to "http_request",
+        "WebFetchTool" to "web_fetch",
+        // [T-agent-data-tools]
+        "SessionSearchTool" to "session_search",
+        "ArtifactListTool" to "artifact_list",
+        "SkillListTool" to "skill_list",
+        "SkillReadTool" to "skill_read",
+        "ProjectListTool" to "project_list",
+        "ProjectBindTool" to "project_bind",
+        "ModelListTool" to "model_list",
+        "UsageSummaryTool" to "usage_summary",
+        "WorkflowListTool" to "workflow_list",
+        "ShareTextTool" to "share_text",
+        "ReadAloudTool" to "read_aloud",
     )
 
     /** Tools the roster can hold that plan mode never offers. */
     private val plannedOut = setOf(
         "file_write", "file_edit", "apply_patch", "memory_write",
         "memory_rollup", "spawn_agent", "schedule_task", "shell_job",
+        // [T-agent-http-tools] http_request can POST/PUT/DELETE — not read-only
+        "http_request",
+        // [T-agent-data-tools] mutating / UI side effects
+        "project_bind", "share_text", "read_aloud",
     )
 
     private fun roster(): Set<String> {
