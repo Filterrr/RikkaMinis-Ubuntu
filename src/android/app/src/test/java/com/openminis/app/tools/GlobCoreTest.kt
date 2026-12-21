@@ -43,6 +43,15 @@ class GlobCoreTest {
     }
 
     @Test
+    fun `brace alternation accepts wildcards inside`() {
+        assertTrue(GlobCore.matches("*.{kt,md}", "Main.kt"))
+        assertTrue(GlobCore.matches("*.{kt,md}", "README.md"))
+        assertFalse(GlobCore.matches("*.{kt,md}", "a.txt"))
+        assertTrue(GlobCore.matches("src/{*.kt,*.java}", "src/A.java"))
+        assertFalse(GlobCore.matches("src/{*.kt,*.java}", "src/A.py"))
+    }
+
+    @Test
     fun `dot and plus in names are literal`() {
         assertTrue(GlobCore.matches("v1.0+.txt", "v1.0+.txt"))
         assertFalse(GlobCore.matches("v1.0+.txt", "v1x0+.txt"))

@@ -66,7 +66,15 @@ object WebFetchTool {
                             "Error: HTTP ${resp.code} ${resp.message} for $rawUrl", false, toolTitle = title,
                         )
                     }
-                    val raw = resp.body?.string().orEmpty()
+                    // Bounded read: a multi-hundred-MB page must not be pulled
+                    // into memory just to be truncated to maxChars afterwards.
+                    val readCap = maxChars.toLong() * 4L + 4096L
+                    val raw = try {
+                        resp.peekBody(readCap).string()
+                    } catch (_: Exception) {
+                        ""
+                    }
+                    val readCapped = raw.length.toLong() >= readCap
                     val isHtml = ct.contains("text/html") || ct.contains("application/xhtml") ||
                         (ct.isEmpty() && raw.trimStart().startsWith("<"))
                     val text: String
@@ -83,7 +91,7 @@ object WebFetchTool {
                     val truncated = combined.length > maxChars
                     val out = buildString {
                         append("[web_fetch | ${url.host} | $ct | ${raw.length} bytes")
-                        if (truncated) append(" | TRUNCATED to $maxChars chars")
+                        if (truncated || readCapped) append(" | TRUNCATED to $maxChars chars")
                         append("]\n")
                         append(combined.take(maxChars))
                     }
