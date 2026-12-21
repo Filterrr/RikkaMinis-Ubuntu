@@ -100,6 +100,11 @@ class ClientSpoofWiringTest {
             "provider/antigravity/AntigravityProvider.kt",
             "provider/workbuddy/WorkBuddyApi.kt",
             "provider/workbuddy/WorkBuddyProvider.kt",
+            // [T-agent-http-tools] generic browser-style fetch tools, not LLM
+            // provider calls: spoofing the provider client fingerprint does
+            // not apply to them (same rationale as the browser/ exemption).
+            "tools/HttpRequestTool.kt",
+            "tools/WebFetchTool.kt",
         )
         val offenders = mutableListOf<String>()
 
