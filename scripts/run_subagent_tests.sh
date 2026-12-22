@@ -160,6 +160,7 @@ for f in \
   ui/sandbox/PdfPreviewMemory.kt \
   ui/sandbox/ByteBudgetLruCache.kt \
   provider/ImageBudget.kt \
+  data/SessionTitleSanitizer.kt \
   ui/chat/DrawerSessionFilter.kt \
   ui/chat/DrawerProjectFilter.kt \
   ui/chat/PendingQuestionNavigation.kt \

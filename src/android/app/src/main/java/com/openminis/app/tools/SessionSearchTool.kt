@@ -80,7 +80,7 @@ object SessionSearchTool {
                         return ToolExecutionResult("[session_search | sessions | query=$query | 0 sessions]", true, toolTitle = title)
                     }
                     val body = list.take(limit).joinToString("\n") { s ->
-                        val t = s.title?.takeIf { it.isNotBlank() } ?: "(untitled)"
+                        val t = com.openminis.app.data.SessionTitleSanitizer.display(s.title, "(untitled)")
                         val last = s.lastMessage?.replace('\n', ' ')?.take(120).orEmpty()
                         "- $t | id=${s.id} | updated=${fmt.format(Date(s.updatedAt))}" + if (last.isNotEmpty()) " | $last" else ""
                     }

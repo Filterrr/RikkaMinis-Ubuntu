@@ -165,7 +165,7 @@ private fun MoveToPickerRow(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = session.title ?: untitled,
+                text = com.openminis.app.data.SessionTitleSanitizer.display(session.title, untitled),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,

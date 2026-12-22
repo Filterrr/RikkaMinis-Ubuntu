@@ -59,7 +59,9 @@ class SessionForkManager(
             return null
         }
         val messages = chatRepository.loadMessages(sessionId)
-        val dupTitle = "${source.title ?: "Chat"} (Copy)"
+        // [fix/session-title-garbled] Base the copy's title on the sanitized
+        // parent title, not the raw (possibly garbled) column.
+        val dupTitle = "${SessionTitleSanitizer.sanitize(source.title) ?: "Chat"} (Copy)"
         val new = chatRepository.createSession(
             modelId = source.modelId,
             title = dupTitle,

@@ -1414,7 +1414,7 @@ internal suspend fun importChatSections(
             try {
                 val session = ChatSessionEntity(
                     id = s.optString("id"),
-                    title = s.optString("title").ifEmpty { null },
+                    title = com.openminis.app.data.SessionTitleSanitizer.sanitize(s.optString("title")),
                     modelId = s.optString("modelId"),
                     createdAt = s.optLong("createdAt"),
                     updatedAt = s.optLong("updatedAt"),

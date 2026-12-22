@@ -150,7 +150,7 @@ fun StorageManagementScreen(
                                 val top = subdirs.maxByOrNull { it.value }?.toPair()
                                 SessionStorageInfo(
                                     id = session.id,
-                                    title = session.title,
+                                    title = com.openminis.app.data.SessionTitleSanitizer.sanitize(session.title),
                                     sessionDirSize = subdirs.values.sum(),
                                     mediaSize = mediaSizes[session.id] ?: 0L,
                                     topSubdir = top?.takeIf { it.second > 0 },
@@ -314,7 +314,7 @@ fun StorageManagementScreen(
                         }
                     }
                     SettingsValueRow(
-                        title = session.title ?: "Untitled",
+                        title = com.openminis.app.data.SessionTitleSanitizer.display(session.title, "Untitled"),
                         value = valueLabel,
                         onClick = { onSessionClick(session.id) },
                         showDivider = index < sessions.size - 1,
@@ -398,7 +398,10 @@ fun SessionStorageDetailScreen(
     val totalSize = minisSize + mediaSize
     val hasFiles = totalSize > 0
 
-    SettingsScaffold(title = session?.title ?: "Session", onBack = onBack) {
+    SettingsScaffold(
+        title = com.openminis.app.data.SessionTitleSanitizer.display(session?.title, "Session"),
+        onBack = onBack,
+    ) {
         SettingsSection(header = stringResource(R.string.storage_section_minis_files)) {
             if (minisSize > 0) {
                 SettingsValueRow(

@@ -197,7 +197,10 @@ private fun SessionRow(session: ChatSessionEntity, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = session.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.projects_untitled_session),
+                text = com.openminis.app.data.SessionTitleSanitizer.display(
+                    session.title,
+                    stringResource(R.string.projects_untitled_session),
+                ),
                 style = MaterialTheme.typography.bodyLarge,
                 color = palette.onSurface,
                 maxLines = 1,

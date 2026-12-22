@@ -760,7 +760,10 @@ fun ChatHistoryDrawer(
     longPressTarget?.let { target ->
         DrawerSessionActionsDialog(
             onDismissRequest = { longPressTarget = null },
-            title = target.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.projects_untitled_session),
+            title = com.openminis.app.data.SessionTitleSanitizer.display(
+                target.title,
+                stringResource(R.string.projects_untitled_session),
+            ),
             onDelete = {
                 longPressTarget = null
                 deleteTarget = target
@@ -1335,7 +1338,10 @@ private fun DrawerSessionRow(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = session.title ?: stringResource(R.string.chat_menu_new_chat),
+                text = com.openminis.app.data.SessionTitleSanitizer.display(
+                    session.title,
+                    stringResource(R.string.chat_menu_new_chat),
+                ),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,

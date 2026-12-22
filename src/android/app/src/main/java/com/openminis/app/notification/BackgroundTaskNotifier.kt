@@ -127,8 +127,10 @@ class BackgroundTaskNotifier(
                 if (!decision.postTrayNotification) return@launch
 
                 val session = chatRepository.getSession(sessionId)
-                val rawTitle = session?.title?.takeIf { it.isNotBlank() }
-                    ?: context.getString(R.string.notif_task_completed_default_title)
+                val rawTitle = com.openminis.app.data.SessionTitleSanitizer.display(
+                    session?.title,
+                    context.getString(R.string.notif_task_completed_default_title),
+                )
                 val title = if (isError) "❌ $rawTitle" else rawTitle
                 val body = if (isError) {
                     context.getString(R.string.notif_task_failed_body)

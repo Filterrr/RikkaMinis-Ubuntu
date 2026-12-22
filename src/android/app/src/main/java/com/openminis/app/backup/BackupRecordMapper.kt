@@ -58,7 +58,7 @@ internal object BackupRecordMapper {
             id,
             ChatSessionEntity(
                 id = id,
-                title = s.str("title"),
+                title = com.openminis.app.data.SessionTitleSanitizer.sanitize(s.str("title")),
                 modelId = s.str("modelId") ?: existing?.modelId ?: "",
                 createdAt = s.millis("createdAt") ?: incomingUpdated,
                 updatedAt = incomingUpdated,
