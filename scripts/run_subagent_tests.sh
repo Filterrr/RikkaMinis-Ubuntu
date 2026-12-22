@@ -90,6 +90,9 @@ for f in \
   tools/GrepCore.kt \
   tools/HtmlText.kt \
   tools/AppDataFormat.kt \
+  tools/PdfPageRange.kt \
+  ui/chat/PagingToolResults.kt \
+  ui/chat/ChatPagingMerge.kt \
   agent/SoulStore.kt \
   agent/SystemPromptBuilder.kt \
   agent/SystemPromptAssembler.kt \
