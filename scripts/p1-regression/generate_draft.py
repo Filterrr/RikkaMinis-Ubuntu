@@ -13,12 +13,13 @@ def method(name):
  return s[start:i]
 methods='\n'.join(method(x) for x in ['fun setInputText(', 'private fun syncComposerDraft(', 'fun beginNewSessionFromThisChat(', 'suspend fun promoteDraftIfNeeded('])
 # Execute the production restore block verbatim, with only the surrounding DB loader isolated.
-a=s.index('            val restoreComposerRevision =');b=s.index('            _sessionTitle.value = session.title',a)
+a=s.index('            val restoreComposerRevision =');b=s.index('            _sessionTitle.value =',a)
 restore=s[a:b].replace('return@launch','return')
 header='''package audit
 import android.content.Context
 import com.openminis.app.data.ComposerDraftStore
 import com.openminis.app.data.SessionComposerDraft
+import com.openminis.app.data.SessionTitleSanitizer
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.sql.DriverManager
