@@ -215,6 +215,32 @@ class ModelExecutionDispatcherTest {
         assertFalse(json.has("messages"))
     }
 
+    @Test
+    fun `each run serializes its own identity including explicit off`() {
+        for (streaming in listOf(false, true)) {
+            for (settings in listOf(
+                com.openminis.app.provider.spoof.ClientSpoofSettings("codex"),
+                com.openminis.app.provider.spoof.ClientSpoofSettings(),
+                com.openminis.app.provider.spoof.ClientSpoofSettings("custom", "local-cli/2"),
+            )) {
+                val json = JSONObject(ModelExecutionDispatcher.buildRequestJson(
+                    instance = sampleInstance(), model = sampleModel(),
+                    messages = emptyList(), systemPrompt = null, maxTokens = 100,
+                    temperature = null, imageParts = emptyList(), inputJson = "",
+                    outputExt = null, streaming = streaming,
+                    clientSpoofSettings = settings,
+                ))
+                val snapshot = json.getJSONObject(
+                    com.openminis.app.provider.spoof.ClientSpoofSettings.REQUEST_KEY)
+                assertEquals(settings,
+                    com.openminis.app.provider.spoof.ClientSpoofSettings.fromJson(snapshot))
+                assertEquals("minis-test", json.getString("user_agent"))
+                assertFalse("identity must not silently change API mode",
+                    json.getBoolean("use_responses_api"))
+            }
+        }
+    }
+
     private fun JSONArray.toList(): List<String> =
         (0 until length()).map { getString(it) }
 }

@@ -48,6 +48,8 @@ class AnthropicProvider(
      * request. Only set for custom-base Anthropic-compat instances.
      */
     private val customUserAgent: String? = null,
+    /** Cross-process callers pin identity to the request's settings snapshot. */
+    private val clientSpoofSettings: com.openminis.app.provider.spoof.ClientSpoofSettings? = null,
 ) : LLMProvider {
     override val name = "Anthropic"
     override var instanceContext: com.openminis.app.data.model.ProviderInstance? = null
@@ -915,6 +917,7 @@ class AnthropicProvider(
             customUserAgent,
             defaultUserAgent = com.openminis.app.provider.MinisUserAgent.DEFAULT,
             spoofFamily = com.openminis.app.provider.spoof.ClientSpoofFamily.ANTHROPIC,
+            spoofSettings = clientSpoofSettings,
         )
         return builder.build()
     }

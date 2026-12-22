@@ -6,9 +6,9 @@ import android.content.SharedPreferences
 /**
  * [T-client-spoof] 伪装档位的持久化。
  *
- * 跟 FastModePrefs 一个套路：provider 层拿不到 Context，但设置页有。所以
- * [prime] 在 MinisApp.onCreate 里抓一次 applicationContext 并把值烤进
- * volatile 缓存，之后请求构建路径就能无 Context 地读 [current]。
+ * 设置页写入主进程缓存；[prime] 在启动时预热。[snapshot] 返回一份不可变值，
+ * ModelExecutionDispatcher 每次把它随请求传给 worker，不能指望跨进程的
+ * SharedPreferences 自动同步，也不能覆盖 worker 单例污染另一个并行请求。
  *
  * 为什么不挂在 ProviderInstance 上：伪装是"这个设备上的 App 想冒充谁"，
  * 跟具体是哪个 provider 无关。挂在实例上意味着用户配了五个中转站就要选
@@ -17,7 +17,7 @@ import android.content.SharedPreferences
  *
  * 跟 per-provider 的 `customUserAgent` 什么关系：**per-provider 优先**。
  * 用户在某个 provider 详情里手填了 UA，那个 provider 就用他填的，全局伪装
- * 对它不生效。这条规则写在 [resolveFor] 里，是唯一真值来源。
+ * 对它不生效。这条规则写在 [ClientSpoofSettings.resolveHeaders] 里。
  */
 object ClientSpoofPrefs {
     private const val PREFS = "minis_client_spoof_prefs"
@@ -28,45 +28,44 @@ object ClientSpoofPrefs {
     /** ID_CUSTOM 时用的自定义 UA。 */
     private const val KEY_CUSTOM_UA = "clientSpoofCustomUserAgent"
 
+    // One volatile value prevents profile/custom-UA pairs from tearing.
     @Volatile
-    private var appContext: Context? = null
-
-    @Volatile
-    private var cachedProfileId: String = ClientSpoofCatalog.ID_OFF
-
-    @Volatile
-    private var cachedCustomUa: String = ""
+    private var cachedSettings = ClientSpoofSettings()
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** 抓 Context 并预热缓存。MinisApp.onCreate 调一次。 */
+    /** 预热本进程缓存，不承担跨进程同步。MinisApp.onCreate 调一次。 */
+    @Synchronized
     fun prime(context: Context) {
-        appContext = context.applicationContext
         val p = prefs(context)
-        cachedProfileId = p.getString(KEY_PROFILE_ID, ClientSpoofCatalog.ID_OFF)
-            ?: ClientSpoofCatalog.ID_OFF
-        cachedCustomUa = p.getString(KEY_CUSTOM_UA, "") ?: ""
+        cachedSettings = ClientSpoofSettings(
+            profileId = p.getString(KEY_PROFILE_ID, ClientSpoofCatalog.ID_OFF)
+                ?: ClientSpoofCatalog.ID_OFF,
+            customUserAgent = p.getString(KEY_CUSTOM_UA, "") ?: "",
+        )
     }
+
+    fun snapshot(): ClientSpoofSettings = cachedSettings
 
     /** 当前选中的档位 id。未 prime 时返回 off（等于没开）。 */
-    fun profileId(): String = cachedProfileId
+    fun profileId(): String = snapshot().profileId
 
     /** 当前选中的档位，off/custom/未知 id 都返回 null。 */
-    fun profile(): ClientSpoofProfile? = ClientSpoofCatalog.find(cachedProfileId)
+    fun profile(): ClientSpoofProfile? = ClientSpoofCatalog.find(profileId())
 
     /** ID_CUSTOM 时用户填的 UA。 */
-    fun customUserAgent(): String = cachedCustomUa
+    fun customUserAgent(): String = snapshot().customUserAgent
 
+    @Synchronized
     fun setProfileId(context: Context, id: String) {
-        cachedProfileId = id
-        appContext?.let { _ ->
-            prefs(context).edit().putString(KEY_PROFILE_ID, id).apply()
-        } ?: prefs(context).edit().putString(KEY_PROFILE_ID, id).apply()
+        cachedSettings = cachedSettings.copy(profileId = id)
+        prefs(context).edit().putString(KEY_PROFILE_ID, id).apply()
     }
 
+    @Synchronized
     fun setCustomUserAgent(context: Context, ua: String) {
-        cachedCustomUa = ua
+        cachedSettings = cachedSettings.copy(customUserAgent = ua)
         prefs(context).edit().putString(KEY_CUSTOM_UA, ua).apply()
     }
 
@@ -85,22 +84,5 @@ object ClientSpoofPrefs {
     fun resolveHeaders(
         perProviderUa: String?,
         family: ClientSpoofFamily,
-    ): List<Pair<String, String>> {
-        // per-provider 显式 UA 压过一切。
-        if (!perProviderUa.isNullOrBlank()) return emptyList()
-
-        val id = cachedProfileId
-        if (id == ClientSpoofCatalog.ID_OFF || id.isBlank()) return emptyList()
-
-        if (id == ClientSpoofCatalog.ID_CUSTOM) {
-            val ua = cachedCustomUa.trim()
-            return if (ua.isEmpty()) emptyList() else listOf("User-Agent" to ua)
-        }
-
-        val profile = ClientSpoofCatalog.find(id) ?: return emptyList()
-        // 档位跟协议不匹配就别硬套 —— 拿 Claude Code 的 UA 打 OpenAI 端点
-        // 只会让中转站更怀疑。
-        if (!ClientSpoofCatalog.isApplicable(profile, family)) return emptyList()
-        return profile.allHeaders
-    }
+    ): List<Pair<String, String>> = snapshot().resolveHeaders(perProviderUa, family)
 }

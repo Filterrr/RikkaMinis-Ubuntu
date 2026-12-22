@@ -102,8 +102,13 @@ object ModelExecutionDispatcher {
          * above for why the secret is not inlined here.
          */
         credentialIndex: Int = 0,
+        /** Never rely on the worker's startup-only SharedPreferences cache. */
+        clientSpoofSettings: com.openminis.app.provider.spoof.ClientSpoofSettings =
+            com.openminis.app.provider.spoof.ClientSpoofPrefs.snapshot(),
     ): String {
         return JSONObject().apply {
+            put(com.openminis.app.provider.spoof.ClientSpoofSettings.REQUEST_KEY,
+                clientSpoofSettings.toJson())
             put("instance_id", instance.id)
             put("instance_label", instance.label)
             put("provider_type", instance.providerType.name)

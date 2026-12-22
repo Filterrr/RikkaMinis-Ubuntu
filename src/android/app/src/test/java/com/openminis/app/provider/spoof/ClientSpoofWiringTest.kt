@@ -145,6 +145,51 @@ class ClientSpoofWiringTest {
     }
 
     @Test
+    fun `offload carries identity per request on both worker paths`() {
+        val dispatcher = src("sandbox/offload/ModelExecutionDispatcher.kt")
+        assertTrue(dispatcher.contains("ClientSpoofPrefs.snapshot()"))
+        assertTrue(dispatcher.contains("ClientSpoofSettings.REQUEST_KEY"))
+        assertTrue(dispatcher.contains("clientSpoofSettings.toJson()"))
+
+        val worker = src("sandbox/offload/ModelExecutionService.kt")
+        val restores = Regex("ClientSpoofSettings\\.fromJson\\(").findAll(worker).count()
+        assertEquals("streaming and non-streaming must both restore the run snapshot", 2, restores)
+        assertEquals(2, Regex("req\\.optJSONObject\\(com\\.openminis\\.app\\.provider\\.spoof\\.ClientSpoofSettings\\.REQUEST_KEY\\)")
+            .findAll(worker).count())
+        assertTrue("worker must not overwrite global prefs for a concurrent run",
+            !worker.contains("ClientSpoofPrefs.set") && !worker.contains("ClientSpoofPrefs.prime"))
+
+        val factory = src("provider/ProviderFactory.kt")
+        assertEquals("both Anthropic and all four OpenAI-compatible branches must receive the snapshot",
+            6, Regex("clientSpoofSettings = clientSpoofSettings").findAll(factory).count())
+        assertTrue(factory.contains("ClientSpoofPrefs.snapshot()"))
+    }
+
+    @Test
+    fun `raw passthrough injects identity before explicit user headers`() {
+        val provider = src("provider/openai/OpenAIProvider.kt")
+        val raw = provider.substringAfter("suspend fun rawPassthroughRequest(")
+            .substringBefore("suspend fun generateImage(")
+        val identity = raw.indexOf("builder.applyUserAgentOverride(")
+        assertTrue("raw calls must use the shared injection point", identity >= 0)
+        assertTrue(raw.contains("spoofSettings = clientSpoofSettings"))
+        assertTrue("explicit raw caller headers must keep LAST override semantics",
+            raw.indexOf("for ((k, v) in headers)") > identity)
+        assertTrue("raw fallback endpoint must not silently switch protocols",
+            raw.contains("endpointURL(\"/chat/completions\")"))
+    }
+
+    @Test
+    fun `every provider injection point consumes the per-run snapshot`() {
+        val openai = src("provider/openai/OpenAIProvider.kt")
+        assertEquals(3, Regex("spoofSettings = clientSpoofSettings").findAll(openai).count())
+        val anthropic = src("provider/anthropic/AnthropicProvider.kt")
+        assertTrue(anthropic.contains("spoofSettings = clientSpoofSettings"))
+        assertTrue("spoofing must not change the configured API mode",
+            openai.contains("if (useResponsesAPI) \"/responses\" else \"/chat/completions\""))
+    }
+
+    @Test
     fun `settings screen is reachable from the settings list`() {
         val settings = src("ui/settings/SettingsScreen.kt")
         assertTrue(
