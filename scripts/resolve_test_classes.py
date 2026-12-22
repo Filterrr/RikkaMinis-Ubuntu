@@ -164,6 +164,8 @@ EXTRA_TEST_NAMES = {
     "ImageBudgetSamplingTest",
     # [fix/session-title-garbled] 会话标题清洗器：乱码/代理项/转义/XML 泄漏。
     "SessionTitleSanitizerTest",
+    "ChatPagingLogicTest",
+    "PdfPageRangeTest",
 }
 
 

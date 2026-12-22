@@ -350,13 +350,8 @@ class ChatViewModel(
         // [perf/runtime-memory-optimizations] True DB-backed paging.
         /** Rows loaded per UI page on open and per "load older" request. */
         const val MESSAGE_PAGE_SIZE: Int = 200
-        /**
-         * Maximum DB rows materialised into the LLM-facing agentHistory at
-         * session load (newest-first selection, re-ordered ascending). Older
-         * rows stay in the DB and are reachable through the UI window; a
-         * compact summary, if present, covers everything before its anchor.
-         */
-        const val CONTEXT_HISTORY_MAX_ROWS: Int = 400
+        // UI paging must not silently truncate the LLM conversation. Context
+        // reduction belongs to the existing token-budget / compaction pipeline.
         // [T-android-larky-longsession-followup] see uiMessages / hasOlderMessages.
         /** Tail window size used by [uiMessages] when a session exceeds it. */
         const val INITIAL_VISIBLE_MESSAGE_CAP: Int = 200
@@ -519,6 +514,11 @@ class ChatViewModel(
      * window; operations that need true full history (fork, truncate,
      * regenerate, compaction, retry) query the repository directly.
      */
+    // Only unmatched results at the older page boundary survive here.
+    // Tool-result carrier rows have no bubble, so the visible list cannot
+    // supply these results when their tool_use is fetched on the next page.
+    private var uiPagingToolResults = PagingToolResults<ToolResultData>()
+
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val messages: StateFlow<List<ChatMessage>> = _messages.asStateFlow()
 
@@ -566,6 +566,7 @@ class ChatViewModel(
             _hasOlderMessages.value = false
             return
         }
+        val pagingResults = uiPagingToolResults
         _loadingOlderMessages.value = true
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -615,7 +616,7 @@ class ChatViewModel(
                     cursorSort = page.last().sortOrder
                     cursorCreated = page.last().createdAt
                     olderChat = withContext(Dispatchers.Default) {
-                        buildChatMessages(parseRows(page.asReversed()))
+                        buildPagedChatMessages(parseRows(page.asReversed()), pagingResults)
                     }
                 }
                 val moreOlder = if (exhausted) false else {
@@ -627,6 +628,9 @@ class ChatViewModel(
                     ).isNotEmpty()
                 }
                 withContext(Dispatchers.Main) {
+                    // A session reload replaced the window while this fetch was
+                    // suspended. Never prepend stale rows or boundary results.
+                    if (uiPagingToolResults !== pagingResults) return@withContext
                     if (olderChat.isNotEmpty()) {
                         _messages.value = mergeOlderChatMessagesForPaging(olderChat, _messages.value)
                     }
@@ -3912,19 +3916,18 @@ class ChatViewModel(
     }
 
     /**
-     * [perf/runtime-memory-optimizations] Load a bounded LLM context from DB:
-     * newest [CONTEXT_HISTORY_MAX_ROWS] rows, ascending. Used by retry /
-     * regenerate / rerun / switch-model re-sync paths so they never pull the
-     * full session history back into memory.
+     * Restore persisted context without a row-count cut. An arbitrary tail
+     * loses unsummarised instructions and can hide a compact marker's anchor,
+     * causing effectiveAgentHistory() to discard the summary too.
+     * UI rows remain paged; existing token-budget trimming and explicit
+     * compaction still own reduction of the model-facing conversation.
      */
-    private suspend fun loadBoundedContextHistory(sid: String): List<com.openminis.app.data.db.MessageEntity> {
-        val newestDesc = chatRepository.dao.loadLatestMessages(sid, CONTEXT_HISTORY_MAX_ROWS)
-        return newestDesc.asReversed()
-    }
+    private suspend fun loadContextHistory(sid: String): List<com.openminis.app.data.db.MessageEntity> =
+        chatRepository.loadMessages(sid)
 
-    /** Replace agentHistory with the bounded DB context window. */
-    private suspend fun rebuildAgentHistoryBounded(sid: String) {
-        val rows = loadBoundedContextHistory(sid)
+    /** Replace agentHistory with committed context, including compact anchors. */
+    private suspend fun rebuildAgentHistory(sid: String) {
+        val rows = loadContextHistory(sid)
         agentHistory.clear()
         for (entity in rows) agentHistory.add(entity.toLLMMessage())
     }
@@ -5348,6 +5351,7 @@ class ChatViewModel(
                 /** True when older rows exist in the DB beyond the UI page. */
                 val hasOlder: Boolean,
                 val ordered: List<ChatMessage>,
+                val pagingResults: PagingToolResults<ToolResultData>,
                 val llmHistory: List<LLMMessage>,
                 val loadMs: Long,
                 val transformMs: Long,
@@ -5373,24 +5377,17 @@ class ChatViewModel(
                 )
                 // UI window: parse + build only the rows being shown.
                 val uiParsed = parseRows(uiRows)
-                val chatUi = buildChatMessages(uiParsed)
+                val pagingResults = PagingToolResults<ToolResultData>()
+                val chatUi = buildPagedChatMessages(uiParsed, pagingResults)
                 val tIoAfterTransform = System.currentTimeMillis()
                 com.openminis.app.diagnostics.PerfLongCtx.step(
                     sessionId,
                     "toChatMessages.end",
                     "count=${chatUi.size}",
                 )
-                // LLM context: newest CONTEXT_HISTORY_MAX_ROWS rows only.
-                // Older history remains in Room and is reachable through the
-                // UI's "load older" paging / compaction summary. If the UI
-                // page already covers the whole session, reuse the parsed
-                // rows instead of querying twice.
-                val contextRowsDesc = if (!hasOlder && uiRows.size <= CONTEXT_HISTORY_MAX_ROWS) {
-                    uiRows.asReversed()
-                } else {
-                    chatRepository.dao.loadLatestMessages(sessionId, CONTEXT_HISTORY_MAX_ROWS)
-                }
-                val contextRows = contextRowsDesc.asReversed()
+                // Paging is a UI optimisation, not permission to drop model
+                // context. Reuse the UI rows only when they cover the session.
+                val contextRows = if (!hasOlder) uiRows else loadContextHistory(sessionId)
                 val contextParsed = if (contextRows.size == uiRows.size &&
                     contextRows.firstOrNull()?.id == uiRows.firstOrNull()?.id &&
                     contextRows.lastOrNull()?.id == uiRows.lastOrNull()?.id
@@ -5407,6 +5404,7 @@ class ChatViewModel(
                     uiRows = uiRows,
                     hasOlder = hasOlder,
                     ordered = chatUi,
+                    pagingResults = pagingResults,
                     llmHistory = llm,
                     loadMs = tIoAfterLoad - tIoBeforeLoad,
                     transformMs = tIoAfterTransform - tIoAfterLoad,
@@ -5471,7 +5469,7 @@ class ChatViewModel(
                 }
             }
 
-            // Rebuild agentHistory from the bounded context window.
+            // Restore committed context without a silent row-count cut.
             agentHistory.clear()
             agentHistory.addAll(loaded.llmHistory)
             // Restore durable tool results to context but never auto-run network work.
@@ -5498,6 +5496,7 @@ class ChatViewModel(
                 "stateflow.emit.begin",
                 "count=${ordered.size}",
             )
+            uiPagingToolResults = loaded.pagingResults
             _visibleMessageCapCompat.value = ordered.size
             _hasOlderMessages.value = loaded.hasOlder
             _messages.value = if (marker == null) {
@@ -6172,7 +6171,7 @@ class ChatViewModel(
                 // may have persisted).
                 agentHistory.clear()
                 toolLoopDetector.reset()
-                rebuildAgentHistoryBounded(sid)
+                rebuildAgentHistory(sid)
                 // Drop stream-flush side-channel state for messages the rollback
                 // removed, so no stale delta can resurrect on a kept bubble
                 // (mirrors rerunFromToolBlock).
@@ -6722,7 +6721,7 @@ class ChatViewModel(
 
                 // Rebuild agentHistory from the trimmed DB state.
                 toolLoopDetector.reset()
-                rebuildAgentHistoryBounded(sid)
+                rebuildAgentHistory(sid)
 
                 streamLaunched = runRerunStreamTail(initialProvider, "rerunFromToolBlock")
             } finally {
@@ -6854,9 +6853,9 @@ class ChatViewModel(
                 chatRepository.deleteMessagesAfter(sid, cutoffSortOrder)
             }
 
-            // Rebuild agentHistory from the bounded context window
+            // Restore all remaining committed context; paging only limits UI rows.
             toolLoopDetector.reset()
-            rebuildAgentHistoryBounded(sid)
+            rebuildAgentHistory(sid)
 
             streamLaunched = runRerunStreamTail(provider, "retryFromMessage")
             } finally {
@@ -7167,7 +7166,7 @@ class ChatViewModel(
             chatRepository.deleteMessagesAfter(sid, cutoffSortOrder)
         }
         toolLoopDetector.reset()
-        rebuildAgentHistoryBounded(sid)
+        rebuildAgentHistory(sid)
         AppLogger.info(
             TAG_STREAM,
             "✏️ truncateBeforeEdit cutoffSortOrder=$cutoffSortOrder"
@@ -14100,7 +14099,9 @@ class ChatViewModel(
      */
     private fun isValidGeneratedTitle(title: String): Boolean {
         val t = title.trim()
-        if (t.isEmpty() || t.length > SessionTitleSanitizer.DEFAULT_MAX_LENGTH) return false
+        if (t.isEmpty() ||
+            t.codePointCount(0, t.length) > SessionTitleSanitizer.DEFAULT_MAX_LENGTH
+        ) return false
         if (t.startsWith("{") || t.startsWith("[") || t.startsWith("Error", ignoreCase = true)) return false
         if (t.contains("```")) return false
         if (t.equals("New Chat", ignoreCase = true)) return false
@@ -14777,9 +14778,7 @@ class ChatViewModel(
         }
     }
 
-    private fun buildChatMessages(parsed: List<ParsedRow>): List<ChatMessage> {
-        // First pass: extract all toolResult data keyed by toolUseId.
-        // No JSON parsing — parts are already parsed.
+    private fun collectUiToolResults(parsed: List<ParsedRow>): Map<String, ToolResultData> {
         val toolResultMap = mutableMapOf<String, ToolResultData>()
         for (row in parsed) {
             if (row.entity.role != "user") continue
@@ -14795,8 +14794,30 @@ class ChatViewModel(
             }
         }
 
-        // Second pass: convert messages, merging tool results into blocks.
-        // Filter out user messages that only contain toolResult parts (no visible text).
+        return toolResultMap
+    }
+
+    /** Resolve results across raw page boundaries before carrier rows vanish. */
+    private fun buildPagedChatMessages(
+        parsed: List<ParsedRow>,
+        pending: PagingToolResults<ToolResultData>,
+    ): List<ChatMessage> {
+        val useIds = parsed.asSequence()
+            .filter { it.entity.role == "assistant" }
+            .flatMap { it.parts.asSequence() }
+            .filterIsInstance<ParsedPart.ToolUse>()
+            .map { it.id }
+            .toSet()
+        val results = pending.resolvePage(collectUiToolResults(parsed), useIds)
+        return buildChatMessages(parsed, results)
+    }
+
+    private fun buildChatMessages(
+        parsed: List<ParsedRow>,
+        toolResultMap: Map<String, ToolResultData> = collectUiToolResults(parsed),
+    ): List<ChatMessage> {
+        // Convert messages only after page-spanning results have been resolved.
+        // Result-only user rows stay invisible; their output lives on tool blocks.
         return parsed.mapNotNull { row ->
             val entity = row.entity
             var text = ""
@@ -15974,28 +15995,24 @@ internal fun buildTurnPartsPure(
 internal fun mergeOlderChatMessagesForPaging(
     older: List<ChatMessage>,
     current: List<ChatMessage>,
-): List<ChatMessage> {
-    if (older.isEmpty() || current.isEmpty()) return older + current
-    val lastOlder = older.last()
-    val firstCurrent = current.first()
-    if (lastOlder.role != "assistant" || firstCurrent.role != "assistant") {
-        return older + current
-    }
-    val seen = mutableSetOf<String>()
-    val combinedBlocks = (lastOlder.toolBlocks + firstCurrent.toolBlocks)
-        .asReversed()
-        .filter { seen.add(it.id) }
-        .asReversed()
-    val combinedText = when {
-        lastOlder.content.isBlank() -> firstCurrent.content
-        firstCurrent.content.isBlank() -> lastOlder.content
-        else -> lastOlder.content + "\n\n" + firstCurrent.content
-    }
-    val merged = firstCurrent.copy(
-        content = combinedText,
-        toolBlocks = combinedBlocks,
-        sourceDbIds = lastOlder.sourceDbIds + firstCurrent.sourceDbIds,
-        error = firstCurrent.error ?: lastOlder.error,
-    )
-    return older.dropLast(1) + merged + current.drop(1)
-}
+): List<ChatMessage> = mergeOlderChatPage(
+    older = older,
+    current = current,
+    role = { it.role },
+    content = { it.content },
+    sourceIds = { it.sourceDbIds },
+    error = { it.error },
+    merge = { first, second, text, sources, error ->
+        val seen = mutableSetOf<String>()
+        val combinedBlocks = (second.toolBlocks + first.toolBlocks)
+            .asReversed()
+            .filter { seen.add(it.id) }
+            .asReversed()
+        first.copy(
+            content = text,
+            toolBlocks = combinedBlocks,
+            sourceDbIds = sources,
+            error = error,
+        )
+    },
+)

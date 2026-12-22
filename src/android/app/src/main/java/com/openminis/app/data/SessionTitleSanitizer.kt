@@ -146,7 +146,10 @@ object SessionTitleSanitizer {
         if (maxCodePoints <= 0) return ""
         val count = text.codePointCount(0, text.length)
         if (count <= maxCodePoints) return text
-        val end = text.offsetByCodePoints(0, maxCodePoints)
+        // The ellipsis is part of the output budget, not an extra character.
+        // Keep at most maxCodePoints - 1 source code points when truncating.
+        val contentLimit = if (ellipsis) (maxCodePoints - 1).coerceAtLeast(0) else maxCodePoints
+        val end = text.offsetByCodePoints(0, contentLimit)
         val cut = text.substring(0, end).trimEnd()
         return if (ellipsis) cut + ELLIPSIS else cut
     }

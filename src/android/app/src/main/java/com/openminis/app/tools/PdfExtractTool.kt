@@ -104,21 +104,6 @@ object PdfExtractTool {
     }
 
     /** Parse '3', '1-5', '1,3,5' into 1-based page numbers; null = all pages. */
-    internal fun parsePageRange(spec: String?, pageCount: Int): List<Int>? {
-        if (spec.isNullOrBlank()) return null
-        val out = LinkedHashSet<Int>()
-        for (part in spec.split(',')) {
-            val t = part.trim()
-            if (t.isEmpty()) continue
-            val dash = t.indexOf('-')
-            if (dash > 0) {
-                val a = t.substring(0, dash).trim().toIntOrNull() ?: continue
-                val b = t.substring(dash + 1).trim().toIntOrNull() ?: continue
-                for (p in minOf(a, b)..maxOf(a, b)) if (p in 1..pageCount) out.add(p)
-            } else {
-                t.toIntOrNull()?.let { if (it in 1..pageCount) out.add(it) }
-            }
-        }
-        return out.sorted()
-    }
+    internal fun parsePageRange(spec: String?, pageCount: Int): List<Int>? =
+        PdfPageRange.parse(spec, pageCount)
 }

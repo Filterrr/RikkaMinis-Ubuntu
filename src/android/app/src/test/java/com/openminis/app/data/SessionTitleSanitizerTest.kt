@@ -23,8 +23,16 @@ class SessionTitleSanitizerTest {
         // surrogate, which renders as U+FFFD.
         val emoji = "😀".repeat(10)
         val out = SessionTitleSanitizer.truncateCodePoints(emoji, 5)
-        assertEquals("😀".repeat(5) + "…", out)
+        assertEquals("😀".repeat(4) + "…", out)
+        assertEquals(5, out.codePointCount(0, out.length))
         assertFalse(out.contains('\uFFFD'))
+    }
+
+    @Test
+    fun `truncate output including ellipsis never exceeds limit`() {
+        assertEquals("…", SessionTitleSanitizer.truncateCodePoints("abcdef", 1))
+        assertEquals("ab…", SessionTitleSanitizer.truncateCodePoints("abcdef", 3))
+        assertEquals("abcdef", SessionTitleSanitizer.truncateCodePoints("abcdef", 6))
     }
 
     @Test
