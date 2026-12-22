@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.openminis.app.data.SessionTitleSanitizer
 import com.openminis.app.data.db.ChatSessionEntity
 import com.openminis.app.data.db.MessageEntity
 import com.openminis.app.data.repository.ChatRepository
@@ -116,7 +117,10 @@ object ChatExporter {
 
             // Build zip under shared/ so FileProvider can hand it out.
             val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
-            val safeTitle = (session.title ?: "conversation")
+            // [fix/session-title-garbled] Sanitize before turning the title
+            // into a filename — control chars / U+FFFD / zero-width junk used
+            // to survive into the zip name.
+            val safeTitle = (SessionTitleSanitizer.sanitize(session.title) ?: "conversation")
                 .replace(Regex("[^A-Za-z0-9_-]+"), "_")
                 .take(64)
                 .ifEmpty { "conversation" }
@@ -193,7 +197,7 @@ object ChatExporter {
                 }
                 writer.write("]")
             } else if (isMarkdown) {
-                writer.write("# " + (session.title ?: "Conversation") + "\n\n")
+                writer.write("# " + SessionTitleSanitizer.display(session.title, "Conversation") + "\n\n")
                 forEachBatch(repository, session.id, total) { batch ->
                     for (msg in batch) {
                         val role = if (msg.role == "user") "You" else "Assistant"
@@ -215,7 +219,7 @@ object ChatExporter {
             } else if (isHtml) {
                 // Self-contained document: inline CSS, no external assets, so
                 // it opens from a zip on a phone with no network.
-                val title = escapeHtml(session.title ?: "Conversation")
+                val title = escapeHtml(SessionTitleSanitizer.display(session.title, "Conversation"))
                 writer.write("<!doctype html>\n<html lang=\"zh\">\n<head>\n")
                 writer.write("<meta charset=\"utf-8\">\n")
                 writer.write("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n")
@@ -244,7 +248,7 @@ object ChatExporter {
                 }
                 writer.write("</body>\n</html>\n")
             } else {
-                writer.write(session.title ?: "Conversation")
+                writer.write(SessionTitleSanitizer.display(session.title, "Conversation"))
                 writer.write("\n\n")
                 forEachBatch(repository, session.id, total) { batch ->
                     for (msg in batch) {
@@ -310,7 +314,7 @@ object ChatExporter {
     private fun writeSessionMeta(file: File, session: ChatSessionEntity, summary: Summary) {
         val meta = JSONObject().apply {
             put("id", session.id)
-            put("title", session.title ?: "")
+            put("title", SessionTitleSanitizer.sanitize(session.title) ?: "")
             put("model_id", session.modelId)
             put("created_at", session.createdAt)
             put("message_count", summary.messageCount)

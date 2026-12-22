@@ -1,5 +1,6 @@
 package com.openminis.app.ui.chat
 
+import com.openminis.app.data.SessionTitleSanitizer
 import com.openminis.app.data.model.MediaRef
 import org.json.JSONObject
 
@@ -64,25 +65,79 @@ fun buildUserPartsJson(
  * Tries JSON first (a `{"title": "...", "category": "..."}` object), then a
  * regex fallback over the raw text, then a plain first-line fallback truncated
  * to 50 chars. Returns `null` category when none is present.
+ *
+ * [fix/session-title-garbled] The result is run through
+ * [com.openminis.app.data.SessionTitleSanitizer] so a model that double-escaped
+ * its JSON (`\u4e2d\u6587`), wrapped the title in code fences/quotes, emitted a
+ * reasoning tag, or got cut mid-surrogate never lands as a garbled title. When
+ * the response is JSON-shaped but no title could be extracted (e.g. a truncated
+ * `{"title": "…`), the title is returned EMPTY so the caller's retry/fallback
+ * path runs instead of persisting the raw JSON blob as the session name.
  */
 fun parseTitleResponse(text: String): Pair<String, String?> {
-    val cleaned = text.trim()
-        .removePrefix("```json").removePrefix("```")
-        .removeSuffix("```").trim()
+    val cleaned = stripCodeFences(text)
+    if (cleaned.isEmpty()) return "" to null
+
     // Try JSON parse
     try {
         val json = JSONObject(cleaned)
-        val title = json.optString("title", "").trim()
-        val category = json.optString("category", "").trim().ifEmpty { null }
+        val rawTitle = json.opt("title")?.takeIf { it != JSONObject.NULL }?.toString().orEmpty()
+        val rawCategory = json.opt("category")?.takeIf { it != JSONObject.NULL }?.toString().orEmpty()
+        val title = SessionTitleSanitizer.sanitize(rawTitle, maxLength = 80) ?: ""
+        val category = SessionTitleSanitizer.sanitizeCategory(rawCategory)
         if (title.isNotEmpty()) return title to category
     } catch (_: Exception) {}
-    // Regex fallback: extract "title" value
-    val titleMatch = Regex("\"title\"\\s*:\\s*\"([^\"]+)\"").find(cleaned)
-    val catMatch = Regex("\"category\"\\s*:\\s*\"([^\"]+)\"").find(cleaned)
+
+    // Regex fallback: extract "title" value, tolerating escaped quotes and
+    // \uXXXX escapes the old `[^"]+` capture copied verbatim.
+    val titleMatch = Regex("\"title\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)+)\"").find(cleaned)
+    val catMatch = Regex("\"category\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)+)\"").find(cleaned)
     if (titleMatch != null) {
-        return titleMatch.groupValues[1].trim() to catMatch?.groupValues?.getOrNull(1)?.trim()
+        val title = SessionTitleSanitizer.sanitize(
+            unescapeJsonStringValue(titleMatch.groupValues[1]),
+            maxLength = 80,
+        ) ?: ""
+        val category = SessionTitleSanitizer.sanitizeCategory(
+            catMatch?.groupValues?.getOrNull(1)?.let(::unescapeJsonStringValue),
+        )
+        if (title.isNotEmpty()) return title to category
     }
-    // Plain text fallback: use first line
-    val firstLine = cleaned.lines().firstOrNull()?.trim() ?: ""
-    return firstLine.take(50) to null
+
+    // JSON-shaped output that yielded no usable title — a truncated or
+    // malformed object. Never echo it back as the title.
+    if (cleaned.startsWith("{") || cleaned.startsWith("[")) return "" to null
+
+    // Plain text fallback: use first line, codepoint-safe truncation.
+    val firstLine = cleaned.lineSequence().firstOrNull()?.trim() ?: ""
+    val title = SessionTitleSanitizer.sanitize(firstLine, maxLength = 50, ellipsis = false) ?: ""
+    return title to null
+}
+
+/** Strip ``` / ```json fences even when prose or a label precedes the fence. */
+private fun stripCodeFences(text: String): String {
+    var s = text.trim()
+    val fenceStart = s.indexOf("```")
+    if (fenceStart >= 0) {
+        val afterFence = s.substring(fenceStart + 3)
+        val newline = afterFence.indexOf('\n')
+        val body = if (newline >= 0) {
+            afterFence.substring(newline + 1)
+        } else {
+            // Single-line fence: ```json {...}``` or ```{...}```
+            afterFence.removePrefix("json").removePrefix("JSON").trimStart()
+        }
+        val end = body.indexOf("```")
+        s = if (end >= 0) body.substring(0, end) else body
+    }
+    return s.trim()
+}
+
+/** Decode a captured JSON string body (handles `\"`, `\\`, `\n`, `\uXXXX`). */
+private fun unescapeJsonStringValue(raw: String): String {
+    if (!raw.contains('\\')) return raw
+    return try {
+        JSONObject("{\"v\":\"$raw\"}").optString("v", raw)
+    } catch (_: Exception) {
+        raw
+    }
 }

@@ -440,8 +440,10 @@ private fun ChatPickerDialog(
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = session.title?.takeIf { it.isNotBlank() }
-                                            ?: stringResource(R.string.scheduled_task_untitled_chat),
+                                        text = com.openminis.app.data.SessionTitleSanitizer.display(
+                                            session.title,
+                                            stringResource(R.string.scheduled_task_untitled_chat),
+                                        ),
                                         style = MaterialTheme.typography.bodyMedium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,

@@ -3,6 +3,7 @@ package com.openminis.app.data.repository
 import android.database.sqlite.SQLiteBlobTooBigException
 import android.database.sqlite.SQLiteConstraintException
 import androidx.room.withTransaction
+import com.openminis.app.data.SessionTitleSanitizer
 import com.openminis.app.data.db.AppDatabase
 import com.openminis.app.data.db.ArtifactDao
 import com.openminis.app.data.db.ChatDao
@@ -136,7 +137,10 @@ class ChatRepository(
         // together with the row" comment actually true.
         val session = ChatSessionEntity(
             id = UUID.randomUUID().toString(),
-            title = title,
+            // [fix/session-title-garbled] Every title write funnels through the
+            // sanitizer — callers (fork copy, scheduled runner, draft promote,
+            // LLM title gen) all inherited the same garbling risks.
+            title = SessionTitleSanitizer.sanitize(title),
             modelId = modelId,
             createdAt = now,
             updatedAt = now,
@@ -264,11 +268,19 @@ class ChatRepository(
         return forkSession
     }
 
-    suspend fun updateSessionTitle(id: String, title: String) {        dao.updateSessionTitle(id, title, System.currentTimeMillis())
+    suspend fun updateSessionTitle(id: String, title: String) {
+        // [fix/session-title-garbled] Never persist a garbled/blank title: the
+        // sanitizer returns null for unrecoverable input, in which case the
+        // existing title is left untouched instead of being overwritten by
+        // U+FFFD soup or a raw JSON blob.
+        val clean = SessionTitleSanitizer.sanitize(title) ?: return
+        dao.updateSessionTitle(id, clean, System.currentTimeMillis())
     }
 
     suspend fun updateSessionTitleAndCategory(id: String, title: String, category: String?) {
-        dao.updateSessionTitleAndCategory(id, title, category, System.currentTimeMillis())
+        val clean = SessionTitleSanitizer.sanitize(title) ?: return
+        val cleanCategory = SessionTitleSanitizer.sanitizeCategory(category)
+        dao.updateSessionTitleAndCategory(id, clean, cleanCategory, System.currentTimeMillis())
     }
 
     suspend fun updateSessionModel(sessionId: String, modelId: String) {

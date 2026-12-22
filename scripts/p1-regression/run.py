@@ -52,6 +52,10 @@ modules = {
     'data/db': 'ProjectDao ProjectEntity ArtifactDao ArtifactEntities WorkflowDao WorkflowEntities',
 }
 production = [str(src / folder / f'{name}.kt') for folder, names in modules.items() for name in names.split()]
+# [fix/session-title-garbled] ChatViewModel's promoteDraftIfNeeded / restore
+# block call the pure-JVM title sanitizer, so the generated DraftLifecycle
+# harness must compile it too.
+production.append(str(src / 'data/SessionTitleSanitizer.kt'))
 # Resolver added by the managed-root fix is also production code, not a fixture.
 for path in (src / 'artifacts').glob('*Resolver.kt'):
     if str(path) not in production:

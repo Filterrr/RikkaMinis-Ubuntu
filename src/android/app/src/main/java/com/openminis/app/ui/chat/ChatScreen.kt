@@ -2292,10 +2292,16 @@ fun ChatScreen(
                             // Tap opens the same SessionEditSheet used from
                             // the session list — drafts return null from
                             // loadSessionEntity so the sheet stays closed.
+                            // [fix/session-title-garbled] Clean on read too:
+                            // rows persisted before the sanitizer existed may
+                            // still carry U+FFFD / control chars; fall back to
+                            // the app name when nothing usable remains.
+                            val cleanSessionTitle = com.openminis.app.data.SessionTitleSanitizer
+                                .sanitize(topBarSessionTitle)
                             val displayTitle = when {
                                 showChatTitlePill
-                                    && topBarSessionTitle.isNotBlank()
-                                    && topBarSessionTitle != "New Chat" -> topBarSessionTitle
+                                    && cleanSessionTitle != null
+                                    && cleanSessionTitle != "New Chat" -> cleanSessionTitle
                                 else -> stringResource(R.string.app_name)
                             }
                             if (porcelain) {

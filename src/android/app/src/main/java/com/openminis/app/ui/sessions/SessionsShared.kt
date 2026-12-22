@@ -223,7 +223,9 @@ internal fun SessionEditSheet(
     isRegenerating: Boolean = false,
     onRegenerate: () -> Unit = {},
 ) {
-    var title by remember { mutableStateOf(session.title ?: "") }
+    var title by remember {
+        mutableStateOf(com.openminis.app.data.SessionTitleSanitizer.sanitize(session.title) ?: "")
+    }
     var selectedCategory by remember { mutableStateOf(session.category) }
     val defaultSessionTitle = stringResource(R.string.session_new_chat_default)
 
@@ -232,7 +234,9 @@ internal fun SessionEditSheet(
     // into the sheet's local edit state so the Title field and Category grid
     // refresh in place (iOS reads the fresh ChatStore session on completion).
     LaunchedEffect(liveSession.title, liveSession.category) {
-        liveSession.title?.let { title = it }
+        liveSession.title?.let {
+            title = com.openminis.app.data.SessionTitleSanitizer.sanitize(it) ?: ""
+        }
         selectedCategory = liveSession.category
     }
 

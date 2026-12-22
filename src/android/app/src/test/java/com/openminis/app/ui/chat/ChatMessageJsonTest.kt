@@ -102,4 +102,45 @@ class ChatMessageJsonTest {
         val (title, _) = parseTitleResponse("```json\n{\"title\":\"T\"}\n```")
         assertEquals("T", title)
     }
+
+    // ── [fix/session-title-garbled] ────────────────────────────────
+
+    @Test
+    fun `parseTitleResponse decodes literal unicode escapes in regex fallback`() {
+        val (title, _) = parseTitleResponse("""{"title": "\u4fee\u590d\u6807\u9898", "category": "code"}""")
+        assertEquals("修复标题", title)
+    }
+
+    @Test
+    fun `parseTitleResponse unescapes escaped quotes in regex fallback`() {
+        val (title, _) = parseTitleResponse("""prefix {"title": "Say \"hi\"", "category": "chat"} suffix""")
+        assertEquals("Say \"hi\"", title)
+    }
+
+    @Test
+    fun `parseTitleResponse rejects truncated json blob instead of echoing it`() {
+        val (title, category) = parseTitleResponse("""{"title": "半截""")
+        assertEquals("", title)
+        assertNull(category)
+    }
+
+    @Test
+    fun `parseTitleResponse strips leaked attachment xml`() {
+        val (title, _) = parseTitleResponse(
+            """{"title": "看图\n<user-attached-files><file/></user-attached-files>", "category": "chat"}""",
+        )
+        assertEquals("看图", title)
+    }
+
+    @Test
+    fun `parseTitleResponse handles single-line code fence`() {
+        val (title, _) = parseTitleResponse("```json {\"title\":\"单行\"}```")
+        assertEquals("单行", title)
+    }
+
+    @Test
+    fun `parseTitleResponse drops punctuation-only title`() {
+        val (title, _) = parseTitleResponse("""{"title": "..."}""")
+        assertEquals("", title)
+    }
 }

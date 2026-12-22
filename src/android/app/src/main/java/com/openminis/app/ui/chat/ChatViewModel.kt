@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Visibility
 import com.openminis.app.data.TokenEstimator
+import com.openminis.app.data.SessionTitleSanitizer
 import com.openminis.app.data.BPETokenizer
 import com.openminis.app.data.ContextOffload
 import com.openminis.app.data.ContextPolicy
@@ -4946,10 +4947,15 @@ class ChatViewModel(
      *  without waiting for a session reload. */
     fun updateTitleAndCategory(title: String, category: String?) {
         val sid = realSessionId.ifEmpty { return }
+        // [fix/session-title-garbled] Same sanitizer as the auto path: a pasted
+        // title with newlines/control chars/zero-width junk is collapsed to a
+        // clean single line instead of being stored verbatim.
+        val cleanTitle = SessionTitleSanitizer.sanitize(title) ?: "New Chat"
+        val cleanCategory = SessionTitleSanitizer.sanitizeCategory(category)
         viewModelScope.launch {
-            chatRepository.updateSessionTitleAndCategory(sid, title, category)
-            _sessionTitle.value = title.ifBlank { "New Chat" }
-            _sessionCategory.value = category
+            chatRepository.updateSessionTitleAndCategory(sid, cleanTitle, cleanCategory)
+            _sessionTitle.value = cleanTitle
+            _sessionCategory.value = cleanCategory
         }
     }
 
@@ -5005,7 +5011,12 @@ class ChatViewModel(
         // Input may have changed while Room was inserting. Queue that revision too.
         syncComposerDraft(_inputText.value)
         composerWriteJob?.await()
-        val title = text.take(50).trim()
+        // [fix/session-title-garbled] Sanitized + code-point-safe truncation:
+        // a draft whose first 50 UTF-16 units land mid-surrogate used to leave
+        // a trailing U+FFFD in the session list.
+        val title = SessionTitleSanitizer.sanitize(text, maxLength = 50, ellipsis = false)
+            ?: SessionTitleSanitizer.deriveFallbackTitle(text, maxLength = 50)
+            ?: "New Chat"
         chatRepository.updateSessionTitleAndCategory(sid, title, null)
         _sessionTitle.value = title
         com.openminis.app.data.ComposerDraftStore.clearDraft(context, sessionId)
@@ -5242,7 +5253,9 @@ class ChatViewModel(
                     syncComposerDraft(_inputText.value)
                 }
             }
-            _sessionTitle.value = session.title ?: "New Chat"
+            // [fix/session-title-garbled] Clean on load: legacy rows may still
+            // hold U+FFFD / control-char titles from before the sanitizer.
+            _sessionTitle.value = SessionTitleSanitizer.sanitize(session.title) ?: "New Chat"
             _sessionCategory.value = session.category
             _memoryEnabled.value = session.memoryEnabled != 0
             // [P2-project-space] 项目上下文片段在会话加载时解析并缓存。
@@ -13849,25 +13862,44 @@ class ChatViewModel(
         // one user turn — also the last user + last assistant message, each
         // truncated to 200 chars. This lets the title adapt when the topic
         // shifts later in a long session, instead of only seeing the opener.
+        //
+        // [fix/session-title-garbled] Excerpts go through
+        // SessionTitleSanitizer.excerpt(): strips <system-reminder>,
+        // <user-attached-files>, [attached image: …] markers, reasoning tags
+        // and invisible/mojibake junk, and truncates on a code-point boundary.
+        // The old raw .take(200) fed attachment XML and half surrogate pairs
+        // straight into the prompt, which is how titles came back garbled or
+        // named after a file path.
         val msgs = _messages.value
         val userMessages = msgs.filter { it.role == "user" }
-        val firstUser = userMessages.firstOrNull()
+        val firstUser = userMessages.firstOrNull { SessionTitleSanitizer.excerpt(it.content).isNotBlank() }
+            ?: userMessages.firstOrNull()
         if (firstUser == null) {
             AppLogger.warning("TitleGen", "skip guard=no-user-message (nothing to summarize)")
             titleGenerationInFlight = false
             return
         }
-        val userText = firstUser.content.take(200)
+        val userText = SessionTitleSanitizer.excerpt(firstUser.content)
         // First/last assistant *text* message — skip tool-only capsules whose
         // content is blank so the summary carries real assistant prose.
         val assistantTextMessages = msgs.filter { it.role == "assistant" && it.content.isNotBlank() }
-        val firstAssistantText = assistantTextMessages.firstOrNull()?.content?.take(200) ?: ""
+        val firstAssistantText = SessionTitleSanitizer.excerpt(assistantTextMessages.firstOrNull()?.content)
         // Only append the last pair when there is more than one user turn (i.e.
         // the first and last user messages differ) — avoids duplicating the
         // opener when the session is a single exchange.
         val hasMultipleUserTurns = userMessages.size > 1
-        val lastUserText = if (hasMultipleUserTurns) userMessages.lastOrNull()?.content?.take(200) ?: "" else ""
-        val lastAssistantText = if (hasMultipleUserTurns) assistantTextMessages.lastOrNull()?.content?.take(200) ?: "" else ""
+        val lastUserText = if (hasMultipleUserTurns) {
+            SessionTitleSanitizer.excerpt(
+                userMessages.lastOrNull { SessionTitleSanitizer.excerpt(it.content).isNotBlank() }?.content,
+            )
+        } else {
+            ""
+        }
+        val lastAssistantText = if (hasMultipleUserTurns) {
+            SessionTitleSanitizer.excerpt(assistantTextMessages.lastOrNull()?.content)
+        } else {
+            ""
+        }
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -13879,6 +13911,12 @@ class ChatViewModel(
                     append("Also pick a task category from: code, writing, research, analysis, creative, chat, math, translation, health, finance, travel, education, design, productivity, support, other.\n\n")
                     append("You MUST respond with valid JSON only. Example:\n")
                     append("{\"title\": \"Debug Login Page Issue\", \"category\": \"code\"}\n\n")
+                    // [fix/session-title-garbled] Constrain the title field so
+                    // models stop emitting escaped unicode, quoted titles or
+                    // newlines that the old parser copied verbatim.
+                    append("The \"title\" value must be plain text in the user's language: no surrounding quotes, ")
+                    append("no markdown, no code fences, no \\uXXXX escapes, no line breaks, max 60 characters. ")
+                    append("Do not translate or transliterate the user's own words.\n\n")
                     append("Conversation:\n")
                     append("User: $userText\n")
                     if (firstAssistantText.isNotEmpty()) append("Assistant: $firstAssistantText\n")
@@ -13964,14 +14002,20 @@ class ChatViewModel(
                         "raw='${response.text.take(200).replace("\n", "\\n")}'",
                 )
                 val (title, category) = parseTitleResponse(response.text)
-                if (title.isNotEmpty()) {
+                // [fix/session-title-garbled] A title that is still empty, too
+                // long, or looks like an error message / raw JSON must NOT be
+                // persisted as the session name — treat it as a failed attempt
+                // so the retry ladder (and finally the first-message fallback)
+                // owns the outcome.
+                val acceptedTitle = title.takeIf { isValidGeneratedTitle(it) }
+                if (acceptedTitle != null) {
                     val sid = realSessionId.ifEmpty { sessionId }
-                    chatRepository.updateSessionTitleAndCategory(sid, title, category)
+                    chatRepository.updateSessionTitleAndCategory(sid, acceptedTitle, category)
                     withContext(Dispatchers.Main) {
-                        _sessionTitle.value = title
+                        _sessionTitle.value = acceptedTitle
                         _sessionCategory.value = category
                     }
-                    AppLogger.info("TitleGen", "outcome=set title='$title' category='$category'")
+                    AppLogger.info("TitleGen", "outcome=set title='$acceptedTitle' category='$category'")
                 } else {
                     // [T-title-gen-fallback-first-message-android] The request
                     // succeeded but yielded no usable title — empty body or a
@@ -14021,33 +14065,46 @@ class ChatViewModel(
      * (logged) when there's no usable first-message text.
      */
     private suspend fun applyFallbackTitleFromFirstMessage(reason: String) {
-        val raw = _messages.value.firstOrNull { it.role == "user" }?.content
-        var text = raw ?: ""
-        // Drop the <user-attached-files> XML the composer appends so the title
-        // reflects what the user actually typed, not the attachment manifest.
-        val startIdx = text.indexOf("<user-attached-files>")
-        if (startIdx >= 0) {
-            val endTag = "</user-attached-files>"
-            val endIdx = text.indexOf(endTag, startIdx)
-            text = if (endIdx >= 0) {
-                text.substring(0, startIdx) + text.substring(endIdx + endTag.length)
-            } else {
-                text.substring(0, startIdx)
+        // [fix/session-title-garbled] Prefer the first user message that has
+        // real text — an attachment-only opener (just a screenshot) carries no
+        // usable words, so walk forward to the first one that does. The old
+        // code took the very first user message, so an image-only turn produced
+        // a title like "[attached image: /var/minis/…]" (and a surrogate-split
+        // .take(30) added a trailing U+FFFD).
+        val candidates = _messages.value.filter { it.role == "user" }
+        var fallbackTitle: String? = null
+        for (msg in candidates) {
+            val derived = SessionTitleSanitizer.deriveFallbackTitle(msg.content)
+            if (derived != null) {
+                fallbackTitle = derived
+                break
             }
         }
-        // Collapse all whitespace (incl. newlines) to single spaces, trim.
-        val cleaned = text.replace(Regex("\\s+"), " ").trim()
-        if (cleaned.isEmpty()) {
-            Log.w(TAG, "Title fallback skipped ($reason): first user message has no text")
+        if (fallbackTitle == null) {
+            Log.w(TAG, "Title fallback skipped ($reason): no usable first user message text")
             return
         }
-        val fallbackTitle = if (cleaned.length > 30) cleaned.take(30).trimEnd() + "…" else cleaned
         val sid = realSessionId.ifEmpty { sessionId }
         chatRepository.updateSessionTitle(sid, fallbackTitle)
         withContext(Dispatchers.Main) {
             _sessionTitle.value = fallbackTitle
         }
         Log.i(TAG, "Title fallback applied ($reason): '$fallbackTitle'")
+    }
+
+    /**
+     * [fix/session-title-garbled] Final gate on an LLM-generated title.
+     * Rejects output that is still blank after sanitizing, unreasonably long,
+     * an echoed error/JSON blob, or pure punctuation — the caller treats that
+     * as a failed attempt and retries / falls back to the first user message.
+     */
+    private fun isValidGeneratedTitle(title: String): Boolean {
+        val t = title.trim()
+        if (t.isEmpty() || t.length > SessionTitleSanitizer.DEFAULT_MAX_LENGTH) return false
+        if (t.startsWith("{") || t.startsWith("[") || t.startsWith("Error", ignoreCase = true)) return false
+        if (t.contains("```")) return false
+        if (t.equals("New Chat", ignoreCase = true)) return false
+        return t.any { it.isLetterOrDigit() }
     }
 
     /**

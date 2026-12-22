@@ -238,7 +238,10 @@ internal fun exportCurrentChat(    context: Context,
             )
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/zip"
-                putExtra(Intent.EXTRA_SUBJECT, session.title ?: "Conversation")
+                putExtra(
+                    Intent.EXTRA_SUBJECT,
+                    com.openminis.app.data.SessionTitleSanitizer.display(session.title, "Conversation"),
+                )
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
