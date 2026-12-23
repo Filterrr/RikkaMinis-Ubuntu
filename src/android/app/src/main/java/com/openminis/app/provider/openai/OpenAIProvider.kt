@@ -267,6 +267,8 @@ class OpenAIProvider constructor(
      * which is wrong for Azure's deployments-path routing.
      */
     private val azureBase: String? = null,
+    /** Cross-process callers pin identity to the request's settings snapshot. */
+    private val clientSpoofSettings: com.openminis.app.provider.spoof.ClientSpoofSettings? = null,
 ) : LLMProvider {
     override val name = "OpenAI"
     override var instanceContext: com.openminis.app.data.model.ProviderInstance? = null
@@ -1460,8 +1462,14 @@ class OpenAIProvider constructor(
         val token = getToken()
         builder.applyKeyAuth(token)
         builder.header("Content-Type", "application/json")
-        // ctor extraHeaders, then user headers LAST — replace semantics.
+        // Defaults include the same identity as modeled calls. Raw caller
+        // headers still win LAST, including an explicit User-Agent/originator.
         for ((k, v) in extraHeaders) builder.header(k, v)
+        builder.applyUserAgentOverride(
+            customUserAgent,
+            spoofFamily = com.openminis.app.provider.spoof.ClientSpoofFamily.OPENAI,
+            spoofSettings = clientSpoofSettings,
+        )
         for ((k, v) in headers) builder.header(k, v)
 
         com.openminis.app.logging.AppLogger.info(
@@ -1568,6 +1576,7 @@ class OpenAIProvider constructor(
             builder.applyUserAgentOverride(
                 customUserAgent,
                 spoofFamily = com.openminis.app.provider.spoof.ClientSpoofFamily.OPENAI,
+                spoofSettings = clientSpoofSettings,
             )
             val request = builder.build()
 
@@ -2147,6 +2156,7 @@ class OpenAIProvider constructor(
         builder.applyUserAgentOverride(
             customUserAgent,
             spoofFamily = com.openminis.app.provider.spoof.ClientSpoofFamily.OPENAI,
+            spoofSettings = clientSpoofSettings,
         )
         return builder.build()
     }

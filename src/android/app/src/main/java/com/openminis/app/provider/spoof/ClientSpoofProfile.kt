@@ -14,10 +14,9 @@ package com.openminis.app.provider.spoof
  *    `anthropic-beta`、`anthropic-version`、`content-type` 这类决定请求语义的
  *    头。动了语义头，上游可能返回跟请求体对不上的响应，比被 403 更难查。
  *
- * 2. **版本号写死但注明来源**。伪装成 `claude-cli/2.1.346` 而实际发的是别的
- *    版本的 body，上游真要较真能查出来。但中转站的白名单基本只做前缀/正则
- *    匹配，所以写死一个较新的版本号是够用的。每个 profile 的 note 都注明
- *    证据来源，以后要更新就改这一个常量。
+ * 2. **版本号写死但注明来源**。更新必须核对官方稳定 release/tag，不能编造
+ *    "最新版"，也不能把真实 CLI 的协议开关当成身份头塞进请求。
+ *    改 UA 只能修复身份白名单兼容性，不承诺通过中转站的私有请求体校验。
  *
  * 3. **family 决定"这个档位对谁有意义"**。Claude Code 的 UA 发给 OpenAI 兼容
  *    端点毫无意义（甚至可能被当成异常流量），反之亦然。UI 上按 family 分组，
@@ -155,35 +154,30 @@ object ClientSpoofCatalog {
     /**
      * Codex CLI（OpenAI 官方 Rust CLI）。
      *
-     * **已核实**，这是所有伪装里最值得做的一个 —— Codex 的中转站生态最大。
+     * 2026-12-23 核对的最新稳定版：rust-v0.179.0（非 prerelease）。
+     * https://github.com/openai/codex/releases/tag/rust-v0.179.0
      *
-     * UA 构造在 codex-rs/login/src/auth/default_client.rs 的
-     * `get_codex_user_agent()`：
-     *   `format!("{}/{build_version} ({} {}; {}) {}", originator, os_type,
-     *            os_version, arch, user_agent())`
-     * 即 `codex_cli_rs/<ver> (Linux <kernel>; x86_64) <terminal_token>`。
+     * 同 tag 的 codex-rs/login/src/auth/default_client.rs：
+     * DEFAULT_ORIGINATOR = "codex_cli_rs"，get_codex_user_agent() 的格式为
+     * `{originator}/{CARGO_PKG_VERSION} ({os} {version}; {arch}) {terminal}`。
+     * 版本只从 [CODEX_VERSION] 来；平台和终端是一个 Linux/VSCode 环境样例，
+     * 不是上游协议要求，不能为适配白名单乱添未核实的版本头或 beta 头。
      *
-     * `originator` 头是关键：`DEFAULT_ORIGINATOR = "codex_cli_rs"`（同一文件
-     * 第 42 行），`add_originator_header()` 会把它塞进请求头。很多中转站
-     * 只查这个头不查 UA，所以两个都得带。
-     *
-     * 注意 **下划线** `codex_cli_rs`，不是 `codex-cli`。社区实测（cc-switch
-     * 的 userAgentPresets.ts 注释）明确记录：`codex-cli` 会被 403，
-     * 必须用带下划线的官方 originator 形态。
-     *
-     * 平台串写 Linux 而不是 Android：Codex CLI 没有 Android 构建，写 Android
-     * 反而露馅。`vscode/1.96.2` 是它在 VS Code 终端里跑时的 terminal token
-     * （terminal-detection/src/lib.rs 的 `TerminalName::VsCode` 分支）。
+     * 保留官方默认的下划线 originator，不能擅自换成 codex-cli/codex-tui。
+     * session-id/thread-id 是逐会话动态关联值，不适合写死进全局目录。
+     * 此档位只改身份，不会切换 Chat/Responses、改 stream/store/instructions。
      */
+    const val CODEX_VERSION = "0.179.0"
+
     val CODEX = ClientSpoofProfile(
         id = "codex",
         displayName = "Codex CLI",
         family = ClientSpoofFamily.OPENAI,
-        userAgent = "codex_cli_rs/0.66.0 (Linux 6.8.0; x86_64) vscode/1.96.2",
+        userAgent = "codex_cli_rs/$CODEX_VERSION (Linux 6.8.0; x86_64) vscode/1.96.2",
         extraHeaders = listOf(
             "originator" to "codex_cli_rs",
         ),
-        note = "OpenAI 官方 Rust CLI。originator 头是核心指纹，多数中转站认这个。",
+        note = "OpenAI 官方 Rust CLI $CODEX_VERSION（官方稳定 tag 已核实）。只同步身份头；不会自动切换 Responses API，也不保证通过中转站的私有校验。",
         verified = true,
     )
 

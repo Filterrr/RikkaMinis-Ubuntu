@@ -29,16 +29,23 @@ import org.junit.Test
 class ClientSpoofTest {
 
     private lateinit var server: MockWebServer
+    private lateinit var originalSettings: ClientSpoofSettings
 
     @Before
     fun setUp() {
+        originalSettings = ClientSpoofPrefs.snapshot()
+        setSettings(ClientSpoofSettings())
         server = MockWebServer()
         server.start()
     }
 
     @After
     fun tearDown() {
-        server.shutdown()
+        try {
+            server.shutdown()
+        } finally {
+            setSettings(originalSettings)
+        }
     }
 
     // ── 1. 目录层 ─────────────────────────────────────────────────
@@ -358,6 +365,52 @@ class ClientSpoofTest {
         )
     }
 
+    @Test
+    fun `explicit off snapshot overrides stale worker cache on the wire`() {
+        setProfile(ClientSpoofCatalog.CODEX.id)
+        val recorded = sendWithSpoof(ClientSpoofFamily.OPENAI,
+            spoofSettings = ClientSpoofSettings())
+        assertNull(recorded.getHeader("originator"))
+        assertEquals("Minis/test (Android 14; Test)", recorded.getHeader("User-Agent"))
+    }
+
+    @Test
+    fun `request snapshot wins over changed process global settings`() {
+        val pinned = ClientSpoofSettings("codex")
+        setProfile(ClientSpoofCatalog.CLAUDE_CODE.id)
+        val recorded = sendWithSpoof(ClientSpoofFamily.OPENAI, spoofSettings = pinned)
+        assertEquals("codex_cli_rs", recorded.getHeader("originator"))
+        assertEquals(ClientSpoofCatalog.CODEX.userAgent, recorded.getHeader("User-Agent"))
+        assertNull(recorded.getHeader("x-app"))
+    }
+
+    @Test
+    fun `custom request snapshot is independent of cached custom user agent`() {
+        setProfile(ClientSpoofCatalog.ID_CUSTOM)
+        setCustomUa("stale-cli/1")
+        val recorded = sendWithSpoof(ClientSpoofFamily.OPENAI,
+            spoofSettings = ClientSpoofSettings("custom", "new-cli/2"))
+        assertEquals("new-cli/2", recorded.getHeader("User-Agent"))
+        assertNull(recorded.getHeader("originator"))
+    }
+
+    @Test
+    fun `oauth opt out preserves its identity even with codex snapshot`() {
+        val recorded = sendWithSpoof(ClientSpoofFamily.OPENAI,
+            preSetHeaders = mapOf("User-Agent" to "oauth-client/1", "originator" to "oauth-client"),
+            spoofSettings = ClientSpoofSettings("codex"), defaultUserAgent = null)
+        assertEquals("oauth-client/1", recorded.getHeader("User-Agent"))
+        assertEquals("oauth-client", recorded.getHeader("originator"))
+    }
+
+    @Test
+    fun `provider explicit user agent still suppresses whole snapshot`() {
+        val recorded = sendWithSpoof(ClientSpoofFamily.OPENAI,
+            spoofSettings = ClientSpoofSettings("codex"), customUserAgent = "provider-cli/3")
+        assertEquals("provider-cli/3", recorded.getHeader("User-Agent"))
+        assertNull(recorded.getHeader("originator"))
+    }
+
     // ── helpers ───────────────────────────────────────────────────
 
     /**
@@ -369,6 +422,9 @@ class ClientSpoofTest {
     private fun sendWithSpoof(
         family: ClientSpoofFamily,
         preSetHeaders: Map<String, String> = emptyMap(),
+        spoofSettings: ClientSpoofSettings? = null,
+        defaultUserAgent: String? = "Minis/test (Android 14; Test)",
+        customUserAgent: String? = null,
     ): okhttp3.mockwebserver.RecordedRequest {
         server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
         var builder = Request.Builder()
@@ -378,30 +434,27 @@ class ClientSpoofTest {
             )
         for ((k, v) in preSetHeaders) builder.header(k, v)
         builder = builder.applyUserAgentOverride(
-            customUserAgent = null,
-            defaultUserAgent = "Minis/test (Android 14; Test)",
+            customUserAgent = customUserAgent,
+            defaultUserAgent = defaultUserAgent,
             spoofFamily = family,
+            spoofSettings = spoofSettings,
         )
         OkHttpClient().newCall(builder.build()).execute().close()
         return server.takeRequest()
     }
 
-    /**
-     * 直接写 prefs 缓存，绕开 SharedPreferences。
-     *
-     * 测试是纯 JVM 的，没有 Context。ClientSpoofPrefs 的缓存字段是
-     * private，但 setProfileId 需要 Context —— 所以这里用反射直接改缓存，
-     * 走的是和 prime() 之后完全一样的那条读路径。
-     */
-    private fun setProfile(id: String) {
-        val f = ClientSpoofPrefs::class.java.getDeclaredField("cachedProfileId")
+    /** Test-only cache mutation; always restored by tearDown. */
+    private fun setSettings(settings: ClientSpoofSettings) {
+        val f = ClientSpoofPrefs::class.java.getDeclaredField("cachedSettings")
         f.isAccessible = true
-        f.set(ClientSpoofPrefs, id)
+        f.set(ClientSpoofPrefs, settings)
+    }
+
+    private fun setProfile(id: String) {
+        setSettings(ClientSpoofPrefs.snapshot().copy(profileId = id))
     }
 
     private fun setCustomUa(ua: String) {
-        val f = ClientSpoofPrefs::class.java.getDeclaredField("cachedCustomUa")
-        f.isAccessible = true
-        f.set(ClientSpoofPrefs, ua)
+        setSettings(ClientSpoofPrefs.snapshot().copy(customUserAgent = ua))
     }
 }

@@ -166,6 +166,8 @@ EXTRA_TEST_NAMES = {
     "SessionTitleSanitizerTest",
     "ChatPagingLogicTest",
     "PdfPageRangeTest",
+    "ClientSpoofSettingsTest",
+    "ClientSpoofWiringTest",
 }
 
 

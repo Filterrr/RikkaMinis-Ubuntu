@@ -2,6 +2,7 @@ package com.openminis.app.provider
 
 import com.openminis.app.provider.spoof.ClientSpoofFamily
 import com.openminis.app.provider.spoof.ClientSpoofPrefs
+import com.openminis.app.provider.spoof.ClientSpoofSettings
 import com.openminis.app.BuildConfig
 import okhttp3.Request
 
@@ -42,6 +43,8 @@ fun Request.Builder.applyUserAgentOverride(
      * ClientSpoofWiringTest 的源码契约断言兜住，不会悄悄漏。
      */
     spoofFamily: ClientSpoofFamily? = null,
+    /** Per-run offload snapshot; null keeps live reads for in-process callers. */
+    spoofSettings: ClientSpoofSettings? = null,
 ): Request.Builder {
     val ua = customUserAgent?.trim()
 
@@ -51,7 +54,8 @@ fun Request.Builder.applyUserAgentOverride(
     // resolveHeaders 内部再判一次 per-provider UA 优先，所以手填 UA 的用户
     // 不会被全局伪装顶掉。
     if (defaultUserAgent != null && spoofFamily != null) {
-        val spoofed = ClientSpoofPrefs.resolveHeaders(customUserAgent, spoofFamily)
+        val spoofed = (spoofSettings ?: ClientSpoofPrefs.snapshot())
+            .resolveHeaders(customUserAgent, spoofFamily)
         if (spoofed.isNotEmpty()) {
             for ((name, value) in spoofed) header(name, value)
             return this

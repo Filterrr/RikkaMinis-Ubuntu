@@ -1097,6 +1097,9 @@ class ModelExecutionService : Service() {
         val provider = com.openminis.app.provider.ProviderFactory.create(
             instance = instance, apiKey = apiKey, model = model, context = this,
             workBuddyInline = workBuddyAuth,
+            clientSpoofSettings = com.openminis.app.provider.spoof.ClientSpoofSettings.fromJson(
+                req.optJSONObject(com.openminis.app.provider.spoof.ClientSpoofSettings.REQUEST_KEY),
+            ),
         )
 
         // ── Passthrough extras ──
@@ -1362,6 +1365,9 @@ class ModelExecutionService : Service() {
             @Suppress("UNCHECKED_CAST")
             val provider = com.openminis.app.provider.ProviderFactory.create(
                 instance, apiKey, model, this, workBuddyInline = workBuddyAuth,
+                clientSpoofSettings = com.openminis.app.provider.spoof.ClientSpoofSettings.fromJson(
+                    req.optJSONObject(com.openminis.app.provider.spoof.ClientSpoofSettings.REQUEST_KEY),
+                ),
             )
             ModelExecutionRunLog.log(dir, android.os.Process.myPid(), ModelExecutionRunLog.Phase.PROVIDER_BUILT, "provider=${instance.providerType}", runId = runIdOf(dir))
             kotlinx.coroutines.runBlocking {

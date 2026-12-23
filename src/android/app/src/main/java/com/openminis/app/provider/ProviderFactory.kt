@@ -64,6 +64,9 @@ object ProviderFactory {
          * leaves resolution to the store.
          */
         workBuddyInline: com.openminis.app.provider.workbuddy.WorkBuddyCredentialStore.Tokens? = null,
+        /** Immutable identity settings belonging to this run, not this process. */
+        clientSpoofSettings: com.openminis.app.provider.spoof.ClientSpoofSettings =
+            com.openminis.app.provider.spoof.ClientSpoofPrefs.snapshot(),
     ): LLMProvider {
         // T174: route through ProviderInstance.effectiveBaseURL instead of
         // re-implementing the trim-+-endsWith dance inline. The previous
@@ -84,8 +87,8 @@ object ProviderFactory {
             ProviderType.anthropic -> {
                 // [T-provider-custom-user-agent] Only meaningful for custom-base
                 // (relay) instances; on the official direct path it's null.
-                if (basePath != null) AnthropicProvider(apiKey, model, basePath, customUserAgent = instance.customUserAgent)
-                else AnthropicProvider(apiKey, model)
+                if (basePath != null) AnthropicProvider(apiKey, model, basePath, customUserAgent = instance.customUserAgent, clientSpoofSettings = clientSpoofSettings)
+                else AnthropicProvider(apiKey, model, clientSpoofSettings = clientSpoofSettings)
             }
             ProviderType.gemini -> {
                 if (basePath != null) GeminiProvider(apiKey, model, basePath)
@@ -108,6 +111,7 @@ object ProviderFactory {
                     // azureUrl() can preserve the ?api-version query.
                     isAzure = instance.azureMode,
                     azureBase = instance.customBaseURL,
+                    clientSpoofSettings = clientSpoofSettings,
                 )
             }
             ProviderType.openRouter -> {
@@ -120,6 +124,7 @@ object ProviderFactory {
                         "HTTP-Referer" to "https://github.com/OpenMinis/OpenMinis",
                         "X-Title" to "Minis App",
                     ),
+                    clientSpoofSettings = clientSpoofSettings,
                 )
             }
             ProviderType.xAI -> {
@@ -130,6 +135,7 @@ object ProviderFactory {
                     apiKey = apiKey,
                     model = model,
                     basePath = base,
+                    clientSpoofSettings = clientSpoofSettings,
                 )
             }
             ProviderType.kimiCode -> {
@@ -142,6 +148,7 @@ object ProviderFactory {
                     apiKey = apiKey,
                     model = model,
                     basePath = base,
+                    clientSpoofSettings = clientSpoofSettings,
                 )
             }
             ProviderType.antigravity -> {

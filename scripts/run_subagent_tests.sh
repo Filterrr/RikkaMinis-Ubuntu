@@ -82,6 +82,8 @@ for f in \
   data/model/LLMMessage.kt \
   data/model/AgentContentPart.kt \
   provider/RequestSanitizers.kt \
+  provider/spoof/ClientSpoofProfile.kt \
+  provider/spoof/ClientSpoofSettings.kt \
   tools/SubagentSkill.kt \
   tools/AgentProfile.kt \
   tools/SkillWriteGuard.kt \
