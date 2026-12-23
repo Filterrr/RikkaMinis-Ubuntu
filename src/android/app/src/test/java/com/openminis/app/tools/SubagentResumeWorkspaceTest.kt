@@ -36,8 +36,8 @@ class SubagentResumeWorkspaceTest {
 
     private fun snapshot(workspaceDir: String = "") = SubagentResumeArchive.Snapshot(
         runId = "run-b",
-        skillId = "general-agent",
-        skillName = "general-agent",
+        skillId = "fixture-agent",
+        skillName = "fixture-agent",
         status = "TIMED_OUT",
         error = "",
         turns = 5,

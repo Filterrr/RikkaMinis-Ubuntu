@@ -22,7 +22,7 @@ class SubagentOrchestrationTest {
     private fun makeJob(
         runId: String,
         detached: Boolean = true,
-        skillName: String = "general-agent",
+        skillName: String = "fixture-agent",
     ) = SubagentOrchestration.SubagentJob(
         runId = runId,
         skillId = skillName,
@@ -40,7 +40,7 @@ class SubagentOrchestrationTest {
         runId = runId,
         success = success,
         report = report,
-        skillName = "general-agent",
+        skillName = "fixture-agent",
         cancelled = cancelled,
         error = error,
     )

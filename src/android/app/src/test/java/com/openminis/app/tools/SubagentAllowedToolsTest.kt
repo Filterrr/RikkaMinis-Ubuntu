@@ -17,7 +17,7 @@ import org.junit.Test
  * anyway.
  *
  * Measured on the real runtime (2026-10-22, subagent-4): a
- * `read-only-researcher` run wrote `repro_write.txt` with `file_write` and
+ * read-only research run wrote `repro_write.txt` with `file_write` and
  * created `repro_shell.txt` with `shell_execute`; both files landed on disk
  * and the parent's md5 check matched.
  */

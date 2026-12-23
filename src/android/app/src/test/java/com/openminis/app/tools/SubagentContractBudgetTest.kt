@@ -147,7 +147,7 @@ class SubagentContractBudgetTest {
     private fun wake(report: String, runId: String = "subagent-3"): String =
         buildWakePrompt(
             SubagentOrchestration.JobOutcome(
-                runId = runId, success = true, report = report, skillName = "general-agent",
+                runId = runId, success = true, report = report, skillName = "fixture-agent",
                 parsed = SubagentReportContract.parse(report),
             ),
             null,

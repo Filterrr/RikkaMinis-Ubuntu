@@ -86,7 +86,7 @@ object SubagentRoleDiagnostics {
          * [fix/role-diagnostics] The runtime a configured role falls back to.
          *
          * `AgentProfiles.default().id` — the value `SubagentRunner` passes to
-         * `SubagentDelegation.resolve`. It used to be `general-agent` here
+         * `SubagentDelegation.resolve`. It used to be the retired general skill name here
          * while the runner used `general`, so the preview named a runtime the
          * runner would never use.
          */

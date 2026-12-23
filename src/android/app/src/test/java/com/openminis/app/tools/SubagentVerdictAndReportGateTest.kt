@@ -303,7 +303,7 @@ class SubagentVerdictAndReportGateTest {
             runId = "run-1",
             success = true,
             report = "some text",
-            skillName = "general-agent",
+            skillName = "fixture-agent",
             outcome = SubagentRunAssessment.Outcome.UNSTARTED,
             reportSource = SubagentRunAssessment.ReportSource.NONE,
             executedToolCalls = 0,
@@ -321,7 +321,7 @@ class SubagentVerdictAndReportGateTest {
             runId = "run-1",
             success = true,
             report = "some text",
-            skillName = "general-agent",
+            skillName = "fixture-agent",
         )
         assertEquals(SubagentRunAssessment.Outcome.COMPLETED, outcome.outcome)
         assertEquals(SubagentRunAssessment.ReportSource.MODEL, outcome.reportSource)
@@ -330,7 +330,7 @@ class SubagentVerdictAndReportGateTest {
     @Test
     fun `B4 the registry persists the verdict with the run`() {
         val registry = SubagentRunRegistry()
-        val run = registry.register("b1", "general-agent", "general-agent", "q", "t", 12)
+        val run = registry.register("b1", "fixture-agent", "fixture-agent", "q", "t", 12)
         registry.finishIfActive(
             run.id,
             SubagentRunRegistry.RunStatus.SUCCESS,
@@ -350,7 +350,7 @@ class SubagentVerdictAndReportGateTest {
         // What the detached path does: read the registry snapshot and build a
         // JobOutcome. With the verdict stored, the parent sees UNSTARTED.
         val registry = SubagentRunRegistry()
-        val run = registry.register("b1", "general-agent", "general-agent", "q", "t", 12)
+        val run = registry.register("b1", "fixture-agent", "fixture-agent", "q", "t", 12)
         registry.finishIfActive(
             run.id,
             SubagentRunRegistry.RunStatus.SUCCESS,
@@ -364,7 +364,7 @@ class SubagentVerdictAndReportGateTest {
             runId = run.id,
             success = snapshot?.status == SubagentRunRegistry.RunStatus.SUCCESS,
             report = snapshot?.resultText ?: "",
-            skillName = "general-agent",
+            skillName = "fixture-agent",
             outcome = snapshot?.runOutcome ?: SubagentRunAssessment.Outcome.COMPLETED,
             reportSource = snapshot?.reportSource ?: SubagentRunAssessment.ReportSource.MODEL,
             executedToolCalls = snapshot?.executedToolCalls ?: 0,

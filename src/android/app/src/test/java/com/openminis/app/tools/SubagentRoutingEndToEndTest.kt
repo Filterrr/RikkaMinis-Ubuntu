@@ -22,8 +22,8 @@ import org.junit.Test
 class SubagentRoutingEndToEndTest {
 
     private val skills = listOf(
-        SubagentRosterHint.Entry("general-agent", "general research and audits"),
-        SubagentRosterHint.Entry("read-only-researcher", "reads sources without writing"),
+        SubagentRosterHint.Entry("fixture-agent", "general research and audits"),
+        SubagentRosterHint.Entry("fixture-reader", "reads sources without writing"),
     )
 
     private val configured = listOf(
@@ -33,7 +33,7 @@ class SubagentRoutingEndToEndTest {
             instructions = "Audit the diff for injection, SSRF and secret leakage.",
         ),
         SubagentDelegation.ConfiguredAgent(
-            name = "general-agent",
+            name = "fixture-agent",
             description = "use for deep multi-file audits",
             instructions = "",
         ),
@@ -47,13 +47,13 @@ class SubagentRoutingEndToEndTest {
                 SubagentRosterHint.Entry(c.name, c.description)
             }),
         )
-        assertTrue("the skill is listed", roster.contains("general-agent"))
+        assertTrue("the skill is listed", roster.contains("fixture-agent"))
         assertTrue("the configured speciality is listed", roster.contains("security-reviewer"))
         // On a name clash the skill wins as the runtime, but the CONFIGURED
         // description is the routing text — the user wrote it to say WHEN.
         assertTrue(
             "the configured routing text wins the name clash",
-            roster.contains("general-agent: use for deep multi-file audits"),
+            roster.contains("fixture-agent: use for deep multi-file audits"),
         )
     }
 
@@ -64,10 +64,10 @@ class SubagentRoutingEndToEndTest {
             requested = "security-reviewer",
             skillRoster = skills,
             configured = configured,
-            skillExists = { it == "general-agent" || it == "read-only-researcher" },
+            skillExists = { it == "fixture-agent" || it == "fixture-reader" },
         )
         assertNotNull("the configured speciality must resolve", d)
-        assertEquals("general-agent", d!!.skillName)
+        assertEquals("general", d!!.skillName)
         assertTrue(
             "the mission reaches the spawn",
             d.extraInstructions.contains("injection") &&
@@ -79,13 +79,13 @@ class SubagentRoutingEndToEndTest {
     @Test
     fun `a skill resolves to itself`() {
         val d = SubagentDelegation.resolve(
-            requested = "read-only-researcher",
+            requested = "fixture-reader",
             skillRoster = skills,
             configured = configured,
-            skillExists = { it == "general-agent" || it == "read-only-researcher" },
+            skillExists = { it == "fixture-agent" || it == "fixture-reader" },
         )
         assertNotNull(d)
-        assertEquals("read-only-researcher", d!!.skillName)
+        assertEquals("fixture-reader", d!!.skillName)
         assertTrue("no mission for a plain skill spawn", d.extraInstructions.isBlank())
     }
 
@@ -96,7 +96,7 @@ class SubagentRoutingEndToEndTest {
             requested = "nope",
             skillRoster = skills,
             configured = configured,
-            skillExists = { it == "general-agent" || it == "read-only-researcher" },
+            skillExists = { it == "fixture-agent" || it == "fixture-reader" },
         )
         assertNull(d)
     }
@@ -114,7 +114,7 @@ class SubagentRoutingEndToEndTest {
             SubagentRosterHint.Entry(c.name, c.description)
         })
         val msg = SubagentRosterHint.unknownAgentMessage("nope", merged)
-        assertTrue("names the skill", msg.contains("general-agent"))
+        assertTrue("names the skill", msg.contains("fixture-agent"))
         assertTrue("names the configured speciality", msg.contains("security-reviewer"))
     }
 }

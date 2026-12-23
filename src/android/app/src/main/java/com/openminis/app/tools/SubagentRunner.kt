@@ -521,7 +521,7 @@ class SubagentRunner(
         //  - same name as a sub-agent skill → that skill, with the
         //    configured DESCRIPTION as the routing text (the user wrote it
         //    to say WHEN to delegate there);
-        //  - otherwise → the DEFAULT sub-agent skill (general-agent), with
+        //  - otherwise → the DEFAULT built-in runtime (general), with
         //    the configured INSTRUCTIONS appended as the mission.
         //
         // Before this, `SubAgentRoster.resolve` had ZERO call sites and
@@ -3147,8 +3147,8 @@ class SubagentRunner(
                 }
 
                 // [T-subagent-context-budget] The sub-agent's `history` only
-                // ever grew before this — `general-agent` ships max_turns: 75
-                // and a research run's tool outputs are routinely tens of KB,
+                // ever grew before this — the built-in general profile allows a long
+                // run, and a research run's tool outputs are routinely tens of KB,
                 // so long runs died on a provider context error instead of
                 // finishing. Trim at the turn boundary (after this turn's
                 // tool_results are in, before the next request) with the same
@@ -3622,7 +3622,7 @@ class SubagentRunner(
      * allowlist is enforced HERE too, not only in the schema filter. The
      * schema filter governs what the model is TOLD it may call; this
      * governs what actually HAPPENS. Measured on the real runtime
-     * (2026-10-22): a `read-only-researcher` run (allowlist = file_read /
+     * (2026-10-22): a read-only research run (allowlist = file_read /
      * read_image / browser_use) still wrote files with `file_write` and
      * created files with `shell_execute` — both landed on disk. The schema
      * looked safe; the runtime was not.

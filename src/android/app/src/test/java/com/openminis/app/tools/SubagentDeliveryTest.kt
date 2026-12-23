@@ -16,12 +16,12 @@ import org.junit.Test
 class SubagentDeliveryTest {
 
     private fun job(detached: Boolean = true) = SubagentOrchestration.SubagentJob(
-        runId = "r1", skillId = "general-agent", skillName = "general-agent", detached = detached,
+        runId = "r1", skillId = "fixture-agent", skillName = "fixture-agent", detached = detached,
     )
 
     private fun outcome(report: String = "found 3 regressions") =
         SubagentOrchestration.JobOutcome(
-            runId = "r1", success = true, report = report, skillName = "general-agent",
+            runId = "r1", success = true, report = report, skillName = "fixture-agent",
         )
 
     private fun run(
@@ -31,7 +31,7 @@ class SubagentDeliveryTest {
         modelLabel: String = "",
         turn: Int = 4,
     ) = SubagentRunRegistry.Run(
-        id = "r1", blockId = "b1", skillId = "general-agent", skillName = "general-agent",
+        id = "r1", blockId = "b1", skillId = "fixture-agent", skillName = "fixture-agent",
         query = "do it", title = "Do it", status = status, turn = turn, maxTurns = 12,
         tokensIn = tokensIn, tokensOut = tokensOut, modelLabel = modelLabel,
     )
@@ -103,7 +103,7 @@ class SubagentDeliveryTest {
         )
         assertTrue(
             "the event line must still be there: $text",
-            text.contains("[Sub-agent 'general-agent' finished in the background"),
+            text.contains("[Sub-agent 'fixture-agent' finished in the background"),
         )
         assertTrue(text.contains("run_id: r1"))
         assertTrue(text.contains("found 3 regressions"))
@@ -131,7 +131,7 @@ class SubagentDeliveryTest {
     fun `timed out status renders as timed out with its error`() {
         val o = SubagentOrchestration.JobOutcome(
             runId = "r1", success = false, report = "partial notes",
-            skillName = "general-agent", error = "exceeded the 600-second run budget",
+            skillName = "fixture-agent", error = "exceeded the 600-second run budget",
         )
         val text = buildWakePrompt(o, run(status = SubagentRunRegistry.RunStatus.TIMED_OUT))
         assertTrue(text.contains("status TIMED_OUT"))
@@ -144,7 +144,7 @@ class SubagentDeliveryTest {
         val huge = "x".repeat(9000)
         val o = SubagentOrchestration.JobOutcome(
             runId = "r1", success = true, report = huge,
-            skillName = "general-agent", journalPath = "/var/minis/workspace/.subagent/r1.md",
+            skillName = "fixture-agent", journalPath = "/var/minis/workspace/.subagent/r1.md",
         )
         val text = buildWakePrompt(o, run())
         assertTrue("report body must be capped", text.length < huge.length)
@@ -169,7 +169,7 @@ class SubagentDeliveryTest {
     @Test
     fun `empty report still renders a usable event line`() {
         val o = SubagentOrchestration.JobOutcome(
-            runId = "r1", success = true, report = "", skillName = "general-agent",
+            runId = "r1", success = true, report = "", skillName = "fixture-agent",
         )
         val text = buildWakePrompt(o, run())
         // [feat/subagent-wake-data-boundary] The frame opens the message;

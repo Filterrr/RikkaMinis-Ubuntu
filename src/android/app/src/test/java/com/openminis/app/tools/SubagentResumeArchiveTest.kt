@@ -26,8 +26,8 @@ class SubagentResumeArchiveTest {
         artifacts: List<String> = listOf("/var/minis/workspace/subagents/run-3/notes.md"),
     ) = SubagentResumeArchive.Snapshot(
         runId = runId,
-        skillId = "general-agent",
-        skillName = "general-agent",
+        skillId = "fixture-agent",
+        skillName = "fixture-agent",
         status = status,
         error = "exceeded the 600-second run budget after 40 turn(s)",
         turns = 40,
@@ -102,7 +102,7 @@ class SubagentResumeArchiveTest {
         assertNull(SubagentResumeArchive.parse("{}"))
         assertNull(
             "a missing run id cannot identify a continuation",
-            SubagentResumeArchive.parse("""{"v":1,"skillId":"general-agent"}"""),
+            SubagentResumeArchive.parse("""{"v":1,"skillId":"fixture-agent"}"""),
         )
     }
 
@@ -130,9 +130,9 @@ class SubagentResumeArchiveTest {
     @Test
     fun `a blank skill name falls back to the id so the hand-off always names something`() {
         val parsed = SubagentResumeArchive.parse(
-            """{"v":1,"runId":"r1","skillId":"general-agent","skillName":"","status":"TIMED_OUT"}""",
+            """{"v":1,"runId":"r1","skillId":"fixture-agent","skillName":"","status":"TIMED_OUT"}""",
         )!!
-        assertEquals("general-agent", parsed.skillName)
+        assertEquals("fixture-agent", parsed.skillName)
     }
 
     @Test

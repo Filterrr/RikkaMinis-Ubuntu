@@ -104,9 +104,9 @@ class SubagentChildSessionTest {
 
     @Test
     fun `the task message names the skill so it is not mistaken for a user message`() {
-        val array = JSONArray(SubagentChildTranscript.taskPartsJson("survey the repo", "general-agent"))
+        val array = JSONArray(SubagentChildTranscript.taskPartsJson("survey the repo", "fixture-agent"))
         val text = array.getJSONObject(0).getString("value")
-        assertTrue(text.startsWith("[general-agent]"))
+        assertTrue(text.startsWith("[fixture-agent]"))
         assertTrue(text.contains("survey the repo"))
     }
 
@@ -146,8 +146,8 @@ class SubagentChildSessionTest {
 
     @Test
     fun `the title is prefixed and bounded`() {
-        assertEquals("Agent · Survey the repo", SubagentChildTranscript.title("Survey the repo", "general-agent"))
-        assertEquals("Agent · general-agent", SubagentChildTranscript.title("  ", "general-agent"))
+        assertEquals("Agent · Survey the repo", SubagentChildTranscript.title("Survey the repo", "fixture-agent"))
+        assertEquals("Agent · fixture-agent", SubagentChildTranscript.title("  ", "fixture-agent"))
         val long = SubagentChildTranscript.title("y".repeat(500), "s")
         assertTrue(long.length <= SubagentChildTranscript.MAX_TITLE_CHARS)
         assertTrue(long.endsWith("…"))

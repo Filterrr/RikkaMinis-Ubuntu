@@ -196,7 +196,7 @@ object SubagentStackSummary {
      * The selected configured role wins over its implementation runtime:
      * a role named "代码侦查" running on General is still "代码侦查".
      * Other profiles and skills retain their own names. Only the default
-     * General profile uses the localized general-agent label.
+     * General profile uses the localized built-in general label.
      * The model's tool_title is a task description, never an agent identity.
      */
     data class Identity(

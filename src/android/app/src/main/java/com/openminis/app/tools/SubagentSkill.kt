@@ -194,8 +194,8 @@ object SubagentSkill {
      * headroom for a healthy relay; the max exists so a detached run cannot
      * outlive its usefulness overnight.
      *
-     * [feat/subagent-max-turns-75] The shipped sub-agent skills now declare
-     * `max_turns: 75`, so 900s no longer covers the TURN budget: at the
+     * [feat/subagent-max-turns-75] The built-in general profile defaults to
+     * 75 turns, so 900s no longer covers the TURN budget: at the
      * ~15s/turn this calibration assumed, a 75-turn run needs ~1125s and was
      * being killed by the CLOCK at ~turn 60 — the turn budget would have been
      * decoration. The default moves to 1800s (30 min), which covers the full
@@ -219,8 +219,8 @@ object SubagentSkill {
     const val MAX_TIMEOUT_SECONDS = 3600
 
     /**
-     * [feat/subagent-max-turns-75] The fallback turn budget the shipped
-     * sub-agent skills declare. This is the NUMBER the legacy wall-clock
+     * [feat/subagent-max-turns-75] The fallback turn budget the built-in
+     * general profile uses. This is the NUMBER the legacy wall-clock
      * path has to be able to deliver — see [wallClockSecondsForTurnBudget].
      *
      * [feat/subagent-parent-minutes-budget] It is no longer the run's
@@ -796,7 +796,7 @@ object SubagentSkill {
         configuredRoles: String = "",
         /**
          * [feat/subagent-budget-hardening] One line of EVIDENCE for the
-         * budget question ("recent general-agent runs: median 6 min, n=7"),
+         * budget question ("recent general runs: median 6 min, n=7"),
          * built from this chat's finished runs by
          * SubagentBudgetCalibration. Empty when there is not enough history.
          */
@@ -976,7 +976,7 @@ object SubagentSkill {
                     "The run must be finished (TIMED_OUT / FAILED / CANCELLED — a live run " +
                     "is refused: join it instead). It may use a DIFFERENT skill_name — " +
                     "the hand-off names the skill that ran before and its tool set, so " +
-                    "switching (e.g. read-only research → general-agent to write the " +
+                    "switching (e.g. read-only research → general to write the " +
                     "result) is allowed; " +
                     "The continuation is handed the previous partial report, the artifacts " +
                     "it already wrote and their directory, so it should verify those files " +
@@ -1295,7 +1295,7 @@ object SubagentSkill {
      * [T-subagent-dir-isolation] [runId] gives the run its OWN artifacts
      * directory under [SubagentSkill.ARTIFACTS_DIR]. Concurrent sub-agents
      * used to share `/var/minis/workspace/` as the stated deliverable root,
-     * and the general-agent skill actively pushed them there ("create a task
+     * and the old general skill actively pushed them there ("create a task
      * subdirectory when several files are involved") — so a fan-out of N
      * research runs had N models independently choosing filenames like
      * `report.md` / `notes.md` in the same directory: last writer wins,
@@ -1311,7 +1311,7 @@ object SubagentSkill {
      * @param runId the run's id, or blank outside a run.
      * @param maxTurns the run's TURN budget — how many model turns the run
      *   gets before the runtime stops it. The skill body tells the model to
-     *   "stay within your turn budget" (general-agent SKILL.md), but the
+     *   "stay within your turn budget" (the retired general skill), but the
      *   budget itself lives in the frontmatter, which
      *   [buildSystemPrompt] STRIPS before the body reaches the model. The
      *   model was therefore told to respect a limit it was never told.

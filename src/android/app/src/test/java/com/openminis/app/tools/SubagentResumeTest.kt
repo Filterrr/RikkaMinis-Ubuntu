@@ -27,7 +27,7 @@ class SubagentResumeTest {
 
     private fun context(
         runId: String = "run-7",
-        skill: String = "general-agent",
+        skill: String = "fixture-agent",
         status: String = "TIMED_OUT",
         reason: String = "exceeded the 600-second run budget after 40 turn(s)",
         turns: Int = 40,
@@ -51,7 +51,7 @@ class SubagentResumeTest {
     fun `the hand-off names the run, the status and why it stopped`() {
         val text = context()
         assertTrue(text.contains("run-7"))
-        assertTrue(text.contains("general-agent"))
+        assertTrue(text.contains("fixture-agent"))
         assertTrue(text.contains("TIMED_OUT"))
         assertTrue(text.contains("40/40 turn(s)"))
         assertTrue(text.contains("600-second run budget"))

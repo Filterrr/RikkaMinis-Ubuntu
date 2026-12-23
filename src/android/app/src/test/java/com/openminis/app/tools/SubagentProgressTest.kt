@@ -32,7 +32,7 @@ class SubagentProgressTest {
         id = "subagent-7-abcdef",
         blockId = "b",
         skillId = "s",
-        skillName = "general-agent",
+        skillName = "fixture-agent",
         query = "q",
         title = "Survey the repo",
         status = status,

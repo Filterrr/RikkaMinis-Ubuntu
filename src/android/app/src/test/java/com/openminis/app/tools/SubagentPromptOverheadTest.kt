@@ -106,19 +106,13 @@ class SubagentPromptOverheadTest {
     }
 
     @Test
-    fun `skills that do not declare allowed_tools get the full tool set`() {
-        // This is the finding this measurement was commissioned to check:
-        // 6 of the 7 shipped skills declare NO allowlist, so they all
-        // receive browser_use - which is ~76% of the schema - whether or
-        // not they ever browse. The schema is filtered by the allowlist
-        // only; without one, nothing is filtered.
-        //
-        // The test states the FACT, not a target: if a skill later gains
-        // an allowlist, this test starts failing and someone has to look
-        // at whether the number still means what it meant.
+    fun `shipped non-subagent skills do not carry a tool allowlist`() {
+        // The retired sub-agent skills used to be the only allowlisted assets.
+        // What remains are ordinary skills: none should narrow the schema via
+        // allowed_tools, so the count is zero until a skill deliberately opts in.
         val skillDirs = listOf(
-            "general-agent", "github-ops", "ubuntu-companion", "skill-creator",
-            "semantic-memory", "cloudflare-fullright-ops", "read-only-researcher",
+            "github-ops", "ubuntu-companion", "skill-creator",
+            "semantic-memory", "cloudflare-fullright-ops",
         )
         var withAllowlist = 0
         for (dir in skillDirs) {
@@ -126,8 +120,8 @@ class SubagentPromptOverheadTest {
             if (md.contains("allowed_tools:")) withAllowlist++
         }
         assertTrue(
-            "the shipped skill set was measured with exactly one allowlist; found $withAllowlist",
-            withAllowlist == 1,
+            "the shipped skill set was measured with zero allowlists; found $withAllowlist",
+            withAllowlist == 0,
         )
     }
 }

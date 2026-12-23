@@ -21,7 +21,7 @@ package com.openminis.app.tools
  * schema, or from a cached tool list) got them EXECUTED.
  *
  * Measured on the real runtime (2026-10-22, subagent-4): a
- * `read-only-researcher` run wrote `/var/minis/workspace/subagent_test/repro_write.txt`
+ * read-only research run wrote `/var/minis/workspace/subagent_test/repro_write.txt`
  * with `file_write` and created `repro_shell.txt` with `shell_execute`. Both
  * files landed on disk and the parent agent's independent md5 check matched.
  * The only calls that were refused were names the runtime did not know at

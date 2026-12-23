@@ -25,7 +25,7 @@ class SubagentStopScopeTest {
         id = id,
         blockId = "b-$id",
         skillId = "s",
-        skillName = "general-agent",
+        skillName = "fixture-agent",
         query = "q",
         title = "t",
         status = status,

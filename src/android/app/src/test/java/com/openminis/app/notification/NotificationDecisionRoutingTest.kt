@@ -105,8 +105,8 @@ class NotificationDecisionRoutingTest {
         SpawnApprovalRegistry.register("sessionA", qa)
         SpawnApprovalRegistry.register("sessionB", qb)
 
-        val askA = qa.submit("general-agent", "general-agent", "task A", "m", false)
-        val askB = qb.submit("general-agent", "general-agent", "task B", "m", false)
+        val askA = qa.submit("fixture-agent", "fixture-agent", "task A", "m", false)
+        val askB = qb.submit("fixture-agent", "fixture-agent", "task B", "m", false)
 
         assertEquals("sessionA", SpawnApprovalRegistry.sessionForAsk(askA.request.id))
         assertEquals("sessionB", SpawnApprovalRegistry.sessionForAsk(askB.request.id))
@@ -148,7 +148,7 @@ class NotificationDecisionRoutingTest {
         SpawnApprovalRegistry.register("s", newQueue)
         SpawnApprovalRegistry.unregister("s", oldQueue)
 
-        val ask = newQueue.submit("general-agent", "general-agent", "t", "m", false)
+        val ask = newQueue.submit("fixture-agent", "fixture-agent", "t", "m", false)
         assertEquals("s", SpawnApprovalRegistry.sessionForAsk(ask.request.id))
     }
 }

@@ -25,7 +25,7 @@ class SubagentJournalIndexTest {
     ) = SubagentRunRegistry.Run(
         id = "run-1",
         sessionId = "s1",
-        skillId = "general-agent",
+        skillId = "fixture-agent",
         skillName = "General Sub Agent",
         title = "",
         query = "investigate the thing",

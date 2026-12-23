@@ -72,7 +72,7 @@ class SubagentAllowedToolsTypoTest {
     }
 
     /**
-     * The installed `read-only-researcher` skill lists exactly these
+     * The installed read-only research skill lists exactly these
      * three. It must never be reported as broken.
      */
     @Test

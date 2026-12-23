@@ -45,7 +45,7 @@ class SubagentArtifactDeliveryTest {
         runId = "run-1",
         success = true,
         report = report,
-        skillName = "general-agent",
+        skillName = "fixture-agent",
         journalPath = journalPath,
         artifacts = artifacts,
     )
@@ -57,8 +57,8 @@ class SubagentArtifactDeliveryTest {
         val registry = SubagentRunRegistry()
         val run = registry.register(
             blockId = "b1",
-            skillId = "general-agent",
-            skillName = "general-agent",
+            skillId = "fixture-agent",
+            skillName = "fixture-agent",
             query = "do the thing",
             title = "do the thing",
             maxTurns = 10,
@@ -78,8 +78,8 @@ class SubagentArtifactDeliveryTest {
         val registry = SubagentRunRegistry()
         val run = registry.register(
             blockId = "b1",
-            skillId = "general-agent",
-            skillName = "general-agent",
+            skillId = "fixture-agent",
+            skillName = "fixture-agent",
             query = "do the thing",
             title = "do the thing",
             maxTurns = 10,
@@ -96,8 +96,8 @@ class SubagentArtifactDeliveryTest {
         val registry = SubagentRunRegistry()
         val run = registry.register(
             blockId = "b1",
-            skillId = "general-agent",
-            skillName = "general-agent",
+            skillId = "fixture-agent",
+            skillName = "fixture-agent",
             query = "do the thing",
             title = "do the thing",
             maxTurns = 10,
@@ -117,8 +117,8 @@ class SubagentArtifactDeliveryTest {
         val registry = SubagentRunRegistry()
         val run = registry.register(
             blockId = "b1",
-            skillId = "general-agent",
-            skillName = "general-agent",
+            skillId = "fixture-agent",
+            skillName = "fixture-agent",
             query = "do the thing",
             title = "do the thing",
             maxTurns = 10,
@@ -141,7 +141,7 @@ class SubagentArtifactDeliveryTest {
         val text = SubagentResultEnvelope.render(
             facts = SubagentResultEnvelope.Facts(
                 runId = "run-1",
-                skillName = "general-agent",
+                skillName = "fixture-agent",
                 outcome = SubagentRunAssessment.Outcome.COMPLETED,
                 reportSource = SubagentRunAssessment.ReportSource.MODEL,
                 executedToolCalls = 1,
@@ -159,7 +159,7 @@ class SubagentArtifactDeliveryTest {
         val text = SubagentResultEnvelope.render(
             facts = SubagentResultEnvelope.Facts(
                 runId = "run-1",
-                skillName = "general-agent",
+                skillName = "fixture-agent",
                 outcome = SubagentRunAssessment.Outcome.COMPLETED,
                 reportSource = SubagentRunAssessment.ReportSource.MODEL,
                 executedToolCalls = 1,
@@ -220,8 +220,8 @@ class SubagentArtifactDeliveryTest {
             report = "partial work",
             turns = 3,
             maxTurns = 10,
-            skillId = "general-agent",
-            skillName = "general-agent",
+            skillId = "fixture-agent",
+            skillName = "fixture-agent",
             outcome = SubagentRunAssessment.Outcome.FAILED,
             executedToolCalls = 2,
             artifacts = listOf("/var/minis/workspace/subagents/run-1/notes.md"),
@@ -242,8 +242,8 @@ class SubagentArtifactDeliveryTest {
             report = "wrote one file",
             turns = 1,
             maxTurns = 10,
-            skillId = "general-agent",
-            skillName = "general-agent",
+            skillId = "fixture-agent",
+            skillName = "fixture-agent",
             outcome = SubagentRunAssessment.Outcome.STOPPED_EARLY,
             executedToolCalls = 1,
             artifacts = listOf("/var/minis/workspace/subagents/run-1/a.md"),

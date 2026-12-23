@@ -151,18 +151,12 @@ class SubagentReportHygieneTest {
     // ─── 4. prompt contract guard ──────────────────────────────────────────
 
     @Test
-    fun `skill contract forbids xml reports`() {
-        // The model merged the plan's XML convention with the plain-text
-        // report contract. Both sub-agent skills must now say so explicitly.
-        for (path in listOf(
-            "assets/skills/general-agent/SKILL.md",
-            "assets/skills/read-only-researcher/SKILL.md",
-        )) {
-            val text = java.io.File("src/main/$path")
-            if (!text.isFile) continue
-            val body = text.readText()
-            assertTrue("$path must forbid XML report form", body.contains("PLAIN TEXT, not XML"))
-            assertTrue("$path must show the tag example", body.contains("status: done"))
-        }
+    fun `general profile contract forbids xml reports`() {
+        // The general contract now lives in the built-in profile, not in a
+        // shipped SKILL.md asset. Pin the same wording the parser expects.
+        val prompt = AgentProfiles.GENERAL.systemPrompt
+        assertTrue("general profile must forbid XML report form", prompt.contains("PLAIN TEXT, not XML"))
+        assertTrue("general profile must show the status example", prompt.contains("status: done"))
+        assertTrue("general profile must require summary", prompt.contains("`summary`:"))
     }
 }

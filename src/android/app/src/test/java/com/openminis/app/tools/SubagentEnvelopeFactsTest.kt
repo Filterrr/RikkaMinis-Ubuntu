@@ -17,7 +17,7 @@ import org.junit.Test
  *
  *     turns: 20/75
  *     cost: model: glm-5.2, tokens: in=1200 out=340
- *     === run subagent-3 (general-agent) CANCELLED ===
+ *     === run subagent-3 (fixture-agent) CANCELLED ===
  *
  * The inline path had all of it. The join and wait_any paths passed
  * `snapshot = null`, so `turns` rendered 0 and the cost line rendered "not
@@ -39,7 +39,7 @@ class SubagentEnvelopeFactsTest {
         runId = runId,
         success = true,
         report = report,
-        skillName = "general-agent",
+        skillName = "fixture-agent",
         journalPath = "/var/minis/workspace/.subagent/$runId.md",
         cancelled = cancelled,
         outcome = if (cancelled) {
@@ -94,7 +94,7 @@ class SubagentEnvelopeFactsTest {
     @Test
     fun `the registry snapshot is the fallback for the turn count`() {
         val registry = SubagentRunRegistry()
-        val run = registry.register("b1", "general-agent", "general-agent", "q", "t", 40)
+        val run = registry.register("b1", "fixture-agent", "fixture-agent", "q", "t", 40)
         registry.turnStarted(run.id, 7)
 
         val facts = envelopeFacts(
@@ -160,7 +160,7 @@ class SubagentEnvelopeFactsTest {
             facts, SubagentResultEnvelope.Framing.WAIT_ANY, bodyMaxChars = JOIN_REPORT_MAX_CHARS,
         )
 
-        assertTrue("the join must say CANCELLED: $join", join.startsWith("=== run subagent-3 (general-agent) CANCELLED ==="))
+        assertTrue("the join must say CANCELLED: $join", join.startsWith("=== run subagent-3 (fixture-agent) CANCELLED ==="))
         assertTrue("the race must say CANCELLED: $waitAny", waitAny.contains("CANCELLED"))
         assertTrue(
             "a user cancel must be announced as a cancel, not a crash: $join",
@@ -209,7 +209,7 @@ class SubagentEnvelopeFactsTest {
         )
         terminalStatuses.forEach { status ->
             val registry = SubagentRunRegistry()
-            val run = registry.register("b1", "general-agent", "general-agent", "q", "t", 75)
+            val run = registry.register("b1", "fixture-agent", "fixture-agent", "q", "t", 75)
 
             registry.finishIfActive(
                 run.id, status,
@@ -283,7 +283,7 @@ class SubagentEnvelopeFactsTest {
     /**
      * [fix/subagent-envelope-facts] The inline envelope used to print the
      * SKILL id where the run id belongs, so a parent that read "run
-     * general-agent" could not name the run it was about to join or cancel —
+     * a sub-agent could not name the run it was about to join or cancel —
      * and two runs of the same skill were indistinguishable.
      */
     @Test
@@ -293,8 +293,8 @@ class SubagentEnvelopeFactsTest {
             report = "summary: done\nstatus: done",
             turns = 3,
             maxTurns = 75,
-            skillId = "general-agent",
-            skillName = "general-agent",
+            skillId = "fixture-agent",
+            skillName = "fixture-agent",
             runId = "subagent-7",
             outcome = SubagentRunAssessment.Outcome.COMPLETED,
             reportSource = SubagentRunAssessment.ReportSource.MODEL,
@@ -304,7 +304,7 @@ class SubagentEnvelopeFactsTest {
         assertTrue("the run id must be usable: $text", text.contains("run subagent-7"))
         assertFalse(
             "the skill id must not be printed as the run id: $text",
-            text.contains("run general-agent"),
+            text.contains("run fixture-agent"),
         )
     }
 

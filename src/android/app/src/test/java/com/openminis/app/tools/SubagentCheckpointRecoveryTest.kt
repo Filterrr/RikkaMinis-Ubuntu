@@ -21,8 +21,8 @@ import org.junit.Test
 class SubagentCheckpointRecoveryTest {
 
     private fun ckpt(
-        skillId: String = "general-agent",
-        skillName: String = "general-agent",
+        skillId: String = "fixture-agent",
+        skillName: String = "fixture-agent",
         query: String = "summarize the release notes",
         turn: Int = 7,
         preview: String = "found three breaking changes",
@@ -41,7 +41,7 @@ class SubagentCheckpointRecoveryTest {
         val note = SubagentCheckpointFormat.resumeNote(ckpt())
 
         assertNotNull(note)
-        assertTrue(note!!.contains("general-agent"))
+        assertTrue(note!!.contains("fixture-agent"))
         assertTrue(note.contains("summarize the release notes"))
         assertTrue(note.contains("t7"))
         assertTrue("must say the run died mid-flight", note.contains("interrupted"))
@@ -77,7 +77,7 @@ class SubagentCheckpointRecoveryTest {
         assertTrue("must state the runs never reported", prompt.contains("never reported"))
         assertTrue("must not masquerade as a live result", prompt.contains("RECOVERED fragments"))
         assertTrue("must offer a decision", prompt.contains("resume") && prompt.contains("discard"))
-        assertTrue("the run's own state must be included", prompt.contains("general-agent"))
+        assertTrue("the run's own state must be included", prompt.contains("fixture-agent"))
     }
 
     @Test

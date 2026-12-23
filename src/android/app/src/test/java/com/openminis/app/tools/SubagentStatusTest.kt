@@ -34,7 +34,7 @@ class SubagentStatusTest {
         startedAtMs: Long = 1_000L,
         endedAtMs: Long = 0L,
         title: String = "t",
-        skillName: String = "general-agent",
+        skillName: String = "fixture-agent",
         turn: Int = 0,
         maxTurns: Int = 0,
         resultText: String = "",

@@ -164,6 +164,7 @@ class SkillRepository(private val context: Context) {
 
     init {
         loadAll()
+        retireBundledSubagentSkills()
         installBundledSkills()
     }
 
@@ -285,6 +286,7 @@ class SkillRepository(private val context: Context) {
     fun delete(id: String) {
         db.execSQL("DELETE FROM skills WHERE id=?", arrayOf(id))
         db.execSQL("DELETE FROM session_skill_overrides WHERE skill_id=?", arrayOf(id))
+        db.execSQL("DELETE FROM skill_permissions WHERE skill_id=?", arrayOf(id))
         val dir = File(skillsDir, id)
         dir.deleteRecursively()
         _skills.value = _skills.value.filter { it.id != id }
@@ -469,7 +471,7 @@ class SkillRepository(private val context: Context) {
                 // the parent can tell a DELEGATE from an ordinary
                 // instruction set. Without the marker the two were
                 // indistinguishable in this list: the parent could read
-                // "general-agent" next to "github-ops" and had no way to
+                // a sub-agent skill next to "github-ops" and had no way to
                 // know which one it could hand work to.
                 if (isSubagentSkill(skill)) {
                     append("    <subagent>true</subagent>\n")
@@ -1399,6 +1401,25 @@ class SkillRepository(private val context: Context) {
 
 
     // -- Bundled Skills --
+
+    /**
+     * Retire untouched copies of the two sub-agent skills that no longer
+     * ship as assets. Runs once at startup after loadAll; only exact
+     * historical bundle content is removed, so a user-edited or
+     * re-imported skill survives.
+     */
+    private fun retireBundledSubagentSkills() {
+        for ((id, _) in SkillRetirement.RETIRED_BUNDLED_SKILL_FINGERPRINTS) {
+            val skill = _skills.value.find { it.id == id } ?: continue
+            if (skill.importSource != ImportSource.BUNDLED) continue
+            val file = File(skillsDir, "$id/SKILL.md")
+            val content = runCatching { if (file.isFile) file.readText() else null }.getOrNull() ?: continue
+            if (!SkillRetirement.isRetiredBundledSkillCopy(id, content)) continue
+            runCatching { delete(id) }
+                .onSuccess { Log.i(TAG, "Retired bundled skill: $id") }
+                .onFailure { Log.w(TAG, "Retire bundled skill failed: $id: ${it.message}") }
+        }
+    }
 
     /**
      * Install all skills bundled in the APK's `assets/skills/` directory.

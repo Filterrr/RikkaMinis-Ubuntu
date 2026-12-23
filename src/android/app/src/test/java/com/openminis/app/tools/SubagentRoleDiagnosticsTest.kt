@@ -61,7 +61,7 @@ class SubagentRoleDiagnosticsTest {
      * [fix/role-diagnostics] Built-in profiles ARE runtimes
      * (`AgentProfiles.find(n) != null` in the runner's `skillExists`). The
      * preview used to call a role named `researcher` "no installed skill — runs
-     * on general-agent", which was both false and a different runtime than the
+     * on a retired skill name", which was both false and a different runtime than the
      * runner picked.
      */
     @Test

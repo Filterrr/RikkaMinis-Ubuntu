@@ -70,14 +70,14 @@ class SubagentNameFoldingTest {
     fun `a configured entry with an accent is reachable without it`() {
         val d = SubagentDelegation.resolve(
             requested = "resume-agent",
-            skillRoster = listOf(SubagentRosterHint.Entry("general-agent", "general")),
+            skillRoster = listOf(SubagentRosterHint.Entry("fixture-agent", "general")),
             configured = listOf(
                 SubagentDelegation.ConfiguredAgent(
                     name = "Résumé-agent",
                     description = "use for CVs",
                 ),
             ),
-            skillExists = { it == "general-agent" },
+            skillExists = { it == "fixture-agent" },
         )
         assertNotNull("the accent-folded name must resolve", d)
         assertTrue("it must resolve to the CONFIGURED entry", d!!.fromRoster)
@@ -110,7 +110,7 @@ class SubagentNameFoldingTest {
         // (file, the expression that matches a name)
         val routes = listOf(
             "ui/chat/ChatViewModel.kt" to "it.name == skillName",
-            "tools/SubagentDelegation.kt" to "normalize(it.name) == normalize(GENERAL_SKILL_NAME)",
+            "tools/SubagentDelegation.kt" to "normalize(it.name) == normalize(GENERAL_RUNTIME_NAME)",
             "tools/SubagentRosterHint.kt" to "SubagentDelegation.normalize(it.name) == key",
             "data/model/SubAgentDefinition.kt" to "SubagentNameKey.normalize(s)",
         )
@@ -164,22 +164,23 @@ class SubagentNameFoldingTest {
     fun `an empty name resolves to the built-in entry`() {
         val d = SubagentDelegation.resolve(
             requested = "",
-            skillRoster = listOf(SubagentRosterHint.Entry("general-agent", "general")),
+            skillRoster = listOf(SubagentRosterHint.Entry("fixture-agent", "general")),
             configured = listOf(
                 SubagentDelegation.ConfiguredAgent(
-                    name = "general-agent",
+                    name = "fixture-agent",
                     description = "the default",
                     instructions = "do the general work",
+                    isBuiltIn = true,
                 ),
                 SubagentDelegation.ConfiguredAgent(
                     name = "other",
                     description = "something else",
                 ),
             ),
-            skillExists = { it == "general-agent" },
+            skillExists = { it == "fixture-agent" },
         )
         assertNotNull(d)
-        assertEquals("general-agent", d!!.skillName)
+        assertEquals("general", d!!.skillName)
         assertTrue("the built-in's mission is carried", d.extraInstructions.contains("general work"))
     }
 
@@ -187,11 +188,11 @@ class SubagentNameFoldingTest {
     fun `an empty name with no configured roster falls back to the general runtime`() {
         val d = SubagentDelegation.resolve(
             requested = null,
-            skillRoster = listOf(SubagentRosterHint.Entry("general-agent", "general")),
+            skillRoster = listOf(SubagentRosterHint.Entry("fixture-agent", "general")),
             configured = emptyList(),
-            skillExists = { it == "general-agent" },
+            skillExists = { it == "fixture-agent" },
         )
         assertNotNull(d)
-        assertEquals("general-agent", d!!.skillName)
+        assertEquals("general", d!!.skillName)
     }
 }

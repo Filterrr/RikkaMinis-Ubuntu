@@ -21,7 +21,7 @@ class SubagentBudgetCalibrationTest {
 
     private fun run(
         id: String,
-        skill: String = "general-agent",
+        skill: String = "fixture-agent",
         model: String = "model-a",
         turns: Int = 10,
         durationMs: Long = 100_000L,
@@ -49,7 +49,7 @@ class SubagentBudgetCalibrationTest {
             run("c", durationMs = 200_000L),          // outlier, but median holds
             run("x", skill = "other", durationMs = 900_000L),
         )
-        val e = SubagentBudgetCalibration.estimate(runs, "general-agent", "model-a")!!
+        val e = SubagentBudgetCalibration.estimate(runs, "fixture-agent", "model-a")!!
         assertEquals(10, e.secondsPerTurn)
         assertEquals(1, e.medianMinutes) // 100 s → 1 min (integer division)
         assertEquals(3, e.samples)
@@ -64,7 +64,7 @@ class SubagentBudgetCalibrationTest {
             run("c", model = "old-model"),
             run("d", model = "model-a"),
         )
-        val e = SubagentBudgetCalibration.estimate(runs, "general-agent", "model-a")!!
+        val e = SubagentBudgetCalibration.estimate(runs, "fixture-agent", "model-a")!!
         assertTrue("no same-model sample had enough history", e.skillOnly)
         assertEquals(4, e.samples)
     }
@@ -74,7 +74,7 @@ class SubagentBudgetCalibrationTest {
         assertNull(
             SubagentBudgetCalibration.estimate(
                 listOf(run("a"), run("b")),
-                "general-agent",
+                "fixture-agent",
                 "model-a",
             ),
         )
@@ -85,7 +85,7 @@ class SubagentBudgetCalibrationTest {
                     run("a", turns = 0), run("b", turns = 0), run("c", turns = 0),
                     run("d", durationMs = 0L), run("e", durationMs = 0L),
                 ),
-                "general-agent",
+                "fixture-agent",
                 "model-a",
             ),
         )
@@ -97,7 +97,7 @@ class SubagentBudgetCalibrationTest {
                     run("b", status = RunStatus.RUNNING),
                     run("c", status = RunStatus.RUNNING),
                 ),
-                "general-agent",
+                "fixture-agent",
                 "model-a",
             ),
         )
@@ -109,13 +109,13 @@ class SubagentBudgetCalibrationTest {
         val slow = (1..3).map { run("s$it", turns = 2, durationMs = 600_000L) }
         assertEquals(
             SubagentSkill.MAX_SECONDS_PER_TURN,
-            SubagentBudgetCalibration.estimate(slow, "general-agent", "model-a")!!.secondsPerTurn,
+            SubagentBudgetCalibration.estimate(slow, "fixture-agent", "model-a")!!.secondsPerTurn,
         )
         // 6 seconds over 10 turns = 0.6 s/turn — impossible for a model call.
         val fast = (1..3).map { run("f$it", turns = 10, durationMs = 6_000L) }
         assertEquals(
             SubagentSkill.MIN_SECONDS_PER_TURN,
-            SubagentBudgetCalibration.estimate(fast, "general-agent", "model-a")!!.secondsPerTurn,
+            SubagentBudgetCalibration.estimate(fast, "fixture-agent", "model-a")!!.secondsPerTurn,
         )
     }
 
@@ -126,12 +126,12 @@ class SubagentBudgetCalibrationTest {
             SubagentBudgetCalibration.schemaHint(emptyList()).isEmpty(),
         )
         val runs = listOf(
-            run("a", skill = "general-agent", durationMs = 360_000L),
-            run("b", skill = "general-agent", durationMs = 360_000L),
-            run("c", skill = "general-agent", durationMs = 360_000L),
+            run("a", skill = "fixture-agent", durationMs = 360_000L),
+            run("b", skill = "fixture-agent", durationMs = 360_000L),
+            run("c", skill = "fixture-agent", durationMs = 360_000L),
         )
         val hint = SubagentBudgetCalibration.schemaHint(runs)
-        assertTrue(hint.contains("general-agent"))
+        assertTrue(hint.contains("fixture-agent"))
         assertTrue(hint.contains("median 6 min"))
         assertTrue(hint.contains("3 run(s)"))
     }
@@ -183,10 +183,10 @@ class SubagentBudgetCalibrationTest {
 
     @Test
     fun `a null estimate leaves the caller on the published default`() {
-        assertNull(SubagentBudgetCalibration.estimate(emptyList(), "general-agent", "m"))
+        assertNull(SubagentBudgetCalibration.estimate(emptyList(), "fixture-agent", "m"))
         assertNotNull(SubagentBudgetCalibration.estimate(
             (1..3).map { run("r$it") },
-            "general-agent",
+            "fixture-agent",
             "model-a",
         ))
     }

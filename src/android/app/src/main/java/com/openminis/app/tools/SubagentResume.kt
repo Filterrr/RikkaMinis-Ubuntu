@@ -55,7 +55,7 @@ internal object SubagentResume {
         /**
          * [feat/subagent-budget-hardening] The skill this continuation is
          * running under when it DIFFERS from [skillName]. Switching is
-         * allowed (read-only research → general-agent to land the result),
+         * allowed (read-only research → general to land the result),
          * but the model must not assume the old tool set still applies.
          */
         resumedWithSkill: String = "",
