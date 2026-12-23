@@ -1,52 +1,29 @@
 package com.openminis.app.tools
 
 import com.openminis.app.ProductionSources
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * [feat/subagent-max-turns-75] Guards for the shipped sub-agent turn budget.
+ * [feat/subagent-max-turns-75] Guards for the built-in general turn budget.
  *
- * Three separate things have to be true for "max_turns: 75" to mean
- * anything at runtime, and each one has its own way of silently failing:
+ * Three things have to be true for "75 turns" to mean anything at runtime:
  *
- *  1. the SHIPPED asset declares it — a number in a file nothing reads is
- *     a wish;
- *  2. the RUNTIME parses it — the parser clamps to [1, 100] and falls back
- *     to 12, so a frontmatter the parser mis-reads turns 75 into something
- *     else with no error;
+ *  1. the PROFILE declares it — a number nothing reads is a wish;
+ *  2. the RUNTIME config carries it — the parser clamps to [1, 100] and
+ *     falls back to 12, so a profile the runtime mis-reads would silently
+ *     change the number;
  *  3. the CLOCK can deliver it — the run stops at whichever limit comes
- *     first, so a 75-turn skill under a 900s wall-clock budget is killed
- *     at ~turn 60 and the parent sees a TIMED_OUT verdict that reads like
- *     the model ran out of patience.
- *
- * The fourth guard is about DELIVERY: bundled skills are version-gated
- * (`SkillRepository.installBundledSkill` skips an installed skill whose
- * version is same-or-newer), so changing `max_turns` without bumping
- * `version` leaves every already-installed app on the OLD number forever —
- * the change is in the APK and never reaches the device.
+ *     first, so a 75-turn run under a 900s wall-clock budget is killed at
+ *     ~turn 60 and the parent sees a TIMED_OUT verdict that reads like the
+ *     model ran out of patience.
  */
 class SubagentTurnBudgetWiringTest {
 
     /** The built-in profile that now carries the retired general turn budget. */
     private val generalProfile = AgentProfiles.GENERAL
-
-    /** Semantic-ish compare: 1.10.0 > 1.9.0 (a lexical compare gets this wrong). */
-    private fun compareVersions(a: String, b: String): Int {
-        fun parts(raw: String) = raw.trim().removePrefix("v").split('.')
-            .map { it.trim().toIntOrNull() ?: 0 }
-        val ap = parts(a)
-        val bp = parts(b)
-        for (i in 0 until maxOf(ap.size, bp.size)) {
-            val av = ap.getOrElse(i) { 0 }
-            val bv = bp.getOrElse(i) { 0 }
-            if (av != bv) return av.compareTo(bv)
-        }
-        return 0
-    }
 
     // ── 1. the profile declares it ────────────────────────────────────────
 
@@ -66,10 +43,10 @@ class SubagentTurnBudgetWiringTest {
 
     @Test
     fun `the runtime turn budget agrees with the shipped constant`() {
-        // One number, one source. If the constant and the assets disagree,
+        // One number, one source. If the constant and the profile disagree,
         // the constant is a lie the clock is calibrated against.
         assertEquals(
-            "SHIPPED_SUBAGENT_MAX_TURNS must match what the skills declare",
+            "SHIPPED_SUBAGENT_MAX_TURNS must match the general profile",
             75,
             SubagentSkill.SHIPPED_SUBAGENT_MAX_TURNS,
         )
