@@ -821,7 +821,9 @@ class ChatViewModel(
      */
     private var composerRevision = 0L
     private var sessionComposerDraftEnabled = false
+    @Volatile
     private var composerWriteJob: Deferred<Unit>? = null
+    @Volatile
     private var newSessionJob: Job? = null
 
     private fun syncComposerDraft(value: String) {
@@ -930,6 +932,9 @@ class ChatViewModel(
      * null = 不属于任何项目（提示词逐字节不变）。
      */
     private val _projectFragment = MutableStateFlow<String?>(null)
+    private val projectRefreshLock = Any()
+    @Volatile
+    private var projectRefreshJob: Deferred<Unit>? = null
 
     /**
      * [P2-project-space-fix] 草稿会话上暂存的项目归属。
@@ -1375,11 +1380,17 @@ class ChatViewModel(
     }
 
     /**
-     * [perf/runtime-memory-optimizations] Predicate for
-     * [ChatViewModelStore.evictInactiveStores]: true when this VM must not be
-     * cleared by the LRU sweep because background work still depends on it.
+     * The LRU cap is soft: never trade unsent text/attachments or an unfinished
+     * title/draft write for a smaller cache. This is deliberately broader than
+     * hasActiveWriters(), whose callers only need the file-mutation gate.
      */
-    internal fun hasActiveBackgroundWork(): Boolean = hasActiveWriters()
+    internal fun hasActiveBackgroundWork(): Boolean = ChatRetentionPolicy.shouldRetain(
+        hasActiveWriters = hasActiveWriters(),
+        composerText = _inputText.value,
+        hasAttachments = _attachments.value.isNotEmpty(),
+        titleGenerationInFlight = titleGenerationInFlight,
+        persistenceInFlight = composerWriteJob?.isCompleted == false || newSessionJob?.isActive == true,
+    )
 
     val workflowExecutionScope: kotlinx.coroutines.CoroutineScope by lazy {
         kotlinx.coroutines.CoroutineScope(
@@ -5265,7 +5276,15 @@ class ChatViewModel(
             // 不能放进 buildSystemPrompt()：那条路径是同步的，而
             // getSession/projectDao.get 都是 suspend（CI 就是这么红的）。
             // 每次构建提示词再读一次库既不被允许也不划算。
-            _projectFragment.value = resolveProjectFragment(session.projectId)
+            val loadedProjectFragment = resolveProjectFragment(session.projectId)
+            synchronized(projectRefreshLock) {
+                // A bind requested while Room was loading supersedes this
+                // initial snapshot, even if its fragment is not ready yet.
+                if (projectRefreshJob == null) {
+                    pendingProjectId = session.projectId
+                    _projectFragment.value = loadedProjectFragment
+                }
+            }
             // [feat/main-agent-plan-mode] Deliberately NOT persisted: a plan
             // belongs to the task in front of the user, and silently restoring
             // a read-only session would look like the agent is broken.
@@ -6883,9 +6902,6 @@ class ChatViewModel(
     ): Boolean {
         var provider = initialProvider
 
-        val baseSystemPrompt = buildSystemPrompt()
-        val systemPrompt = baseSystemPrompt
-
         // _isStreaming was already set synchronously by the caller.
         val launchedProvider = provider
         streamJob = viewModelScope.launch(Dispatchers.IO) {
@@ -6904,7 +6920,6 @@ class ChatViewModel(
                     AppLogger.info(TAG_STREAM, "$label runAgentLoop CALL")
                     runAgentLoop(
                         provider = launchedProvider,
-                        systemPrompt = systemPrompt,
                         fallbackProviders = fallbackProviders,
                         fallbackStrategy = activeFallbackStrategy,
                     )
@@ -7481,7 +7496,6 @@ class ChatViewModel(
      */
     private suspend fun drainQueuedPrompts(
         provider: LLMProvider,
-        systemPrompt: String?,
         fallbackStrategy: com.openminis.app.data.model.FallbackStrategy,
     ) {
         while (_promptQueue.value.isNotEmpty()) {
@@ -7577,7 +7591,6 @@ class ChatViewModel(
                 )
                 runAgentLoop(
                     provider = drainedProvider,
-                    systemPrompt = systemPrompt,
                     fallbackProviders = drainFallbacks,
                     fallbackStrategy = fallbackStrategy,
                 )
@@ -7786,9 +7799,6 @@ class ChatViewModel(
             ))
 
             // Build system prompt
-            val baseSystemPrompt = buildSystemPrompt()
-            val systemPrompt = baseSystemPrompt
-
             // Start agent loop with fallback. _isStreaming was set synchronously at top.
             streamLaunched = true
             streamJob = launch(Dispatchers.IO) {
@@ -7813,14 +7823,13 @@ class ChatViewModel(
                         AppLogger.info(TAG_STREAM, "send runAgentLoop CALL")
                         runAgentLoop(
                             provider = provider,
-                            systemPrompt = systemPrompt,
                             fallbackProviders = fallbackProviders,
                             fallbackStrategy = activeFallbackStrategy,
                         )
                         AppLogger.info(TAG_STREAM, "send runAgentLoop RETURN normal")
                         // Drain any prompts the user queued while this loop was running.
                         // Skipped on cancel: cancelled job won't reach here.
-                        drainQueuedPrompts(provider, systemPrompt, activeFallbackStrategy)
+                        drainQueuedPrompts(provider, activeFallbackStrategy)
                         AppLogger.info(TAG_STREAM, "send drainQueuedPrompts RETURN")
                         // Pre-warm auto-compaction in the background right after
                         // the turn finishes so the next user message doesn't pay
@@ -8141,9 +8150,6 @@ class ChatViewModel(
                 )
             }
 
-            val baseSystemPrompt = buildSystemPrompt()
-            val systemPrompt = baseSystemPrompt
-
             // _isStreaming was already set synchronously at the top.
             streamLaunched = true
             streamJob = launch(Dispatchers.IO) {
@@ -8162,12 +8168,11 @@ class ChatViewModel(
                         AppLogger.info(TAG_STREAM, "retryLast runAgentLoop CALL")
                         runAgentLoop(
                             provider = provider,
-                            systemPrompt = systemPrompt,
                             fallbackProviders = fallbackProviders,
                             fallbackStrategy = activeFallbackStrategy,
                         )
                         AppLogger.info(TAG_STREAM, "retryLast runAgentLoop RETURN normal")
-                        drainQueuedPrompts(provider, systemPrompt, activeFallbackStrategy)
+                        drainQueuedPrompts(provider, activeFallbackStrategy)
                         AppLogger.info(TAG_STREAM, "retryLast drainQueuedPrompts RETURN")
                     } catch (e: CancellationException) {
                         AppLogger.info(TAG_STREAM, "retryLast runAgentLoop CANCELLED")
@@ -8868,11 +8873,11 @@ class ChatViewModel(
 
     private suspend fun runAgentLoop(
         provider: LLMProvider,
-        systemPrompt: String?,
         fallbackProviders: List<FallbackCandidate> = emptyList(),
         fallbackStrategy: com.openminis.app.data.model.FallbackStrategy = com.openminis.app.data.model.FallbackStrategy.default,
     ) {
         AppLogger.info(TAG_STREAM, "runAgentLoop ENTER provider=${provider.javaClass.simpleName} historySize=${agentHistory.size}")
+        val projectPromptCache = ProjectPromptCache()
         // T9: start a fresh trace for this run. The file is captured once so
         // every event of the run lands in the same JSONL file; the loop's
         // per-turn / per-tool hooks below append to it.
@@ -9355,10 +9360,18 @@ class ChatViewModel(
                     // [_compactSummary] is prepended as a `<context-summary>`
                     // user message. Falls through to the raw agentHistory when
                     // no compact has happened, so the common path stays zero-copy.
+                    // project_bind is a serial tool barrier. Wait for its new
+                    // project context before the next request, including retries,
+                    // then rebuild only when that exact fragment changes.
+                    awaitProjectContext()
+                    val projectFragment = _projectFragment.value
+                    val requestSystemPrompt = projectPromptCache.current(projectFragment) {
+                        buildSystemPrompt(projectFragment)
+                    }
                     streamChatTurnOffloaded(
                         provider = currentProvider,
                         messages = applyRequestImageBudget(effectiveAgentHistory()),
-                        systemPrompt = systemPrompt,
+                        systemPrompt = requestSystemPrompt,
                         maxTokens = dynamicMaxTokens(currentProvider, lastContextTokens),
                         temperature = null,
                         imageParts = emptyList(),
@@ -12483,7 +12496,7 @@ class ChatViewModel(
             val rows = dao.listActive().map { ProjectListTool.Row(it.id, it.name, it.description) }
             // The persisted row is the source of truth (pendingProjectId is only
             // the draft-session memory and can lag behind a rebind from elsewhere).
-            val bound = if (isDraft) currentProjectId() else chatRepository.getSession(activeSessionId)?.projectId
+            val bound = if (realSessionId.isEmpty()) currentProjectId() else chatRepository.getSession(activeSessionId)?.projectId
             ProjectListTool.execute(argsJson, rows, bound)
         }
 
@@ -12507,10 +12520,10 @@ class ChatViewModel(
                 ?: return ToolExecutionResult("Error: project not found: $query (use project_list)", false, toolTitle = title)
             p.id
         }
-        if (isDraft) {
-            // Draft session has no DB row yet — remember the binding in memory,
-            // same as the project picker does; it is written on first persist.
-            onProjectBound(targetId)
+        if (realSessionId.isEmpty()) {
+            // The route may still be __new__ after ensureSession promoted it.
+            // Only a truly unpersisted draft may skip the database update.
+            refreshProjectContext(targetId).await()
             return ToolExecutionResult(
                 "Project binding recorded; it takes effect after the first message is sent: ${targetId ?: "(none)"}",
                 true, toolTitle = title,
@@ -12519,7 +12532,7 @@ class ChatViewModel(
         val store = com.openminis.app.project.ProjectStore(context, dao)
         return when (val r = store.bindSession(activeSessionId, targetId)) {
             is com.openminis.app.project.ProjectStore.Result.Ok -> {
-                onProjectBound(targetId)
+                refreshProjectContext(targetId).await()
                 ToolExecutionResult("Session bound to project: ${targetId ?: "(none)"}.", true, toolTitle = title)
             }
             is com.openminis.app.project.ProjectStore.Result.Rejected ->
@@ -13290,19 +13303,36 @@ class ChatViewModel(
      * ProjectBindingBridge 调用（它拿不到 VM 引用）。
      */
     fun onProjectBound(projectId: String?) {
-        // [P2-project-space-fix] 草稿会话还没落库，先把归属记在内存里，
-        // ensureSession() 时一并写入；否则绑定会静默丢失。
+        refreshProjectContext(projectId)
+    }
+
+    /** Both the UI bridge and project_bind use the same ordered refresh. */
+    private fun refreshProjectContext(projectId: String?): Deferred<Unit> = synchronized(projectRefreshLock) {
+        // Remember draft ownership immediately, before ensureSession can run.
         pendingProjectId = projectId
-        viewModelScope.launch {
+        val previous = projectRefreshJob
+        viewModelScope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            previous?.join()
             _projectFragment.value = resolveProjectFragment(projectId)
             val binding = resolveProjectModelBinding(projectId)
             pendingProjectModelBinding = binding
-            // 项目默认模型只影响**还没有**模型选择的新会话。
-            // 判据用 `_activeEntryId`：用户手动挑过模型它就有值，
-            // 项目设置不该覆盖一个明确的人工选择。
-            if (binding != null && isDraft && _activeEntryId.value.isNullOrBlank()) {
+            // Never overwrite a user's explicit model choice, or the model of
+            // an already-promoted __new__ route.
+            if (binding != null && realSessionId.isEmpty() && _activeEntryId.value.isNullOrBlank()) {
                 runCatching { restoreFromBinding(binding) }
             }
+        }.also {
+            projectRefreshJob = it
+            it.start()
+        }
+    }
+
+    /** A later UI rebind may replace the job while the first one is awaited. */
+    private suspend fun awaitProjectContext() {
+        while (true) {
+            val refresh = projectRefreshJob ?: return
+            refresh.await()
+            if (projectRefreshJob === refresh) return
         }
     }
 
@@ -13360,7 +13390,7 @@ class ChatViewModel(
             emptyMap()
         }
 
-    private fun buildSystemPrompt(): String? {
+    private fun buildSystemPrompt(projectFragment: String? = _projectFragment.value): String? {
         // Keep repository reads and VM-owned runtime fragments here; the
         // stable prompt layout itself lives in SystemPromptBuilder.
         val modelUseCount = try { providerRepository.resolvedAgentLoopEntries().size } catch (_: Exception) { 0 }
@@ -13395,7 +13425,6 @@ class ChatViewModel(
         // _projectFragment。这里只读缓存 —— buildSystemPrompt() 是同步函数，
         // 不能调 suspend 的 getSession / projectDao.get。
         // 注意：它**不**受 memoryOn 门控，理由见 Fragments.project。
-        val projectFragment = _projectFragment.value
         return com.openminis.app.agent.SystemPromptBuilder.build(
             context = context,
             modelUseCount = modelUseCount,
@@ -13810,6 +13839,7 @@ class ChatViewModel(
 
     /** LLM-based title + category generation, mirrors iOS generateSessionTitleIfNeeded(). */
     private var titleGenerationAttempts = 0
+    @Volatile
     private var titleGenerationInFlight = false
     private val TITLE_MAX_ATTEMPTS = 3
 
@@ -13847,8 +13877,13 @@ class ChatViewModel(
         val provider = subProvider ?: currentProvider
         if (provider == null) {
             AppLogger.warning("TitleGen", "no provider available (sub + current both null) — fallback-to-first-message path")
+            titleGenerationInFlight = true
             viewModelScope.launch(Dispatchers.IO) {
-                applyFallbackTitleFromFirstMessage("no provider available")
+                try {
+                    applyFallbackTitleFromFirstMessage("no provider available")
+                } finally {
+                    titleGenerationInFlight = false
+                }
             }
             return
         }
@@ -14276,9 +14311,6 @@ class ChatViewModel(
             }
             var provider: LLMProvider = initialProvider
 
-            val baseSystemPrompt = buildSystemPrompt()
-            val systemPrompt = baseSystemPrompt
-
             // T145: claim the streaming flag synchronously before launching
             // the streamJob so a concurrent send/retry tap is rejected by the
             // entry guard. Mirrors sendMessage discipline.
@@ -14304,7 +14336,6 @@ class ChatViewModel(
                         AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel drainQueuedPrompts CALL")
                         drainQueuedPrompts(
                             provider = provider,
-                            systemPrompt = systemPrompt,
                             fallbackStrategy = activeFallbackStrategy,
                         )
                         AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel drainQueuedPrompts RETURN")
@@ -14573,9 +14604,6 @@ class ChatViewModel(
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            val baseSystemPrompt = buildSystemPrompt()
-            val systemPrompt = baseSystemPrompt
-
             AppLogger.info(TAG_STREAM, "resume _isStreaming=true (sid=$activeSessionId)")
             _isStreaming.value = true
             streamEpoch++
@@ -14596,12 +14624,11 @@ class ChatViewModel(
                         AppLogger.info(TAG_STREAM, "resume runAgentLoop CALL")
                         runAgentLoop(
                             provider = provider,
-                            systemPrompt = systemPrompt,
                             fallbackProviders = fallbackProviders,
                             fallbackStrategy = activeFallbackStrategy,
                         )
                         AppLogger.info(TAG_STREAM, "resume runAgentLoop RETURN normal")
-                        drainQueuedPrompts(provider, systemPrompt, activeFallbackStrategy)
+                        drainQueuedPrompts(provider, activeFallbackStrategy)
                         AppLogger.info(TAG_STREAM, "resume drainQueuedPrompts RETURN")
                     } catch (e: CancellationException) {
                         AppLogger.info(TAG_STREAM, "resume runAgentLoop CANCELLED")

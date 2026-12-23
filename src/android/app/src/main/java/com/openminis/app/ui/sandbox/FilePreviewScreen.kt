@@ -668,9 +668,7 @@ private fun PdfPreview(item: FileItem) {
                         )
                     } else {
                         val size = pageSizes[idx]
-                        val aspect = if (size != null && size.width > 0) {
-                            size.height.toFloat() / size.width.toFloat()
-                        } else 1.414f
+                        val aspect = PdfPreviewMemory.placeholderAspectRatio(size?.width, size?.height)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()

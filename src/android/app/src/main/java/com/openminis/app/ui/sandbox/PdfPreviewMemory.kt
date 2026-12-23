@@ -25,6 +25,14 @@ object PdfPreviewMemory {
     /** Minimum pixel dimension so a malformed PDF page cannot yield a 0-px bitmap. */
     const val PAGE_MIN_EDGE_PX = 64
 
+    /** Compose aspectRatio expects width / height, including for unknown portrait pages. */
+    fun placeholderAspectRatio(widthPx: Int?, heightPx: Int?): Float =
+        if (widthPx != null && heightPx != null && widthPx > 0 && heightPx > 0) {
+            widthPx.toFloat() / heightPx
+        } else {
+            1f / 1.414f
+        }
+
     /**
      * Target page size preserving the page's aspect ratio, longest edge at
      * most [maxEdge]. Pure so it can be unit-tested without android.graphics.

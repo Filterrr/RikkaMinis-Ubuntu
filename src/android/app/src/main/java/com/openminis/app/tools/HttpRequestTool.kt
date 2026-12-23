@@ -9,6 +9,8 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -35,6 +37,33 @@ internal object AgentHttp {
         return base.newBuilder()
             .callTimeout(t.toLong(), TimeUnit.SECONDS)
             .build()
+    }
+
+    data class BodyPreview(val text: String, val byteCount: Long, val truncated: Boolean)
+
+    /** One lookahead byte distinguishes an exact fit from a truncated body.
+     * I/O errors deliberately escape to the tool's error handler; an empty body
+     * is valid, but a broken body is not. Memory stays bounded by byteCap + 1.
+     */
+    fun readPreview(response: Response, byteCap: Long): BodyPreview {
+        require(byteCap in 1..(2L * 1024 * 1024))
+        return response.peekBody(byteCap + 1).use { preview ->
+            val size = preview.contentLength()
+            val kept = minOf(size, byteCap)
+            val bytes = preview.source().readByteArray(kept)
+            val text = bytes.toResponseBody(preview.contentType()).string()
+            BodyPreview(text, kept, size > byteCap)
+        }
+    }
+
+    /** Fixed allowlist, one bounded value per name; never dump cookies. */
+    fun responseHeaders(response: Response): String = buildString {
+        for (name in listOf("ETag", "Retry-After", "Location", "Content-Length")) {
+            val value = response.header(name) ?: continue
+            append(" | ").append(name).append(": ")
+            append(value.take(512).map { if (it.isISOControl()) ' ' else it }.joinToString(""))
+            if (value.length > 512) append("…")
+        }
     }
 }
 
@@ -110,17 +139,14 @@ object HttpRequestTool {
                 val started = System.currentTimeMillis()
                 AgentHttp.clientFor(timeout).newCall(builder.build()).execute().use { resp ->
                     val elapsed = System.currentTimeMillis() - started
-                    val ct = resp.header("Content-Type").orEmpty()
-                    val bodyLimited = try {
-                        resp.peekBody(maxChars.toLong() * 4L + 4096L).string()
-                    } catch (_: Exception) {
-                        ""
-                    }
-                    val text = bodyLimited.take(maxChars)
-                    val truncated = bodyLimited.length > maxChars
+                    val ct = resp.header("Content-Type").orEmpty().take(256)
+                    val preview = AgentHttp.readPreview(resp, maxChars.toLong() * 4L + 4096L)
+                    val text = preview.text.take(maxChars)
+                    val truncated = preview.truncated || preview.text.length > maxChars
                     val out = buildString {
                         append("[HTTP ${resp.code} ${resp.message} | $ct | ${elapsed}ms")
                         if (truncated) append(" | TRUNCATED to $maxChars chars")
+                        append(AgentHttp.responseHeaders(resp))
                         append("]\n")
                         if (text.isNotEmpty()) append(text)
                     }

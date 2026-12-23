@@ -273,10 +273,9 @@ object ReadAloudTool {
         if (text.isEmpty()) {
             return ToolExecutionResult("Error: 'text' is required for action=speak.", false, toolTitle = title)
         }
-        // TTS init is async: the FIRST call used to no-op because
-        // TextToSpeechManager.speak() returns early while !isInitialized.
-        // Kick the engine (creates + inits it), then wait up to 2 s — the
-        // same budget android-speak uses — before speaking for real.
+        // Initialize without speaking, then wait up to 2 s (the same budget
+        // as android-speak). Using speak() to initialize submits twice on a
+        // hot engine, and the second QUEUE_FLUSH cancels the first utterance.
         //
         // MUST run on the main thread: TextToSpeech's constructor creates a
         // `new Handler()`, which throws "Can't create handler inside thread
@@ -284,8 +283,8 @@ object ReadAloudTool {
         // (the agent loop runs there). ChatScreen's own read-aloud button is
         // on Main, which is why this never showed up before.
         return try {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                ReadAloudController.speak(context, text)
+            val generation = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                ReadAloudController.ensureInitialized(context)
             }
             var waited = 0
             while (!ReadAloudController.isReady && waited < 2_000) {
@@ -299,8 +298,11 @@ object ReadAloudTool {
                     false, toolTitle = title,
                 )
             }
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                ReadAloudController.speak(context, text)
+            val submitted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                ReadAloudController.speakIfNotStopped(context, text, generation)
+            }
+            if (!submitted) {
+                return ToolExecutionResult("Stopped reading aloud.", true, toolTitle = title)
             }
             ToolExecutionResult("Reading aloud (${text.length} chars).", true, toolTitle = title)
         } catch (e: kotlinx.coroutines.CancellationException) {
