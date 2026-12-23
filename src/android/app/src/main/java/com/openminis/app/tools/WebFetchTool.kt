@@ -8,7 +8,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /**
  * [T-agent-http-tools] One-shot URL → readable text. Cheaper than the
@@ -19,6 +18,9 @@ object WebFetchTool {
     const val NAME = "web_fetch"
     private const val DEFAULT_MAX_CHARS = 20_000
     private const val HARD_MAX_CHARS = 100_000
+    // Independent from the readable-text budget: skip substantial inline JS/CSS
+    // even when max_chars is small, without downloading unbounded documents.
+    private const val RAW_BYTE_CAP = 2L * 1024 * 1024
 
     fun definition(): AgentToolDefinition = AgentToolDefinition(
         name = NAME,
@@ -60,21 +62,14 @@ object WebFetchTool {
             withContext(Dispatchers.IO) {
                 val client: OkHttpClient = AgentHttp.clientFor(timeout)
                 client.newCall(request).execute().use { resp ->
-                    val ct = resp.header("Content-Type").orEmpty().lowercase()
+                    val ct = resp.header("Content-Type").orEmpty().take(256).lowercase()
                     if (!resp.isSuccessful) {
                         return@withContext ToolExecutionResult(
                             "Error: HTTP ${resp.code} ${resp.message} for $rawUrl", false, toolTitle = title,
                         )
                     }
-                    // Bounded read: a multi-hundred-MB page must not be pulled
-                    // into memory just to be truncated to maxChars afterwards.
-                    val readCap = maxChars.toLong() * 4L + 4096L
-                    val raw = try {
-                        resp.peekBody(readCap).string()
-                    } catch (_: Exception) {
-                        ""
-                    }
-                    val readCapped = raw.length.toLong() >= readCap
+                    val preview = AgentHttp.readPreview(resp, RAW_BYTE_CAP)
+                    val raw = preview.text
                     val isHtml = ct.contains("text/html") || ct.contains("application/xhtml") ||
                         (ct.isEmpty() && raw.trimStart().startsWith("<"))
                     val text: String
@@ -90,8 +85,8 @@ object WebFetchTool {
                     val combined = prefix + text
                     val truncated = combined.length > maxChars
                     val out = buildString {
-                        append("[web_fetch | ${url.host} | $ct | ${raw.length} bytes")
-                        if (truncated || readCapped) append(" | TRUNCATED to $maxChars chars")
+                        append("[web_fetch | ${url.host} | $ct | ${preview.byteCount} bytes")
+                        if (truncated || preview.truncated) append(" | TRUNCATED to $maxChars chars")
                         append("]\n")
                         append(combined.take(maxChars))
                     }

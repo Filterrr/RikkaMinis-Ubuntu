@@ -20,6 +20,9 @@ object ReadAloudController {
     @Volatile
     private var manager: TextToSpeechManager? = null
 
+    // A stop also invalidates tool requests still waiting for engine initialization.
+    private var stopGeneration = 0L
+
     /** 引擎是否已经就绪（TTS 初始化是异步的，冷启动首秒内可能还没好）。 */
     val isReady: Boolean
         get() = manager?.isInitialized == true
@@ -41,6 +44,21 @@ object ReadAloudController {
         }
     }
 
+    /** Create the engine without speech; return a stop token. Call on Main. */
+    @Synchronized
+    fun ensureInitialized(context: Context): Long {
+        ensure(context)
+        return stopGeneration
+    }
+
+    /** Submit once only if no stop arrived while the tool was waiting. Call on Main. */
+    @Synchronized
+    fun speakIfNotStopped(context: Context, text: String, generation: Long): Boolean {
+        if (generation != stopGeneration) return false
+        speak(context, text)
+        return true
+    }
+
     /**
      * 朗读一段文本（QUEUE_FLUSH：先掐掉上一段，避免两条消息叠着念）。
      * 冷启动时引擎可能还没 ready，直接 no-op——比阻塞 UI 等 2 秒强。
@@ -52,7 +70,9 @@ object ReadAloudController {
         m.speak(text)
     }
 
+    @Synchronized
     fun stop() {
+        stopGeneration++
         manager?.stop()
     }
 }

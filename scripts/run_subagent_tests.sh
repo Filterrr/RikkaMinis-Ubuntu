@@ -95,6 +95,8 @@ for f in \
   tools/PdfPageRange.kt \
   ui/chat/PagingToolResults.kt \
   ui/chat/ChatPagingMerge.kt \
+  ui/chat/ChatRetentionPolicy.kt \
+  ui/chat/ProjectPromptCache.kt \
   agent/SoulStore.kt \
   agent/SystemPromptBuilder.kt \
   agent/SystemPromptAssembler.kt \
