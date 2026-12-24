@@ -222,7 +222,7 @@ fun SubagentDetailScreen(
                                 text = buildString {
                                     append(localizedStatus)
                                     if (run != null) {
-                                        if (run.isExecuting && turnLabel.isNotEmpty()) {
+                                        if (run.isExecuting && turnLabel?.isNotEmpty() == true) {
                                             append(" · ").append(turnLabel)
                                         }
                                         remainingLabel?.let { append(" · ").append(it) }
