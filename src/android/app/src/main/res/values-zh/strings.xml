@@ -2406,7 +2406,7 @@
     <string name="subagent_detail_retry_hint">在新的工作目录中后台重做相同任务，不复用已有成果。重试会继续产生模型用量。</string>
     <string name="subagent_detail_expand_lines">⋯ 共 %1$d 行，点击展开</string>
     <string name="subagent_detail_steer_placeholder">调整任务方向，下一轮生效</string>
-    <string name="subagent_detail_turns">第 %1$d/%2$d 轮</string>
+    <string name="subagent_detail_turns">第 %1$d 轮</string>
     <string name="subagent_detail_minutes_left">约剩 %1$d 分钟</string>
     <string name="subagent_detail_under_minute">不足 1 分钟</string>
     <string name="subagent_detail_running">运行中</string>

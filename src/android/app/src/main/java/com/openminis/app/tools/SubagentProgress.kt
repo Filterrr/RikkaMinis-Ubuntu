@@ -152,10 +152,7 @@ object SubagentProgress {
         if (run.skillName.isNotBlank()) append(" · ").append(run.skillName)
         append("\nstate: ").append(SubagentStatus.stateLabel(run))
         append(" (").append(SubagentStatus.elapsedLabel(SubagentStatus.elapsedMs(run, nowMs))).append(")")
-        if (run.turn > 0) {
-            append(", turn ").append(run.turn)
-            if (run.maxTurns > 0) append("/").append(run.maxTurns)
-        }
+        if (run.turn > 0) append(", turn ").append(run.turn)
         SubagentStatus.currentActivity(run)?.let { append("\nnow:   ").append(it) }
         if (run.modelLabel.isNotBlank()) append("\nmodel: ").append(run.modelLabel)
         SubagentStatus.costLabel(run)?.let { append("\ntokens: ").append(it) }

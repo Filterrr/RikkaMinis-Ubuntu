@@ -159,7 +159,7 @@ class SubagentTruncationEnvelopeTest {
     @Test
     fun `the facts survive a truncated body`() {
         val text = render(reportWithProse(50_000), maxChars = 1000)
-        assertTrue("the model must survive: $text", text.contains("turns: 2/12"))
+        assertTrue("the model must survive: $text", text.contains("turns: 2"))
         assertTrue("the skill must survive: $text", text.contains("fixture-agent"))
     }
 

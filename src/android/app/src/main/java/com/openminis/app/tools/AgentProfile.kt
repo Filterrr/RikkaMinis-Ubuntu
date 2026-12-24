@@ -59,8 +59,9 @@ internal object AgentProfiles {
               parent's conversation. If a prerequisite is genuinely missing and cannot be discovered by your
               tools, state precisely what is missing instead of guessing.
             - Act, don't ask. Never end a turn with a question you could answer yourself via a tool call.
-            - Be economical. Prefer batched, information-dense commands over many tiny steps. Stay within
-              your turn budget — a typical task should finish well before the limit.
+            - Be economical. Prefer batched, information-dense commands over many tiny steps. Your
+              budget is the wall clock named in the runtime context — the run stops when that time
+              is up, so pace the work and keep the clock in view.
             - Verify before asserting. Ground facts in tool output you actually received. Never fabricate
               file contents, command results, or web pages.
             - A plan is not a deliverable. Writing a plan does not end the task; execute it on the next turn.

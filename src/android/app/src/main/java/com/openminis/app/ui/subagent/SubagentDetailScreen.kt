@@ -162,7 +162,9 @@ fun SubagentDetailScreen(
         identity.useGeneralLabel -> builtInName
         else -> identity.label
     }
-    val turnLabel = run?.let { stringResource(R.string.subagent_detail_turns, it.turn, it.maxTurns) }
+    val turnLabel = run?.let {
+        if (it.turn > 0) stringResource(R.string.subagent_detail_turns, it.turn) else ""
+    }
     val remainingMinutes = run?.takeIf { it.isExecuting && it.timeoutSeconds > 0 }?.let {
         val activeWait = if (it.waitingUserSinceMs > 0L) {
             (System.currentTimeMillis() - it.waitingUserSinceMs).coerceAtLeast(0L)
@@ -220,7 +222,7 @@ fun SubagentDetailScreen(
                                 text = buildString {
                                     append(localizedStatus)
                                     if (run != null) {
-                                        if (run.isExecuting && run.maxTurns > 0) {
+                                        if (run.isExecuting && turnLabel.isNotEmpty()) {
                                             append(" · ").append(turnLabel)
                                         }
                                         remainingLabel?.let { append(" · ").append(it) }

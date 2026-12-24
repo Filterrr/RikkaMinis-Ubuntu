@@ -86,7 +86,7 @@ class SubagentStatusTest {
         )
         val out = SubagentStatus.format(listOf(r), nowMs = 61_000L)
         assertTrue("state line", out.contains("state:   RUNNING"))
-        assertTrue("turn budget", out.contains("turn 4/75"))
+        assertTrue("turn count", out.contains("turn 4"))
         assertTrue("elapsed", out.contains("(1m0s)"))
         assertTrue("in-flight tool", out.contains("now:     browser_use — Open docs"))
         assertTrue("model", out.contains("model:   Flash (primary)"))

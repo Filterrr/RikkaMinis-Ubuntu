@@ -77,14 +77,24 @@ object SubagentRunFormat {
     }
 
     /**
-     * Turn progress in [0,1] for the slim progress bar, or null when the run
-     * is not executing (queued / terminal runs show no bar). Clamped away
-     * from both ends so a live run always reads as "in motion", never
-     * stuck-full.
+     * Time progress in [0,1] for the slim progress bar, or null when the run
+     * is not executing (queued / terminal runs show no bar) or its wall clock
+     * is unknown. Clamped away from both ends so a live run always reads as
+     * "in motion", never stuck-full.
+     *
+     * [feat/subagent-time-only-budget] Time is the only budget a run obeys,
+     * so the rail now tracks elapsed / timeout rather than turn / maxTurns.
      */
-    fun turnProgressFraction(run: SubagentRunRegistry.Run): Float? {
-        if (!run.isExecuting || run.maxTurns <= 0) return null
-        val fraction = run.turn.toFloat() / run.maxTurns.toFloat()
+    fun timeProgressFraction(
+        run: SubagentRunRegistry.Run,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Float? {
+        if (!run.isExecuting || run.timeoutSeconds <= 0) return null
+        val activeWait = if (run.waitingUserSinceMs > 0L) (nowMs - run.waitingUserSinceMs).coerceAtLeast(0L) else 0L
+        val endMs = run.startedAtMs + run.timeoutSeconds * 1000L + run.userWaitMillis + activeWait
+        val totalMs = run.timeoutSeconds * 1000L
+        val elapsedMs = (nowMs - run.startedAtMs - run.userWaitMillis - activeWait).coerceAtLeast(0L)
+        val fraction = elapsedMs.toFloat() / totalMs.toFloat()
         return fraction.coerceIn(0.04f, 0.96f)
     }
 

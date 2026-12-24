@@ -134,16 +134,22 @@ object SubagentStackSummary {
      *  - clamped away from both ends so a live rail always reads as moving
      *    and never as stuck-full (same rule the old capsule used).
      */
-    fun aggregateProgress(runs: List<SubagentRunRegistry.Run>): Float? {
-        val fractions = runs.mapNotNull { turnProgress(it) }
+    fun aggregateProgress(
+        runs: List<SubagentRunRegistry.Run>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Float? {
+        val fractions = runs.mapNotNull { timeProgress(it, nowMs) }
         if (fractions.isEmpty()) return null
         return fractions.average().toFloat().coerceIn(0.04f, 0.96f)
     }
 
-    /** One run's turn fraction, or null when it is not executing / has no cap. */
-    private fun turnProgress(run: SubagentRunRegistry.Run): Float? {
-        if (!run.isExecuting || run.maxTurns <= 0) return null
-        return (run.turn.toFloat() / run.maxTurns.toFloat()).coerceIn(0f, 1f)
+    /** One run's time fraction, or null when it is not executing / has no clock. */
+    private fun timeProgress(run: SubagentRunRegistry.Run, nowMs: Long): Float? {
+        if (!run.isExecuting || run.timeoutSeconds <= 0) return null
+        val activeWait = if (run.waitingUserSinceMs > 0L) (nowMs - run.waitingUserSinceMs).coerceAtLeast(0L) else 0L
+        val elapsedMs = (nowMs - run.startedAtMs - run.userWaitMillis - activeWait).coerceAtLeast(0L)
+        val totalMs = run.timeoutSeconds * 1000L
+        return (elapsedMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
     }
 
     /**
@@ -236,8 +242,13 @@ object SubagentStackSummary {
         )
     }
 
+    /**
+     * [feat/subagent-time-only-budget] Turns are a count, not a budget: the
+     * label shows how many the run has taken and nothing else. There is no
+     * denominator any more — the clock is the only limit.
+     */
     fun turnLabel(run: SubagentRunRegistry.Run): String =
-        if (run.maxTurns > 0) "${run.turn}/${run.maxTurns}" else ""
+        if (run.turn > 0) "${run.turn}" else ""
 
     /** Token cost for the right-hand meta, or null when never reported. */
     fun costLabel(run: SubagentRunRegistry.Run): String? = SubagentRunFormat.tokenCost(run)

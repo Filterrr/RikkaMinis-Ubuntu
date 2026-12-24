@@ -58,7 +58,10 @@ internal fun toolCallDedupeFingerprint(name: String, args: JSONObject): String {
         // [port/upstream-subagent-steer] The same correction may legitimately
         // be re-sent (it was read at the wrong boundary, or the run needed it
         // twice); deduping would drop the second silently.
-        name == com.openminis.app.tools.SubagentOrchestrationTools.STEER_NAME
+        name == com.openminis.app.tools.SubagentOrchestrationTools.STEER_NAME ||
+        // [feat/subagent-time-only-budget] Two identical extend calls are two
+        // deliberate additions, not a duplicate — never dedupe them away.
+        name == com.openminis.app.tools.SubagentOrchestrationTools.EXTEND_NAME
     ) {
         return "$name|no-dedupe|${System.nanoTime()}"
     }

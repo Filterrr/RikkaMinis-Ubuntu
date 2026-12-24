@@ -60,7 +60,7 @@ internal object SubagentResume {
          */
         resumedWithSkill: String = "",
     ): String {
-        val turnText = if (maxTurns > 0) "$turns/$maxTurns turn(s)" else "$turns turn(s)"
+        val turnText = "$turns turn(s)"
         val reasonText = stopReason.trim().takeIf { it.isNotEmpty() }?.let { " — $it" }.orEmpty()
         val report = resultText.trim()
         val quoted = when {

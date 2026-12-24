@@ -11745,6 +11745,7 @@ class ChatViewModel(
                 SubagentOrchestrationTools.CANCEL_NAME,
                 SubagentOrchestrationTools.STATUS_NAME,
                 SubagentOrchestrationTools.STEER_NAME,
+                SubagentOrchestrationTools.EXTEND_NAME,
                 -> if (!com.openminis.app.data.SubagentFeaturePrefs.isEnabled()) {
                     subagentDisabledResult()
                 } else {

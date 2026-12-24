@@ -78,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openminis.app.R
+import com.openminis.app.tools.SubagentRunFormat
 import com.openminis.app.tools.SubagentRunRegistry
 import com.openminis.app.tools.SubagentStackSummary
 import com.openminis.app.ui.subagent.SubagentAccent
@@ -422,11 +423,7 @@ private fun StackRunRow(
     val activity = SubagentStackSummary.activity(run)
     val turnLabel = SubagentStackSummary.turnLabel(run)
     val cost = SubagentStackSummary.costLabel(run)
-    val progress = if (run.isExecuting && run.maxTurns > 0) {
-        (run.turn.toFloat() / run.maxTurns.toFloat()).coerceIn(0.04f, 0.96f)
-    } else {
-        null
-    }
+    val progress = SubagentRunFormat.timeProgressFraction(run)
 
     Row(
         modifier = Modifier

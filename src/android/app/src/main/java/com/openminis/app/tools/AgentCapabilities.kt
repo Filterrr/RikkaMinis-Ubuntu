@@ -175,6 +175,9 @@ object AgentCapabilities {
         // a sibling would be a second, invisible instruction channel into a
         // run nobody asked it to manage.
         "steer_subagent" -> AgentCapability.SPAWN_AGENT
+        // [feat/subagent-time-only-budget] Parent-only: only the spawner may
+        // extend a run's clock.
+        "extend_subagent" -> AgentCapability.SPAWN_AGENT
         "agent_status" -> AgentCapability.SELF_INSPECT
         // [T-agent-profiles] Listing agents is part of deciding to delegate,
         // so it shares SPAWN_AGENT (never grantable to a sub-agent).

@@ -79,7 +79,7 @@ class SubagentEnvelopeFactsTest {
             bodyMaxChars = JOIN_REPORT_MAX_CHARS,
         )
 
-        assertTrue("the turn pair must be rendered: $text", text.contains("turns: 20/75"))
+        assertTrue("the turn count must be rendered: $text", text.contains("turns: 20"))
         assertFalse(
             "a run that spent 20 turns must never render `turns: 0`: $text",
             text.contains("turns: 0\n"),

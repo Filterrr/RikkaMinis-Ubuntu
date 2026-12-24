@@ -124,7 +124,7 @@ class SubagentDeliveryTest {
         )
         assertTrue(text.contains("model: GPT-5 mini"))
         assertTrue(text.contains("tokens: in=1200 out=340"))
-        assertTrue(text.contains("turns: 4/12"))
+        assertTrue(text.contains("turns: 4"))
     }
 
     @Test

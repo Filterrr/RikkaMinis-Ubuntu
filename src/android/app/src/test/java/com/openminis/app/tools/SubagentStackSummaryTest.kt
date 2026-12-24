@@ -29,6 +29,7 @@ class SubagentStackSummaryTest {
         status: SubagentRunRegistry.RunStatus = SubagentRunRegistry.RunStatus.RUNNING,
         turn: Int = 0,
         maxTurns: Int = 0,
+        timeoutSeconds: Int = 0,
         startedAt: Long = 1000L,
         endedAt: Long = 0L,
         queuedAt: Long = 0L,
@@ -54,6 +55,7 @@ class SubagentStackSummaryTest {
         queuedAtMs = queuedAt,
         turn = turn,
         maxTurns = maxTurns,
+        timeoutSeconds = timeoutSeconds,
         steps = steps,
         error = error,
         resultText = resultText,
@@ -168,11 +170,14 @@ class SubagentStackSummaryTest {
 
     @Test
     fun `the rail averages executing runs only`() {
+        // [feat/subagent-time-only-budget] The rail tracks elapsed / timeout.
+        val now = 1_000L + 50_000L
         val progress = SubagentStackSummary.aggregateProgress(
             listOf(
-                run("a", turn = 1, maxTurns = 10),
-                run("b", turn = 9, maxTurns = 10),
+                run("a", timeoutSeconds = 100, startedAt = 1_000L),
+                run("b", timeoutSeconds = 100, startedAt = 1_000L),
             ),
+            nowMs = now,
         )
         assertNotNull(progress)
         assertEquals(0.5f, progress!!, 0.01f)
@@ -192,20 +197,23 @@ class SubagentStackSummaryTest {
     @Test
     fun `the rail is clamped away from both ends`() {
         val early = SubagentStackSummary.aggregateProgress(
-            listOf(run("a", turn = 0, maxTurns = 10)),
+            listOf(run("a", timeoutSeconds = 100, startedAt = 1_000L)),
+            nowMs = 1_000L,
         )!!
         val late = SubagentStackSummary.aggregateProgress(
-            listOf(run("a", turn = 10, maxTurns = 10)),
+            listOf(run("a", timeoutSeconds = 100, startedAt = 1_000L)),
+            nowMs = 1_000L + 100_000L,
         )!!
         assertTrue("a live rail must read as moving", early >= 0.04f)
         assertTrue("a live rail must never read stuck-full", late <= 0.96f)
     }
 
     @Test
-    fun `a run with no turn cap contributes no rail`() {
+    fun `a run with no time cap contributes no rail`() {
         assertNull(
             SubagentStackSummary.aggregateProgress(
-                listOf(run("a", turn = 3, maxTurns = 0)),
+                listOf(run("a", turn = 3, timeoutSeconds = 0)),
+                nowMs = 1_000L + 10_000L,
             ),
         )
     }

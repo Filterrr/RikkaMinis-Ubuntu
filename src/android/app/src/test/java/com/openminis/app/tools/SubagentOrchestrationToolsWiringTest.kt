@@ -35,12 +35,13 @@ class SubagentOrchestrationToolsWiringTest {
         "cancel_subagents",
         "subagent_status",
         "steer_subagent",
+        "extend_subagent",
     )
 
     @Test
     fun `every orchestration tool is registered in the tool catalogue`() {
         val tools = production("tools/AgentTools.kt")
-        for (fn in listOf("joinDefinition", "waitAnyDefinition", "cancelDefinition", "statusDefinition", "steerDefinition")) {
+        for (fn in listOf("joinDefinition", "waitAnyDefinition", "cancelDefinition", "statusDefinition", "steerDefinition", "extendDefinition")) {
             assertTrue(
                 "AgentTools.makeAgentTools does not register SubagentOrchestrationTools.$fn()",
                 tools.contains("SubagentOrchestrationTools.$fn()"),
@@ -64,7 +65,7 @@ class SubagentOrchestrationToolsWiringTest {
     @Test
     fun `every orchestration tool is hard-forbidden for sub-agents`() {
         val skill = production("tools/SubagentSkill.kt")
-        for (const in listOf("JOIN_NAME", "WAIT_ANY_NAME", "CANCEL_NAME", "STATUS_NAME", "STEER_NAME")) {
+        for (const in listOf("JOIN_NAME", "WAIT_ANY_NAME", "CANCEL_NAME", "STATUS_NAME", "STEER_NAME", "EXTEND_NAME")) {
             assertTrue(
                 "SubagentSkill.FORBIDDEN_TOOLS is missing SubagentOrchestrationTools.$const",
                 skill.contains("SubagentOrchestrationTools.$const"),
@@ -75,7 +76,7 @@ class SubagentOrchestrationToolsWiringTest {
     @Test
     fun `every orchestration tool reaches the dispatcher`() {
         val vm = production("ui/chat/ChatViewModel.kt")
-        for (const in listOf("JOIN_NAME", "WAIT_ANY_NAME", "CANCEL_NAME", "STATUS_NAME", "STEER_NAME")) {
+        for (const in listOf("JOIN_NAME", "WAIT_ANY_NAME", "CANCEL_NAME", "STATUS_NAME", "STEER_NAME", "EXTEND_NAME")) {
             assertTrue(
                 "ChatViewModel's tool dispatch has no branch for SubagentOrchestrationTools.$const",
                 vm.contains("SubagentOrchestrationTools.$const"),
@@ -89,7 +90,7 @@ class SubagentOrchestrationToolsWiringTest {
         val start = runner.indexOf("suspend fun executeOrchestrationTool(")
         assertTrue("executeOrchestrationTool is gone", start >= 0)
         val block = runner.substring(start, minOf(start + 20_000, runner.length))
-        for (const in listOf("JOIN_NAME", "WAIT_ANY_NAME", "CANCEL_NAME", "STATUS_NAME", "STEER_NAME")) {
+        for (const in listOf("JOIN_NAME", "WAIT_ANY_NAME", "CANCEL_NAME", "STATUS_NAME", "STEER_NAME", "EXTEND_NAME")) {
             assertTrue(
                 "executeOrchestrationTool has no when-branch for $const",
                 block.contains("SubagentOrchestrationTools.$const"),
@@ -102,5 +103,6 @@ class SubagentOrchestrationToolsWiringTest {
         val utils = production("ui/chat/ChatViewModelUtils.kt")
         assertTrue(utils.contains("SubagentOrchestrationTools.STATUS_NAME"))
         assertTrue(utils.contains("SubagentOrchestrationTools.STEER_NAME"))
+        assertTrue(utils.contains("SubagentOrchestrationTools.EXTEND_NAME"))
     }
 }

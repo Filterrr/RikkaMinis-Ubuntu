@@ -126,7 +126,7 @@ class SubagentResultEnvelopeTest {
         assertTrue("the skill must be named: $text", text.contains("fixture-agent"))
         assertTrue("the model must be named: $text", text.contains("model: GPT-5 mini"))
         assertTrue("the tokens must be named: $text", text.contains("tokens: in=1200 out=340"))
-        assertTrue("the turns must be named: $text", text.contains("turns: 4/12"))
+        assertTrue("the turns must be named: $text", text.contains("turns: 4"))
     }
 
     /**

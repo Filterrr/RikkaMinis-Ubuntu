@@ -68,8 +68,9 @@ object SubagentPlanGate {
      *   point (including this turn).
      * @param emittedPlanThisTurn this turn carried the extracted plan block.
      * @param nudgeIssued the execution nudge was already used for this run.
-     * @param maxTurnsReached continuing would exceed the turn budget, so the
-     *   loop would exit immediately anyway — report the run as finished
+     * @param maxTurnsReached the run has no budget left to act on a nudge —
+     *   the wall clock is spent or the runaway turn fuse is reached, so the
+     *   loop would exit immediately anyway. Report the run as finished
      *   rather than spending a nudge that cannot be acted on.
      */
     fun decide(

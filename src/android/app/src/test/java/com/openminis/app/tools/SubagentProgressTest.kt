@@ -152,7 +152,7 @@ class SubagentProgressTest {
         assertTrue(body.contains("#subagent"))
         assertTrue(body.contains("RUNNING"))
         assertTrue(body.contains("now:   browser_use — Open docs"))
-        assertTrue(body.contains("turn 3/75"))
+        assertTrue(body.contains("turn 3"))
         assertTrue(body.contains("tokens:"))
     }
 

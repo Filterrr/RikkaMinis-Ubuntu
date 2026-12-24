@@ -808,6 +808,19 @@ class SubagentRunRegistry {
     }
 
     /**
+     * [feat/subagent-time-only-budget] Reflect an extension on the run row so
+     * the UI's "~N min left" and the time progress rail move with the clock.
+     * The clock stays the authority for the loop; this only keeps the display
+     * honest.
+     */
+    fun addTimeoutSeconds(runId: String, addedSeconds: Int) {
+        if (addedSeconds <= 0) return
+        updateRun(runId) { run ->
+            if (run.timeoutSeconds <= 0) run else run.copy(timeoutSeconds = run.timeoutSeconds + addedSeconds)
+        }
+    }
+
+    /**
      * [batch1] Mark/unmark "waiting for a user answer". Entering the wait
      * stamps the wall clock; leaving it folds the elapsed human latency
      * into [Run.userWaitMillis] so the UI deadline stays honest. The
