@@ -395,9 +395,9 @@ class SubagentRunner(
         registry.addTimeoutSeconds(runId, clamped * 60)
         registry.appendNotice(
             runId,
-            "[user extended the run budget by +$clamped min — ${clock.remainingMillis() / 60_000L} min left]",
+            "[user extended the run budget by +$clamped min — ${clock.remainingMillisAt() / 60_000L} min left]",
         )
-        return (clock.remainingMillis() / 60_000L).toInt()
+        return (clock.remainingMillisAt() / 60_000L).toInt()
     }
 
     /**
@@ -418,7 +418,7 @@ class SubagentRunner(
         if (grantedMs <= 0L) {
             return ParentExtendResult.CapReached(
                 (clock.extendedMillis() / 60_000L).toInt(),
-                (clock.remainingMillis() / 60_000L).toInt(),
+                (clock.remainingMillisAt() / 60_000L).toInt(),
             )
         }
         val grantedMin = (grantedMs / 60_000L).toInt()
@@ -426,11 +426,11 @@ class SubagentRunner(
         registry.appendNotice(
             runId,
             "[parent agent extended the run budget by +$grantedMin min — " +
-                "${clock.remainingMillis() / 60_000L} min left]",
+                "${clock.remainingMillisAt() / 60_000L} min left]",
         )
         return ParentExtendResult.Extended(
             addedMinutes = grantedMin,
-            remainingMinutes = (clock.remainingMillis() / 60_000L).toInt(),
+            remainingMinutes = (clock.remainingMillisAt() / 60_000L).toInt(),
             extendedTotalMinutes = (clock.extendedMillis() / 60_000L).toInt(),
         )
     }
@@ -985,9 +985,8 @@ class SubagentRunner(
         val modelMaxOutputTokens = provider.effectiveMaxOutputTokens(provider.model)
         // [feat/subagent-parent-minutes-budget] ONE budget question, answered
         // by the parent: how many minutes does this task need? The wall clock
-        // IS that answer and the turn ceiling is DERIVED from it (≈15 s per
-        // turn), so the two cannot drift the way the old fixed `max_turns: 75`
-        // and the hand-tuned 1800 s default could.
+        // IS that answer; the turn figure is only a pacing ESTIMATE derived
+        // from it (≈15 s per turn), never a stop condition.
         //
         // Priority: `max_minutes` wins; `timeout_seconds` may only TIGHTEN
         // it. With no `max_minutes` the legacy path runs unchanged (skill
@@ -2352,9 +2351,13 @@ class SubagentRunner(
             // TIME IS THE BUDGET. The loop runs until the wall clock is gone
             // (checked at every turn boundary below). `config.maxTurns` is a
             // telemetry estimate derived from that clock, not a stop; the only
-            // hard turn stop is HARD_TURN_FUSE, a runaway guard far above what
-            // the clock can deliver.
-            while (turns < SubagentSkill.HARD_TURN_FUSE) {
+            // hard turn stop is the runaway fuse, which scales with the run's
+            // ACTUAL clock (spawn budget + extensions) so a repeated extension
+            // can never be overtaken by a fixed turn count.
+            while (turns < SubagentSkill.turnFuseForTimeoutSeconds(
+                    timeoutSeconds + ((runClocks[run.id]?.extendedMillis() ?: 0L) / 1_000L).toInt(),
+                )
+            ) {
                 // [T-subagent-run-timeout] Checked at the turn boundary, i.e.
                 // after the previous turn's tool results are already in
                 // `history` and journaled. Stopping here — never mid-stream —
@@ -2694,7 +2697,7 @@ class SubagentRunner(
                         // calling it a "transient failure".
                         if (isTransient &&
                             runLevelRetries < MAX_RUN_LEVEL_RETRIES &&
-                            turns < SubagentSkill.HARD_TURN_FUSE &&
+                            turns < SubagentSkill.turnFuseForTimeoutSeconds(effectiveTimeoutSeconds) &&
                             System.nanoTime() < (runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos)
                         ) {
                             runLevelRetries += 1
@@ -2811,7 +2814,7 @@ class SubagentRunner(
                         // on it. The clock (or the runaway fuse) being spent is
                         // what makes it unusable — not a telemetry turn count.
                         maxTurnsReached = runSecondsLeft(runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos) <= 0 ||
-                            turns >= SubagentSkill.HARD_TURN_FUSE,
+                            turns >= SubagentSkill.turnFuseForTimeoutSeconds(effectiveTimeoutSeconds),
                     )
                     if (decision == SubagentPlanGate.Decision.NUDGE_TO_EXECUTE) {
                         planNudgeIssued = true
@@ -3425,8 +3428,11 @@ class SubagentRunner(
             return ToolExecutionResult(result.toPromptText(), false, toolTitle = "Sub-agent: ${skill.name}")
         }
 
-        if (turns >= SubagentSkill.HARD_TURN_FUSE && lastText.isNotBlank()) {
-            resultSb.append("\n\n[Sub-agent stopped at the runaway turn fuse (${SubagentSkill.HARD_TURN_FUSE})]")
+        val fuseTurns = SubagentSkill.turnFuseForTimeoutSeconds(
+            timeoutSeconds + ((runClocks[run.id]?.extendedMillis() ?: 0L) / 1_000L).toInt(),
+        )
+        if (turns >= fuseTurns && lastText.isNotBlank()) {
+            resultSb.append("\n\n[Sub-agent stopped at the runaway turn fuse ($fuseTurns)]")
         }
 
         val finalText = resultSb.toString().trim()

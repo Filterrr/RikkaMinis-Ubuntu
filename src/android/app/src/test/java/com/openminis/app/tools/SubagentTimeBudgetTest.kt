@@ -101,7 +101,7 @@ class SubagentTimeBudgetTest {
             "the loop must not stop at the telemetry turn estimate",
             runner.contains("while (turns < config.maxTurns)"),
         )
-        assertTrue(runner.contains("while (turns < SubagentSkill.HARD_TURN_FUSE)"))
+        assertTrue(runner.contains("while (turns < SubagentSkill.turnFuseForTimeoutSeconds("))
         assertTrue(
             "the fuse must sit above what the clock can deliver at the fastest pace",
             SubagentSkill.HARD_TURN_FUSE >=
@@ -171,8 +171,35 @@ class SubagentTimeBudgetTest {
             SubagentSkill.PARENT_EXTEND_MAX_TOTAL_MINUTES * 60
         assertTrue(
             "the fuse must sit above what the largest budget can deliver at the fastest pace",
-            SubagentSkill.HARD_TURN_FUSE >= maxSeconds / SubagentSkill.MIN_SECONDS_PER_TURN,
+            SubagentSkill.turnFuseForTimeoutSeconds(maxSeconds) >
+                maxSeconds / SubagentSkill.MIN_SECONDS_PER_TURN,
         )
+    }
+
+    @Test
+    fun `the fuse scales with the run's actual clock so UI extensions cannot outrun it`() {
+        // The UI extend button has no total cap: after several clicks the run
+        // has more clock than a FIXED fuse would cover at the fastest pace.
+        val extended = SubagentSkill.MAX_TIMEOUT_SECONDS + 5 * 60 * 60
+        assertTrue(
+            "the fuse must grow with the clock",
+            SubagentSkill.turnFuseForTimeoutSeconds(extended) >
+                SubagentSkill.turnFuseForTimeoutSeconds(SubagentSkill.MAX_TIMEOUT_SECONDS),
+        )
+        assertTrue(
+            "the fuse must still sit above the fastest pace for that clock",
+            SubagentSkill.turnFuseForTimeoutSeconds(extended) >
+                extended / SubagentSkill.MIN_SECONDS_PER_TURN,
+        )
+        // The floor keeps short budgets from a trip-happy fuse.
+        assertEquals(SubagentSkill.HARD_TURN_FUSE, SubagentSkill.turnFuseForTimeoutSeconds(60))
+    }
+
+    @Test
+    fun `the loop condition reads the extended clock, not the spawn budget`() {
+        val runner = ProductionSources.read("tools/SubagentRunner.kt")
+        assertTrue(runner.contains("turnFuseForTimeoutSeconds("))
+        assertTrue(runner.contains("runClocks[run.id]?.extendedMillis()"))
     }
 
     @Test
@@ -196,6 +223,54 @@ class SubagentTimeBudgetTest {
         assertTrue(
             "a scheduled run must not expose extend_subagent",
             scheduled.contains("SubagentOrchestrationTools.EXTEND_NAME"),
+        )
+    }
+
+    // ── extension lands on the display row too ────────────────────────────
+
+    @Test
+    fun `addTimeoutSeconds grows the row's clock and ignores runs without one`() {
+        val registry = SubagentRunRegistry()
+        val run = registry.register(
+            blockId = "b1", skillId = "s", skillName = "s", query = "q", title = "t",
+            maxTurns = 40, timeoutSeconds = 600,
+        )
+        registry.addTimeoutSeconds(run.id, 300)
+        assertEquals(900, registry.runs.value.first { it.id == run.id }.timeoutSeconds)
+
+        // A run with no clock (0) must not be turned into a tiny budget.
+        val noClock = registry.register(
+            blockId = "b2", skillId = "s", skillName = "s", query = "q2", title = "t2",
+            maxTurns = 40, timeoutSeconds = 0,
+        )
+        registry.addTimeoutSeconds(noClock.id, 300)
+        assertEquals(0, registry.runs.value.first { it.id == noClock.id }.timeoutSeconds)
+
+        // Non-positive input is a no-op.
+        registry.addTimeoutSeconds(run.id, 0)
+        registry.addTimeoutSeconds(run.id, -5)
+        assertEquals(900, registry.runs.value.first { it.id == run.id }.timeoutSeconds)
+    }
+
+    @Test
+    fun `remainingMillisAt reads the real clock while remainingMillis stays test-driven`() {
+        val now = System.nanoTime()
+        val clock = SubagentBudgetClock.startRun(600, nowNanos = now)
+        // remainingMillis() reads the frozen nowNanos — full budget.
+        assertEquals(600_000L, clock.remainingMillis())
+        // remainingMillisAt() accepts an explicit timestamp: 5 minutes later.
+        assertEquals(300_000L, clock.remainingMillisAt(now + 300L * 1_000_000_000L))
+        // Never negative.
+        assertEquals(0L, clock.remainingMillisAt(now + 999L * 1_000_000_000L))
+    }
+
+    @Test
+    fun `production extension notices read the real clock, not the frozen one`() {
+        val runner = ProductionSources.read("tools/SubagentRunner.kt")
+        assertTrue(runner.contains("clock.remainingMillisAt()"))
+        assertFalse(
+            "the extension path must not read the frozen test clock",
+            runner.contains("clock.remainingMillis() / 60_000L"),
         )
     }
 }
