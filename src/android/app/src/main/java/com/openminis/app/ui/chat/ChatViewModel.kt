@@ -1517,6 +1517,10 @@ class ChatViewModel(
      * tools cannot enlarge their own budget.
      */
     fun extendSubagentRun(runId: String, minutes: Int = 5): String {
+        val run = subagentRunRegistry.runs.value.firstOrNull { it.id == runId }
+        if (run?.isQueued == true) {
+            return "That run is still queued — its clock starts when it begins executing."
+        }
         val left = subagentRunner.extendRunBudget(runId, minutes)
             ?: return "That run has no live budget to extend — it already finished or never started."
         return "Extended by +${minutes.coerceIn(1, 60)} min — about $left min left."

@@ -228,7 +228,8 @@ object SubagentOrchestrationTools {
             "when it is still making progress but the clock is nearly out. " +
             "The extension lands on the live clock immediately and the run keeps its work. " +
             "It does NOT restart the task and does NOT create a new run. " +
-            "Only a RUNNING or QUEUED run can be extended — a finished run's result stands. " +
+            "Only a RUNNING run can be extended — a queued run's clock starts when it begins " +
+            "executing, and a finished run's result stands. " +
             "Applies to DETACHED runs (spawn_agent run_until='detach'): an inline run executes " +
             "inside the call that spawned it, so the parent cannot call this while it runs. " +
             "Check remaining time with subagent_status first. " +

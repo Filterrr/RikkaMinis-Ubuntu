@@ -31,7 +31,6 @@ class SubagentResumeTest {
         status: String = "TIMED_OUT",
         reason: String = "exceeded the 600-second run budget after 40 turn(s)",
         turns: Int = 40,
-        maxTurns: Int = 40,
         report: String = "Found the entry point at app/Main.kt:12.",
         artifacts: List<String> = listOf("/var/minis/workspace/subagents/run-7/notes.md"),
         dir: String = "/var/minis/workspace/subagents/run-7",
@@ -41,7 +40,6 @@ class SubagentResumeTest {
         statusLabel = status,
         stopReason = reason,
         turns = turns,
-        maxTurns = maxTurns,
         resultText = report,
         artifacts = artifacts,
         workspaceDir = dir,
@@ -113,9 +111,12 @@ class SubagentResumeTest {
     }
 
     @Test
-    fun `the counts stay honest when the previous run had no turn budget`() {
-        val text = context(turns = 7, maxTurns = 0)
+    fun `the hand-off states the turn count as a plain number`() {
+        // [feat/subagent-time-only-budget] Turns are a count, not a budget:
+        // the hand-off never renders a "N/M" ratio any more.
+        val text = context(turns = 7)
         assertTrue(text.contains("7 turn(s)"))
+        assertFalse(text.contains("7/40"))
         assertFalse(text.contains("7/0"))
     }
 

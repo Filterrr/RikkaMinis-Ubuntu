@@ -244,7 +244,7 @@ class SubagentMinutesBudgetTest {
         )
         assertTrue(
             "the loop must run against the runaway fuse",
-            runner.contains("while (turns < SubagentSkill.HARD_TURN_FUSE)"),
+            runner.contains("while (turns < SubagentSkill.turnFuseForTimeoutSeconds("),
         )
         assertTrue(
             "the fuse must be far above what the 3600 s ceiling can deliver at the fastest pace",

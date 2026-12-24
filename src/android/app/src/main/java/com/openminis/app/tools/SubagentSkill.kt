@@ -349,15 +349,59 @@ object SubagentSkill {
     const val MAX_TURNS_CEILING = 240
 
     /**
-     * Runaway fuse for the model loop: the ONLY hard turn stop left.
+     * Runaway fuse FLOOR for the model loop: the only hard turn stop left.
      *
-     * The run's real stop condition is the wall clock. This fuse exists only
+     * The run's real stop condition is the wall clock. The fuse exists only
      * so a pathological loop (a provider that returns instantly, a clock that
-     * is paused for hours on ask_user) cannot spin forever. It is set well
-     * above what the 3600 s ceiling can deliver at the fastest calibrated
-     * pace (3600 s / 5 s = 720 turns), so a healthy run never reaches it.
+     * is paused for hours on ask_user) cannot spin forever.
+     *
+     * [feat/subagent-time-only-budget] The effective fuse is
+     * [turnFuseForTimeoutSeconds] — proportional to the run's ACTUAL clock
+     * (spawn budget + every extension), with this value as the floor. A fixed
+     * fuse would be overtaken by repeated UI extensions and stop a run that
+     * still had clock left.
      */
-    const val HARD_TURN_FUSE = 800
+    const val HARD_TURN_FUSE = 2400
+
+    /** Extra turns above the fastest-pace estimate before the fuse trips. */
+    private const val TURN_FUSE_HEADROOM = 240
+
+    /**
+     * Turns a run may take before the runaway fuse trips, for a wall clock of
+     * [seconds]. A healthy run turns no faster than [MIN_SECONDS_PER_TURN]
+     * (the calibration floor), so `seconds / MIN_SECONDS_PER_TURN` is the
+     * most turns the clock can deliver; the headroom absorbs sub-floor turns
+     * and the floor keeps short budgets from a trip-happy fuse.
+     */
+    fun turnFuseForTimeoutSeconds(seconds: Int): Int {
+        val fastestPaceTurns = seconds.coerceAtLeast(1) / MIN_SECONDS_PER_TURN
+        return maxOf(HARD_TURN_FUSE, fastestPaceTurns + TURN_FUSE_HEADROOM)
+    }
+
+    /**
+     * Absolute floor of the report-only final stretch, in seconds. The
+     * window is the last 10 % of the run, or this many seconds, whichever is
+     * LATER — but never more than a quarter of the run, so a 60-second budget
+     * is not "final stretch" from its very first turn.
+     */
+    const val FINAL_STRETCH_SECONDS = 60
+
+    /**
+     * [feat/subagent-time-only-budget] True once the run is in its final
+     * stretch and should stop starting new work.
+     *
+     * Derived from the clock only: the last 10 % of the budget, with a
+     * [FINAL_STRETCH_SECONDS] floor for long runs, capped at a quarter of the
+     * run so short budgets keep working turns. Replaces the old
+     * `turns >= maxTurns` trigger for the report-only final turn.
+     */
+    fun isFinalStretch(remainingSeconds: Int, totalSeconds: Int): Boolean {
+        if (remainingSeconds <= 0) return true
+        if (totalSeconds <= 0) return false
+        val byFraction = remainingSeconds.toLong() * 10L <= totalSeconds.toLong()
+        val floor = minOf(FINAL_STRETCH_SECONDS, totalSeconds / 4)
+        return byFraction || remainingSeconds <= floor
+    }
 
     /** [feat/subagent-time-only-budget] Parent-tool extension bounds. */
     const val PARENT_EXTEND_MAX_MINUTES_PER_CALL = 30
@@ -817,8 +861,9 @@ object SubagentSkill {
             "and budget. The sub-agent runs independently and returns its final " +
             "result. Use this to delegate complex sub-tasks to a focused agent. " +
             "You MUST judge the run's budget yourself: pass `max_minutes` — how " +
-            "long this task will take — and the wall clock AND the turn ceiling " +
-            "are derived from your answer (~15 s per turn). Estimate the work, " +
+            "long this task will take. That answer is the run's ONLY budget " +
+            "(the wall clock); the run stops when the time is up. " +
+            "Estimate the work, " +
             "and round UP when unsure: an under-estimate kills a healthy run " +
             "mid-task as TIMED_OUT. " +
             "You can also omit `agent` entirely: the built-in `general` profile applies " +
@@ -1320,12 +1365,10 @@ object SubagentSkill {
      *
      * @param now local wall-clock time.
      * @param runId the run's id, or blank outside a run.
-     * @param maxTurns the run's TURN budget — how many model turns the run
-     *   gets before the runtime stops it. The skill body tells the model to
-     *   "stay within your turn budget" (the retired general skill), but the
-     *   budget itself lives in the frontmatter, which
-     *   [buildSystemPrompt] STRIPS before the body reaches the model. The
-     *   model was therefore told to respect a limit it was never told.
+     * @param maxTurns a PACING HINT: roughly how many model turns fit in the
+     *   wall clock. Not a limit — the run stops on the clock, not on turns.
+     *   Stated because the model otherwise cannot pace itself against a
+     *   budget it cannot see.
      * @param timeoutSeconds the run's WALL-CLOCK budget in seconds, or null
      *   when unknown. Same problem, same fix: the model cannot pace itself
      *   against a deadline it cannot see.
@@ -1348,9 +1391,9 @@ object SubagentSkill {
                     append("including the planning turn — a pacing hint, not a hard limit.)")
                 }
             } else if (maxTurns != null && maxTurns > 0) {
-                append(" Your turn budget is roughly $maxTurns model turns ")
-                append("(including the planning turn), so pace the work to fit ")
-                append("and write intermediate findings to disk early.")
+                append(" Roughly $maxTurns model turns fit in that budget ")
+                append("(including the planning turn) — a pacing hint, not a hard limit. ")
+                append("Write intermediate findings to disk early.")
             }
         }
         return "Current date/time: " + now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) +

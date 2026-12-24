@@ -35,7 +35,6 @@ internal object SubagentResume {
      * @param statusLabel terminal status, e.g. "TIMED_OUT".
      * @param stopReason human-readable reason (registry `error`), may be blank.
      * @param turns turns the previous attempt completed.
-     * @param maxTurns its turn budget.
      * @param resultText its partial report; may be blank.
      * @param artifacts paths it wrote; may be empty.
      * @param workspaceDir the directory those paths live in — the ONE place
@@ -48,7 +47,6 @@ internal object SubagentResume {
         statusLabel: String,
         stopReason: String,
         turns: Int,
-        maxTurns: Int,
         resultText: String,
         artifacts: List<String>,
         workspaceDir: String,

@@ -91,8 +91,22 @@ class SubagentBudgetClock private constructor(
 
     private var nowNanos: Long = startedAtNanos
 
-    /** Milliseconds left in the run budget (never negative). */
-    fun remainingMillis(): Long {
+    /**
+     * Milliseconds left in the run budget at the last [check] (never
+     * negative). Test-facing: it reads the frozen [nowNanos] so a test can
+     * drive the clock with explicit timestamps.
+     */
+    fun remainingMillis(): Long = remainingMillisAt(nowNanos)
+
+    /**
+     * Milliseconds left at [nowNanos] (default: the real clock).
+     *
+     * Production readers must use THIS, not [remainingMillis]: the runner
+     * never calls [check] on the run clock, so [nowNanos] is frozen at
+     * start/pause/resume and [remainingMillis] would report the FULL budget
+     * (plus extensions) no matter how long the run has been going.
+     */
+    fun remainingMillisAt(nowNanos: Long = System.nanoTime()): Long {
         val left = deadline - (pausedAt ?: nowNanos)
         return if (left <= 0L) 0L else left / 1_000_000L
     }
