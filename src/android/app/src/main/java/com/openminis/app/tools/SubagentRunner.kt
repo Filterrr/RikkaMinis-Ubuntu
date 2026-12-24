@@ -28,6 +28,12 @@ import java.io.File
 private const val ROLE_MAX_CHARS = 2000
 
 /**
+ * [feat/subagent-time-only-budget] Absolute floor for the report-only final
+ * stretch, in seconds. See [SubagentRunner.isFinalStretch].
+ */
+private const val FINAL_STRETCH_SECONDS = 60
+
+/**
  * [T-subagent-runner] Sub-agent runtime extracted from ChatViewModel —
  * owns the whole spawn_agent lifecycle: arg validation, skill lookup,
  * config parsing, scheduler queueing, registry streaming, the model loop
@@ -392,11 +398,61 @@ class SubagentRunner(
         val clock = runClocks[runId] ?: return null
         val clamped = minutes.coerceIn(1, 60)
         clock.extend(clamped * 60_000L)
+        registry.addTimeoutSeconds(runId, clamped * 60)
         registry.appendNotice(
             runId,
             "[user extended the run budget by +$clamped min — ${clock.remainingMillis() / 60_000L} min left]",
         )
         return (clock.remainingMillis() / 60_000L).toInt()
+    }
+
+    /**
+     * [feat/subagent-time-only-budget] Parent-tool extension: add time to a
+     * LIVE run, bounded per call and in total across the run's life.
+     *
+     * Returns a result describing what happened; unlike [extendRunBudget]
+     * (the UI action, unbounded per call up to 60 min) this path is what the
+     * model's `extend_subagent` tool calls, so the caps and the audit notice
+     * name the parent as the actor.
+     */
+    fun extendRunBudgetFromParent(runId: String, minutes: Int): ParentExtendResult {
+        val clock = runClocks[runId]
+            ?: return ParentExtendResult.Finished
+        val clamped = minutes.coerceIn(1, SubagentSkill.PARENT_EXTEND_MAX_MINUTES_PER_CALL)
+        val maxTotal = SubagentSkill.PARENT_EXTEND_MAX_TOTAL_MINUTES * 60_000L
+        val grantedMs = clock.extendWithinCap(clamped * 60_000L, maxTotal)
+        if (grantedMs <= 0L) {
+            return ParentExtendResult.CapReached(
+                (clock.extendedMillis() / 60_000L).toInt(),
+                (clock.remainingMillis() / 60_000L).toInt(),
+            )
+        }
+        val grantedMin = (grantedMs / 60_000L).toInt()
+        registry.addTimeoutSeconds(runId, (grantedMs / 1_000L).toInt())
+        registry.appendNotice(
+            runId,
+            "[parent agent extended the run budget by +$grantedMin min — " +
+                "${clock.remainingMillis() / 60_000L} min left]",
+        )
+        return ParentExtendResult.Extended(
+            addedMinutes = grantedMin,
+            remainingMinutes = (clock.remainingMillis() / 60_000L).toInt(),
+            extendedTotalMinutes = (clock.extendedMillis() / 60_000L).toInt(),
+        )
+    }
+
+    /** Result of a parent-tool time extension. */
+    sealed interface ParentExtendResult {
+        data class Extended(
+            val addedMinutes: Int,
+            val remainingMinutes: Int,
+            val extendedTotalMinutes: Int,
+        ) : ParentExtendResult
+        data class CapReached(
+            val extendedTotalMinutes: Int,
+            val remainingMinutes: Int,
+        ) : ParentExtendResult
+        data object Finished : ParentExtendResult
     }
     private val childSessionsByRun = java.util.concurrent.ConcurrentHashMap<String, String>()
 
@@ -521,7 +577,7 @@ class SubagentRunner(
         //  - same name as a sub-agent skill → that skill, with the
         //    configured DESCRIPTION as the routing text (the user wrote it
         //    to say WHEN to delegate there);
-        //  - otherwise → the DEFAULT sub-agent skill (general-agent), with
+        //  - otherwise → the DEFAULT built-in runtime (general), with
         //    the configured INSTRUCTIONS appended as the mission.
         //
         // Before this, `SubAgentRoster.resolve` had ZERO call sites and
@@ -2284,8 +2340,8 @@ class SubagentRunner(
         // [T-subagent-loop-detector] A per-run loop detector with the SAME
         // semantics the main loop uses (10 warnings / 20 blocks, poll-aware).
         //
-        // Why a sub-agent needs one: its only stop conditions are maxTurns and
-        // the wall clock, so a tool that keeps failing the same way (a command
+        // Why a sub-agent needs one: its only stop condition is the wall clock
+        // (plus a runaway turn fuse), so a tool that keeps failing the same way (a command
         // that always errors, a URL that never loads, a path that never
         // exists) burns the ENTIRE run budget — every turn costs a model call
         // and produces nothing — and the parent receives a TIMED_OUT report
@@ -2300,7 +2356,12 @@ class SubagentRunner(
         var lastContextTokens = 0
 
         try {
-            while (turns < config.maxTurns) {
+            // TIME IS THE BUDGET. The loop runs until the wall clock is gone
+            // (checked at every turn boundary below). `config.maxTurns` is a
+            // telemetry estimate derived from that clock, not a stop; the only
+            // hard turn stop is HARD_TURN_FUSE, a runaway guard far above what
+            // the clock can deliver.
+            while (turns < SubagentSkill.HARD_TURN_FUSE) {
                 // [T-subagent-run-timeout] Checked at the turn boundary, i.e.
                 // after the previous turn's tool results are already in
                 // `history` and journaled. Stopping here — never mid-stream —
@@ -2401,8 +2462,6 @@ class SubagentRunner(
                     SubagentSkill.budgetNote(
                         remainingSeconds = runSecondsLeft(runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos),
                         totalSeconds = timeoutSeconds,
-                        turnsLeft = (config.maxTurns - turns).coerceAtLeast(0),
-                        maxTurns = config.maxTurns,
                     )
                 // [port/upstream-subagent-steer] Deliver queued course
                 // corrections at the TURN BOUNDARY — never mid-stream and
@@ -2635,7 +2694,7 @@ class SubagentRunner(
                         // calling it a "transient failure".
                         if (isTransient &&
                             runLevelRetries < MAX_RUN_LEVEL_RETRIES &&
-                            turns < config.maxTurns &&
+                            turns < SubagentSkill.HARD_TURN_FUSE &&
                             System.nanoTime() < (runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos)
                         ) {
                             runLevelRetries += 1
@@ -2748,7 +2807,11 @@ class SubagentRunner(
                         planCaptured = planCaptured,
                         emittedPlanThisTurn = planEmittedThisTurn,
                         nudgeIssued = planNudgeIssued,
-                        maxTurnsReached = turns >= config.maxTurns,
+                        // A nudge is only useful if there is time left to act
+                        // on it. The clock (or the runaway fuse) being spent is
+                        // what makes it unusable — not a telemetry turn count.
+                        maxTurnsReached = runSecondsLeft(runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos) <= 0 ||
+                            turns >= SubagentSkill.HARD_TURN_FUSE,
                     )
                     if (decision == SubagentPlanGate.Decision.NUDGE_TO_EXECUTE) {
                         planNudgeIssued = true
@@ -2890,8 +2953,18 @@ class SubagentRunner(
                                 // single command cannot eat the whole run.
                                 budgetLeftSeconds = runSecondsLeft(runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos),
                                 // [feat/subagent-budget-hardening] The last
-                                // turn is report-only.
-                                finalTurn = config.reportLastTurn && turns >= config.maxTurns,
+                                // stretch is report-only. With time as the only
+                                // budget this is triggered by the remaining
+                                // clock — the same moment budgetNote() tells the
+                                // model to stop starting work — not by a turn
+                                // count. `reportLastTurn` keeps it opt-outable.
+                                finalTurn = config.reportLastTurn &&
+                                    isFinalStretch(
+                                        remainingSeconds = runSecondsLeft(
+                                            runClocks[run.id]?.runDeadlineNanos ?: deadlineNanos,
+                                        ),
+                                        totalSeconds = timeoutSeconds,
+                                    ),
                                 // [fix/subagent-allowed-tools-enforcement] The
                                 // skill's allowlist travels with the run, so the
                                 // runtime gate sees the same list the schema
@@ -3147,8 +3220,8 @@ class SubagentRunner(
                 }
 
                 // [T-subagent-context-budget] The sub-agent's `history` only
-                // ever grew before this — `general-agent` ships max_turns: 75
-                // and a research run's tool outputs are routinely tens of KB,
+                // ever grew before this — the built-in general profile allows a long
+                // run, and a research run's tool outputs are routinely tens of KB,
                 // so long runs died on a provider context error instead of
                 // finishing. Trim at the turn boundary (after this turn's
                 // tool_results are in, before the next request) with the same
@@ -3352,8 +3425,8 @@ class SubagentRunner(
             return ToolExecutionResult(result.toPromptText(), false, toolTitle = "Sub-agent: ${skill.name}")
         }
 
-        if (turns >= config.maxTurns && lastText.isNotBlank()) {
-            resultSb.append("\n\n[Sub-agent reached max turns (${config.maxTurns})]")
+        if (turns >= SubagentSkill.HARD_TURN_FUSE && lastText.isNotBlank()) {
+            resultSb.append("\n\n[Sub-agent stopped at the runaway turn fuse (${SubagentSkill.HARD_TURN_FUSE})]")
         }
 
         val finalText = resultSb.toString().trim()
@@ -3622,7 +3695,7 @@ class SubagentRunner(
      * allowlist is enforced HERE too, not only in the schema filter. The
      * schema filter governs what the model is TOLD it may call; this
      * governs what actually HAPPENS. Measured on the real runtime
-     * (2026-10-22): a `read-only-researcher` run (allowlist = file_read /
+     * (2026-10-22): a read-only research run (allowlist = file_read /
      * read_image / browser_use) still wrote files with `file_write` and
      * created files with `shell_execute` — both landed on disk. The schema
      * looked safe; the runtime was not.
@@ -4171,6 +4244,21 @@ class SubagentRunner(
             .toInt()
 
     /**
+     * True once the run is in its final stretch and should stop starting new
+     * work. Derived from the remaining clock only: the last [FINAL_STRETCH_SECONDS]
+     * or the last [SubagentSkill.BUDGET_URGENT_FRACTION] of the total budget,
+     * whichever comes first. With time as the only budget this replaces the
+     * old "turns >= maxTurns" trigger for the report-only final turn.
+     */
+    private fun isFinalStretch(remainingSeconds: Int, totalSeconds: Int): Boolean {
+        if (remainingSeconds <= 0) return true
+        if (totalSeconds <= 0) return false
+        if (remainingSeconds <= FINAL_STRETCH_SECONDS) return true
+        return remainingSeconds.toDouble() / totalSeconds.toDouble() <=
+            (1.0 - SubagentSkill.BUDGET_URGENT_FRACTION)
+    }
+
+    /**
      * [T-subagent-parity] shell_execute inside a sub-agent: built on
      * [ExecutionCoordinator] with per-line streaming into the registry's
      * current step. Mirrors the main agent's shell path (timeout clamping,
@@ -4538,6 +4626,71 @@ class SubagentRunner(
                                     registry.pendingSteerCount(run.id) + " correction(s) now pending.",
                                 true, toolTitle = toolTitle,
                             )
+                        }
+                    }
+                }
+            }
+            SubagentOrchestrationTools.EXTEND_NAME -> {
+                val target = args.optString("run_id", "").trim()
+                if (target.isEmpty()) {
+                    return ToolExecutionResult(
+                        "extend_subagent needs run_id — the run to extend. " +
+                            "subagent_status lists this conversation's runs.",
+                        false, toolTitle = toolTitle,
+                    )
+                }
+                val minutes = args.optInt("minutes", 10)
+                val matches = registry.runs.value.filter {
+                    it.id == target || it.id.startsWith(target)
+                }
+                when {
+                    matches.isEmpty() -> ToolExecutionResult(
+                        "No sub-agent run '$target' in this conversation. " +
+                            "subagent_status lists the ones that exist.",
+                        false, toolTitle = toolTitle,
+                    )
+                    matches.size > 1 -> ToolExecutionResult(
+                        "run_id '$target' matches ${matches.size} runs (" +
+                            matches.joinToString(", ") { it.id.take(8) } +
+                            "). Send a longer prefix.",
+                        false, toolTitle = toolTitle,
+                    )
+                    else -> {
+                        val run = matches.first()
+                        when {
+                            !run.isActive -> ToolExecutionResult(
+                                "'" + run.title.ifBlank { run.id.take(8) } + "' has already finished (" +
+                                    SubagentStatus.stateLabel(run) + "). Its result stands — " +
+                                    "delegate a new task instead of extending this one.",
+                                false, toolTitle = toolTitle,
+                            )
+                            else -> when (val res = extendRunBudgetFromParent(run.id, minutes)) {
+                                is ParentExtendResult.Extended -> ToolExecutionResult(
+                                    "Extended #" + SubagentStatus.shortId(run.id) + " by +" +
+                                        res.addedMinutes + " min — about " + res.remainingMinutes +
+                                        " min left. The run keeps everything it has done; it stops " +
+                                        "when the clock runs out or the model reports done. " +
+                                        "(" + res.extendedTotalMinutes + "/" +
+                                        SubagentSkill.PARENT_EXTEND_MAX_TOTAL_MINUTES +
+                                        " min of extension used.)",
+                                    true, toolTitle = toolTitle,
+                                )
+                                is ParentExtendResult.CapReached -> ToolExecutionResult(
+                                    "No extension added: '" +
+                                        run.title.ifBlank { run.id.take(8) } + "' has already used " +
+                                        res.extendedTotalMinutes + " of " +
+                                        SubagentSkill.PARENT_EXTEND_MAX_TOTAL_MINUTES +
+                                        " minutes of parent extension (about " + res.remainingMinutes +
+                                        " min left). Let it finish or spawn a fresh run with a " +
+                                        "larger budget instead.",
+                                    false, toolTitle = toolTitle,
+                                )
+                                ParentExtendResult.Finished -> ToolExecutionResult(
+                                    "'" + run.title.ifBlank { run.id.take(8) } + "' has no live " +
+                                        "budget to extend — it finished or never started.",
+                                    false, toolTitle = toolTitle,
+                                )
+                            }
                         }
                     }
                 }

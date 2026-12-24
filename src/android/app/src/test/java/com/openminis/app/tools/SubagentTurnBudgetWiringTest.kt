@@ -1,125 +1,52 @@
 package com.openminis.app.tools
 
 import com.openminis.app.ProductionSources
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * [feat/subagent-max-turns-75] Guards for the shipped sub-agent turn budget.
+ * [feat/subagent-max-turns-75] Guards for the built-in general turn budget.
  *
- * Three separate things have to be true for "max_turns: 75" to mean
- * anything at runtime, and each one has its own way of silently failing:
+ * Three things have to be true for "75 turns" to mean anything at runtime:
  *
- *  1. the SHIPPED asset declares it — a number in a file nothing reads is
- *     a wish;
- *  2. the RUNTIME parses it — the parser clamps to [1, 100] and falls back
- *     to 12, so a frontmatter the parser mis-reads turns 75 into something
- *     else with no error;
+ *  1. the PROFILE declares it — a number nothing reads is a wish;
+ *  2. the RUNTIME config carries it — the parser clamps to [1, 100] and
+ *     falls back to 12, so a profile the runtime mis-reads would silently
+ *     change the number;
  *  3. the CLOCK can deliver it — the run stops at whichever limit comes
- *     first, so a 75-turn skill under a 900s wall-clock budget is killed
- *     at ~turn 60 and the parent sees a TIMED_OUT verdict that reads like
- *     the model ran out of patience.
- *
- * The fourth guard is about DELIVERY: bundled skills are version-gated
- * (`SkillRepository.installBundledSkill` skips an installed skill whose
- * version is same-or-newer), so changing `max_turns` without bumping
- * `version` leaves every already-installed app on the OLD number forever —
- * the change is in the APK and never reaches the device.
+ *     first, so a 75-turn run under a 900s wall-clock budget is killed at
+ *     ~turn 60 and the parent sees a TIMED_OUT verdict that reads like the
+ *     model ran out of patience.
  */
 class SubagentTurnBudgetWiringTest {
 
-    /** The sub-agent skills that ship in the APK and carry a turn budget. */
-    private val shippedSubagentSkills = listOf(
-        "general-agent" to "1.5.0",
-        "read-only-researcher" to "1.1.0",
-    )
+    /** The built-in profile that now carries the retired general turn budget. */
+    private val generalProfile = AgentProfiles.GENERAL
 
-    private fun assetsDir(): File {
-        val root = ProductionSources.mainRoot()
-            ?: error("production source root not found — the guard cannot run")
-        val assets = File(root.parentFile.parentFile.parentFile.parentFile, "assets/skills")
-        if (!assets.isDirectory) {
-            error("shipped skills directory not found at ${assets.absolutePath}")
-        }
-        return assets
-    }
-
-    private fun skillFrontmatter(dir: String): String {
-        val f = File(assetsDir(), "$dir/SKILL.md")
-        if (!f.isFile) error("shipped skill not found: ${f.absolutePath}")
-        val text = f.readText()
-        val start = text.indexOf("---")
-        val end = text.indexOf("---", start + 3)
-        if (start < 0 || end < 0) error("no frontmatter fences in ${f.absolutePath}")
-        return text.substring(start + 3, end)
-    }
-
-    /** Semantic-ish compare: 1.10.0 > 1.9.0 (a lexical compare gets this wrong). */
-    private fun compareVersions(a: String, b: String): Int {
-        fun parts(raw: String) = raw.trim().removePrefix("v").split('.')
-            .map { it.trim().toIntOrNull() ?: 0 }
-        val ap = parts(a)
-        val bp = parts(b)
-        for (i in 0 until maxOf(ap.size, bp.size)) {
-            val av = ap.getOrElse(i) { 0 }
-            val bv = bp.getOrElse(i) { 0 }
-            if (av != bv) return av.compareTo(bv)
-        }
-        return 0
-    }
-
-    // ── 1. the asset declares it ──────────────────────────────────────────
+    // ── 1. the profile declares it ────────────────────────────────────────
 
     @Test
-    fun `every shipped sub-agent skill declares the 75-turn budget`() {
-        for ((dir, _) in shippedSubagentSkills) {
-            val fm = SubagentFrontmatter.parse(skillFrontmatter(dir))
-            val declared = fm.int("max_turns")
-            assertTrue("$dir must declare max_turns", declared != null)
-            assertEquals(
-                "$dir must declare max_turns: 75",
-                75,
-                declared,
-            )
-        }
+    fun `the general profile declares the 75-turn budget`() {
+        assertEquals("general profile must default to 75 turns", 75, generalProfile.defaultTurns)
     }
 
-    // ── 2. the runtime parses it ──────────────────────────────────────────
+    // ── 2. the runtime config carries it ──────────────────────────────────
 
     @Test
-    fun `the runtime actually resolves 75 turns from the shipped assets`() {
-        // The frontmatter is stripped from the skill body before it reaches
-        // the model, and `parseSubagentConfig` reads `skill.frontmatter`
-        // FIRST with the body as a fallback. This pins the whole path:
-        // asset file → frontmatter → parsed config → the number the run
-        // loop will actually enforce.
-        for ((dir, _) in shippedSubagentSkills) {
-            val fm = skillFrontmatter(dir)
-            val skill = object : SkillInfo {
-                override val name = dir
-                override val description = ""
-                override val body = ""
-                override val frontmatter: String? = fm
-            }
-            val config = SubagentSkill.parseSubagentConfig(skill)
-            assertTrue("$dir must be a sub-agent skill", config.isSubagent)
-            assertEquals(
-                "$dir must resolve to 75 turns at runtime",
-                75,
-                config.maxTurns,
-            )
-        }
+    fun `the runtime actually resolves 75 turns from the general profile`() {
+        val config = AgentProfiles.toConfig(generalProfile)
+        assertTrue("general profile must be a sub-agent", config.isSubagent)
+        assertEquals("general profile must resolve to 75 turns at runtime", 75, config.maxTurns)
     }
 
     @Test
     fun `the runtime turn budget agrees with the shipped constant`() {
-        // One number, one source. If the constant and the assets disagree,
+        // One number, one source. If the constant and the profile disagree,
         // the constant is a lie the clock is calibrated against.
         assertEquals(
-            "SHIPPED_SUBAGENT_MAX_TURNS must match what the skills declare",
+            "SHIPPED_SUBAGENT_MAX_TURNS must match the general profile",
             75,
             SubagentSkill.SHIPPED_SUBAGENT_MAX_TURNS,
         )
@@ -198,24 +125,13 @@ class SubagentTurnBudgetWiringTest {
         )
     }
 
-    // ── 4. the change can reach an installed app ──────────────────────────
+    // ── 4. profile version is bumped when behavior changes ────────────────
 
     @Test
-    fun `the shipped skills bumped their version above the last release`() {
-        // Bundled skills are version-gated on install: a skill already
-        // installed at the same-or-newer version is left untouched. So a
-        // `max_turns` change without a version bump ships in the APK and
-        // never lands on the device — every existing install keeps the old
-        // number, with no error anywhere.
-        for ((dir, lastReleased) in shippedSubagentSkills) {
-            val fm = SubagentFrontmatter.parse(skillFrontmatter(dir))
-            val version = fm.string("version")
-            assertNotNull("$dir must declare a version", version)
-            assertTrue(
-                "$dir ships version $version, which is not newer than the last " +
-                    "released $lastReleased — the change would never be installed",
-                compareVersions(version!!, lastReleased) > 0,
-            )
-        }
+    fun `the general profile carries a version for audit snapshots`() {
+        assertTrue(
+            "general profile version must be bumped above the pre-migration v1",
+            generalProfile.version > 1,
+        )
     }
 }

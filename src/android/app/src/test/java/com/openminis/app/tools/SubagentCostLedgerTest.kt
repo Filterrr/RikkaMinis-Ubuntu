@@ -32,7 +32,7 @@ class SubagentCostLedgerTest {
     @Test
     fun `a reserved run contributes its estimate`() {
         val ledger = SubagentCostLedger()
-        ledger.reserve("r1", "general-agent", 1000)
+        ledger.reserve("r1", "fixture-agent", 1000)
         assertEquals(1000L, ledger.totalWorstCaseTokens())
         assertEquals("~1000 tok output est.", ledger.worstCaseSummary())
     }
@@ -43,7 +43,7 @@ class SubagentCostLedgerTest {
         // covers only min(maxTurns,60) turns of OUTPUT tokens while a run
         // may take 240 turns and the settled spend includes input tokens.
         val ledger = SubagentCostLedger()
-        ledger.reserve("r1", "general-agent", 1000)
+        ledger.reserve("r1", "fixture-agent", 1000)
         val label = ledger.worstCaseSummary()!!
         assertFalse("no '≤' bound claim", label.contains("≤"))
         assertTrue("labelled as an estimate", label.contains("est."))
@@ -53,7 +53,7 @@ class SubagentCostLedgerTest {
     @Test
     fun `a run with no reported usage stays unknown - never zero`() {
         val ledger = SubagentCostLedger()
-        ledger.reserve("r1", "general-agent", 1000)
+        ledger.reserve("r1", "fixture-agent", 1000)
         ledger.settle("r1", reportedTokens = 0, hasReportedUsage = false)
         assertFalse("the provider reported nothing, so the total is unknown", ledger.hasAnyReportedUsage())
         assertNull("an unknown total must not render as a number", ledger.summary())
@@ -64,7 +64,7 @@ class SubagentCostLedgerTest {
     @Test
     fun `a reported total replaces the estimate in the label`() {
         val ledger = SubagentCostLedger()
-        ledger.reserve("r1", "general-agent", 1000)
+        ledger.reserve("r1", "fixture-agent", 1000)
         ledger.settle("r1", reportedTokens = 250, hasReportedUsage = true)
         assertTrue(ledger.hasAnyReportedUsage())
         assertEquals("250 tok", ledger.summary())

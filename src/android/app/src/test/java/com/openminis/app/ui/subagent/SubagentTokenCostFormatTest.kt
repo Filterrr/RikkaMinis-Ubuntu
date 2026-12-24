@@ -17,7 +17,7 @@ import org.junit.Test
 class SubagentTokenCostFormatTest {
 
     private fun run(inTok: Int, outTok: Int) = SubagentRunRegistry.Run(
-        id = "r1", blockId = "b1", skillId = "general-agent", skillName = "general-agent",
+        id = "r1", blockId = "b1", skillId = "fixture-agent", skillName = "fixture-agent",
         query = "q", title = "t", tokensIn = inTok, tokensOut = outTok,
     )
 

@@ -47,7 +47,7 @@ class SubagentCheckpointIntegrityTest {
         assertTrue(note!!.contains("审查 a | b 管道任务"))
         assertTrue(note.contains("/var/minis/workspace/subagents/r1"))
         assertTrue(note.contains("/w/a.md"))
-        assertTrue(note.contains("turn 3/10"))
+        assertTrue(note.contains("turn 3 completed"))
         assertTrue(note.contains("INTERRUPTED scene"))
         dir.deleteRecursively()
     }

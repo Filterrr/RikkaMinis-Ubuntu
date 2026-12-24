@@ -112,7 +112,7 @@ object SubagentJournalIndex {
         appendLine("## Index")
         appendLine()
         appendLine("- skill: ${run.skillId}")
-        appendLine("- turns: $turns/${run.maxTurns}")
+        appendLine("- turns: $turns")
         appendLine("- terminal status: $terminal")
         appendLine(
             buildString {

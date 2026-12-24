@@ -32,13 +32,13 @@ class SubagentDelegationTest {
     @Test
     fun `a plain skill name resolves to that skill with no extra instructions`() {
         val target = SubagentDelegation.resolve(
-            requested = "general-agent",
-            skillRoster = listOf(skill("general-agent"), skill("read-only-researcher")),
+            requested = "fixture-agent",
+            skillRoster = listOf(skill("fixture-agent"), skill("fixture-reader")),
             configured = emptyList(),
             skillExists = { true },
         )
         assertNotNull(target)
-        assertEquals("general-agent", target!!.skillName)
+        assertEquals("fixture-agent", target!!.skillName)
         assertEquals("", target.extraInstructions)
         assertTrue("a plain skill is not a roster delegation", !target.fromRoster)
     }
@@ -47,7 +47,7 @@ class SubagentDelegationTest {
     fun `an unknown name resolves to null - the caller reports the error`() {
         val target = SubagentDelegation.resolve(
             requested = "nope",
-            skillRoster = listOf(skill("general-agent")),
+            skillRoster = listOf(skill("fixture-agent")),
             configured = emptyList(),
             skillExists = { true },
         )
@@ -60,12 +60,12 @@ class SubagentDelegationTest {
     fun `a configured entry with no matching skill runs on the general runtime`() {
         val target = SubagentDelegation.resolve(
             requested = "security-reviewer",
-            skillRoster = listOf(skill("general-agent")),
+            skillRoster = listOf(skill("fixture-agent")),
             configured = listOf(configured("security-reviewer")),
-            skillExists = { it == "general-agent" },
+            skillExists = { it == "fixture-agent" },
         )
         assertNotNull(target)
-        assertEquals("general-agent", target!!.skillName)
+        assertEquals("general", target!!.skillName)
         assertEquals("check every input for injection", target.extraInstructions)
         assertTrue(target.fromRoster)
     }
@@ -74,7 +74,7 @@ class SubagentDelegationTest {
     fun `a configured entry that names an installed skill runs THAT skill`() {
         val target = SubagentDelegation.resolve(
             requested = "security-reviewer",
-            skillRoster = listOf(skill("general-agent"), skill("security-reviewer")),
+            skillRoster = listOf(skill("fixture-agent"), skill("security-reviewer")),
             configured = listOf(configured("security-reviewer")),
             skillExists = { true },
         )
@@ -87,9 +87,9 @@ class SubagentDelegationTest {
     fun `the configured description is the routing text the parent saw`() {
         val target = SubagentDelegation.resolve(
             requested = "security-reviewer",
-            skillRoster = listOf(skill("general-agent")),
+            skillRoster = listOf(skill("fixture-agent")),
             configured = listOf(configured("security-reviewer", "use before every merge")),
-            skillExists = { it == "general-agent" },
+            skillExists = { it == "fixture-agent" },
         )
         assertEquals("use before every merge", target!!.description)
     }
@@ -98,12 +98,12 @@ class SubagentDelegationTest {
     fun `a configured entry with empty instructions still routes`() {
         val target = SubagentDelegation.resolve(
             requested = "reviewer",
-            skillRoster = listOf(skill("general-agent")),
+            skillRoster = listOf(skill("fixture-agent")),
             configured = listOf(configured("reviewer", instructions = "")),
-            skillExists = { it == "general-agent" },
+            skillExists = { it == "fixture-agent" },
         )
         assertNotNull(target)
-        assertEquals("general-agent", target!!.skillName)
+        assertEquals("general", target!!.skillName)
         assertEquals("", target.extraInstructions)
     }
 
@@ -113,9 +113,9 @@ class SubagentDelegationTest {
     fun `name matching ignores case and surrounding whitespace`() {
         val target = SubagentDelegation.resolve(
             requested = "  Security-Reviewer  ",
-            skillRoster = listOf(skill("general-agent")),
+            skillRoster = listOf(skill("fixture-agent")),
             configured = listOf(configured("security-reviewer")),
-            skillExists = { it == "general-agent" },
+            skillExists = { it == "fixture-agent" },
         )
         assertNotNull(target)
         assertTrue(target!!.fromRoster)
@@ -141,8 +141,8 @@ class SubagentDelegationTest {
     // ── the general runtime must exist ───────────────────────────────────
 
     @Test
-    fun `the fallback runtime is the general agent - a stable name`() {
-        assertEquals("general-agent", SubagentDelegation.GENERAL_SKILL_NAME)
+    fun `the fallback runtime is the built-in general profile - a stable name`() {
+        assertEquals("general", SubagentDelegation.GENERAL_RUNTIME_NAME)
     }
 
     @Test
@@ -157,6 +157,18 @@ class SubagentDelegationTest {
             skillExists = { false },
         )
         assertNotNull(target)
-        assertEquals("general-agent", target!!.skillName)
+        assertEquals("general", target!!.skillName)
+    }
+
+    @Test
+    fun `the retired general skill name no longer resolves`() {
+        assertNull(
+            SubagentDelegation.resolve(
+                requested = "general-agent",
+                skillRoster = emptyList(),
+                configured = emptyList(),
+                skillExists = { false },
+            ),
+        )
     }
 }

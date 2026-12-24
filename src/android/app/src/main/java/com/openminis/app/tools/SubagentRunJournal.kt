@@ -132,7 +132,7 @@ object SubagentRunJournal {
             appendLine("- run id: ${run.id}")
             appendLine("- skill: ${run.skillId}")
             appendLine("- terminal status: $terminal")
-            appendLine("- turns: $turns/${run.maxTurns}")
+            appendLine("- turns: $turns")
             appendLine("- started: ${java.time.Instant.ofEpochMilli(run.startedAtMs)}")
             error?.let { appendLine("- note: ${scrub(it)}") }
             if (artifacts.isNotEmpty()) {

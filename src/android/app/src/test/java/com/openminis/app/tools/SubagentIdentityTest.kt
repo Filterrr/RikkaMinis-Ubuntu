@@ -142,11 +142,11 @@ class SubagentIdentityTest {
 
     @Test fun `a configured fallback on an installed skill retains the role name`() {
         val selected = SubagentDelegation.resolve(
-            "验校员", emptyList(), listOf(role("验校员")), { false }, "general-agent",
+            "验校员", emptyList(), listOf(role("验校员")), { false }, "fixture-agent",
         )!!
-        assertEquals("general-agent", selected.skillName)
+        assertEquals("fixture-agent", selected.skillName)
         val identity = SubagentStackSummary.identity(
-            run("general-agent", "installed-general", "skill", selected.displayName),
+            run("fixture-agent", "installed-general", "skill", selected.displayName),
         )
         assertEquals("验校员", identity.label)
         assertFalse(identity.useGeneralLabel)

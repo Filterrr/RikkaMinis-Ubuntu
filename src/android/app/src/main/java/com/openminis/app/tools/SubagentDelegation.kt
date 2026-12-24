@@ -9,8 +9,8 @@ package com.openminis.app.tools
  *  - The SKILL shape (`subagent: true` in a SKILL.md) is the runtime: it
  *    has a system prompt, a tool set, a budget, an artifacts directory.
  *    It is what `spawn_agent` actually executes — but it names an
- *    IMPLEMENTATION ("general-agent"), not a speciality, and the parent
- *    had to guess its name.
+ *    IMPLEMENTATION (a runtime), not a speciality, and the parent had to
+ *    guess its name.
  *
  *  - The CONFIGURED roster shape (`SubAgentDefinition`) is the TRAE shape:
  *    a name plus a DESCRIPTION that says WHEN to delegate there, plus
@@ -80,14 +80,14 @@ object SubagentDelegation {
     )
 
     /**
-     * The skill that runs a configured roster entry with no matching skill.
+     * The runtime that runs a configured roster entry with no matching skill.
      *
      * Named by constant, not by "the first skill that happens to be
-     * installed": the fallback must be deterministic, and the general
-     * agent is the one whose contract is "any self-contained task with
+     * installed": the fallback must be deterministic. The built-in general
+     * profile is the one whose contract is "any self-contained task with
      * its own tool loop".
      */
-    const val GENERAL_SKILL_NAME = "general-agent"
+    const val GENERAL_RUNTIME_NAME = "general"
 
     /**
      * Resolve [requested] against the two rosters.
@@ -106,7 +106,7 @@ object SubagentDelegation {
         skillRoster: List<SubagentRosterHint.Entry>,
         configured: List<ConfiguredAgent>,
         skillExists: (String) -> Boolean,
-        defaultRuntimeName: String = GENERAL_SKILL_NAME,
+        defaultRuntimeName: String = GENERAL_RUNTIME_NAME,
     ): Target? {
         val key = normalize(requested)
         val defaultAlias = key.isEmpty() || key == "general" || key == "builtin.general" ||
@@ -124,7 +124,7 @@ object SubagentDelegation {
             // "General Sub Agent", which is NOT the wire name the parent
             // emits — matching on the name would never find it.
             val builtIn = configured.firstOrNull { it.isBuiltIn }
-                ?: configured.firstOrNull { normalize(it.name) == normalize(GENERAL_SKILL_NAME) }
+                ?: configured.firstOrNull { normalize(it.name) == normalize(GENERAL_RUNTIME_NAME) }
                 ?: configured.firstOrNull()
             if (builtIn != null) {
                 // The built-in's display name is not a skill name; it runs
@@ -230,7 +230,7 @@ object SubagentDelegation {
          * [feat/subagent-roster-routing] The roster entry's stable id.
          *
          * The built-in entry's NAME is a display name ("General Sub
-         * Agent"), not the wire name the parent emits ("general-agent").
+         * Agent"), not the wire name the parent emits ("general").
          * The id is what identifies it — and the data layer's own
          * `SubAgentRoster.resolve` matched on the id for exactly this
          * reason. Without the id here, the built-in entry could not be
@@ -250,7 +250,7 @@ object SubagentDelegation {
      * The name comes back from a MODEL, which may not reproduce the case
      * or spacing the user typed, and the stored side may carry stray
      * whitespace. Folding both is what stops "General Agent" from failing
-     * to resolve a roster entry named "general-agent".
+     * to resolve a roster entry named "general".
      */
     /**
      * The comparison form of a name.

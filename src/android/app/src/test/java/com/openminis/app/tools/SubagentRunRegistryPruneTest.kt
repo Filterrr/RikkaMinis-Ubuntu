@@ -26,8 +26,8 @@ class SubagentRunRegistryPruneTest {
 
     private fun register(reg: SubagentRunRegistry, i: Int) = reg.register(
         blockId = "blk-$i",
-        skillId = "general-agent",
-        skillName = "general-agent",
+        skillId = "fixture-agent",
+        skillName = "fixture-agent",
         query = "task $i",
         title = "task $i",
         maxTurns = 40,

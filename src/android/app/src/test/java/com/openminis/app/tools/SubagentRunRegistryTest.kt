@@ -24,7 +24,7 @@ class SubagentRunRegistryTest {
     @Test
     fun `register adds run and marks active`() {
         val registry = makeRegistry()
-        val run = registry.register("b1", "general-agent", "general-agent", "do a thing", "Do Thing", 12)
+        val run = registry.register("b1", "fixture-agent", "fixture-agent", "do a thing", "Do Thing", 12)
         assertEquals(listOf(run), registry.runs.value)
         assertTrue(registry.hasActiveRunsSnapshot)
         assertTrue(run.isActive)

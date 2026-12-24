@@ -132,10 +132,7 @@ object SubagentStatus {
 
         append("\n  state:   ").append(stateLabel(run))
         append(" (").append(elapsedLabel(elapsedMs(run, nowMs))).append(")")
-        if (run.turn > 0) {
-            append(", turn ").append(run.turn)
-            if (run.maxTurns > 0) append("/").append(run.maxTurns)
-        }
+        if (run.turn > 0) append(", turn ").append(run.turn)
         SubagentRunFormat.remainingBudgetLabel(run, nowMs)?.let { append(", ").append(it) }
         run.queueWaitMs?.takeIf { it > 0 }?.let { append(", queued ").append(elapsedLabel(it)) }
 

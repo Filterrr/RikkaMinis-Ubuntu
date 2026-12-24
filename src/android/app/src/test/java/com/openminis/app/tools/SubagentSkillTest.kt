@@ -191,7 +191,7 @@ class SubagentSkillTest {
      * [T-subagent-websearch] web_search must reach sub-agents.
      *
      * It was absent from the capability catalog, so the fail-closed filter
-     * dropped it — while `general-agent/SKILL.md` and the parent's own system
+     * dropped it — while the old general skill body and the parent's own system
      * prompt both advertise "the full tool set your parent has (minus spawning
      * and memory)". Research sub-agents therefore lost their primary retrieval
      * tool and had to hand-roll navigate → get_readable.
@@ -508,7 +508,7 @@ class SubagentFrontmatterPreservationTest {
     @Test
     fun `preserved frontmatter drives subagent detection`() {
         val skill = SplitSkill(
-            frontmatter = "name: general-agent\nsubagent: true\nmax_turns: 24\nmax_output_tokens: 8192",
+            frontmatter = "name: fixture-agent\nsubagent: true\nmax_turns: 24\nmax_output_tokens: 8192",
             body = "You are an autonomous sub-agent.",
         )
         val config = SubagentSkill.parseSubagentConfig(skill)

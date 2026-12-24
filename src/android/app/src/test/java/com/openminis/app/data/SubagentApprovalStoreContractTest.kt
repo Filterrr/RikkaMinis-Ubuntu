@@ -47,17 +47,17 @@ class SubagentApprovalStoreContractTest {
     @Test
     fun `a grant shows up in both views`() {
         val prefs = FakePrefs()
-        prefs.setAlwaysAllowed("general-agent", true)
-        assertTrue(prefs.isAlwaysAllowed("general-agent"))
-        assertEquals(listOf("general-agent"), prefs.alwaysAllowedSkillIds())
+        prefs.setAlwaysAllowed("fixture-agent", true)
+        assertTrue(prefs.isAlwaysAllowed("fixture-agent"))
+        assertEquals(listOf("fixture-agent"), prefs.alwaysAllowedSkillIds())
     }
 
     @Test
     fun `a revoke removes the row from BOTH views`() {
         val prefs = FakePrefs()
-        prefs.setAlwaysAllowed("general-agent", true)
-        prefs.setAlwaysAllowed("general-agent", false)
-        assertFalse("runtime gate must deny after revoke", prefs.isAlwaysAllowed("general-agent"))
+        prefs.setAlwaysAllowed("fixture-agent", true)
+        prefs.setAlwaysAllowed("fixture-agent", false)
+        assertFalse("runtime gate must deny after revoke", prefs.isAlwaysAllowed("fixture-agent"))
         assertTrue(
             "the trusted list must drop the row too — a lingering row renders a " +
                 "Trusted label for a skill the gate already denies",
@@ -77,12 +77,12 @@ class SubagentApprovalStoreContractTest {
     @Test
     fun `multiple grants list in sorted order and revoke only touches one`() {
         val prefs = FakePrefs()
-        prefs.setAlwaysAllowed("read-only-researcher", true)
-        prefs.setAlwaysAllowed("general-agent", true)
-        assertEquals(listOf("general-agent", "read-only-researcher"), prefs.alwaysAllowedSkillIds())
+        prefs.setAlwaysAllowed("fixture-reader", true)
+        prefs.setAlwaysAllowed("fixture-agent", true)
+        assertEquals(listOf("fixture-agent", "fixture-reader"), prefs.alwaysAllowedSkillIds())
 
-        prefs.setAlwaysAllowed("general-agent", false)
-        assertEquals(listOf("read-only-researcher"), prefs.alwaysAllowedSkillIds())
-        assertTrue(prefs.isAlwaysAllowed("read-only-researcher"))
+        prefs.setAlwaysAllowed("fixture-agent", false)
+        assertEquals(listOf("fixture-reader"), prefs.alwaysAllowedSkillIds())
+        assertTrue(prefs.isAlwaysAllowed("fixture-reader"))
     }
 }

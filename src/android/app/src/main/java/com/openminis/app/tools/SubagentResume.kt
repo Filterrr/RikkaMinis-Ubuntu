@@ -55,12 +55,12 @@ internal object SubagentResume {
         /**
          * [feat/subagent-budget-hardening] The skill this continuation is
          * running under when it DIFFERS from [skillName]. Switching is
-         * allowed (read-only research → general-agent to land the result),
+         * allowed (read-only research → general to land the result),
          * but the model must not assume the old tool set still applies.
          */
         resumedWithSkill: String = "",
     ): String {
-        val turnText = if (maxTurns > 0) "$turns/$maxTurns turn(s)" else "$turns turn(s)"
+        val turnText = "$turns turn(s)"
         val reasonText = stopReason.trim().takeIf { it.isNotEmpty() }?.let { " — $it" }.orEmpty()
         val report = resultText.trim()
         val quoted = when {

@@ -12,17 +12,14 @@ set -u
 REPO=/var/minis/workspace/RikkaMinis
 cd "$REPO" || exit 2
 
-GEN=src/android/app/src/main/assets/skills/general-agent/SKILL.md
-RO=src/android/app/src/main/assets/skills/read-only-researcher/SKILL.md
 SKILL=src/android/app/src/main/java/com/openminis/app/tools/SubagentSkill.kt
 RUNNER=src/android/app/src/main/java/com/openminis/app/tools/SubagentRunner.kt
-TEST=src/android/app/src/test/java/com/openminis/app/tools/SubagentTurnBudgetWiringTest.kt
 
 PASS=0
 FAIL=0
 
 restore() {
-  for f in "$GEN" "$RO" "$SKILL" "$RUNNER"; do
+  for f in "$SKILL" "$RUNNER"; do
     [ -f "$f.orig" ] && mv "$f.orig" "$f"
   done
 }
@@ -38,15 +35,9 @@ neg() {
 import sys
 path, mode = sys.argv[1], sys.argv[2]
 s = open(path, encoding="utf-8").read()
-if mode == "turns40":
-    s = s.replace("max_turns: 75", "max_turns: 40")
-elif mode == "timeout900":
+if mode == "timeout900":
     s = s.replace("const val DEFAULT_TIMEOUT_SECONDS = 1800",
                   "const val DEFAULT_TIMEOUT_SECONDS = 900")
-elif mode == "version":
-    s = s.replace("version: 1.6.0", "version: 1.5.0")
-elif mode == "version_ro":
-    s = s.replace("version: 1.2.0", "version: 1.1.0")
 elif mode == "unwire":
     # [feat/subagent-parent-minutes-budget] The spawn site must READ the
     # parent's answer. Feeding a constant instead leaves every other guard
@@ -74,12 +65,8 @@ PY
 }
 
 echo "── negative verification: each defect must turn the guard RED ──"
-neg "max_turns reverted to 40 in general-agent"   "$GEN"   turns40
-neg "max_turns reverted to 40 in read-only-researcher" "$RO" turns40
 neg "wall-clock default reverted to 900s"          "$SKILL" timeout900
 neg "parent max_minutes ignored at the spawn site" "$RUNNER" unwire
-neg "general-agent version not bumped"             "$GEN"   version
-neg "read-only version not bumped"                 "$RO"    version_ro
 neg "shipped constant reverted to 40"              "$SKILL" constant
 
 echo

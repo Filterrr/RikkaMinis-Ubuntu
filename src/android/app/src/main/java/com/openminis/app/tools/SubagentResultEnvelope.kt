@@ -357,7 +357,7 @@ object SubagentResultEnvelope {
                 (facts.runId.takeIf { it.isNotBlank() }?.let { " (run $it)" } ?: "") +
                 " ran ${facts.turns} turn(s)."
         Framing.EARLY_READOUT ->
-            "Sub-agent '${facts.skillName}' first-turn readout (1/${facts.maxTurns} turns):"
+            "Sub-agent '${facts.skillName}' first-turn readout (1 turn):"
         Framing.WAKE ->
             "[Sub-agent '${facts.skillName}' finished in the background" +
                 (facts.runtimeStatus?.let { " - status $it" } ?: "") + "]" +
@@ -405,10 +405,7 @@ object SubagentResultEnvelope {
     }
 
     /** The turn line. */
-    private fun turnLine(facts: Facts): String {
-        val turns = if (facts.maxTurns > 0) "${facts.turns}/${facts.maxTurns}" else "${facts.turns}"
-        return "turns: $turns"
-    }
+    private fun turnLine(facts: Facts): String = "turns: ${facts.turns}"
 
     /**
      * The summary line - the one part that answers the parent's question.

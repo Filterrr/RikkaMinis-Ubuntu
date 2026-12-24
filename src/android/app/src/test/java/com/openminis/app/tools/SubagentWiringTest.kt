@@ -32,8 +32,8 @@ class SubagentWiringTest {
 
     private fun job(runId: String, detached: Boolean = true) = SubagentOrchestration.SubagentJob(
         runId = runId,
-        skillId = "general-agent",
-        skillName = "general-agent",
+        skillId = "fixture-agent",
+        skillName = "fixture-agent",
         detached = detached,
     )
 

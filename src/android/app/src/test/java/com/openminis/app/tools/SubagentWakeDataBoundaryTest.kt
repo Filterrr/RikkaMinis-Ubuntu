@@ -26,7 +26,7 @@ class SubagentWakeDataBoundaryTest {
 
     private fun outcome(report: String) = SubagentOrchestration.JobOutcome(
         runId = "r1",
-        skillName = "general-agent",
+        skillName = "fixture-agent",
         report = report,
         success = true,
         journalPath = "/var/minis/workspace/.subagent/r1.md",
@@ -188,8 +188,8 @@ class SubagentWakeDataBoundaryTest {
     fun `the inline path carries no frame`() {
         val text = SubagentResult(
             status = SubagentResult.Status.SUCCESS,
-            skillId = "general-agent",
-            skillName = "general-agent",
+            skillId = "fixture-agent",
+            skillName = "fixture-agent",
             report = "summary: x\nstatus: done",
             outcome = SubagentRunAssessment.Outcome.COMPLETED,
             reportSource = SubagentRunAssessment.ReportSource.MODEL,

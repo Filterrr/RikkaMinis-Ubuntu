@@ -96,7 +96,7 @@ internal object SubagentCheckpointFormat {
             appendLine("[sub-agent interrupted mid-run — checkpoint recovered]")
             appendLine("- skill: $skillName (id: $skillId)")
             if (query.isNotBlank()) appendLine("- task: $query")
-            appendLine("- progress: turn $turns/$maxTurns completed before process death")
+            appendLine("- progress: turn $turns completed before process death")
             if (workspaceDir.isNotBlank()) appendLine("- workspace: $workspaceDir")
             if (artifacts.isNotEmpty()) appendLine("- artifacts already written: ${artifacts.joinToString(", ")}")
             if (preview.isNotBlank()) appendLine("- last output: $preview")

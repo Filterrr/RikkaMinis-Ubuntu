@@ -145,24 +145,6 @@ class SubagentReportSummaryWiringTest {
     }
 
     /**
-     * The skills live under `src/main/assets/skills/`, not under the
-     * Java source root [ProductionSources.mainRoot] resolves to, so they
-     * are found by walking up from it. The walk, not a fixed number of
-     * `parentFile` hops: the source root's depth depends on how the
-     * test is launched (module dir vs repository root), and a fixed hop
-     * count is a test that passes in one layout and fails in another.
-     */
-    private fun findSkillsDir(from: java.io.File): java.io.File {
-        var dir: java.io.File? = from
-        while (dir != null) {
-            val candidate = java.io.File(dir, "assets/skills")
-            if (candidate.isDirectory) return candidate
-            dir = dir.parentFile
-        }
-        error("skills directory not found from ${from.absolutePath}")
-    }
-
-    /**
      * Count how many times [needle] occurs in [haystack].
      *
      * A presence check answers "does the file mention this at all?"; a
@@ -182,36 +164,15 @@ class SubagentReportSummaryWiringTest {
     }
 
     /**
-     * The skill contract is what makes the model WRITE the field. A
-     * parser for a field no model produces is a parser that always
-     * returns the fallback — and the parent would be reading a derived
-     * finding while believing it was a summary.
-     *
-     * The skills live under `src/main/assets/skills/`, not under the
-     * Java source root [ProductionSources.mainRoot] resolves to, so they
-     * are read from the module directory directly.
+     * The general contract is now code, not an asset. Pin the prompt field
+     * that makes the model write `summary:`; the parser tests cover the
+     * read side, and this covers the producer side.
      */
     @Test
-    fun `both sub-agent skills require the summary field`() {
-        val skillsDir = findSkillsDir(ProductionSources.mainRoot()!!)
-        assertTrue(
-            "the skills directory must exist: ${skillsDir.absolutePath}",
-            skillsDir.isDirectory,
-        )
-
-        val general = java.io.File(skillsDir, "general-agent/SKILL.md")
-        val readOnly = java.io.File(skillsDir, "read-only-researcher/SKILL.md")
-
-        assertTrue("the general-agent skill must exist", general.isFile)
-        assertTrue("the read-only skill must exist", readOnly.isFile)
-
-        assertTrue(
-            "the general-agent skill must require a summary field",
-            general.readText().contains("`summary`:"),
-        )
-        assertTrue(
-            "the read-only skill must require a summary field",
-            readOnly.readText().contains("`summary`:"),
-        )
+    fun `general profile requires the summary field`() {
+        val prompt = AgentProfiles.GENERAL.systemPrompt
+        assertTrue("general profile must require summary", prompt.contains("`summary`:"))
+        assertTrue("general profile must require status", prompt.contains("`status`:"))
+        assertTrue("general profile must require gaps", prompt.contains("`gaps`:"))
     }
 }

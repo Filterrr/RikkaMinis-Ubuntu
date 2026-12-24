@@ -30,6 +30,16 @@ object SubagentOrchestrationTools {
      */
     const val STEER_NAME = "steer_subagent"
 
+    /**
+     * [feat/subagent-time-only-budget] Parent-side "add time" for a live run.
+     *
+     * With time as the only budget, the parent needs a way to keep a run
+     * going when it is still making progress but the clock is nearly out.
+     * The tool adds minutes to the live clock (bounded per call and in
+     * total) and records an audit notice. Sub-agents can never call it.
+     */
+    const val EXTEND_NAME = "extend_subagent"
+
     private fun timeoutParam(defaultSec: Int, toolLabel: String): Pair<String, AgentToolParam> = "timeout_sec" to AgentToolParam(
         "integer",
         "Optional. Max seconds to wait before giving up (default $defaultSec for $toolLabel; " +
@@ -207,6 +217,41 @@ object SubagentOrchestrationTools {
         ),
         required = listOf("tool_title", "run_id", "message"),
         propertyOrdering = listOf("tool_title", "run_id", "message"),
+    )
+
+    // ── extend_subagent ──────────────────────────────────────────────────
+
+    fun extendDefinition(): AgentToolDefinition = AgentToolDefinition(
+        name = EXTEND_NAME,
+        description = "Add wall-clock time to a RUNNING sub-agent — without stopping it. " +
+            "Time is the only budget a run obeys, so this is how the parent keeps a run going " +
+            "when it is still making progress but the clock is nearly out. " +
+            "The extension lands on the live clock immediately and the run keeps its work. " +
+            "It does NOT restart the task and does NOT create a new run. " +
+            "Only a RUNNING or QUEUED run can be extended — a finished run's result stands. " +
+            "Applies to DETACHED runs (spawn_agent run_until='detach'): an inline run executes " +
+            "inside the call that spawned it, so the parent cannot call this while it runs. " +
+            "Check remaining time with subagent_status first. " +
+            "Bounded: at most ${SubagentSkill.PARENT_EXTEND_MAX_MINUTES_PER_CALL} minutes per call " +
+            "and ${SubagentSkill.PARENT_EXTEND_MAX_TOTAL_MINUTES} minutes of extension per run.",
+        parameters = mapOf(
+            "tool_title" to AgentToolParam(
+                "string",
+                "A concise 5-10 word summary of what this tool call does. Use the same language as the user.",
+            ),
+            "run_id" to AgentToolParam(
+                "string",
+                "The run to extend. A unique prefix of the id is accepted (the ids shown by " +
+                    "subagent_status are 8-character prefixes).",
+            ),
+            "minutes" to AgentToolParam(
+                "integer",
+                "Optional. Minutes to add (default 10; clamped to 1-" +
+                    "${SubagentSkill.PARENT_EXTEND_MAX_MINUTES_PER_CALL}).",
+            ),
+        ),
+        required = listOf("tool_title", "run_id"),
+        propertyOrdering = listOf("tool_title", "run_id", "minutes"),
     )
 
     /** Parse a run_ids arg ("a, b" / "a b" / JSON-ish) into a clean list. */

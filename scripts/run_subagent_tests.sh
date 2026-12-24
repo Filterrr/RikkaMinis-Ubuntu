@@ -86,6 +86,7 @@ for f in \
   provider/spoof/ClientSpoofSettings.kt \
   tools/SubagentSkill.kt \
   tools/AgentProfile.kt \
+  data/repository/SkillRetirement.kt \
   tools/SkillWriteGuard.kt \
   tools/AgentCapabilities.kt \
   tools/GlobCore.kt \

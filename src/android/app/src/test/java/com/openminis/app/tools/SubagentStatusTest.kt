@@ -34,7 +34,7 @@ class SubagentStatusTest {
         startedAtMs: Long = 1_000L,
         endedAtMs: Long = 0L,
         title: String = "t",
-        skillName: String = "general-agent",
+        skillName: String = "fixture-agent",
         turn: Int = 0,
         maxTurns: Int = 0,
         resultText: String = "",
@@ -86,7 +86,7 @@ class SubagentStatusTest {
         )
         val out = SubagentStatus.format(listOf(r), nowMs = 61_000L)
         assertTrue("state line", out.contains("state:   RUNNING"))
-        assertTrue("turn budget", out.contains("turn 4/75"))
+        assertTrue("turn count", out.contains("turn 4"))
         assertTrue("elapsed", out.contains("(1m0s)"))
         assertTrue("in-flight tool", out.contains("now:     browser_use — Open docs"))
         assertTrue("model", out.contains("model:   Flash (primary)"))

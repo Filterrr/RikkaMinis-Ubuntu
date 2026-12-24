@@ -32,7 +32,7 @@ class SubagentRecoveryRouteTest {
         sizes: Map<String, Int> = emptyMap(),
     ) = SubagentResultEnvelope.Facts(
         runId = "subagent-3",
-        skillName = "general-agent",
+        skillName = "fixture-agent",
         outcome = SubagentRunAssessment.Outcome.COMPLETED,
         reportSource = SubagentRunAssessment.ReportSource.MODEL,
         executedToolCalls = 9,
@@ -105,7 +105,7 @@ class SubagentRecoveryRouteTest {
     // ── 2. the conclusions come before the evidence ─────────────────────
 
     private fun runForIndex() = SubagentRunRegistry.Run(
-        id = "subagent-3", sessionId = "s", skillId = "general-agent",
+        id = "subagent-3", sessionId = "s", skillId = "fixture-agent",
         skillName = "G", title = "", query = "the assignment",
         startedAtMs = 0, maxTurns = 75,
         status = SubagentRunRegistry.RunStatus.SUCCESS, blockId = "b",

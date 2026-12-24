@@ -38,7 +38,7 @@ class SubagentTruncationEnvelopeTest {
         return SubagentResultEnvelope.render(
             facts = SubagentResultEnvelope.Facts(
                 runId = "run-1",
-                skillName = "general-agent",
+                skillName = "fixture-agent",
                 outcome = SubagentRunAssessment.Outcome.COMPLETED,
                 reportSource = SubagentRunAssessment.ReportSource.MODEL,
                 executedToolCalls = 3,
@@ -159,8 +159,8 @@ class SubagentTruncationEnvelopeTest {
     @Test
     fun `the facts survive a truncated body`() {
         val text = render(reportWithProse(50_000), maxChars = 1000)
-        assertTrue("the model must survive: $text", text.contains("turns: 2/12"))
-        assertTrue("the skill must survive: $text", text.contains("general-agent"))
+        assertTrue("the model must survive: $text", text.contains("turns: 2"))
+        assertTrue("the skill must survive: $text", text.contains("fixture-agent"))
     }
 
     /** No cut, no marker. */

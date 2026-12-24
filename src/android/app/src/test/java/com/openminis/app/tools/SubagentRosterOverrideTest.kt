@@ -17,7 +17,7 @@ import org.junit.Test
 class SubagentRosterOverrideTest {
 
     private val skillRoster = listOf(
-        SubagentRosterHint.Entry("general-agent", "general research"),
+        SubagentRosterHint.Entry("fixture-agent", "general research"),
     )
 
     @Test
@@ -33,7 +33,7 @@ class SubagentRosterOverrideTest {
                     modelGroupId = "cheap-tier",
                 ),
             ),
-            skillExists = { it == "general-agent" },
+            skillExists = { it == "fixture-agent" },
         )
         assertEquals("cheap-tier", d!!.modelGroupId)
     }
@@ -50,7 +50,7 @@ class SubagentRosterOverrideTest {
                     thinkingLevelOverride = "HIGH",
                 ),
             ),
-            skillExists = { it == "general-agent" },
+            skillExists = { it == "fixture-agent" },
         )
         assertEquals("HIGH", d!!.thinkingLevelOverride)
     }
@@ -58,10 +58,10 @@ class SubagentRosterOverrideTest {
     @Test
     fun `a plain skill spawn carries no overrides`() {
         val d = SubagentDelegation.resolve(
-            requested = "general-agent",
+            requested = "fixture-agent",
             skillRoster = skillRoster,
             configured = emptyList(),
-            skillExists = { it == "general-agent" },
+            skillExists = { it == "fixture-agent" },
         )
         assertNull(d!!.modelGroupId)
         assertNull(d.thinkingLevelOverride)
@@ -80,7 +80,7 @@ class SubagentRosterOverrideTest {
                     thinkingLevelOverride = "",
                 ),
             ),
-            skillExists = { it == "general-agent" },
+            skillExists = { it == "fixture-agent" },
         )
         assertNull(d!!.modelGroupId)
         assertNull(d.thinkingLevelOverride)

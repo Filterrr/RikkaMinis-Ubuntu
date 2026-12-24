@@ -91,11 +91,8 @@ internal fun rememberRunElapsedMs(run: SubagentRunRegistry.Run): Long {
  * is not executing (queued / terminal runs show no bar). Clamped away from
  * both ends so a live run always reads as "in motion", never stuck-full.
  */
-internal fun turnProgressFraction(run: SubagentRunRegistry.Run): Float? {
-    if (!run.isExecuting || run.maxTurns <= 0) return null
-    val fraction = run.turn.toFloat() / run.maxTurns.toFloat()
-    return fraction.coerceIn(0.04f, 0.96f)
-}
+internal fun timeProgressFraction(run: SubagentRunRegistry.Run): Float? =
+    SubagentRunFormat.timeProgressFraction(run)
 
 // [feat/subagent-roster-routing] The formatting/logic helpers now live in
 // `tools/SubagentRunFormat.kt` — a pure file with no Compose imports, so

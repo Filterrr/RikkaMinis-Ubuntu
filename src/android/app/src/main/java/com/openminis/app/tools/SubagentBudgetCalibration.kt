@@ -126,7 +126,7 @@ internal object SubagentBudgetCalibration {
     }
 
     /**
-     * One line for the spawn_agent schema: "recent general-agent runs here:
+     * One line for the spawn_agent schema: "recent general runs here:
      * median 6 min over 7 run(s)." Empty when there is not enough history —
      * the schema must not invent an estimate.
      */

@@ -29,7 +29,11 @@ class SubagentBudgetClock private constructor(
 ) {
     @Volatile private var deadline = runDeadlineNanos
     @Volatile private var pausedAt: Long? = null
+    @Volatile private var extendedMillis: Long = 0L
     val runDeadlineNanos: Long get() = deadline
+
+    /** Total time added via [extend] since the run started (ms). */
+    fun extendedMillis(): Long = extendedMillis
 
     /** Human waits do not spend execution budget. Nesting is deliberately idempotent. */
     @Synchronized fun pause(nowNanos: Long = System.nanoTime()) {
@@ -54,7 +58,25 @@ class SubagentBudgetClock private constructor(
         // [batch3-user-controls] `deadline` is in System.nanoTime units;
         // the public API takes MILLISECONDS so callers cannot forget the
         // ×1_000_000 and silently add 0.3 ms instead of 5 minutes.
-        if (millis > 0L) deadline += millis * 1_000_000L
+        if (millis > 0L) {
+            deadline += millis * 1_000_000L
+            extendedMillis += millis
+        }
+    }
+
+    /**
+     * [feat/subagent-time-only-budget] Extend with a TOTAL cap: adds at most
+     * what remains of [maxTotalMillis] across all extensions of this run.
+     * Returns the milliseconds actually added (0 when the cap is reached).
+     */
+    @Synchronized fun extendWithinCap(millis: Long, maxTotalMillis: Long): Long {
+        if (millis <= 0L) return 0L
+        val room = (maxTotalMillis - extendedMillis).coerceAtLeast(0L)
+        val granted = minOf(millis, room)
+        if (granted <= 0L) return 0L
+        deadline += granted * 1_000_000L
+        extendedMillis += granted
+        return granted
     }
 
     /** The outcome of asking the clock whether a run may still proceed. */

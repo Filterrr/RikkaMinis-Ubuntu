@@ -34,19 +34,19 @@ class SubagentRosterHintTest {
     fun `the roster names every spawnable sub-agent`() {
         val hint = SubagentRosterHint.build(
             listOf(
-                entry("general-agent", "Deep research and large codebase exploration."),
-                entry("read-only-researcher", "Read-only investigation."),
+                entry("fixture-agent", "Deep research and large codebase exploration."),
+                entry("fixture-reader", "Read-only investigation."),
             ),
         )
-        assertTrue("the parent must see the name", hint.contains("general-agent"))
-        assertTrue(hint.contains("read-only-researcher"))
+        assertTrue("the parent must see the name", hint.contains("fixture-agent"))
+        assertTrue(hint.contains("fixture-reader"))
         assertTrue("the description is the routing text", hint.contains("Deep research"))
         assertTrue(hint.contains("Read-only investigation"))
     }
 
     @Test
     fun `the roster says how to use it`() {
-        val hint = SubagentRosterHint.build(listOf(entry("general-agent", "x")))
+        val hint = SubagentRosterHint.build(listOf(entry("fixture-agent", "x")))
         assertTrue(
             "the parent must be told to pick a listed name, not invent one",
             hint.contains("exact name"),
@@ -64,8 +64,8 @@ class SubagentRosterHintTest {
 
     @Test
     fun `a blank description does not leave an empty gap`() {
-        val hint = SubagentRosterHint.build(listOf(entry("general-agent", "   ")))
-        assertTrue(hint.contains("general-agent"))
+        val hint = SubagentRosterHint.build(listOf(entry("fixture-agent", "   ")))
+        assertTrue(hint.contains("fixture-agent"))
         assertFalse("no dangling separator", hint.contains("- \n"))
     }
 
@@ -102,7 +102,7 @@ class SubagentRosterHintTest {
 
     @Test
     fun `a roster that fits is not marked as truncated`() {
-        val hint = SubagentRosterHint.build(listOf(entry("general-agent", "d")))
+        val hint = SubagentRosterHint.build(listOf(entry("fixture-agent", "d")))
         assertFalse(hint.contains("truncated"))
     }
 
@@ -116,19 +116,19 @@ class SubagentRosterHintTest {
     @Test
     fun `a skill wins a name clash but keeps the configured routing text`() {
         val merged = SubagentRosterHint.merge(
-            skills = listOf(entry("general-agent", "runs general tasks")),
-            configured = listOf(entry("general-agent", "use for deep research")),
+            skills = listOf(entry("fixture-agent", "runs general tasks")),
+            configured = listOf(entry("fixture-agent", "use for deep research")),
         )
         assertEquals(1, merged.size)
-        assertEquals("general-agent", merged[0].name)
+        assertEquals("fixture-agent", merged[0].name)
         assertEquals("use for deep research", merged[0].description)
     }
 
     @Test
     fun `an empty configured description does not erase the skill's own`() {
         val merged = SubagentRosterHint.merge(
-            skills = listOf(entry("general-agent", "runs general tasks")),
-            configured = listOf(entry("general-agent", "")),
+            skills = listOf(entry("fixture-agent", "runs general tasks")),
+            configured = listOf(entry("fixture-agent", "")),
         )
         assertEquals("runs general tasks", merged[0].description)
     }
@@ -136,11 +136,11 @@ class SubagentRosterHintTest {
     @Test
     fun `a configured entry with no skill is kept - it names a speciality`() {
         val merged = SubagentRosterHint.merge(
-            skills = listOf(entry("general-agent", "runs general tasks")),
+            skills = listOf(entry("fixture-agent", "runs general tasks")),
             configured = listOf(entry("security-reviewer", "use before merging")),
         )
         assertEquals(2, merged.size)
-        assertEquals("general-agent", merged[0].name)
+        assertEquals("fixture-agent", merged[0].name)
         assertEquals("security-reviewer", merged[1].name)
     }
 
@@ -157,8 +157,8 @@ class SubagentRosterHintTest {
     @Test
     fun `a name clash is case and whitespace insensitive`() {
         val merged = SubagentRosterHint.merge(
-            skills = listOf(entry("General-Agent", "runs general tasks")),
-            configured = listOf(entry("  general-agent  ", "use for deep research")),
+            skills = listOf(entry("Fixture-Agent", "runs general tasks")),
+            configured = listOf(entry("  fixture-agent  ", "use for deep research")),
         )
         assertEquals(1, merged.size)
         assertEquals("use for deep research", merged[0].description)
@@ -170,10 +170,10 @@ class SubagentRosterHintTest {
     fun `an unknown name lists the valid alternatives`() {
         val msg = SubagentRosterHint.unknownAgentMessage(
             "genral-agent",
-            listOf(entry("general-agent", "Deep research.")),
+            listOf(entry("fixture-agent", "Deep research.")),
         )
         assertTrue(msg.contains("genral-agent"))
-        assertTrue("the correction must be offered", msg.contains("general-agent"))
+        assertTrue("the correction must be offered", msg.contains("fixture-agent"))
         assertTrue(
             "the parent must be told to pick a DIFFERENT one, not retry",
             msg.contains("Do not retry"),

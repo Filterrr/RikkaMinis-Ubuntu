@@ -2542,7 +2542,7 @@
     <string name="subagent_detail_retry_hint">Starts a new detached run in a fresh workspace with the same task. It does not reuse existing artifacts. This can incur model usage charges.</string>
     <string name="subagent_detail_expand_lines">⋯ %1$d lines — tap to expand</string>
     <string name="subagent_detail_steer_placeholder">Correct this task — read next turn</string>
-    <string name="subagent_detail_turns">turn %1$d/%2$d</string>
+    <string name="subagent_detail_turns">turn %1$d</string>
     <string name="subagent_detail_minutes_left">~%1$d min left</string>
     <string name="subagent_detail_under_minute">&lt;1 min left</string>
     <string name="subagent_detail_running">Running</string>

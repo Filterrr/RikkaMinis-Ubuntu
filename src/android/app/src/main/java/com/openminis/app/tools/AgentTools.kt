@@ -128,6 +128,8 @@ object AgentTools {
             add(SubagentOrchestrationTools.statusDefinition())
             // [port/upstream-subagent-steer] Course correction for a running run.
             add(SubagentOrchestrationTools.steerDefinition())
+            // [feat/subagent-time-only-budget] Add time to a running run.
+            add(SubagentOrchestrationTools.extendDefinition())
             // [T-agent-profiles] Live roster: built-in profiles + installed
             // sub-agent skills. Replaces the rosterHint snapshot that drifts.
             add(AgentProfiles.definition())

@@ -29,8 +29,8 @@ class SubagentRunAssessmentTest {
         executedToolCalls = executed,
         turns = 5,
         maxTurns = 40,
-        skillId = "general-agent",
-        skillName = "general-agent",
+        skillId = "fixture-agent",
+        skillName = "fixture-agent",
         journalPath = "/var/minis/workspace/.subagent/subagent-1.md",
         artifacts = emptyList(),
     )

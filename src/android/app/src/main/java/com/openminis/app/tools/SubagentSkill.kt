@@ -112,6 +112,9 @@ object SubagentSkill {
         // [port/upstream-subagent-steer] A sub-agent must never be able to
         // inject instructions into another run.
         SubagentOrchestrationTools.STEER_NAME,
+        // [feat/subagent-time-only-budget] Only the PARENT may add time to a
+        // run; a sub-agent enlarging its own budget would defeat the clock.
+        SubagentOrchestrationTools.EXTEND_NAME,
     )
 
     /** Default turn budget for sub-agents when the skill doesn't specify. */
@@ -194,8 +197,8 @@ object SubagentSkill {
      * headroom for a healthy relay; the max exists so a detached run cannot
      * outlive its usefulness overnight.
      *
-     * [feat/subagent-max-turns-75] The shipped sub-agent skills now declare
-     * `max_turns: 75`, so 900s no longer covers the TURN budget: at the
+     * [feat/subagent-max-turns-75] The built-in general profile defaults to
+     * 75 turns, so 900s no longer covers the TURN budget: at the
      * ~15s/turn this calibration assumed, a 75-turn run needs ~1125s and was
      * being killed by the CLOCK at ~turn 60 — the turn budget would have been
      * decoration. The default moves to 1800s (30 min), which covers the full
@@ -219,8 +222,8 @@ object SubagentSkill {
     const val MAX_TIMEOUT_SECONDS = 3600
 
     /**
-     * [feat/subagent-max-turns-75] The fallback turn budget the shipped
-     * sub-agent skills declare. This is the NUMBER the legacy wall-clock
+     * [feat/subagent-max-turns-75] The fallback turn budget the built-in
+     * general profile uses. This is the NUMBER the legacy wall-clock
      * path has to be able to deliver — see [wallClockSecondsForTurnBudget].
      *
      * [feat/subagent-parent-minutes-budget] It is no longer the run's
@@ -278,21 +281,18 @@ object SubagentSkill {
 
     // ── [feat/subagent-parent-minutes-budget] TIME IS THE BUDGET ─────────
     //
-    // The parent agent now answers ONE question per spawn: how many minutes
-    // does this task need? The turn budget is DERIVED from that answer
-    // instead of being a fixed number baked into a skill's frontmatter.
+    // The parent agent answers ONE question per spawn: how many minutes does
+    // this task need? That answer IS the run's budget — the wall clock. The
+    // turn figure is derived from it as an ESTIMATE for the "≈N turns est."
+    // readout, never a stop condition.
     //
-    // Why: `max_turns: 75` was a promise about a NUMBER OF ROUND-TRIPS, and
-    // the only thing the parent can actually judge before delegating is how
-    // long the work will take ("this is a ten-minute repo sweep"). Reading
-    // a 75-turn budget told the parent nothing it could reason about, which
-    // is why the wall clock and the turn budget had to be hand-kept in step
-    // (DEFAULT_TIMEOUT_SECONDS 900 → 1800). One parent-supplied number
-    // derives both, so they cannot drift.
+    // [feat/subagent-time-only-budget] A run stops when its time is up. The
+    // only hard turn stop left is HARD_TURN_FUSE, a runaway guard far above
+    // what the clock can deliver.
     //
-    // The skill's `max_turns` is NOT removed: it stays as the fallback when
-    // a caller does not supply `max_minutes` (older callers, tests, direct
-    // API use). Nothing in the shipped path relies on it any more.
+    // The skill's `max_turns` is NOT removed: it stays as the fallback that
+    // picks a wall clock when a caller does not supply `max_minutes` (older
+    // callers, tests, direct API use).
 
     /** Minimum parent-declared budget: one minute. */
     const val MIN_MINUTES = 1
@@ -348,6 +348,21 @@ object SubagentSkill {
      */
     const val MAX_TURNS_CEILING = 240
 
+    /**
+     * Runaway fuse for the model loop: the ONLY hard turn stop left.
+     *
+     * The run's real stop condition is the wall clock. This fuse exists only
+     * so a pathological loop (a provider that returns instantly, a clock that
+     * is paused for hours on ask_user) cannot spin forever. It is set well
+     * above what the 3600 s ceiling can deliver at the fastest calibrated
+     * pace (3600 s / 5 s = 720 turns), so a healthy run never reaches it.
+     */
+    const val HARD_TURN_FUSE = 800
+
+    /** [feat/subagent-time-only-budget] Parent-tool extension bounds. */
+    const val PARENT_EXTEND_MAX_MINUTES_PER_CALL = 30
+    const val PARENT_EXTEND_MAX_TOTAL_MINUTES = 120
+
     /** Where a run's budget came from — surfaced so the parent can see it. */
     enum class BudgetSource {
         /** Derived from the parent's `max_minutes` answer. */
@@ -358,13 +373,14 @@ object SubagentSkill {
     }
 
     /**
-     * A run's resolved budget: the model-turn ceiling the runner loop
-     * enforces and the wall-clock seconds the scheduler/deadline enforces.
+     * A run's resolved budget: the wall-clock seconds the scheduler/deadline
+     * enforces, plus the turn count ESTIMATED to fit in that time.
      *
-     * The two travel TOGETHER from now on. A run stops at whichever comes
-     * first, so deriving one without the other is how a "30-minute" task
-     * dies at turn 60 with a TIMED_OUT verdict that looks like the model
-     * gave up.
+     * TIME IS THE ONLY BUDGET. [maxTurns] is telemetry — a hint derived from
+     * the clock at the calibrated pace, used for the "~N tok output est."
+     * readout and the "turn 12/~40" label. It does NOT stop the loop; the
+     * only hard turn stop is [HARD_TURN_FUSE], a runaway guard well above
+     * what the clock can deliver.
      */
     data class RunBudget(
         val maxTurns: Int,
@@ -427,15 +443,16 @@ object SubagentSkill {
      * Resolve the budget for one spawn.
      *
      * Priority:
-     *  1. `max_minutes` > 0 — the parent judged the task; the wall-clock
-     *     budget is that many minutes, the turn budget is derived from it.
+     *  1. `max_minutes` > 0 — the parent judged the task; the wall clock is
+     *     that many minutes (the run's only budget). The turn figure is an
+     *     estimate derived from the clock, not a limit.
      *     An explicit `timeout_seconds` still acts as a CAP (never as an
      *     extension): a parent that says "10 minutes" and also passes
      *     `timeout_seconds: 300` gets 5 minutes, because both were stated
      *     ceilings and the tighter one is the honest one.
-     *  2. `max_minutes` absent — legacy behaviour, unchanged: the skill's
-     *     `max_turns` sets the turns, and the wall clock is whatever can
-     *     deliver them (or the caller's explicit `timeout_seconds`).
+     *  2. `max_minutes` absent — legacy path: the skill's `max_turns` is
+     *     read only to pick a wall clock (or the caller's explicit
+     *     `timeout_seconds`); the clock is still what the run obeys.
      *
      * @param parentMinutes `max_minutes` from the spawn args; <= 0 = absent.
      * @param explicitTimeoutSeconds `timeout_seconds`; <= 0 = absent.
@@ -467,6 +484,9 @@ object SubagentSkill {
                 source = BudgetSource.PARENT_MINUTES,
             )
         }
+        // Legacy path (no max_minutes): the skill's max_turns is still read as
+        // a FALLBACK to pick a wall clock, but the clock — not the turn count —
+        // is what the run obeys.
         val turns = skillMaxTurns.coerceIn(1, MAX_TURNS_CEILING)
         val timeoutSeconds = if (explicitTimeoutSeconds > 0) {
             explicitTimeoutSeconds.coerceIn(1, MAX_TIMEOUT_SECONDS)
@@ -476,7 +496,7 @@ object SubagentSkill {
                 .coerceIn(1, MAX_TIMEOUT_SECONDS)
         }
         return RunBudget(
-            maxTurns = turns,
+            maxTurns = turnBudgetForTimeoutSeconds(timeoutSeconds, secondsPerTurn),
             timeoutSeconds = timeoutSeconds,
             parentMinutes = null,
             source = BudgetSource.SKILL_TURNS,
@@ -501,44 +521,34 @@ object SubagentSkill {
      * 90 % is enough to change the shape of the ending: findings on disk,
      * a report instead of a corpse.
      *
+     * [feat/subagent-time-only-budget] Driven by the wall clock alone — no
+     * turn count appears in the text.
+     *
      * @param remainingSeconds wall clock left in the run.
      * @param totalSeconds the run's wall clock budget (<= 0 = unknown).
-     * @param turnsLeft model turns left.
-     * @param maxTurns the turn budget (<= 0 = unknown).
-     * @return "" while there is plenty of both; one line otherwise.
+     * @return "" while there is plenty of time; one line otherwise.
      */
     fun budgetNote(
         remainingSeconds: Int,
         totalSeconds: Int,
-        turnsLeft: Int,
-        maxTurns: Int,
     ): String {
         if (remainingSeconds <= 0) return ""
-        val timeKnown = totalSeconds > 0
-        val elapsedFraction = if (timeKnown) {
+        val elapsedFraction = if (totalSeconds > 0) {
             1.0 - (remainingSeconds.toDouble() / totalSeconds.toDouble())
         } else {
             0.0
         }
-        val turnLeftFraction = if (maxTurns > 0) {
-            turnsLeft.toDouble() / maxTurns.toDouble()
-        } else {
-            1.0
-        }
-        val urgent = elapsedFraction >= BUDGET_URGENT_FRACTION ||
-            (maxTurns > 0 && turnsLeft <= 2)
-        val warn = elapsedFraction >= BUDGET_WARN_FRACTION ||
-            (maxTurns > 0 && turnLeftFraction <= 0.25)
+        val urgent = elapsedFraction >= BUDGET_URGENT_FRACTION
+        val warn = elapsedFraction >= BUDGET_WARN_FRACTION
         if (!urgent && !warn) return ""
 
         val minutes = if (remainingSeconds >= 60) "${remainingSeconds / 60} min" else "${remainingSeconds}s"
-        val turnsText = if (maxTurns > 0) " / $turnsLeft turn(s)" else ""
         return if (urgent) {
-            "\n\n[Budget] ~$minutes$turnsText left — STOP starting new work. " +
+            "\n\n[Budget] ~$minutes left — STOP starting new work. " +
                 "Write the final report NOW with what you already have; " +
                 "anything unfinished belongs in `gaps:`, not in another tool call."
         } else {
-            "\n\n[Budget] ~$minutes$turnsText left. Write intermediate findings to disk now " +
+            "\n\n[Budget] ~$minutes left. Write intermediate findings to disk now " +
                 "and reserve time to write the final report — do not leave the report to the last turn."
         }
     }
@@ -551,10 +561,10 @@ object SubagentSkill {
     fun describeBudget(budget: RunBudget): String = when (budget.source) {
         BudgetSource.PARENT_MINUTES ->
             "${budget.parentMinutes} min budget (parent estimate) → " +
-                "${budget.timeoutSeconds}s wall clock / ${budget.maxTurns} turns"
+                "${budget.timeoutSeconds}s wall clock (≈${budget.maxTurns} turns est.)"
         BudgetSource.SKILL_TURNS ->
-            "skill max_turns fallback → ${budget.maxTurns} turns / " +
-                "${budget.timeoutSeconds}s wall clock"
+            "skill max_turns fallback → ${budget.timeoutSeconds}s wall clock " +
+                "(≈${budget.maxTurns} turns est.)"
     }
 
     /**
@@ -796,7 +806,7 @@ object SubagentSkill {
         configuredRoles: String = "",
         /**
          * [feat/subagent-budget-hardening] One line of EVIDENCE for the
-         * budget question ("recent general-agent runs: median 6 min, n=7"),
+         * budget question ("recent general runs: median 6 min, n=7"),
          * built from this chat's finished runs by
          * SubagentBudgetCalibration. Empty when there is not enough history.
          */
@@ -898,18 +908,19 @@ object SubagentSkill {
             // [feat/subagent-parent-minutes-budget] THE budget question.
             // The skill's fixed `max_turns` is no longer the run's budget —
             // YOU decide, per task, how many minutes this delegation needs,
-            // and both the wall clock and the turn ceiling are derived from
-            // your answer. Judge the WORK, not the number of round-trips:
+            // and the wall clock is your answer (turn count is only an
+            // estimate derived from it). Judge the WORK, not the round-trips:
             // a couple of commands is 1-2 minutes, a multi-step repo sweep
             // 5-10, deep research or a rebuild-and-verify loop 15-30.
             "max_minutes" to AgentToolParam(
                 "integer",
                 "REQUIRED. How many minutes this sub-agent task needs, in " +
                     "your judgement ($MIN_MINUTES-$MAX_MINUTES; larger values " +
-                    "are clamped). This is the run's ONE budget: the " +
-                    "wall-clock cap is this many minutes and the turn " +
-                    "ceiling is derived from it (~$SECONDS_PER_TURN_ESTIMATE s " +
-                    "per turn). Estimate the WORK, not the round-trips — " +
+                    "are clamped). This is the run's ONE budget — a wall-clock " +
+                    "cap of this many minutes. The run stops when the time is " +
+                    "up (no turn-count stop; ~$SECONDS_PER_TURN_ESTIMATE s per " +
+                    "turn is only a pacing estimate). Estimate the WORK, not " +
+                    "the round-trips — " +
                     "1-2 min for a couple of commands or a single file read, " +
                     "5-10 min for a multi-step file/code sweep, 15-30 min for " +
                     "deep research or a rebuild-and-verify loop, 45-60 min " +
@@ -976,7 +987,7 @@ object SubagentSkill {
                     "The run must be finished (TIMED_OUT / FAILED / CANCELLED — a live run " +
                     "is refused: join it instead). It may use a DIFFERENT skill_name — " +
                     "the hand-off names the skill that ran before and its tool set, so " +
-                    "switching (e.g. read-only research → general-agent to write the " +
+                    "switching (e.g. read-only research → general to write the " +
                     "result) is allowed; " +
                     "The continuation is handed the previous partial report, the artifacts " +
                     "it already wrote and their directory, so it should verify those files " +
@@ -1295,7 +1306,7 @@ object SubagentSkill {
      * [T-subagent-dir-isolation] [runId] gives the run its OWN artifacts
      * directory under [SubagentSkill.ARTIFACTS_DIR]. Concurrent sub-agents
      * used to share `/var/minis/workspace/` as the stated deliverable root,
-     * and the general-agent skill actively pushed them there ("create a task
+     * and the old general skill actively pushed them there ("create a task
      * subdirectory when several files are involved") — so a fan-out of N
      * research runs had N models independently choosing filenames like
      * `report.md` / `notes.md` in the same directory: last writer wins,
@@ -1311,7 +1322,7 @@ object SubagentSkill {
      * @param runId the run's id, or blank outside a run.
      * @param maxTurns the run's TURN budget — how many model turns the run
      *   gets before the runtime stops it. The skill body tells the model to
-     *   "stay within your turn budget" (general-agent SKILL.md), but the
+     *   "stay within your turn budget" (the retired general skill), but the
      *   budget itself lives in the frontmatter, which
      *   [buildSystemPrompt] STRIPS before the body reaches the model. The
      *   model was therefore told to respect a limit it was never told.
@@ -1327,16 +1338,19 @@ object SubagentSkill {
     ): String {
         val dir = artifactsDirFor(runId)
         val budget = buildString {
-            if (maxTurns != null && maxTurns > 0) {
-                append(" Your turn budget is $maxTurns model turns ")
-                append("(including the planning turn), so pace the work to fit ")
-                append("and write intermediate findings to disk early.")
-            }
             if (timeoutSeconds != null && timeoutSeconds > 0) {
                 val minutes = timeoutSeconds / 60
                 append(" Your wall-clock budget is ")
                 append(if (minutes >= 1) "$minutes minute(s)" else "$timeoutSeconds second(s)")
-                append("; the run stops when either limit is reached, so leave time to report.")
+                append("; the run stops when that time is up, so leave time to report.")
+                if (maxTurns != null && maxTurns > 0) {
+                    append(" (At the calibrated pace that is roughly $maxTurns model turns, ")
+                    append("including the planning turn — a pacing hint, not a hard limit.)")
+                }
+            } else if (maxTurns != null && maxTurns > 0) {
+                append(" Your turn budget is roughly $maxTurns model turns ")
+                append("(including the planning turn), so pace the work to fit ")
+                append("and write intermediate findings to disk early.")
             }
         }
         return "Current date/time: " + now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) +

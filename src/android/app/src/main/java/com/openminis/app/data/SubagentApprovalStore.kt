@@ -14,7 +14,7 @@ import android.content.SharedPreferences
  * prompting. Default is OFF — an upgrade never silently auto-approves spawns;
  * approval is granted explicitly and survives chat switches and restarts.
  *
- * Scope is GLOBAL (not per-chat) on purpose: trusting `read-only-researcher`
+ * Scope is GLOBAL (not per-chat) on purpose: trusting a read-only research sub-agent
  * is a statement about the capability, not about one conversation, and the
  * per-skill granularity matches how the runtime already namespaces sub-agent
  * config (SKILL.md `subagent: true` frontmatter).

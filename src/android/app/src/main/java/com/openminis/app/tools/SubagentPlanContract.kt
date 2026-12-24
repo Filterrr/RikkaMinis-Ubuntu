@@ -12,7 +12,7 @@ package com.openminis.app.tools
  *  2. [SubagentPlanGate.EXECUTION_NUDGE] / `NO_PLAN_NUDGE` (484 / 366
  *     bytes, injected as a USER message after a tool-less turn) said "a
  *     turn that contains no tool call terminates this run".
- *  3. The skill body (general-agent SKILL.md rule 6) said "writing
+ *  3. The retired general skill body (rule 6) said "writing
  *     `<task-plan>` does not end the task — the run continues and execution
  *     is expected on the very next turn".
  *

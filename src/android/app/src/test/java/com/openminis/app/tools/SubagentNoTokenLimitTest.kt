@@ -97,7 +97,7 @@ class SubagentNoTokenLimitTest {
         assertFalse(runner.contains("TOKEN BUDGET EXHAUSTED"))
         assertFalse(runner.contains("[token budget:"))
         assertTrue(runner.contains("if (timeExhausted) {"))
-        assertTrue(runner.contains("while (turns < config.maxTurns)"))
+        assertTrue(runner.contains("while (turns < SubagentSkill.HARD_TURN_FUSE)"))
     }
 
     @Test

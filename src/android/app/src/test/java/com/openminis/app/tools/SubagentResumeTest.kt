@@ -27,7 +27,7 @@ class SubagentResumeTest {
 
     private fun context(
         runId: String = "run-7",
-        skill: String = "general-agent",
+        skill: String = "fixture-agent",
         status: String = "TIMED_OUT",
         reason: String = "exceeded the 600-second run budget after 40 turn(s)",
         turns: Int = 40,
@@ -51,9 +51,9 @@ class SubagentResumeTest {
     fun `the hand-off names the run, the status and why it stopped`() {
         val text = context()
         assertTrue(text.contains("run-7"))
-        assertTrue(text.contains("general-agent"))
+        assertTrue(text.contains("fixture-agent"))
         assertTrue(text.contains("TIMED_OUT"))
-        assertTrue(text.contains("40/40 turn(s)"))
+        assertTrue(text.contains("40 turn(s)"))
         assertTrue(text.contains("600-second run budget"))
     }
 
@@ -109,7 +109,7 @@ class SubagentResumeTest {
     fun `a blank stop reason does not leave a dangling dash`() {
         val text = context(reason = "")
         assertFalse(text.contains(" — ."))
-        assertFalse(text.contains("as TIMED_OUT after 40/40 turn(s) —"))
+        assertFalse(text.contains("as TIMED_OUT after 40 turn(s) —"))
     }
 
     @Test
@@ -203,8 +203,8 @@ class SubagentResumeTest {
             runner.contains("resumedWithSkill = skill.name"),
         )
         assertTrue(
-            "the final-turn gate must honour the skill's opt-out",
-            runner.contains("config.reportLastTurn && turns >= config.maxTurns"),
+            "the final-turn gate must honour the skill's opt-out and be time-triggered",
+            runner.contains("config.reportLastTurn &&") && runner.contains("isFinalStretch("),
         )
         assertTrue(
             "inline queue wait must scale with the task budget",

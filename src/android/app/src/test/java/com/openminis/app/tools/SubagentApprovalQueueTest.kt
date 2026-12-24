@@ -16,7 +16,7 @@ import org.junit.Test
  */
 class SubagentApprovalQueueTest {
 
-    private fun submit(q: SpawnApprovalQueue, skill: String = "general-agent", task: String = "do it") =
+    private fun submit(q: SpawnApprovalQueue, skill: String = "fixture-agent", task: String = "do it") =
         q.submit(skillId = skill, skillName = skill, task = task, modelLabel = "cheap-model", detached = false)
 
     @Test
@@ -96,10 +96,10 @@ class SubagentApprovalQueueTest {
     @Test
     fun `resolveForSkill shortcuts every ask of one skill at once`() = runBlocking {
         val q = SpawnApprovalQueue()
-        val a1 = submit(q, skill = "read-only-researcher", task = "a")
-        val a2 = submit(q, skill = "read-only-researcher", task = "b")
-        val b1 = submit(q, skill = "general-agent", task = "c")
-        assertEquals(2, q.resolveForSkill("read-only-researcher", SpawnDecision.ALLOW_ONCE))
+        val a1 = submit(q, skill = "fixture-reader", task = "a")
+        val a2 = submit(q, skill = "fixture-reader", task = "b")
+        val b1 = submit(q, skill = "fixture-agent", task = "c")
+        assertEquals(2, q.resolveForSkill("fixture-reader", SpawnDecision.ALLOW_ONCE))
         assertEquals(SpawnDecision.ALLOW_ONCE, a1.deferred.await())
         assertEquals(SpawnDecision.ALLOW_ONCE, a2.deferred.await())
         assertTrue("other skills keep waiting", q.isOutstanding(b1.request.id))

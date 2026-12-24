@@ -50,7 +50,7 @@ class SubagentReportBudgetTest {
         runId = "run-1",
         success = success,
         report = report,
-        skillName = "general-agent",
+        skillName = "fixture-agent",
         journalPath = journalPath,
     )
 
