@@ -86,7 +86,6 @@ internal object SubagentCheckpointFormat {
         val query = obj.optString("query")
         val workspaceDir = obj.optString("workspaceDir")
         val turns = obj.optInt("turns")
-        val maxTurns = obj.optInt("maxTurns")
         val preview = obj.optString("lastTextPreview")
         val artifacts = runCatching {
             val arr = obj.optJSONArray("artifacts") ?: org.json.JSONArray()

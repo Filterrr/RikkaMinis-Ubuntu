@@ -248,7 +248,7 @@ object SubagentStackSummary {
      * denominator any more — the clock is the only limit.
      */
     fun turnLabel(run: SubagentRunRegistry.Run): String =
-        if (run.turn > 0) "${run.turn}" else ""
+        if (run.turn > 0) "turn ${run.turn}" else ""
 
     /** Token cost for the right-hand meta, or null when never reported. */
     fun costLabel(run: SubagentRunRegistry.Run): String? = SubagentRunFormat.tokenCost(run)

@@ -112,12 +112,74 @@ class SubagentTimeBudgetTest {
     @Test
     fun `the final stretch is time-triggered and honours reportLastTurn`() {
         val runner = ProductionSources.read("tools/SubagentRunner.kt")
-        assertTrue(runner.contains("isFinalStretch("))
+        assertTrue(runner.contains("SubagentSkill.isFinalStretch("))
         assertFalse(runner.contains("config.reportLastTurn && turns >= config.maxTurns"))
         assertTrue(
             "the report-only final turn must still be opt-outable",
             runner.contains("config.reportLastTurn &&"),
         )
+    }
+
+    // ── the final stretch: boundaries ─────────────────────────────────────
+
+    @Test
+    fun `a one-minute budget is not final-stretch from its first turn`() {
+        // Regression: the window was "last 60 s OR last 10 %", so a 60 s
+        // budget was 100 % "final" on turn 1 — every tool except
+        // file_write/file_edit was refused and the run could do nothing.
+        assertFalse(SubagentSkill.isFinalStretch(60, 60))
+        assertFalse(SubagentSkill.isFinalStretch(60, 120))
+        assertFalse(SubagentSkill.isFinalStretch(300, 300))
+    }
+
+    @Test
+    fun `the final stretch is the last tenth, floored at 60 s but capped at a quarter`() {
+        // Long run: last 10 % (180 s of 1800 s) — the 60 s floor is smaller.
+        assertFalse(SubagentSkill.isFinalStretch(181, 1800))
+        assertTrue(SubagentSkill.isFinalStretch(180, 1800))
+        // Mid run: the 60 s floor keeps the report window usable.
+        assertFalse(SubagentSkill.isFinalStretch(61, 600))
+        assertTrue(SubagentSkill.isFinalStretch(60, 600))
+        // Short run: the floor is capped at a quarter of the budget.
+        assertFalse(SubagentSkill.isFinalStretch(16, 60))
+        assertTrue(SubagentSkill.isFinalStretch(15, 60))
+    }
+
+    @Test
+    fun `a spent clock is always final stretch and an unknown clock is not`() {
+        assertTrue(SubagentSkill.isFinalStretch(0, 600))
+        assertTrue(SubagentSkill.isFinalStretch(-5, 600))
+        assertFalse(SubagentSkill.isFinalStretch(300, 0))
+    }
+
+    @Test
+    fun `the notes and the final turn measure against the extended total`() {
+        // After extend_subagent the run has more time than it was spawned
+        // with; measuring percentages against the ORIGINAL budget would put
+        // the run in "90 % — write the report NOW" the moment it was extended.
+        val runner = ProductionSources.read("tools/SubagentRunner.kt")
+        assertTrue(runner.contains("val effectiveTimeoutSeconds = timeoutSeconds +"))
+        assertTrue(runner.contains("totalSeconds = effectiveTimeoutSeconds"))
+        assertTrue(runner.contains("totalSeconds = effectiveTimeoutSeconds,"))
+        assertTrue(runner.contains("TIMED OUT after \${effectiveTimeoutSeconds}s"))
+        assertTrue(runner.contains("exceeded the \$effectiveTimeoutSeconds-second run budget"))
+    }
+
+    @Test
+    fun `the fuse covers the largest possible wall clock including extension`() {
+        val maxSeconds = SubagentSkill.MAX_TIMEOUT_SECONDS +
+            SubagentSkill.PARENT_EXTEND_MAX_TOTAL_MINUTES * 60
+        assertTrue(
+            "the fuse must sit above what the largest budget can deliver at the fastest pace",
+            SubagentSkill.HARD_TURN_FUSE >= maxSeconds / SubagentSkill.MIN_SECONDS_PER_TURN,
+        )
+    }
+
+    @Test
+    fun `a queued run is told the truth when the parent tries to extend it`() {
+        val runner = ProductionSources.read("tools/SubagentRunner.kt")
+        assertTrue(runner.contains("is still QUEUED"))
+        assertTrue(runner.contains("its clock starts when it begins executing"))
     }
 
     @Test

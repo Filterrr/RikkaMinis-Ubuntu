@@ -353,11 +353,37 @@ object SubagentSkill {
      *
      * The run's real stop condition is the wall clock. This fuse exists only
      * so a pathological loop (a provider that returns instantly, a clock that
-     * is paused for hours on ask_user) cannot spin forever. It is set well
-     * above what the 3600 s ceiling can deliver at the fastest calibrated
-     * pace (3600 s / 5 s = 720 turns), so a healthy run never reaches it.
+     * is paused for hours on ask_user) cannot spin forever. It is set above
+     * the LARGEST wall clock a run can ever have — the 3600 s base plus the
+     * 120 min of parent extension (10800 s) — at the fastest calibrated pace
+     * (5 s/turn → 2160 turns), so a healthy run never reaches it.
      */
-    const val HARD_TURN_FUSE = 800
+    const val HARD_TURN_FUSE = 2400
+
+    /**
+     * Absolute floor of the report-only final stretch, in seconds. The
+     * window is the last 10 % of the run, or this many seconds, whichever is
+     * LATER — but never more than a quarter of the run, so a 60-second budget
+     * is not "final stretch" from its very first turn.
+     */
+    const val FINAL_STRETCH_SECONDS = 60
+
+    /**
+     * [feat/subagent-time-only-budget] True once the run is in its final
+     * stretch and should stop starting new work.
+     *
+     * Derived from the clock only: the last 10 % of the budget, with a
+     * [FINAL_STRETCH_SECONDS] floor for long runs, capped at a quarter of the
+     * run so short budgets keep working turns. Replaces the old
+     * `turns >= maxTurns` trigger for the report-only final turn.
+     */
+    fun isFinalStretch(remainingSeconds: Int, totalSeconds: Int): Boolean {
+        if (remainingSeconds <= 0) return true
+        if (totalSeconds <= 0) return false
+        val byFraction = remainingSeconds.toLong() * 10L <= totalSeconds.toLong()
+        val floor = minOf(FINAL_STRETCH_SECONDS, totalSeconds / 4)
+        return byFraction || remainingSeconds <= floor
+    }
 
     /** [feat/subagent-time-only-budget] Parent-tool extension bounds. */
     const val PARENT_EXTEND_MAX_MINUTES_PER_CALL = 30

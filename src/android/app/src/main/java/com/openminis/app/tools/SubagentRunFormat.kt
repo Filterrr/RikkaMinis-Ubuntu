@@ -91,7 +91,6 @@ object SubagentRunFormat {
     ): Float? {
         if (!run.isExecuting || run.timeoutSeconds <= 0) return null
         val activeWait = if (run.waitingUserSinceMs > 0L) (nowMs - run.waitingUserSinceMs).coerceAtLeast(0L) else 0L
-        val endMs = run.startedAtMs + run.timeoutSeconds * 1000L + run.userWaitMillis + activeWait
         val totalMs = run.timeoutSeconds * 1000L
         val elapsedMs = (nowMs - run.startedAtMs - run.userWaitMillis - activeWait).coerceAtLeast(0L)
         val fraction = elapsedMs.toFloat() / totalMs.toFloat()
