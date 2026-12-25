@@ -317,6 +317,14 @@ fun ProjectEditorDialog(
         providerConfig.modelGroups,
     )
     val levels = com.openminis.app.project.ProjectDefaults.selectableLevels(ceiling)
+    // 已存档位高于当前模型上限（换过模型）时，selectableLevels 里没有它 ——
+    // 不补进选项的话一个 chip 都不高亮，看起来像"没选"。补进来保持可见，
+    // 用户自己点别的档位才会改值。
+    val chipLevels = if (thinkingLevel != null && thinkingLevel !in levels) {
+        (levels + thinkingLevel!!).sortedBy { it.rank }
+    } else {
+        levels
+    }
     val nameError = com.openminis.app.project.ProjectPolicy.normalizeName(name) == null
     val context = androidx.compose.ui.platform.LocalContext.current
     val modelLabel = projectModelLabel(parsedBinding, providerConfig)
@@ -385,7 +393,7 @@ fun ProjectEditorDialog(
                         onClick = { thinkingLevel = null },
                         label = { Text(stringResource(R.string.projects_thinking_default)) },
                     )
-                    levels.forEach { level ->
+                    chipLevels.forEach { level ->
                         FilterChip(
                             selected = thinkingLevel == level,
                             onClick = { thinkingLevel = level },
