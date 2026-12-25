@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.openminis.app.data.db.AppDatabase
 import com.openminis.app.data.db.ProjectEntity
+import com.openminis.app.data.model.ProviderConfig
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.project.ProjectPolicy
 import com.openminis.app.project.ProjectStore
@@ -45,6 +46,16 @@ class ProjectsViewModel(private val context: Context) : ViewModel() {
 
     private val dao by lazy { AppDatabase.getInstance(context.applicationContext).projectDao() }
 
+    /**
+     * [P-project-defaults] 新建/编辑项目对话框里的模型选择器读这份配置。
+     * MinisApp 没初始化（极端测试环境）时给空配置，界面显示"无可用模型"。
+     */
+    val providerConfig: StateFlow<ProviderConfig> by lazy {
+        (context.applicationContext as? com.openminis.app.MinisApp)
+            ?.providerRepositoryOrNull?.config
+            ?: MutableStateFlow(ProviderConfig())
+    }
+
     init {
         refresh()
     }
@@ -69,14 +80,22 @@ class ProjectsViewModel(private val context: Context) : ViewModel() {
         }
     }
 
-    fun create(name: String, description: String?, memoryEnabled: Boolean) {
+    fun create(
+        name: String,
+        description: String?,
+        memoryEnabled: Boolean,
+        defaultModelBinding: String? = null,
+        defaultThinkingLevel: String? = null,
+    ) {
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 store.create(
                     ProjectStore.Draft(
                         name = name,
                         description = description,
+                        defaultModelBinding = defaultModelBinding,
                         memoryEnabled = memoryEnabled,
+                        defaultThinkingLevel = defaultThinkingLevel,
                     ),
                 )
             }
@@ -88,7 +107,14 @@ class ProjectsViewModel(private val context: Context) : ViewModel() {
         }
     }
 
-    fun update(project: ProjectEntity, name: String, description: String?, memoryEnabled: Boolean) {
+    fun update(
+        project: ProjectEntity,
+        name: String,
+        description: String?,
+        memoryEnabled: Boolean,
+        defaultModelBinding: String? = project.defaultModelBinding,
+        defaultThinkingLevel: String? = project.defaultThinkingLevel,
+    ) {
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 store.update(
@@ -96,9 +122,10 @@ class ProjectsViewModel(private val context: Context) : ViewModel() {
                     ProjectStore.Draft(
                         name = name,
                         description = description,
-                        defaultModelBinding = project.defaultModelBinding,
+                        defaultModelBinding = defaultModelBinding,
                         memoryEnabled = memoryEnabled,
                         skillsAllowJson = project.skillsAllowJson,
+                        defaultThinkingLevel = defaultThinkingLevel,
                     ),
                 )
             }

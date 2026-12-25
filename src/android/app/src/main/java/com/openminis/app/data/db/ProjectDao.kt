@@ -29,7 +29,8 @@ interface ProjectDao {
 
     @Query(
         "UPDATE projects SET name = :name, description = :description, " +
-            "default_model_binding = :modelBinding, memory_enabled = :memoryEnabled, " +
+            "default_model_binding = :modelBinding, default_thinking_level = :thinkingLevel, " +
+            "memory_enabled = :memoryEnabled, " +
             "skills_allow_json = :skillsAllowJson, updated_at = :updatedAt WHERE id = :id",
     )
     suspend fun update(
@@ -37,6 +38,7 @@ interface ProjectDao {
         name: String,
         description: String?,
         modelBinding: String?,
+        thinkingLevel: String?,
         memoryEnabled: Int,
         skillsAllowJson: String?,
         updatedAt: Long,

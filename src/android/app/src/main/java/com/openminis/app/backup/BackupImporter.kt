@@ -1144,6 +1144,7 @@ class BackupImporter(
                                     createdAt = row.createdAt,
                                     updatedAt = row.updatedAt,
                                     archivedAt = row.archivedAt,
+                                    defaultThinkingLevel = row.defaultThinkingLevel,
                                 ),
                             )
                         }
@@ -1156,6 +1157,7 @@ class BackupImporter(
                                 name = row.name,
                                 description = row.description,
                                 modelBinding = row.defaultModelBinding,
+                                thinkingLevel = row.defaultThinkingLevel,
                                 memoryEnabled = if (row.memoryEnabled) 1 else 0,
                                 skillsAllowJson = row.skillsAllowJson,
                                 updatedAt = row.updatedAt,
@@ -1636,6 +1638,7 @@ class BackupImporter(
                     createdAt = it.createdAt,
                     updatedAt = it.updatedAt,
                     archivedAt = it.archivedAt,
+                    defaultThinkingLevel = it.defaultThinkingLevel,
                 )
             }
 

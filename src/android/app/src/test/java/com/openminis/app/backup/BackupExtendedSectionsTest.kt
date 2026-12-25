@@ -58,6 +58,33 @@ class BackupExtendedSectionsTest {
     }
 
     @Test
+    fun `a project default thinking level survives export then import`() {
+        val p = ProjectRow(
+            id = "proj-tl",
+            name = "思考强度",
+            description = null,
+            workspaceSubdir = "proj-tl",
+            defaultModelBinding = "entry:e1",
+            memoryEnabled = true,
+            skillsAllowJson = null,
+            createdAt = 1_700_000_000_000,
+            updatedAt = 1_700_000_060_000,
+            archivedAt = null,
+            defaultThinkingLevel = "HIGH",
+        )
+        val rec = BackupExtendedSections.projectRecord(p).jsonObject
+        val back = (BackupExtendedSections.projectFromRecord(rec, null) as Merge.Apply).value
+        assertEquals("HIGH", back.defaultThinkingLevel)
+    }
+
+    @Test
+    fun `an old package without the thinking field restores as unspecified`() {
+        val rec = json("""{"id":"abc","name":"n","updatedAt":"2026-01-01T00:00:00Z"}""")
+        val back = (BackupExtendedSections.projectFromRecord(rec, null) as Merge.Apply).value
+        assertNull(back.defaultThinkingLevel)
+    }
+
+    @Test
     fun `an archived project keeps its archive stamp`() {
         val p = ProjectRow(
             id = "proj-2", name = "old", description = null, workspaceSubdir = "proj-2",

@@ -196,4 +196,74 @@ class ProjectStoreTest {
             "projectId = project.id" in body,
         )
     }
+
+    // ── [P-project-defaults] 项目默认模型 + 思考强度 ──────────────────────
+
+    @Test
+    fun `project draft carries the default thinking level into the row`() {
+        val store = ProductionSources.read("project/ProjectStore.kt")
+        assertTrue("Draft must accept defaultThinkingLevel", "defaultThinkingLevel: String? = null" in store)
+        assertTrue(
+            "create must normalize and write it",
+            "defaultThinkingLevel = ProjectPolicy.normalizeThinkingLevel(draft.defaultThinkingLevel)" in store,
+        )
+        assertTrue("update must pass it to the DAO", "thinkingLevel = thinking" in store)
+        val dao = ProductionSources.read("data/db/ProjectDao.kt")
+        assertTrue("DAO update must set the column", "default_thinking_level = :thinkingLevel" in dao)
+    }
+
+    @Test
+    fun `project defaults migration is additive and registered`() {
+        val db = ProductionSources.read("data/db/AppDatabase.kt")
+        assertTrue("MIGRATION_21_22 must exist", "MIGRATION_21_22" in db)
+        assertTrue("must execute ProjectSchema.v22Statements", "ProjectSchema.v22Statements" in db)
+        assertTrue("must be registered", "MIGRATION_21_22)" in db)
+        val schema = ProductionSources.read("project/ProjectSchema.kt")
+        assertTrue("ALTER must add the column", "ADD COLUMN default_thinking_level TEXT" in schema)
+        // 历史建表 DDL 不能带新列：从 v17 升上来的库会 duplicate column。
+        val createTable = schema.substring(
+            schema.indexOf("val createTable"),
+            schema.indexOf("val createArchivedIndex"),
+        )
+        assertFalse(
+            "createTable is the v18 DDL and must stay frozen",
+            "default_thinking_level" in createTable,
+        )
+    }
+
+    @Test
+    fun `draft session applies project default model and thinking level`() {
+        val chat = ProductionSources.read("ui/chat/ChatViewModel.kt")
+        val start = chat.indexOf("private fun refreshProjectContext")
+        assertTrue("refreshProjectContext must exist", start >= 0)
+        val end = chat.indexOf("private suspend fun awaitProjectContext", start)
+        val body = chat.substring(start, end)
+        assertTrue("must parse the project thinking level", "parseThinkingLevel(project?.defaultThinkingLevel)" in body)
+        assertTrue("must apply the project thinking level", "applyProjectThinkingLevel(projectLevel)" in body)
+        assertTrue("must clamp to the model ceiling", "ProjectDefaults" in body && ".clamp(" in chat)
+        assertTrue("must keep draft-only gate", "if (realSessionId.isEmpty())" in body)
+        assertTrue("must not overwrite explicit model choice", "!modelUserSelected" in body)
+        assertTrue("must not overwrite explicit thinking choice", "!thinkingLevelUserSelected" in body)
+    }
+
+    @Test
+    fun `explicit user choices flip the guard flags`() {
+        val chat = ProductionSources.read("ui/chat/ChatViewModel.kt")
+        assertTrue("selectGroup marks user pick", "modelUserSelected = true" in chat)
+        assertTrue("thinking setter marks user pick", "thinkingLevelUserSelected = true" in chat)
+        assertTrue("project thinking clamp helper exists", "private fun applyProjectThinkingLevel" in chat)
+    }
+
+    @Test
+    fun `project editor exposes model and thinking pickers`() {
+        val screen = ProductionSources.read("ui/project/ProjectsScreen.kt")
+        assertTrue("dialog must accept the model binding", "defaultModelBinding: String?" in screen)
+        assertTrue("dialog must accept the thinking level", "defaultThinkingLevel: String?" in screen)
+        assertTrue("must render the thinking picker", "ProjectDefaults.selectableLevels(ceiling)" in screen)
+        assertTrue("must open the model picker", "ProjectModelPickerDialog(" in screen)
+        val vm = ProductionSources.read("ui/project/ProjectsViewModel.kt")
+        assertTrue("view model create takes the model", "defaultModelBinding: String? = null" in vm)
+        assertTrue("view model create takes the thinking level", "defaultThinkingLevel: String? = null" in vm)
+        assertTrue("provider config feeds the picker", "providerConfig: StateFlow<ProviderConfig>" in vm)
+    }
 }

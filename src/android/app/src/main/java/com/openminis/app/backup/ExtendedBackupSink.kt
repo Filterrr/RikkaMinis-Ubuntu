@@ -71,6 +71,7 @@ class AppExtendedBackupSink(
                         createdAt = p.createdAt,
                         updatedAt = p.updatedAt,
                         archivedAt = p.archivedAt,
+                        defaultThinkingLevel = p.defaultThinkingLevel,
                     )
                 }
                 when (val d = BackupExtendedSections.projectFromRecord(obj.toKotlinJson(), existing)) {
@@ -93,6 +94,7 @@ class AppExtendedBackupSink(
                                     createdAt = row.createdAt,
                                     updatedAt = row.updatedAt,
                                     archivedAt = row.archivedAt,
+                                    defaultThinkingLevel = row.defaultThinkingLevel,
                                 ),
                             )
                         } else {
@@ -101,6 +103,7 @@ class AppExtendedBackupSink(
                                 name = row.name,
                                 description = row.description,
                                 modelBinding = row.defaultModelBinding,
+                                thinkingLevel = row.defaultThinkingLevel,
                                 memoryEnabled = if (row.memoryEnabled) 1 else 0,
                                 skillsAllowJson = row.skillsAllowJson,
                                 updatedAt = row.updatedAt,

@@ -35,6 +35,9 @@ artifacts = [
     ('org/xerial/sqlite-jdbc/3.45.1.0', 'sqlite-jdbc-3.45.1.0.jar'),
     ('org/slf4j/slf4j-api/2.0.13', 'slf4j-api-2.0.13.jar'),
     ('org/slf4j/slf4j-nop/2.0.13', 'slf4j-nop-2.0.13.jar'),
+    # [P-project-defaults] ProjectPolicy normalizes ThinkingLevel names, and
+    # ThinkingLevel.kt is a kotlinx.serialization @Serializable enum.
+    ('org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.7.3', 'kotlinx-serialization-core-jvm-1.7.3.jar'),
 ]
 for url, name in artifacts:
     if not (tools / name).exists():
@@ -56,6 +59,7 @@ production = [str(src / folder / f'{name}.kt') for folder, names in modules.item
 # block call the pure-JVM title sanitizer, so the generated DraftLifecycle
 # harness must compile it too.
 production.append(str(src / 'data/SessionTitleSanitizer.kt'))
+production.append(str(src / 'data/model/ThinkingLevel.kt'))
 # Resolver added by the managed-root fix is also production code, not a fixture.
 for path in (src / 'artifacts').glob('*Resolver.kt'):
     if str(path) not in production:

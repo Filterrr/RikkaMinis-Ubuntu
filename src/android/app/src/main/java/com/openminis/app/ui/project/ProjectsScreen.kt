@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +28,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +53,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.openminis.app.R
 import com.openminis.app.data.db.ProjectEntity
+import com.openminis.app.data.model.ProviderConfig
+import com.openminis.app.ui.chat.localizedName
 
 /**
  * [P2-project-space] 项目列表。
@@ -66,6 +73,9 @@ fun ProjectsScreen(
     onOpenSessions: (ProjectEntity) -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
+    // [P-project-defaults] 列表行要显示项目默认模型/思考强度，对话框要用它
+    // 选模型 —— 都在这一层收一次。
+    val providerConfig by viewModel.providerConfig.collectAsState()
     var showCreate by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ProjectEntity?>(null) }
 
@@ -107,6 +117,7 @@ fun ProjectsScreen(
                         items(state.rows, key = { it.project.id }) { row ->
                             ProjectRow(
                                 row = row,
+                                providerConfig = providerConfig,
                                 onOpen = { onOpenSessions(row.project) },
                                 onArchive = { viewModel.archive(row.project) },
                                 onDelete = { pendingDelete = row.project },
@@ -124,10 +135,11 @@ fun ProjectsScreen(
             initialName = "",
             initialDescription = "",
             initialMemory = true,
+            providerConfig = providerConfig,
             onDismiss = { showCreate = false },
-            onConfirm = { name, description, memory ->
+            onConfirm = { name, description, memory, modelBinding, thinkingLevel ->
                 showCreate = false
-                viewModel.create(name, description, memory)
+                viewModel.create(name, description, memory, modelBinding, thinkingLevel)
             },
         )
     }
@@ -191,6 +203,7 @@ private fun EmptyState(error: String?, modifier: Modifier = Modifier) {
 @Composable
 private fun ProjectRow(
     row: ProjectsViewModel.Row,
+    providerConfig: ProviderConfig,
     onOpen: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit,
@@ -230,6 +243,15 @@ private fun ProjectRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.onSurfaceVariant,
             )
+            projectDefaultsSummary(row.project, providerConfig)?.let { summary ->
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.onSurfaceVariant.copy(alpha = 0.7f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (!row.project.memoryOn) {
                 Text(
                     text = stringResource(R.string.projects_memory_off),
@@ -256,7 +278,7 @@ private fun ProjectRow(
 }
 
 /** 新建/编辑共用的对话框。校验错误即时显示，不让用户提交后才被仓库拒绝。 */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProjectEditorDialog(
     title: String,
@@ -264,18 +286,49 @@ fun ProjectEditorDialog(
     initialDescription: String,
     initialMemory: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, description: String?, memoryEnabled: Boolean) -> Unit,
+    onConfirm: (
+        name: String,
+        description: String?,
+        memoryEnabled: Boolean,
+        defaultModelBinding: String?,
+        defaultThinkingLevel: String?,
+    ) -> Unit,
+    /** [P-project-defaults] 模型选择器的数据源；空配置时仍能选"不指定"。 */
+    providerConfig: ProviderConfig = ProviderConfig(),
+    initialModelBinding: String? = null,
+    initialThinkingLevel: String? = null,
 ) {
     var name by remember { mutableStateOf(initialName) }
     var description by remember { mutableStateOf(initialDescription) }
     var memory by remember { mutableStateOf(initialMemory) }
+    // [P-project-defaults] 默认模型（与 sessions.model_binding 同格式的 JSON）
+    // + 默认思考强度（ThinkingLevel.name；null = 不指定）。
+    var modelBinding by remember { mutableStateOf(initialModelBinding) }
+    var thinkingLevel by remember {
+        mutableStateOf(
+            com.openminis.app.project.ProjectDefaults.parseThinkingLevel(initialThinkingLevel),
+        )
+    }
+    var showModelPicker by remember { mutableStateOf(false) }
+    val parsedBinding = com.openminis.app.project.ProjectDefaults.parseBinding(modelBinding)
+    val ceiling = com.openminis.app.project.ProjectDefaults.ceilingForBinding(
+        parsedBinding,
+        providerConfig.modelEntries,
+        providerConfig.modelGroups,
+    )
+    val levels = com.openminis.app.project.ProjectDefaults.selectableLevels(ceiling)
     val nameError = com.openminis.app.project.ProjectPolicy.normalizeName(name) == null
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val modelLabel = projectModelLabel(parsedBinding, providerConfig)
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -291,6 +344,55 @@ fun ProjectEditorDialog(
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                // ── 默认模型 ──────────────────────────────────────────────
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showModelPicker = true }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.projects_field_model),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            text = modelLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.common_edit),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                // ── 默认思考强度 ──────────────────────────────────────────
+                Text(
+                    text = stringResource(R.string.projects_field_thinking),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    FilterChip(
+                        selected = thinkingLevel == null,
+                        onClick = { thinkingLevel = null },
+                        label = { Text(stringResource(R.string.projects_thinking_default)) },
+                    )
+                    levels.forEach { level ->
+                        FilterChip(
+                            selected = thinkingLevel == level,
+                            onClick = { thinkingLevel = level },
+                            label = { Text(level.localizedName(context)) },
+                        )
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = stringResource(R.string.projects_field_memory),
@@ -304,7 +406,15 @@ fun ProjectEditorDialog(
         confirmButton = {
             TextButton(
                 enabled = !nameError,
-                onClick = { onConfirm(name, description.ifBlank { null }, memory) },
+                onClick = {
+                    onConfirm(
+                        name,
+                        description.ifBlank { null },
+                        memory,
+                        modelBinding,
+                        thinkingLevel?.name,
+                    )
+                },
             ) {
                 Text(stringResource(R.string.common_save))
             }
@@ -313,4 +423,73 @@ fun ProjectEditorDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
         },
     )
+
+    if (showModelPicker) {
+        ProjectModelPickerDialog(
+            config = providerConfig,
+            selected = parsedBinding,
+            onPick = { picked ->
+                modelBinding = picked
+                showModelPicker = false
+                // 换了模型，原来选的档位可能超出新模型上限 → 立即收敛。
+                val newCeiling = com.openminis.app.project.ProjectDefaults.ceilingForBinding(
+                    com.openminis.app.project.ProjectDefaults.parseBinding(picked),
+                    providerConfig.modelEntries,
+                    providerConfig.modelGroups,
+                )
+                thinkingLevel = thinkingLevel?.let {
+                    com.openminis.app.project.ProjectDefaults.clamp(it, newCeiling)
+                }
+            },
+            onDismiss = { showModelPicker = false },
+        )
+    }
+}
+
+/** 模型选择器里当前选中项的可读标签（分组名或条目名）；未选显示"不指定"。 */
+@Composable
+private fun projectModelLabel(
+    binding: com.openminis.app.project.ProjectDefaults.Binding?,
+    config: ProviderConfig,
+): String = when (binding) {
+    null -> stringResource(R.string.projects_model_none)
+    is com.openminis.app.project.ProjectDefaults.Binding.Group -> {
+        val name = config.modelGroups.find { it.id == binding.groupId }?.name
+        if (name != null) {
+            stringResource(R.string.projects_model_label_group, name)
+        } else {
+            stringResource(R.string.projects_model_none)
+        }
+    }
+    is com.openminis.app.project.ProjectDefaults.Binding.Entry -> {
+        val entry = config.modelEntries.find { it.id == binding.entryId }
+        if (entry != null) entry.model.displayName else stringResource(R.string.projects_model_none)
+    }
+}
+
+/**
+ * [P-project-defaults] 列表行上的默认模型 / 思考强度摘要。
+ * 两者都没配返回 null（不占一行）。模型名解析不出来时只显示思考强度 ——
+ * 条目被删了不代表用户配的档位也要跟着消失。
+ */
+@Composable
+private fun projectDefaultsSummary(project: ProjectEntity, config: ProviderConfig): String? {
+    val binding = com.openminis.app.project.ProjectDefaults.parseBinding(project.defaultModelBinding)
+    val model: String? = when (binding) {
+        null -> null
+        is com.openminis.app.project.ProjectDefaults.Binding.Group -> {
+            val name = config.modelGroups.find { it.id == binding.groupId }?.name
+            if (name != null) stringResource(R.string.projects_model_label_group, name) else null
+        }
+        is com.openminis.app.project.ProjectDefaults.Binding.Entry ->
+            config.modelEntries.find { it.id == binding.entryId }?.model?.displayName
+    }
+    val level = com.openminis.app.project.ProjectDefaults.parseThinkingLevel(project.defaultThinkingLevel)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val levelLabel: String? = if (level != null) level.localizedName(context) else null
+    return when {
+        model != null && levelLabel != null -> "$model · $levelLabel"
+        model != null -> model
+        else -> levelLabel
+    }
 }

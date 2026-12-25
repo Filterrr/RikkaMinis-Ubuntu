@@ -647,6 +647,7 @@ class BackupExporter(
                             createdAt = p.createdAt,
                             updatedAt = p.updatedAt,
                             archivedAt = p.archivedAt,
+                            defaultThinkingLevel = p.defaultThinkingLevel,
                         ),
                     ),
                 )
@@ -1194,6 +1195,7 @@ class BackupExporter(
                 put("description", p.description?.let(::JsonPrimitive) ?: JsonNull)
                 put("workspaceSubdir", JsonPrimitive(p.workspaceSubdir))
                 put("defaultModelBinding", p.defaultModelBinding?.let(::JsonPrimitive) ?: JsonNull)
+                put("defaultThinkingLevel", p.defaultThinkingLevel?.let(::JsonPrimitive) ?: JsonNull)
                 put("memoryEnabled", JsonPrimitive(p.memoryEnabled != 0))
                 put("skillsAllowJson", p.skillsAllowJson?.let(::JsonPrimitive) ?: JsonNull)
                 put("createdAt", JsonPrimitive(iso8601(p.createdAt)))

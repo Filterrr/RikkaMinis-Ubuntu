@@ -65,6 +65,8 @@ class DraftVM(val context:Context,val sessionId:String,val chatRepository:Repo) 
  var composerWriteJob:Deferred<Unit>?=null
  var newSessionJob:Job?=null
  val MAX_PERSISTED_DRAFT_CHARS=5000
+ var modelUserSelected=false
+ var thinkingLevelUserSelected=false
  var failMigration=false
  suspend fun ensureSession(composerDraft:String?=null):String {
   if(realSessionId.isNotEmpty())return realSessionId

@@ -36,6 +36,13 @@ data class ProjectEntity(
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     @ColumnInfo(name = "archived_at") val archivedAt: Long? = null,
+    /**
+     * [P-project-defaults] 项目默认思考强度（ThinkingLevel.name，如 "HIGH"）。
+     * NULL = 不指定 —— 新会话沿用分组/全局默认，而不是被项目强制成 OFF。
+     * 读取一律走 [com.openminis.app.data.model.ThinkingLevel.parseOrNull]，
+     * 未知值当没配，绝不抛异常。
+     */
+    @ColumnInfo(name = "default_thinking_level") val defaultThinkingLevel: String? = null,
 ) {
     val isArchived: Boolean get() = archivedAt != null
     val memoryOn: Boolean get() = memoryEnabled != 0

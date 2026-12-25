@@ -1302,6 +1302,15 @@
     <string name="projects_field_name">名称</string>
     <string name="projects_field_description">说明（会写进系统提示词）</string>
     <string name="projects_field_memory">启用记忆</string>
+    <!-- [P-project-defaults] 项目默认模型 / 思考强度 -->
+    <string name="projects_field_model">默认模型</string>
+    <string name="projects_field_thinking">默认思考强度</string>
+    <string name="projects_model_none">跟随全局默认</string>
+    <string name="projects_model_label_group">分组 · %1$s</string>
+    <string name="projects_thinking_default">不指定</string>
+    <string name="projects_model_picker_title">选择默认模型</string>
+    <string name="projects_model_section_groups">模型分组</string>
+    <string name="projects_model_section_models">模型</string>
     <string name="settings_projects">项目</string>
     <string name="settings_projects_subtitle">给会话分组，共用工作目录与上下文</string>
     <string name="chat_menu_project">项目</string>
