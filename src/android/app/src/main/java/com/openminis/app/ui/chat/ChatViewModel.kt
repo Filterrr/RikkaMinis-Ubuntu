@@ -5036,13 +5036,13 @@ class ChatViewModel(
     fun beginNewSessionFromThisChat(onReady: () -> Unit) {
         if (newSessionJob?.isActive == true) return
         _planMode.value = false
-        // [P-project-defaults] 新会话重新接受项目默认模型/思考强度：
-        // VM 可能被复用（草稿 id 复用），上一轮的"用户手选"标记不能带过来。
-        modelUserSelected = false
-        thinkingLevelUserSelected = false
         newSessionJob = viewModelScope.launch {
             try {
                 promoteDraftIfNeeded()
+                // [P-project-defaults] 新会话重新接受项目默认模型/思考强度：
+                // VM 可能被复用（草稿 id 复用），上一轮的"用户手选"标记不能带过来。
+                modelUserSelected = false
+                thinkingLevelUserSelected = false
                 if (sessionComposerDraftEnabled && realSessionId.isNotEmpty()) {
                     syncComposerDraft(_inputText.value)
                     composerWriteJob?.await()
