@@ -588,6 +588,9 @@ class MinisApp : Application(), ImageLoaderFactory {
         com.openminis.app.data.EnvVarPrivacyStore.init(this)
         com.openminis.app.data.EnvVarRedactor.envVarRepository = envVarRepository
 
+        // [feat/desensitize-mode] 脱敏模式开关（默认关）。
+        com.openminis.app.data.DesensitizeModeStore.init(this)
+
         // Start network monitoring — mirrors iOS NetworkMonitor.shared.start().
         // The monitor writes /etc/resolv.conf immediately and on every
         // ConnectivityManager callback so shells inside the sandbox see fresh
