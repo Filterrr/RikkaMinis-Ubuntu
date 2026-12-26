@@ -366,9 +366,10 @@ object ProviderExecutionGateway {
                 emitAll(ChatStreamOffloadHandler.stream(context, requestJson, thinkingLevel.isEnabled))
                 return@flow
             }
-            val redactor = com.openminis.app.data.SensitiveDataRedactor
-            val textRestorer = redactor.StreamingRestorer(session)
-            val thinkingRestorer = redactor.StreamingRestorer(session)
+            // 嵌套类只能通过**类名**引用 —— Kotlin 不支持经由实例取值
+            // 引用 companion/嵌套类，所以写全名而不是先存进 val。
+            val textRestorer = com.openminis.app.data.SensitiveDataRedactor.StreamingRestorer(session)
+            val thinkingRestorer = com.openminis.app.data.SensitiveDataRedactor.StreamingRestorer(session)
             // `flow { }` 的 block receiver 是本流的 FlowCollector；`collect { }`
             // 的 lambda 没有 receiver（signature 是 suspend (T) -> Unit），所以
             // 下面统一用显式别名 downstream 发事件，读起来不依赖作用域推断。
