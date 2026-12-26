@@ -116,6 +116,7 @@ internal object BackupRecordMapper {
                 createdAt = p.millis("createdAt") ?: incomingUpdated,
                 updatedAt = incomingUpdated,
                 archivedAt = p.millis("archivedAt"),
+                defaultThinkingLevel = p.str("defaultThinkingLevel"),
             ),
             isNew = existing == null,
         )

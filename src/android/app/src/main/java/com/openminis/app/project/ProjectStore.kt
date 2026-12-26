@@ -37,6 +37,8 @@ class ProjectStore(
         val defaultModelBinding: String? = null,
         val memoryEnabled: Boolean = true,
         val skillsAllowJson: String? = null,
+        /** [P-project-defaults] 项目默认思考强度（ThinkingLevel.name）；null = 不指定。 */
+        val defaultThinkingLevel: String? = null,
     )
 
     suspend fun listActive(): List<ProjectEntity> = dao.listActive()
@@ -60,6 +62,7 @@ class ProjectStore(
             createdAt = now,
             updatedAt = now,
             archivedAt = null,
+            defaultThinkingLevel = ProjectPolicy.normalizeThinkingLevel(draft.defaultThinkingLevel),
         )
         return try {
             dao.insert(entity)
@@ -82,11 +85,13 @@ class ProjectStore(
         val existing = dao.get(id) ?: return Result.Rejected("project not found: $id")
         val name = ProjectPolicy.normalizeName(draft.name)
             ?: return Result.Rejected("invalid project name")
+        val thinking = ProjectPolicy.normalizeThinkingLevel(draft.defaultThinkingLevel)
         dao.update(
             id = id,
             name = name,
             description = ProjectPolicy.normalizeDescription(draft.description),
             modelBinding = draft.defaultModelBinding,
+            thinkingLevel = thinking,
             memoryEnabled = if (draft.memoryEnabled) 1 else 0,
             skillsAllowJson = draft.skillsAllowJson,
             updatedAt = now,
@@ -99,6 +104,7 @@ class ProjectStore(
                 memoryEnabled = if (draft.memoryEnabled) 1 else 0,
                 skillsAllowJson = draft.skillsAllowJson,
                 updatedAt = now,
+                defaultThinkingLevel = thinking,
             ),
         )
     }

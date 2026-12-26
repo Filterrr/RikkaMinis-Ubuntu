@@ -956,6 +956,28 @@ class ChatViewModel(
     @Volatile
     private var pendingProjectModelBinding: String? = null
 
+    /**
+     * [P-project-defaults] 草稿上解析出来的项目默认思考强度。
+     *
+     * 冷启动时 provider 配置可能晚于项目默认到达（restoreFromBinding 找不到
+     * 条目），配置 collector 补解析时要靠它把档位一起补上。
+     */
+    @Volatile
+    private var pendingProjectThinkingLevel: ThinkingLevel? = null
+
+    /**
+     * [P-project-defaults] 用户在本会话里**显式**选过模型/思考强度吗？
+     *
+     * 项目默认值只该盖住"自动挑的默认"（默认分组 / last-used），不能盖住
+     * 用户自己点过的选择。原来的守卫是 `_activeEntryId.isNullOrBlank()`，
+     * 但草稿 loadSession 一开始就会解析默认分组把 `_activeEntryId` 填上，
+     * 于是项目默认模型永远轮不到生效 —— 这两个标志把"自动"和"手选"分开。
+     */
+    @Volatile
+    private var modelUserSelected: Boolean = false
+    @Volatile
+    private var thinkingLevelUserSelected: Boolean = false
+
     val isStreaming: StateFlow<Boolean> = _isStreaming.asStateFlow()
 
     private val assistantQuestionRepository by lazy(LazyThreadSafetyMode.NONE) {
@@ -3367,6 +3389,7 @@ class ChatViewModel(
             return
         }
         val newLevel = if (_thinkingLevel.value.isEnabled) ThinkingLevel.OFF else ThinkingLevel.MEDIUM
+        thinkingLevelUserSelected = true
         _thinkingLevel.value = newLevel
         persistThinkingOverride(newLevel)
         appendSystemInfo(
@@ -3389,6 +3412,7 @@ class ChatViewModel(
         val ceiling = currentModelMaxThinkingLevel
         val clamped = if (level.rank > ceiling.rank) ceiling else level
         if (_thinkingLevel.value == clamped) return
+        thinkingLevelUserSelected = true
         _thinkingLevel.value = clamped
         persistThinkingOverride(clamped)
     }
@@ -4910,6 +4934,34 @@ class ChatViewModel(
                     // fallback target survives a cold start that races
                     // ProviderRepository's async load.
                     val sid = realSessionId.takeIf { it.isNotEmpty() }
+                    // [P-project-defaults] 草稿 + 项目默认模型：冷启动时 provider
+                    // 配置可能晚于项目默认到达，refreshProjectContext 里的
+                    // restoreFromBinding 会落空。这里补一次解析，并把项目默认
+                    // 思考强度一起补上（只限用户没手选过）。
+                    if (sid == null && !modelUserSelected) {
+                        val pendingBinding = pendingProjectModelBinding
+                        if (pendingBinding != null && restoreFromBinding(pendingBinding)) {
+                            val pendingLevel = pendingProjectThinkingLevel
+                            if (!thinkingLevelUserSelected) {
+                                if (pendingLevel != null) {
+                                    applyProjectThinkingLevel(pendingLevel)
+                                } else {
+                                    // 项目只绑了分组：沿用分组自己的默认档位，
+                                    // 和 selectGroup → applyGroupSessionDefaults 一致。
+                                    val groupId = (com.openminis.app.project.ProjectDefaults
+                                        .parseBinding(pendingBinding)
+                                        as? com.openminis.app.project.ProjectDefaults.Binding.Group)?.groupId
+                                    val groupLevel = groupId?.let { providerRepository.group(it)?.defaultThinkingLevel }
+                                    if (groupLevel != null) {
+                                        applyProjectThinkingLevel(groupLevel)
+                                    } else if (_thinkingLevel.value.isEnabled) {
+                                        applyProjectThinkingLevel(_thinkingLevel.value)
+                                    }
+                                }
+                            }
+                            return@collect
+                        }
+                    }
                     if (sid != null) {
                         val session = runCatching { chatRepository.getSession(sid) }.getOrNull()
                         if (session?.modelBinding != null && restoreFromBinding(session.modelBinding)) {
@@ -4930,6 +4982,13 @@ class ChatViewModel(
                         // loadSession: last-used → newest-provider/newest-text.
                         // Was allVisibleEntries().firstOrNull().
                         applyNewChatDefaultModel()
+                    }
+                    // [P-project-defaults] 配置晚到补课：草稿的项目默认思考强度
+                    // 在 refreshProjectContext 里可能被 currentModel==null 的
+                    // XHIGH 兜底上限提前夹住（或压根没模型可解析）。现在模型
+                    // 已经就位，按真实上限重新收敛一次。只限用户没手选过。
+                    if (sid == null && !thinkingLevelUserSelected) {
+                        pendingProjectThinkingLevel?.let { applyProjectThinkingLevel(it) }
                     }
                 }
             }
@@ -5001,6 +5060,10 @@ class ChatViewModel(
         newSessionJob = viewModelScope.launch {
             try {
                 promoteDraftIfNeeded()
+                // [P-project-defaults] 新会话重新接受项目默认模型/思考强度：
+                // VM 可能被复用（草稿 id 复用），上一轮的"用户手选"标记不能带过来。
+                modelUserSelected = false
+                thinkingLevelUserSelected = false
                 if (sessionComposerDraftEnabled && realSessionId.isNotEmpty()) {
                     syncComposerDraft(_inputText.value)
                     composerWriteJob?.await()
@@ -6015,7 +6078,15 @@ class ChatViewModel(
         groupRouter.clearHealth()
         val resolved = resolveProviderFromGroup(groupId)
         if (resolved) {
+            // [P-project-defaults] 只有真的解析成功才算"用户手选了模型" ——
+            // 点到一个没可用成员的分组不该把项目默认模型永久锁死。
+            modelUserSelected = true
             persistBinding("""{"type":"group","groupId":"$groupId"}""")
+            // 分组自带默认思考强度时，用户选这个分组等于显式选了档位 ——
+            // 不能再被项目默认值覆盖。
+            if (providerRepository.group(groupId)?.defaultThinkingLevel != null) {
+                thinkingLevelUserSelected = true
+            }
             applyGroupSessionDefaults(groupId)
             // [switchModelAndRerun] Model-switch-during-streaming (Plan A).
             if (_isStreaming.value) switchModelAndRerun("switchModel-group")
@@ -6031,7 +6102,12 @@ class ChatViewModel(
         groupRouter.clearHealth()
         val resolved = resolveProviderFromGroup(groupId, entryId)
         if (resolved) {
+            // [P-project-defaults] 同 selectGroup：解析成功才算用户手选。
+            modelUserSelected = true
             persistBinding("""{"type":"group","groupId":"$groupId","lastEntryId":"$entryId"}""")
+            if (providerRepository.group(groupId)?.defaultThinkingLevel != null) {
+                thinkingLevelUserSelected = true
+            }
             applyGroupSessionDefaults(groupId)
             // [T-newchat-default-model-fallback-android] Record the actually-
             // resolved active entry as last-used (resolveProviderFromGroup may
@@ -6112,6 +6188,7 @@ class ChatViewModel(
         val entry = config.modelEntries.find { it.id == entryId } ?: return
         val instance = providerRepository.instance(entry.providerInstanceId) ?: return
         val apiKey = providerRepository.loadAnyUsableApiKey(instance.id) ?: return
+        modelUserSelected = true
 
         // Apply the new model's state + persisted binding. This runs in BOTH
         // the idle and the streaming cases (the streaming case additionally
@@ -13319,12 +13396,38 @@ class ChatViewModel(
         viewModelScope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             previous?.join()
             _projectFragment.value = resolveProjectFragment(projectId)
-            val binding = resolveProjectModelBinding(projectId)
+            val project = resolveProjectRow(projectId)
+            val binding = project?.defaultModelBinding
             pendingProjectModelBinding = binding
-            // Never overwrite a user's explicit model choice, or the model of
-            // an already-promoted __new__ route.
-            if (binding != null && realSessionId.isEmpty() && _activeEntryId.value.isNullOrBlank()) {
-                runCatching { restoreFromBinding(binding) }
+            val projectLevel = com.openminis.app.project.ProjectDefaults
+                .parseThinkingLevel(project?.defaultThinkingLevel)
+            pendingProjectThinkingLevel = projectLevel
+            // [P-project-defaults] 项目默认只作用于还没落库的草稿（"后续在
+            // 该项目中创建的会话"）—— 已有会话的模型/思考强度以会话行为准。
+            if (realSessionId.isEmpty()) {
+                // Never overwrite a user's explicit model choice.
+                var applied = false
+                if (binding != null && !modelUserSelected) {
+                    applied = runCatching { restoreFromBinding(binding) }.getOrDefault(false)
+                }
+                if (!thinkingLevelUserSelected) {
+                    if (projectLevel != null) {
+                        applyProjectThinkingLevel(projectLevel)
+                    } else if (applied) {
+                        // 项目只绑了分组：沿用分组自己的默认思考强度，
+                        // 和 selectGroup → applyGroupSessionDefaults 一致。
+                        val groupId = (com.openminis.app.project.ProjectDefaults.parseBinding(binding)
+                            as? com.openminis.app.project.ProjectDefaults.Binding.Group)?.groupId
+                        val groupLevel = groupId?.let { providerRepository.group(it)?.defaultThinkingLevel }
+                        if (groupLevel != null) {
+                            applyProjectThinkingLevel(groupLevel)
+                        } else if (_thinkingLevel.value.isEnabled) {
+                            // 没配项目/分组档位：沿用当前档位，但要收敛到
+                            // 新模型的上限（换到上限更低的模型不能发超档）。
+                            applyProjectThinkingLevel(_thinkingLevel.value)
+                        }
+                    }
+                }
             }
         }.also {
             projectRefreshJob = it
@@ -13341,15 +13444,40 @@ class ChatViewModel(
         }
     }
 
-    /** 项目默认模型绑定；项目不存在或没配返回 null。 */
-    private suspend fun resolveProjectModelBinding(projectId: String?): String? {
+    /** [P-project-defaults] 项目行（默认模型 + 思考强度都从这一行读）；读失败/不存在返回 null。 */
+    private suspend fun resolveProjectRow(projectId: String?): com.openminis.app.data.db.ProjectEntity? {
         if (projectId == null) return null
         return try {
-            chatRepository.projectDao?.get(projectId)?.defaultModelBinding
+            chatRepository.projectDao?.get(projectId)
         } catch (e: Exception) {
-            Log.w(TAG, "project model binding failed: ${e.message}")
+            Log.w(TAG, "project defaults failed: ${e.message}")
             null
         }
+    }
+
+    /**
+     * [P-project-defaults] 把项目默认思考强度套到当前草稿上。
+     *
+     * 两道收敛：模型不支持推理 → OFF；档位超过当前模型上限 → 取上限。
+     * 只改内存里的 `_thinkingLevel`，不落库 —— 草稿还没有会话行，
+     * 首次发送时 `ensureSession` 会把当前值写进 `thinking_override`。
+     */
+    private fun applyProjectThinkingLevel(level: ThinkingLevel) {
+        val model = currentModel
+        if (model != null && model.supportsReasoning == false) {
+            _thinkingLevel.value = ThinkingLevel.OFF
+            return
+        }
+        // [P-project-defaults] 模型还没解析出来（provider 配置晚到）时上限
+        // 是未知的 —— currentModelMaxThinkingLevel 这时兜底成 XHIGH，拿它
+        // 去夹会把项目的 MAX/ULTRA 悄悄降成 XHIGH。先原样记下，配置到达
+        // 后 collector 会按真实上限再收敛一次。
+        if (model == null) {
+            _thinkingLevel.value = level
+            return
+        }
+        _thinkingLevel.value = com.openminis.app.project.ProjectDefaults
+            .clamp(level, currentModelMaxThinkingLevel)
     }
 
     /** 当前会话（或草稿）归属的项目 id；没归属返回 null。 */

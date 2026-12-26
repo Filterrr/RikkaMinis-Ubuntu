@@ -79,6 +79,7 @@ class AppExtendedBackupSource(
                     createdAt = p.createdAt,
                     updatedAt = p.updatedAt,
                     archivedAt = p.archivedAt,
+                    defaultThinkingLevel = p.defaultThinkingLevel,
                 )
             }
         }.getOrDefault(emptyList())

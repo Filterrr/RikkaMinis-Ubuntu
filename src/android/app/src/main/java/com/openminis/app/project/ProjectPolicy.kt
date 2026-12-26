@@ -56,6 +56,19 @@ object ProjectPolicy {
     }
 
     /**
+     * [P-project-defaults] 项目默认思考强度归一化。
+     *
+     * 存的是 `ThinkingLevel.name`（"HIGH"），读的时候大小写不敏感
+     * （parseOrNull，iOS 的包是小写）—— 认不出来的值一律当"没配"返回
+     * null，**绝不**抛异常，也绝不把脏字符串原样写进库里。
+     */
+    fun normalizeThinkingLevel(raw: String?): String? {
+        val trimmed = raw?.trim() ?: return null
+        if (trimmed.isEmpty()) return null
+        return com.openminis.app.data.model.ThinkingLevel.parseOrNull(trimmed)?.name
+    }
+
+    /**
      * 项目目录名（就是 id）。id 由 UUID 生成，这里再做一次白名单校验：
      * 它会被拼进路径，出现点号或斜杠就意味着调用方在拼路径 —— 那正是越界
      * 的起点。

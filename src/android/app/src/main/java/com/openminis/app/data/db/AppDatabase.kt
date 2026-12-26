@@ -27,7 +27,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AcceptanceResultEntity::class,
         PendingQuestionEntity::class,
     ],
-    version = 21,
+    version = 22,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -539,6 +539,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * [P-project-defaults] v21 → v22：projects 加 default_thinking_level。
+         * 纯增量 ALTER，旧行读回 NULL（= 不指定，行为与之前完全一致）。
+         */
+        val MIGRATION_21_22 = object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (sql in com.openminis.app.project.ProjectSchema.v22Statements) {
+                    db.execSQL(sql)
+                }
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -549,6 +561,7 @@ abstract class AppDatabase : RoomDatabase() {
                     .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
                     .addMigrations(MIGRATION_19_20)
                     .addMigrations(MIGRATION_20_21)
+                    .addMigrations(MIGRATION_21_22)
                     .build()
                     .also { INSTANCE = it }
             }

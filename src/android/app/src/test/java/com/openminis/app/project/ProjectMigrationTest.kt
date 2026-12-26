@@ -156,4 +156,64 @@ class ProjectMigrationTest {
             }
         }
     }
+
+    // ── [P-project-defaults] v21 → v22：default_thinking_level ─────────────
+
+    private fun applyV22() {
+        db.createStatement().use { st ->
+            for (sql in ProjectSchema.v22Statements) st.execute(sql)
+            st.execute("PRAGMA user_version=22")
+        }
+    }
+
+    @Test
+    fun `v22 adds default_thinking_level and old rows read back null`() {
+        applyV18()
+        db.createStatement().use { st ->
+            st.execute(
+                "INSERT INTO projects (id, name, workspace_subdir, memory_enabled, created_at, updated_at) " +
+                    "VALUES ('p1','工作','p1',1,1,1)",
+            )
+        }
+        applyV22()
+        db.createStatement().use { st ->
+            st.executeQuery("SELECT id, default_thinking_level FROM projects WHERE id='p1'").use { rs ->
+                assertTrue(rs.next())
+                assertEquals("p1", rs.getString(1))
+                assertNull("old row must default to null (不指定)", rs.getString(2))
+                assertTrue(rs.wasNull())
+            }
+        }
+    }
+
+    @Test
+    fun `v22 column round trips a thinking level value`() {
+        applyV18()
+        applyV22()
+        db.createStatement().use { st ->
+            st.execute(
+                "INSERT INTO projects (id, name, workspace_subdir, default_thinking_level, " +
+                    "memory_enabled, created_at, updated_at) VALUES ('p1','工作','p1','HIGH',1,1,1)",
+            )
+            st.executeQuery("SELECT default_thinking_level FROM projects WHERE id='p1'").use { rs ->
+                assertTrue(rs.next())
+                assertEquals("HIGH", rs.getString(1))
+            }
+        }
+    }
+
+    @Test
+    fun `v17 to v22 upgrade path never adds the column twice`() {
+        // 从 v17 一路升上来的库：17→18 建表（历史 DDL 不含新列），21→22
+        // 再 ALTER。两条路径拼起来必须只有一列，不能 duplicate column。
+        applyV18()
+        applyV22()
+        var columns = 0
+        db.createStatement().use { st ->
+            st.executeQuery("PRAGMA table_info(projects)").use { rs ->
+                while (rs.next()) if (rs.getString("name") == "default_thinking_level") columns++
+            }
+        }
+        assertEquals(1, columns)
+    }
 }

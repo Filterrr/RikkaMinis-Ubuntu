@@ -40,7 +40,21 @@ object ProjectSchema {
     val createSessionProjectIndex: String =
         "CREATE INDEX IF NOT EXISTS index_sessions_project_id ON sessions(project_id)"
 
-    /** 迁移按此顺序执行；测试也按同一顺序。 */
+    /**
+     * [P-project-defaults] v21 → v22：项目默认思考强度列。
+     *
+     * 注意**不能**塞进 [createTable]：那张表是 v17→v18 迁移执行的 DDL，
+     * 从 v17 一路升上来的库会先跑 17→18（建出带新列的表）再跑 21→22
+     * （ALTER 加同名列）→ duplicate column 直接炸。历史 DDL 保持原样，
+     * 新列只走这一条 ALTER。
+     */
+    val addProjectThinkingColumn: String =
+        "ALTER TABLE projects ADD COLUMN default_thinking_level TEXT"
+
+    /** v22 迁移语句；测试按同一顺序执行。 */
+    val v22Statements: List<String> = listOf(addProjectThinkingColumn)
+
+    /** v17→v18 的迁移语句；测试也按同一顺序。 */
     val statements: List<String> = listOf(
         createTable,
         createArchivedIndex,

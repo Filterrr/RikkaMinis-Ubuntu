@@ -1508,6 +1508,15 @@
     <string name="projects_field_name">Name</string>
     <string name="projects_field_description">Description (goes into the system prompt)</string>
     <string name="projects_field_memory">Memory enabled</string>
+    <!-- [P-project-defaults] 项目默认模型 / 思考强度 -->
+    <string name="projects_field_model">Default model</string>
+    <string name="projects_field_thinking">Default thinking intensity</string>
+    <string name="projects_model_none">Follow global default</string>
+    <string name="projects_model_label_group">Group · %1$s</string>
+    <string name="projects_thinking_default">Unspecified</string>
+    <string name="projects_model_picker_title">Choose default model</string>
+    <string name="projects_model_section_groups">Model groups</string>
+    <string name="projects_model_section_models">Models</string>
     <string name="settings_projects">Projects</string>
     <string name="settings_projects_subtitle">Group chats under a working directory and shared context</string>
     <string name="chat_menu_project">Project</string>

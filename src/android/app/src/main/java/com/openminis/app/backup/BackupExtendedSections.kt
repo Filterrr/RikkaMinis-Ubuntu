@@ -85,6 +85,8 @@ object BackupExtendedSections {
         val createdAt: Long,
         val updatedAt: Long,
         val archivedAt: Long?,
+        /** [P-project-defaults] 项目默认思考强度（ThinkingLevel.name）；null = 不指定。 */
+        val defaultThinkingLevel: String? = null,
     )
 
     /**
@@ -100,6 +102,7 @@ object BackupExtendedSections {
         put("description", p.description?.let(::JsonPrimitive) ?: JsonNull)
         put("workspaceSubdir", JsonPrimitive(p.workspaceSubdir))
         put("defaultModelBinding", p.defaultModelBinding?.let(::JsonPrimitive) ?: JsonNull)
+        put("defaultThinkingLevel", p.defaultThinkingLevel?.let(::JsonPrimitive) ?: JsonNull)
         put("memoryEnabled", JsonPrimitive(p.memoryEnabled))
         put("skillsAllowJson", p.skillsAllowJson?.let(::JsonPrimitive) ?: JsonNull)
         put("createdAt", JsonPrimitive(iso8601(p.createdAt)))
@@ -132,6 +135,8 @@ object BackupExtendedSections {
                 createdAt = d.millis("createdAt") ?: incomingUpdated,
                 updatedAt = incomingUpdated,
                 archivedAt = d.millis("archivedAt"),
+                // [P-project-defaults] 老包没有这个字段 → null（不指定）。
+                defaultThinkingLevel = d.str("defaultThinkingLevel"),
             ),
             isNew = existing == null,
         )
