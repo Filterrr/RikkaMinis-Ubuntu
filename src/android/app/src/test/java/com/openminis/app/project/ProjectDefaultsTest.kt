@@ -25,6 +25,7 @@ class ProjectDefaultsTest {
         supportsReasoning: Boolean? = true,
         override: ThinkingLevel? = null,
     ) = ModelEntry(
+        uuid = id,
         providerInstanceId = "inst",
         baseModel = LLMModel(
             id = modelId,
@@ -97,6 +98,30 @@ class ProjectDefaultsTest {
             ThinkingLevel.MAX,
             ProjectDefaults.ceilingFor(group, listOf(strong, weak)),
         )
+    }
+
+    @Test
+    fun `resolved OFF differs from an unknown group and a HIGH ceiling is not MAX`() {
+        val group = ModelGroup(id = "g", name = "G", memberEntryIds = mutableListOf("plain", "reasoning"))
+        val plain = entry("plain", "text", supportsReasoning = false)
+        val high = entry("reasoning", "mimo-v2.5-pro")
+        assertEquals(ThinkingLevel.MAX, ProjectDefaults.ceilingFor(group, emptyList()))
+        assertEquals(ThinkingLevel.OFF, ProjectDefaults.ceilingFor(group, listOf(plain)))
+        assertEquals(ThinkingLevel.HIGH, ProjectDefaults.ceilingFor(group, listOf(plain, high)))
+    }
+
+    @Test
+    fun `reuse only live matching group members and preserve pinned choices`() {
+        val entry = entry("a", "text")
+        val binding = ProjectDefaults.Binding.Group("g")
+        assertTrue(ProjectDefaults.canReuseGroup(binding, "g", "a", listOf(entry)))
+        assertTrue(!ProjectDefaults.canReuseGroup(binding, "other", "a", listOf(entry)))
+        assertTrue(!ProjectDefaults.canReuseGroup(binding, "g", "a", emptyList()))
+        assertTrue(!ProjectDefaults.canReuseGroup(binding.copy(lastEntryId = "b"), "g", "a", listOf(entry)))
+        val selection = ProjectDefaults.currentBinding("g", "a")
+        assertEquals(binding.copy(lastEntryId = "a"), ProjectDefaults.parseBinding(selection))
+        assertEquals(ProjectDefaults.Binding.Entry("a"), ProjectDefaults.parseBinding(ProjectDefaults.currentBinding(null, "a")))
+        assertNull(ProjectDefaults.currentBinding("g", null))
     }
 
     @Test

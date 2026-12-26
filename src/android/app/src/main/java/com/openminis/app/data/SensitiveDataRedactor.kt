@@ -2,7 +2,9 @@ package com.openminis.app.data
 
 import com.openminis.app.data.model.AgentContentPart
 import com.openminis.app.data.model.LLMMessage
+import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 
 /**
  * [feat/desensitize-mode] 脱敏模式的核心逻辑 —— 纯 JVM，不碰 Android/Context。
@@ -98,27 +100,37 @@ object SensitiveDataRedactor {
      * 一次请求的脱敏会话：持有「占位符 → 原值」映射。
      * 请求结束时丢弃即可 —— 不需要持久化，也不会跨请求串号。
      */
+    private val marker = Regex("""\[REDACTED_[0-9]{1,10}]""")
+
+    /** A single request. Keep numeric JSON values distinct from their string spelling. */
     class Session {
-        private val originals = LinkedHashMap<String, String>()
-        private val byOriginal = LinkedHashMap<String, String>()
+        private val originals = mutableMapOf<String, Any>()
+        private val byOriginal = mutableMapOf<Any, String>()
+        private val reserved = mutableSetOf<String>()
         private var seq = 0
 
         val changed: Boolean get() = originals.isNotEmpty()
         val count: Int get() = originals.size
 
-        private fun placeholderFor(original: String): String {
+        private fun placeholderFor(original: Any): String {
             byOriginal[original]?.let { return it }
-            seq += 1
-            val p = "$PLACEHOLDER_PREFIX$seq$PLACEHOLDER_SUFFIX"
+            var p: String
+            do {
+                seq += 1
+                p = "$PLACEHOLDER_PREFIX$seq$PLACEHOLDER_SUFFIX"
+            } while (p in reserved)
             originals[p] = original
             byOriginal[original] = p
             return p
         }
 
-        /** 把 [text] 里命中的敏感内容换成占位符。没有命中时原样返回。 */
+        /** Protect literal examples too, even if a preceding field already used that ID. */
         fun redact(text: String): String {
             if (text.isEmpty()) return text
-            var current = text
+            var current = if (PLACEHOLDER_PREFIX in text) {
+                marker.findAll(text).forEach { reserved.add(it.value) }
+                marker.replace(text) { if (it.value in originals) placeholderFor(it.value) else it.value }
+            } else text
             for (rule in RULES) {
                 if (!rule.regex.containsMatchIn(current)) continue
                 current = rule.regex.replace(current) { m ->
@@ -133,19 +145,48 @@ object SensitiveDataRedactor {
         fun restore(text: String): String {
             if (text.isEmpty() || originals.isEmpty()) return text
             if (text.indexOf('[') < 0) return text
-            var out = text
-            for ((placeholder, original) in originals) {
-                if (out.contains(placeholder)) out = out.replace(placeholder, original)
-            }
-            return out
+            // A restored literal can itself look like a marker. Never scan it twice.
+            return marker.replace(text) { originals[it.value]?.toString() ?: it.value }
         }
 
-        /** 还原一个 JSONObject（ToolUse 参数）；解析失败则原样返回。 */
-        fun restoreJson(obj: JSONObject): JSONObject {
-            if (!changed) return obj
-            val raw = obj.toString()
-            if (raw.indexOf('[') < 0) return obj
-            return runCatching { JSONObject(restore(raw)) }.getOrDefault(obj)
+        // Copy JSON values instead of rewriting serialized syntax. In particular,
+        // replacing a bare number with an unquoted marker would create an array.
+        private fun transform(value: Any, restoring: Boolean): Any = when (value) {
+            is JSONObject -> JSONObject().also { out ->
+                for (key in value.keys()) out.put(key, transform(value.get(key), restoring))
+            }
+            is JSONArray -> JSONArray().also { out ->
+                for (i in 0 until value.length()) out.put(transform(value.get(i), restoring))
+            }
+            is String -> if (restoring) originals[value] ?: restore(value) else redact(value)
+            is Number -> if (restoring) value else {
+                val raw = value.toString()
+                if (RULES.any { it.regex.matches(raw) && it.validate(raw) }) placeholderFor(value) else value
+            }
+            else -> value
+        }
+
+        fun redactJson(obj: JSONObject): JSONObject = transform(obj, false) as JSONObject
+
+        fun restoreJson(obj: JSONObject): JSONObject =
+            if (changed) transform(obj, true) as JSONObject else obj
+
+        /** Only treat a complete JSON document as structured, not a plain text prefix. */
+        internal fun transformJsonText(text: String, restoring: Boolean): String {
+            if (restoring && (!changed || PLACEHOLDER_PREFIX !in text)) return text
+            val first = text.firstOrNull { !it.isWhitespace() }
+            if (first == '{' || first == '[') {
+                val root = try {
+                    val tokens = JSONTokener(text)
+                    tokens.nextValue().takeIf { tokens.nextClean() == '\u0000' }
+                } catch (_: org.json.JSONException) {
+                    null
+                }
+                if (root is JSONObject || root is JSONArray) {
+                    return transform(root, restoring).toString()
+                }
+            }
+            return if (restoring) restore(text) else redact(text)
         }
     }
 
@@ -220,16 +261,11 @@ object SensitiveDataRedactor {
 
     private fun redactPart(session: Session, part: AgentContentPart): AgentContentPart = when (part) {
         is AgentContentPart.Text -> part.copy(text = session.redact(part.text))
-        is AgentContentPart.ToolUse -> {
-            val raw = part.input.toString()
-            val redacted = session.redact(raw)
-            val next = if (redacted == raw) part.input else runCatching { JSONObject(redacted) }.getOrDefault(part.input)
-            part.copy(input = next)
-        }
+        is AgentContentPart.ToolUse -> part.copy(input = session.redactJson(part.input))
         is AgentContentPart.ToolResult -> part.copy(content = session.redact(part.content))
         is AgentContentPart.ImageData -> part
     }
 
     /** 脱敏任意 JSON 文本（如生成图片的 input_json）；非法 JSON 直接按纯文本脱敏。 */
-    fun redactJsonText(session: Session, json: String): String = session.redact(json)
+    fun redactJsonText(session: Session, json: String): String = session.transformJsonText(json, restoring = false)
 }

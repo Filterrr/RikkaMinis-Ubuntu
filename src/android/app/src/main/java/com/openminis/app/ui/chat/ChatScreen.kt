@@ -551,13 +551,15 @@ fun ChatScreen(
             memoryRepository = memoryRepository,
             skillRepository = skillRepository,
             mcpRepository = mcpRepository,
+            initialProjectId = initialProjectId,
         ),
     )
-    // [P2-project-space-fix] 从项目页开的新会话：把归属交给 VM，草稿落库时
-    // 一并写入。只在草稿上有意义 —— 已有会话的归属以库里为准，不能被路由
-    // 参数覆盖（那等于任何链接都能改会话归属）。
+    // New VMs start the project read in their constructor. A cached draft
+    // can also be opened from another project's session list.
     androidx.compose.runtime.LaunchedEffect(sessionId, initialProjectId) {
-        if (initialProjectId != null && sessionId.startsWith("__new__")) {
+        if (initialProjectId != null && sessionId.startsWith("__new__") &&
+            viewModel.currentSessionId == sessionId && viewModel.currentProjectId() != initialProjectId
+        ) {
             viewModel.onProjectBound(initialProjectId)
         }
     }

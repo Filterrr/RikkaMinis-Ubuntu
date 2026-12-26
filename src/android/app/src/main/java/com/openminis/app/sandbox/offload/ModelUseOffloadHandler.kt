@@ -256,9 +256,12 @@ class ModelUseOffloadHandler(
         // [feat/desensitize-mode] input_json 里的 prompt / messages 字段同样
         // 会送往模型，按需脱敏；除了 buildRequestJson，图像路由的
         // fallbackPromptMessages 也走这份脱敏后的文本。
-        val redactedInputText = desensitizeSession
-            ?.let { com.openminis.app.data.SensitiveDataRedactor.redactJsonText(it, inputText) }
-            ?: inputText
+        val ptSpec = parsePassthroughEnvelope(inputText)
+        // Passthrough parses custom values separately. Do not feed generated
+        // placeholders back through the literal-escaping pass a second time.
+        val redactedInputText = if (desensitizeSession != null && !ptSpec.active) {
+            com.openminis.app.data.SensitiveDataRedactor.redactJsonText(desensitizeSession, inputText)
+        } else inputText
         val redactedNonSystem = desensitizeSession
             ?.let { sess -> nonSystem.map { it.copy(content = sess.redact(it.content)) } }
             ?: nonSystem
@@ -329,7 +332,6 @@ class ModelUseOffloadHandler(
         // dispatch because body_mode=replace requests may carry no messages at
         // all. Only OpenAI-compatible providers; others error clearly. Mirrors
         // iOS ModelUseOffloadBridge passthrough branch.
-        val ptSpec = parsePassthroughEnvelope(inputText)
         if (ptSpec.active) {
             val openAI = provider as? com.openminis.app.provider.openai.OpenAIProvider
                 ?: return NativeOffloadResult(
@@ -351,8 +353,7 @@ class ModelUseOffloadHandler(
                 maxTokens = maxTokens,
                 outputPath = outputPath,
                 sessionId = request.sessionId,
-                restoreText = { text -> desensitizeSession?.restore(text) ?: text },
-                redactText = { text -> desensitizeSession?.redact(text) ?: text },
+                session = desensitizeSession,
             )
         }
 
@@ -370,7 +371,7 @@ class ModelUseOffloadHandler(
         val callWarnings = ptSpec.warnings.toMutableList()
         val appliedExtras = JSONObject()
         (provider as? com.openminis.app.provider.openai.OpenAIProvider)?.let { openAI ->
-            val chatExtra = parseChatExtraBody(inputText, callWarnings)
+            val chatExtra = parseChatExtraBody(redactedInputText, callWarnings)
             if (chatExtra.isNotEmpty()) {
                 openAI.chatExtraBody = chatExtra
                 appliedExtras.put("extra_body_keys", JSONArray(chatExtra.keys.sorted()))
@@ -975,55 +976,27 @@ class ModelUseOffloadHandler(
         maxTokens: Int,
         outputPath: String?,
         sessionId: String?,
-        /** [feat/desensitize-mode] 回答里的占位符还原器（不开启时恒等）。 */
-        restoreText: (String) -> String = { it },
-        /** [feat/desensitize-mode] replace 模式的自定义 body 也要脱敏。 */
-        redactText: (String) -> String = { it },
+        session: com.openminis.app.data.SensitiveDataRedactor.Session?,
     ): NativeOffloadResult {
-        // Baseline body for merge mode: the standard OpenAI-shape conversion
-        // (messages + system + max_tokens), so callers add ONLY their extras.
-        // replace mode: spec.body verbatim (model unlocked — user owns it).
         val warnings = spec.warnings.toMutableList()
-        val bodyObject: JSONObject? = if (spec.bodyMode == "replace") {
-            if (spec.body.isEmpty()) {
-                // Legit for GET-style calls, but a common symptom of body
-                // content nested at the wrong JSON level — say so. Mirrors iOS.
-                warnings.add(
-                    "body_mode=replace but body is empty or missing — this request was sent with NO body. " +
-                        "If that is not what you intended, check that your fields are nested inside " +
-                        "passthrough.body (not at the top level).",
-                )
-                null
-            } else JSONObject().also { out2 ->
-                for ((k, v) in spec.body) out2.put(k, v ?: JSONObject.NULL)
-                // [feat/desensitize-mode] replace 模式是用户手写的原始 body，
-                // 同样会送到模型 —— 把其中的字符串值过一遍脱敏。
-                val redacted = redactText(out2.toString())
-                if (redacted != out2.toString()) {
-                    runCatching { JSONObject(redacted) }.getOrNull()?.let { reparsed ->
-                        for (key in reparsed.keys().asSequence().toList()) {
-                            out2.put(key, reparsed.get(key))
-                        }
-                    }
-                }
-            }
-        } else {
-            val baseline = JSONObject().put("model", entry.model.id)
-            if (messages.isNotEmpty()) {
-                val arr = JSONArray()
-                if (!systemPrompt.isNullOrEmpty()) {
-                    arr.put(JSONObject().put("role", "system").put("content", systemPrompt))
-                }
-                for (m in messages) {
-                    arr.put(JSONObject().put("role", m.role.value).put("content", m.content))
-                }
-                baseline.put("messages", arr)
-                baseline.put("max_tokens", maxTokens)
-                baseline.put("stream", false)
-            }
-            for ((k, v) in spec.body) baseline.put(k, v ?: JSONObject.NULL)
-            baseline.put("model", entry.model.id)   // merge mode locks model
-            baseline
+        val bodyObject = buildPassthroughBody(
+            replace = spec.bodyMode == "replace",
+            custom = spec.body,
+            modelId = entry.model.id,
+            messages = messages,
+            systemPrompt = systemPrompt,
+            maxTokens = maxTokens,
+            session = session,
+        )
+        if (bodyObject == null) {
+            warnings.add(
+                "body_mode=replace but body is empty or missing — this request was sent with NO body. " +
+                    "If that is not what you intended, check that your fields are nested inside " +
+                    "passthrough.body (not at the top level).",
+            )
+        }
+        val restoreText: (String) -> String = { text ->
+            session?.transformJsonText(text, restoring = true) ?: text
         }
 
         val result = try {
