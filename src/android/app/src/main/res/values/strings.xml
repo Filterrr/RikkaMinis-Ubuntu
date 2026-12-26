@@ -161,7 +161,7 @@
     <string name="about_title">About RikkaMinis</string>
     <string name="about_settings_subtitle">App information, GitHub and updates</string>
     <string name="about_back">Back</string>
-    <string name="about_description">A local-first AI assistant with an Ubuntu sandbox, tools, workflows and project workspaces.</string>
+    <string name="about_description">More than chat — turn your phone into an AI workbench.</string>
     <string name="about_app_info">App information</string>
     <string name="about_version">Version</string>
     <string name="about_version_value">%1$s (versionCode %2$d)</string>
