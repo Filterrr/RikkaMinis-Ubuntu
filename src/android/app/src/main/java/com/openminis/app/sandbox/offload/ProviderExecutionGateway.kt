@@ -9,6 +9,7 @@ import com.openminis.app.data.model.LLMStreamChunk
 import com.openminis.app.data.model.ProviderInstance
 import com.openminis.app.data.model.ThinkingLevel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import org.json.JSONArray
@@ -153,15 +154,22 @@ object ProviderExecutionGateway {
         // [T-workbuddy-oauth] WorkBuddy needs more than a bearer token across
         // the process boundary (tenant headers), so it travels separately.
         val workBuddyAuth = resolveWorkBuddyInlineCredential(context, instance)
+        // [feat/desensitize-mode] 脱敏模式：发往 :modelservice 之前先把敏感内容
+        // 换成占位符；回答回来后在下面还原。
+        val redactedRequest = if (com.openminis.app.data.DesensitizeModeStore.isEnabled) {
+            com.openminis.app.data.SensitiveDataRedactor.protect(messages, systemPrompt)
+        } else {
+            null
+        }
         val requestJson = buildRequest(
             instance = instance,
             model = model,
-            messages = messages,
-            systemPrompt = systemPrompt,
+            messages = redactedRequest?.messages ?: messages,
+            systemPrompt = redactedRequest?.systemPrompt ?: systemPrompt,
             maxTokens = maxTokens,
             temperature = temperature,
             imageParts = imageParts,
-            inputJson = inputJson,
+            inputJson = redactedRequest?.let { com.openminis.app.data.SensitiveDataRedactor.redactJsonText(it.session, inputJson) } ?: inputJson,
             outputExt = outputExt,
             tools = tools,
             thinkingLevel = thinkingLevel,
@@ -173,7 +181,13 @@ object ProviderExecutionGateway {
         )
         val raw = ModelExecutionDispatcher.dispatch(context, requestJson)
             ?: return SendResult.Unavailable("model service dispatch failed or timed out")
-        return parseNonStreamingResult(raw)
+        val result = parseNonStreamingResult(raw)
+        if (redactedRequest != null && result is SendResult.Success) {
+            return result.copy(
+                response = result.response.copy(text = redactedRequest.session.restore(result.response.text)),
+            )
+        }
+        return result
     }
 
     /**
@@ -322,15 +336,22 @@ object ProviderExecutionGateway {
             // [T-workbuddy-oauth] Same reasoning as send(): the tenant identity
             // fields cannot be recovered worker-side.
             val workBuddyAuth = resolveWorkBuddyInlineCredential(context, instance)
+            // [feat/desensitize-mode] 脱敏模式：请求送进 :modelservice 前先脱敏，
+            // 流式回来的文本在下面逐块还原（占位符可能被拆在相邻 delta 里）。
+            val redactedRequest = if (com.openminis.app.data.DesensitizeModeStore.isEnabled) {
+                com.openminis.app.data.SensitiveDataRedactor.protect(messages, systemPrompt)
+            } else {
+                null
+            }
             val requestJson = buildRequest(
                 instance = instance,
                 model = model,
-                messages = messages,
-                systemPrompt = systemPrompt,
+                messages = redactedRequest?.messages ?: messages,
+                systemPrompt = redactedRequest?.systemPrompt ?: systemPrompt,
                 maxTokens = maxTokens,
                 temperature = temperature,
                 imageParts = imageParts,
-                inputJson = inputJson,
+                inputJson = redactedRequest?.let { com.openminis.app.data.SensitiveDataRedactor.redactJsonText(it.session, inputJson) } ?: inputJson,
                 outputExt = outputExt,
                 tools = tools,
                 thinkingLevel = thinkingLevel,
@@ -340,7 +361,50 @@ object ProviderExecutionGateway {
                 workBuddyAuth = workBuddyAuth,
                 credentialIndex = credentialIndex,
             )
-            emitAll(ChatStreamOffloadHandler.stream(context, requestJson, thinkingLevel.isEnabled))
+            val session = redactedRequest?.session
+            if (session == null || !session.changed) {
+                emitAll(ChatStreamOffloadHandler.stream(context, requestJson, thinkingLevel.isEnabled))
+                return@flow
+            }
+            // 嵌套类只能通过**类名**引用 —— Kotlin 不支持经由实例取值
+            // 引用 companion/嵌套类，所以写全名而不是先存进 val。
+            val textRestorer = com.openminis.app.data.SensitiveDataRedactor.StreamingRestorer(session)
+            val thinkingRestorer = com.openminis.app.data.SensitiveDataRedactor.StreamingRestorer(session)
+            // `flow { }` 的 block receiver 是本流的 FlowCollector；`collect { }`
+            // 的 lambda 没有 receiver（signature 是 suspend (T) -> Unit），所以
+            // 下面统一用显式别名 downstream 发事件，读起来不依赖作用域推断。
+            val downstream = this
+            ChatStreamOffloadHandler.stream(context, requestJson, thinkingLevel.isEnabled).collect { chunk ->
+                when (chunk) {
+                    is LLMStreamChunk.Text -> {
+                        // 文字里的占位符还原成原值；可能被拆在相邻 delta 里的
+                        // 占位符前缀由 StreamingRestorer 先扣住，下一块到了再定。
+                        val out = textRestorer.push(chunk.text)
+                        if (out.isNotEmpty()) downstream.emit(LLMStreamChunk.Text(out))
+                    }
+                    is LLMStreamChunk.ThinkingDelta -> {
+                        val out = thinkingRestorer.push(chunk.text)
+                        if (out.isNotEmpty()) downstream.emit(LLMStreamChunk.ThinkingDelta(out))
+                    }
+                    is LLMStreamChunk.ReasoningContent -> {
+                        downstream.emit(LLMStreamChunk.ReasoningContent(session.restore(chunk.content)))
+                    }
+                    is LLMStreamChunk.ToolInputDelta -> {
+                        // 工具参数是「累积快照」，直接整段还原即可（未闭合的
+                        // 占位符 restore 不会动它，等 ToolCallComplete 再收起）。
+                        downstream.emit(chunk.copy(accumulated = session.restore(chunk.accumulated)))
+                    }
+                    is LLMStreamChunk.ToolCallComplete -> {
+                        downstream.emit(chunk.copy(args = session.restoreJson(chunk.args)))
+                    }
+                    else -> downstream.emit(chunk)
+                }
+            }
+            // 流干净结束：把扣住的尾巴吐出来，不丢字。
+            val tailText = textRestorer.flush()
+            if (tailText.isNotEmpty()) downstream.emit(LLMStreamChunk.Text(tailText))
+            val tailThinking = thinkingRestorer.flush()
+            if (tailThinking.isNotEmpty()) downstream.emit(LLMStreamChunk.ThinkingDelta(tailThinking))
         }
     }
 

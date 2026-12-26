@@ -240,7 +240,28 @@ class ModelUseOffloadHandler(
             )
         }
 
-        val messages = nonSystem.map { textMessage(it.role, it.content, it.audios) }
+        val rawMessages = nonSystem.map { textMessage(it.role, it.content, it.audios) }
+        // [feat/desensitize-mode] minis-model-use 也是"发往模型"的入口：开启脱敏
+        // 模式后把消息与 system 里的敏感内容换成占位符，回答回来时还原。
+        val desensitizeSession = if (com.openminis.app.data.DesensitizeModeStore.isEnabled) {
+            com.openminis.app.data.SensitiveDataRedactor.Session()
+        } else {
+            null
+        }
+        val messages = if (desensitizeSession == null) {
+            rawMessages
+        } else {
+            rawMessages.map { m -> m.copy(content = desensitizeSession.redact(m.content)) }
+        }
+        // [feat/desensitize-mode] input_json 里的 prompt / messages 字段同样
+        // 会送往模型，按需脱敏；除了 buildRequestJson，图像路由的
+        // fallbackPromptMessages 也走这份脱敏后的文本。
+        val redactedInputText = desensitizeSession
+            ?.let { com.openminis.app.data.SensitiveDataRedactor.redactJsonText(it, inputText) }
+            ?: inputText
+        val redactedNonSystem = desensitizeSession
+            ?.let { sess -> nonSystem.map { it.copy(content = sess.redact(it.content)) } }
+            ?: nonSystem
         val hasAudioInput = messages.any { it.audioParts.isNotEmpty() }
         // [T-android-model-use-multimodal] Forward image_url blocks as the
         // top-level `imageParts` argument — providers (OpenAI / Anthropic /
@@ -250,11 +271,23 @@ class ModelUseOffloadHandler(
         // to an earlier turn would be silently ignored on the provider side
         // (this is a known limitation; iOS has the same per-call shape).
         val imageParts = nonSystem.lastOrNull { it.role == "user" }?.images.orEmpty()
-        val systemPrompt = when {
+        val systemPromptRaw = when {
             explicitSystem != null && inlineSystem.isNotEmpty() -> "$explicitSystem\n\n$inlineSystem"
             explicitSystem != null -> explicitSystem
             inlineSystem.isNotEmpty() -> inlineSystem
             else -> null
+        }
+        val systemPrompt = when {
+            systemPromptRaw == null -> null
+            desensitizeSession == null -> systemPromptRaw
+            else -> {
+                val redacted = desensitizeSession.redact(systemPromptRaw)
+                if (desensitizeSession.changed) {
+                    redacted + "\n\n" + com.openminis.app.data.SensitiveDataRedactor.SYSTEM_NOTE
+                } else {
+                    redacted
+                }
+            }
         }
 
         val maxTokens = args.get("max-tokens")?.toIntOrNull() ?: 4096
@@ -318,6 +351,8 @@ class ModelUseOffloadHandler(
                 maxTokens = maxTokens,
                 outputPath = outputPath,
                 sessionId = request.sessionId,
+                restoreText = { text -> desensitizeSession?.restore(text) ?: text },
+                redactText = { text -> desensitizeSession?.redact(text) ?: text },
             )
         }
 
@@ -377,7 +412,7 @@ class ModelUseOffloadHandler(
             maxTokens = maxTokens,
             temperature = temperature,
             imageParts = imageParts,
-            inputJson = inputText,
+            inputJson = redactedInputText,
             outputExt = outputExt,
             // [fix-encrypted-prefs-wipe-multiprocess] Resolve the OAuth
             // credential HERE (app process) — the :modelservice worker cannot
@@ -482,7 +517,8 @@ class ModelUseOffloadHandler(
                 return writeRunOutput(
                     entry = entry,
                     response = com.openminis.app.data.model.LLMResponse(
-                        text = remote.optString("text", ""),
+                        text = desensitizeSession?.restore(remote.optString("text", ""))
+                            ?: remote.optString("text", ""),
                         stopReason = remote.optString("stop_reason", "").ifEmpty { null },
                         usage = remoteUsage,
                         mediaAttachments = remoteMedia,
@@ -500,14 +536,18 @@ class ModelUseOffloadHandler(
             entry = entry,
             instance = instance,
             provider = provider,
-            inputJson = inputText,
-            fallbackPromptMessages = nonSystem,
+            inputJson = redactedInputText,
+            fallbackPromptMessages = redactedNonSystem,
             hasInputImages = imageParts.isNotEmpty(),
             outputPath = outputPath,
             outputExt = outputExt,
             sessionId = request.sessionId,
             callWarnings = callWarnings,
-        )
+        )?.let { result ->
+            // [feat/desensitize-mode] 图像路由也可能回带文字（部分模型图文
+            // 混出），把占位符还原后再交回给调用方。
+            if (desensitizeSession == null) result else restoreNativeResultText(result, desensitizeSession)
+        }
         if (imageRouted != null) return attachCallFeedback(imageRouted, callWarnings, appliedExtras)
 
         // TF-D: the remote (:modelservice) path was the primary executor but did
@@ -935,6 +975,10 @@ class ModelUseOffloadHandler(
         maxTokens: Int,
         outputPath: String?,
         sessionId: String?,
+        /** [feat/desensitize-mode] 回答里的占位符还原器（不开启时恒等）。 */
+        restoreText: (String) -> String = { it },
+        /** [feat/desensitize-mode] replace 模式的自定义 body 也要脱敏。 */
+        redactText: (String) -> String = { it },
     ): NativeOffloadResult {
         // Baseline body for merge mode: the standard OpenAI-shape conversion
         // (messages + system + max_tokens), so callers add ONLY their extras.
@@ -950,8 +994,18 @@ class ModelUseOffloadHandler(
                         "passthrough.body (not at the top level).",
                 )
                 null
-            } else JSONObject().also {
-                for ((k, v) in spec.body) it.put(k, v ?: JSONObject.NULL)
+            } else JSONObject().also { out2 ->
+                for ((k, v) in spec.body) out2.put(k, v ?: JSONObject.NULL)
+                // [feat/desensitize-mode] replace 模式是用户手写的原始 body，
+                // 同样会送到模型 —— 把其中的字符串值过一遍脱敏。
+                val redacted = redactText(out2.toString())
+                if (redacted != out2.toString()) {
+                    runCatching { JSONObject(redacted) }.getOrNull()?.let { reparsed ->
+                        for (key in reparsed.keys().asSequence().toList()) {
+                            out2.put(key, reparsed.get(key))
+                        }
+                    }
+                }
             }
         } else {
             val baseline = JSONObject().put("model", entry.model.id)
@@ -1005,22 +1059,22 @@ class ModelUseOffloadHandler(
                 ?: PRootKernel.resolveHostPath(outputPath)
             if (hostFile == null) {
                 out.put("output_error", "Could not resolve --output '$outputPath'")
-                inlineTextIfPossible(result.data, out)
+                inlineTextIfPossible(result.data, out, restoreText)
             } else {
                 try {
                     hostFile.parentFile?.mkdirs()
-                    hostFile.writeBytes(result.data)
+                    hostFile.writeBytes(restoreUtf8(result.data, restoreText))
                     logModelUseWrite(outputPath, hostFile, sessionId)
                     out.put("output_file", outputPath)
                 } catch (e: Throwable) {
                     // Don't fail the whole call over an unwritable --output — the
                     // request already succeeded. Surface it + fall back to inline.
                     out.put("output_error", "Could not write --output at $outputPath: ${e.message}")
-                    inlineTextIfPossible(result.data, out)
+                    inlineTextIfPossible(result.data, out, restoreText)
                 }
             }
         } else {
-            inlineTextIfPossible(result.data, out)
+            inlineTextIfPossible(result.data, out, restoreText)
         }
         if (result.status < 200 || result.status >= 300) {
             out.put(
@@ -1041,14 +1095,45 @@ class ModelUseOffloadHandler(
      * Inline a UTF-8-decodable response into the result (truncated at 64KB);
      * binary responses get a hint to re-run with --output. Mirrors iOS.
      */
-    private fun inlineTextIfPossible(data: ByteArray, out: JSONObject) {
+    private fun inlineTextIfPossible(
+        data: ByteArray,
+        out: JSONObject,
+        restoreText: (String) -> String = { it },
+    ) {
         val text = try { String(data, Charsets.UTF_8).takeIf { data.isEmpty() || it.toByteArray(Charsets.UTF_8).contentEquals(data) } } catch (_: Throwable) { null }
         if (text != null) {
             val capped = if (text.length > 65536) text.substring(0, 65536) + "…[truncated]" else text
-            out.put("response_text", capped)
+            out.put("response_text", restoreText(capped))
             if (text.length > 65536) out.put("truncated", true)
         } else {
             out.put("hint", "Response is binary (${data.size} bytes) and no --output was given — re-run with --output <path> to save it.")
+        }
+    }
+
+    /** [feat/desensitize-mode] 文本能按 UTF-8 解出来就还原占位符，二进制原样返回。 */
+    private fun restoreUtf8(data: ByteArray, restoreText: (String) -> String): ByteArray {
+        val text = try {
+            String(data, Charsets.UTF_8).takeIf { data.isEmpty() || it.toByteArray(Charsets.UTF_8).contentEquals(data) }
+        } catch (_: Throwable) { null } ?: return data
+        return restoreText(text).toByteArray(Charsets.UTF_8)
+    }
+
+    /**
+     * [feat/desensitize-mode] 把 model-use 结果 JSON 里的 `text` 字段还原。
+     * 图像路由 / 文本路由都产这个形状；解析失败就原样返回。
+     */
+    private fun restoreNativeResultText(
+        result: NativeOffloadResult,
+        session: com.openminis.app.data.SensitiveDataRedactor.Session,
+    ): NativeOffloadResult {
+        if (result.exitCode != 0) return result
+        return try {
+            val obj = JSONObject(result.output)
+            if (!obj.has("text")) return result
+            obj.put("text", session.restore(obj.optString("text", "")))
+            result.copy(output = obj.toString(2) + "\n")
+        } catch (_: Throwable) {
+            result
         }
     }
 

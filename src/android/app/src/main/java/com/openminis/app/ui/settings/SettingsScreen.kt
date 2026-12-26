@@ -55,6 +55,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -304,6 +305,9 @@ fun SettingsScreen(
                 // [T-token-budget-warning] 花费提醒的阈值入口。之前只有常量，
                 // 用户既看不到也不知道能改。
                 TokenBudgetSetting()
+                // [feat/desensitize-mode] 脱敏模式：发往模型前把敏感内容换成
+                // 占位符，回答回来再还原。默认关，用户主动开启。
+                DesensitizeModeSetting()
             }
 
             // -- Storage --
@@ -694,6 +698,29 @@ private fun SubagentEnabledSetting() {
         icon = Icons.Outlined.Psychology,
         iconColor = Color(0xFFAF52DE),
         showDivider = true,
+    )
+}
+
+/**
+ * [feat/desensitize-mode] 「脱敏模式」开关。
+ *
+ * 开启后 [com.openminis.app.data.DesensitizeModeStore.isEnabled] 为真，
+ * ProviderExecutionGateway 在请求送进 :modelservice 之前套用
+ * SensitiveDataRedactor，回答回来时把占位符还原。默认关。
+ */
+@Composable
+private fun DesensitizeModeSetting() {
+    val enabled by com.openminis.app.data.DesensitizeModeStore.enabled.collectAsState()
+    SettingsSwitchRow(
+        title = stringResource(R.string.settings_desensitize_title),
+        subtitle = stringResource(R.string.settings_desensitize_subtitle),
+        checked = enabled,
+        onCheckedChange = { next ->
+            com.openminis.app.data.DesensitizeModeStore.setEnabled(next)
+        },
+        icon = Icons.Outlined.Lock,
+        iconColor = Color(0xFF34C759),
+        showDivider = false,
     )
 }
 

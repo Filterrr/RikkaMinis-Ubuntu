@@ -173,6 +173,10 @@
     <string name="settings_section_appearance">外观</string>
     <string name="settings_appearance_subtitle">主题、字号与显示</string>
     <string name="settings_section_agent_runtime">Agent 运行时</string>
+    <string name="settings_desensitize_title">脱敏模式</string>
+    <string name="settings_desensitize_subtitle">发送给模型前对敏感内容脱敏，回答回来后再还原</string>
+    <string name="settings_desensitize_footer">开启后，消息中的邮箱、手机号、身份证号、银行卡号、IP 地址、API Key、JWT 和私钥会在送达模型前替换为 [REDACTED_n] 占位符；回答中的占位符再还原成原值。本地聊天记录保留原文。</string>
+    <string name="settings_desensitize_section">隐私</string>
     <string name="settings_skills">技能</string>
     <string name="settings_skills_subtitle">管理 AI agent 的技能与指令</string>
     <string name="settings_memory">记忆</string>
