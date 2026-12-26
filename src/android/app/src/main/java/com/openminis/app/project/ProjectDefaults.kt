@@ -60,6 +60,24 @@ object ProjectDefaults {
         data class Entry(val entryId: String) : Binding
     }
 
+    /** Capture the actual selected member, including manual choices and group rotation. */
+    fun currentBinding(groupId: String?, entryId: String?): String? = when {
+        entryId == null -> null
+        groupId != null -> groupBinding(groupId, entryId)
+        else -> entryBinding(entryId)
+    }
+
+    /** A draft can already be on this group via the global default. Reusing it
+     * must not advance a loadBalance cursor again. A pinned member still wins. */
+    fun canReuseGroup(
+        binding: Binding.Group,
+        activeGroupId: String?,
+        activeEntryId: String?,
+        enabledMembers: List<ModelEntry>,
+    ): Boolean = activeGroupId == binding.groupId && activeEntryId != null &&
+        (binding.lastEntryId == null || binding.lastEntryId == activeEntryId) &&
+        enabledMembers.any { it.id == activeEntryId }
+
     /** 项目里存的思考强度；未知值/空 = 不指定（null）。 */
     fun parseThinkingLevel(raw: String?): ThinkingLevel? {
         if (raw.isNullOrBlank()) return null
@@ -81,7 +99,7 @@ object ProjectDefaults {
     fun ceilingFor(group: ModelGroup, entries: List<ModelEntry>): ThinkingLevel =
         group.memberEntryIds
             .mapNotNull { id -> entries.find { it.id == id }?.effectiveMaxThinkingLevel }
-            .filter { it != ThinkingLevel.OFF }
+            // OFF is a known ceiling. Only a group with no resolved members is unknown.
             .maxByOrNull { it.rank }
             ?: ThinkingLevel.MAX
 

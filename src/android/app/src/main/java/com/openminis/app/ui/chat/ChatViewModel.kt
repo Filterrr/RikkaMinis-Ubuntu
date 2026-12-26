@@ -57,6 +57,7 @@ import com.openminis.app.data.model.ModelGroup
 // colour its dot (same token the model picker uses).
 import com.openminis.app.data.model.ProviderType
 import com.openminis.app.data.model.ThinkingLevel
+import com.openminis.app.project.ProjectDefaults
 import com.openminis.app.sandbox.offload.ModelStreamErrorException
 import com.openminis.app.sandbox.offload.ProviderExecutionGateway
 import com.openminis.app.R
@@ -178,6 +179,7 @@ class ChatViewModel(
     val memoryRepository: MemoryRepository? = null,
     val skillRepository: com.openminis.app.data.repository.SkillRepository? = null,
     val mcpRepository: com.openminis.app.data.repository.MCPRepository? = null,
+    initialProjectId: String? = null,
 ) : ViewModel() {
 
     companion object {
@@ -479,6 +481,7 @@ class ChatViewModel(
             memoryRepository: MemoryRepository?,
             skillRepository: com.openminis.app.data.repository.SkillRepository?,
             mcpRepository: com.openminis.app.data.repository.MCPRepository? = null,
+            initialProjectId: String? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -490,6 +493,7 @@ class ChatViewModel(
                     memoryRepository = memoryRepository,
                     skillRepository = skillRepository,
                     mcpRepository = mcpRepository,
+                    initialProjectId = initialProjectId,
                 ) as T
             }
         }
@@ -946,24 +950,12 @@ class ChatViewModel(
     @Volatile
     private var pendingProjectId: String? = null
 
-    /**
-     * [P2-project-space-fix] 草稿上解析出来的项目默认模型绑定。
-     *
-     * 项目设置里配的 `default_model_binding` 以前只存不读 —— "默认模型"
-     * 是个摆设。新会话落库时把它写进 `sessions.model_binding`，
-     * `loadSession` 里已有的 `restoreFromBinding` 就会用上。
-     */
-    @Volatile
+    // Main-thread draft state. Reuse the same policy on project and config changes.
     private var pendingProjectModelBinding: String? = null
-
-    /**
-     * [P-project-defaults] 草稿上解析出来的项目默认思考强度。
-     *
-     * 冷启动时 provider 配置可能晚于项目默认到达（restoreFromBinding 找不到
-     * 条目），配置 collector 补解析时要靠它把档位一起补上。
-     */
-    @Volatile
     private var pendingProjectThinkingLevel: ThinkingLevel? = null
+    // A project group can mutate the global rotation cursor. Remember the
+    // original standalone fallback before resolving that group on this draft.
+    private var draftBaseEntryId: String? = null
 
     /**
      * [P-project-defaults] 用户在本会话里**显式**选过模型/思考强度吗？
@@ -3411,8 +3403,8 @@ class ChatViewModel(
         // request can't persist a level the model can't reach.
         val ceiling = currentModelMaxThinkingLevel
         val clamped = if (level.rank > ceiling.rank) ceiling else level
-        if (_thinkingLevel.value == clamped) return
         thinkingLevelUserSelected = true
+        if (_thinkingLevel.value == clamped) return
         _thinkingLevel.value = clamped
         persistThinkingOverride(clamped)
     }
@@ -4750,6 +4742,7 @@ class ChatViewModel(
     private val initialGroupId: String? = sessionId.substringAfter("__grp__", "").takeIf { it.isNotEmpty() }
 
     /** The real session ID (same as sessionId for existing sessions, generated on first message for drafts). */
+    @Volatile
     internal var realSessionId: String = if (isDraft) "" else sessionId
 
     init {
@@ -4757,6 +4750,8 @@ class ChatViewModel(
         // process-level ChatViewModelStore never LRU-evicts a session whose
         // background stream / tool / sub-agent work is still running.
         ChatViewModelStore.registerActiveWorkCheck(sessionId) { hasActiveBackgroundWork() }
+        // Install the first-send barrier before exposing the VM to the UI.
+        if (isDraft && initialProjectId != null) refreshProjectContext(initialProjectId)
         loadSession()
         // [feat/assistant-question-badges] 全库待答订阅一开机就挂上：抽屉横幅
         // 和会话徽标不依赖"用户先点进那个会话"，所以不能等 observeAssistantQuestions
@@ -4862,6 +4857,14 @@ class ChatViewModel(
                 // untouched (it has no in-group alternative to fall back to).
                 val groupBound = _selectedGroupId.value
                 val activeEntry = _activeEntryId.value
+                if (realSessionId.isEmpty() && !modelUserSelected && activeEntry != null &&
+                    !providerRepository.isEntryProviderEnabled(activeEntry)
+                ) {
+                    // A previously valid project entry may have been disabled in Settings.
+                    currentProvider = null
+                    if (projectRefreshJob?.isActive != true) resolveDraftDefaults()
+                    return@collect
+                }
                 if (currentProvider != null && groupBound != null && activeEntry != null &&
                     config.modelEntries.isNotEmpty() &&
                     !providerRepository.isEntryProviderEnabled(activeEntry)
@@ -4934,39 +4937,14 @@ class ChatViewModel(
                     // fallback target survives a cold start that races
                     // ProviderRepository's async load.
                     val sid = realSessionId.takeIf { it.isNotEmpty() }
-                    // [P-project-defaults] 草稿 + 项目默认模型：冷启动时 provider
-                    // 配置可能晚于项目默认到达，refreshProjectContext 里的
-                    // restoreFromBinding 会落空。这里补一次解析，并把项目默认
-                    // 思考强度一起补上（只限用户没手选过）。
-                    if (sid == null && !modelUserSelected) {
-                        val pendingBinding = pendingProjectModelBinding
-                        if (pendingBinding != null && restoreFromBinding(pendingBinding)) {
-                            val pendingLevel = pendingProjectThinkingLevel
-                            if (!thinkingLevelUserSelected) {
-                                if (pendingLevel != null) {
-                                    applyProjectThinkingLevel(pendingLevel)
-                                } else {
-                                    // 项目只绑了分组：沿用分组自己的默认档位，
-                                    // 和 selectGroup → applyGroupSessionDefaults 一致。
-                                    val groupId = (com.openminis.app.project.ProjectDefaults
-                                        .parseBinding(pendingBinding)
-                                        as? com.openminis.app.project.ProjectDefaults.Binding.Group)?.groupId
-                                    val groupLevel = groupId?.let { providerRepository.group(it)?.defaultThinkingLevel }
-                                    if (groupLevel != null) {
-                                        applyProjectThinkingLevel(groupLevel)
-                                    } else if (_thinkingLevel.value.isEnabled) {
-                                        applyProjectThinkingLevel(_thinkingLevel.value)
-                                    }
-                                }
-                            }
-                            return@collect
-                        }
+                    if (sid == null) {
+                        // Do not advance a global group while a project is loading.
+                        if (projectRefreshJob?.isActive != true) resolveDraftDefaults()
+                        return@collect
                     }
-                    if (sid != null) {
-                        val session = runCatching { chatRepository.getSession(sid) }.getOrNull()
-                        if (session?.modelBinding != null && restoreFromBinding(session.modelBinding)) {
-                            return@collect
-                        }
+                    val session = runCatching { chatRepository.getSession(sid) }.getOrNull()
+                    if (session?.modelBinding != null && restoreFromBinding(session.modelBinding)) {
+                        return@collect
                     }
                     val effectiveGroupId = initialGroupId ?: providerRepository.defaultPrimaryGroupId
                     var resolved = false
@@ -4982,13 +4960,6 @@ class ChatViewModel(
                         // loadSession: last-used → newest-provider/newest-text.
                         // Was allVisibleEntries().firstOrNull().
                         applyNewChatDefaultModel()
-                    }
-                    // [P-project-defaults] 配置晚到补课：草稿的项目默认思考强度
-                    // 在 refreshProjectContext 里可能被 currentModel==null 的
-                    // XHIGH 兜底上限提前夹住（或压根没模型可解析）。现在模型
-                    // 已经就位，按真实上限重新收敛一次。只限用户没手选过。
-                    if (sid == null && !thinkingLevelUserSelected) {
-                        pendingProjectThinkingLevel?.let { applyProjectThinkingLevel(it) }
                     }
                 }
             }
@@ -5064,6 +5035,10 @@ class ChatViewModel(
                 // VM 可能被复用（草稿 id 复用），上一轮的"用户手选"标记不能带过来。
                 modelUserSelected = false
                 thinkingLevelUserSelected = false
+                // An explicitly NEW chat is not a resume of the previous empty draft.
+                if (realSessionId.isEmpty() && _inputText.value.isBlank()) {
+                    com.openminis.app.data.ComposerDraftStore.clearDraft(context, sessionId)
+                }
                 if (sessionComposerDraftEnabled && realSessionId.isNotEmpty()) {
                     syncComposerDraft(_inputText.value)
                     composerWriteJob?.await()
@@ -5105,27 +5080,49 @@ class ChatViewModel(
         return true
     }
 
-    /** Ensure the session exists in the database. Called before first message. */
-    private suspend fun ensureSession(composerDraft: String? = null): String {
-        if (realSessionId.isNotEmpty()) return realSessionId
-        val modelId = currentModel?.id ?: providerRepository.allVisibleEntries().firstOrNull()?.model?.id ?: "unknown"
-        // [T-memory-global-toggle-settings-ui-android] Snapshot the
-        // current in-memory `_memoryEnabled` into the new row. For a
-        // draft VM this matches the global default we seeded at
-        // construction; if the user flipped /memory on the draft
-        // before first send, that choice wins.
-        val session = chatRepository.createSession(
-            modelId = modelId,
-            memoryEnabled = _memoryEnabled.value,
-            // [P2-project-space-fix] 草稿上选过的项目随首次落库写进去。
+    private data class SessionRoute(
+        val provider: LLMProvider?,
+        val modelId: String,
+        val projectId: String?,
+        val binding: String?,
+        val thinkingLevel: ThinkingLevel,
+    )
+
+    /** Send and unsent-draft promotion share the exact same readiness barrier.
+     * Capture values together on the UI dispatcher before Room can suspend. */
+    private suspend fun sessionRoute(): SessionRoute = withContext(Dispatchers.Main.immediate) {
+        if (realSessionId.isEmpty()) {
+            providerRepository.awaitConfigLoaded()
+            awaitProjectContext()
+            // The config collector can still be queued behind this continuation.
+            val active = _activeEntryId.value
+            if (currentProvider == null || (active != null && !providerRepository.isEntryProviderEnabled(active))) {
+                currentProvider = null
+                resolveDraftDefaults()
+            }
+        }
+        SessionRoute(
+            provider = currentProvider,
+            modelId = currentModel?.id ?: providerRepository.allVisibleEntries().firstOrNull()?.model?.id ?: "unknown",
             projectId = pendingProjectId,
-            // 项目的默认模型绑定也一起写：这是"项目设置"里唯一会实际改变
-            // 行为的字段，落库后 loadSession 的 restoreFromBinding 会认。
-            modelBinding = pendingProjectModelBinding,
-            // [T-empty-session-residue] Same reasoning for the thinking
-            // override: fold it into the insert so flipping /thinking on a
-            // draft no longer needs a pre-materialising write of its own.
-            thinkingLevel = _thinkingLevel.value.name,
+            binding = ProjectDefaults.currentBinding(_selectedGroupId.value, _activeEntryId.value),
+            thinkingLevel = _thinkingLevel.value,
+        )
+    }
+
+    /** Ensure the session exists in the database. Called before first message. */
+    private suspend fun ensureSession(composerDraft: String? = null, route: SessionRoute? = null): String {
+        if (realSessionId.isNotEmpty()) return realSessionId
+        val selected = route ?: sessionRoute()
+        if (realSessionId.isNotEmpty()) return realSessionId
+        // One insert, not an initial project binding followed by a second
+        // write that can observe another selection or fail after promotion.
+        val session = chatRepository.createSession(
+            modelId = selected.modelId,
+            memoryEnabled = _memoryEnabled.value,
+            projectId = selected.projectId,
+            modelBinding = selected.binding,
+            thinkingLevel = selected.thinkingLevel.name,
             composerDraft = composerDraft,
         )
         realSessionId = session.id
@@ -5173,18 +5170,6 @@ class ChatViewModel(
             // sheet before sending a message). Without this, cookies and
             // downloads keep flowing into the draft directory.
             _browserTabPoolRef?.setSession(session.id)
-        }
-        // Persist the current model binding so it survives re-entry
-        val groupId = _selectedGroupId.value
-        val entryId = _activeEntryId.value
-        val binding = when {
-            groupId != null && entryId != null -> """{"type":"group","groupId":"$groupId","lastEntryId":"$entryId"}"""
-            groupId != null -> """{"type":"group","groupId":"$groupId"}"""
-            entryId != null -> """{"type":"entry","entryId":"$entryId"}"""
-            else -> null
-        }
-        if (binding != null) {
-            chatRepository.updateSessionBinding(realSessionId, binding, modelId)
         }
         return realSessionId
     }
@@ -5296,27 +5281,9 @@ class ChatViewModel(
             _availableGroups.value = config.modelGroups
 
             if (isDraft) {
-                // Draft session: just set up provider using default group or first entry
                 _sessionTitle.value = "New Chat"
                 _sessionCategory.value = null
-                val effectiveGroupId = initialGroupId ?: providerRepository.defaultPrimaryGroupId
-                var resolved = false
-                if (effectiveGroupId != null) {
-                    resolved = resolveProviderFromGroup(effectiveGroupId)
-                    if (resolved) {
-                        _selectedGroupId.value = effectiveGroupId
-                        // T312: pull group session defaults onto the new draft.
-                        // ensureSession will persist the override once the
-                        // first message is sent and the DB row materialises.
-                        applyGroupSessionDefaults(effectiveGroupId)
-                    }
-                }
-                if (!resolved) {
-                    // [T-newchat-default-model-fallback-android] No default
-                    // group (or it had no usable model) → last-used model, then
-                    // newest-provider/newest-text-model. Was firstOrNull().
-                    applyNewChatDefaultModel()
-                }
+                if (projectRefreshJob == null) resolveDraftDefaults()
                 return@launch
             }
             observeAssistantQuestions(activeSessionId)
@@ -7759,13 +7726,8 @@ class ChatViewModel(
         // inside the send button's tap closure).
         if (_hasInjectedShareContent.value) _hasInjectedShareContent.value = false
 
-        val initialProvider = currentProvider
-        if (initialProvider == null) {
-            _error.value = "No provider configured"
-            return
-        }
-        var provider: LLMProvider = initialProvider
-
+        // A project draft can still be awaiting its first provider. Claim the
+        // send slot synchronously, but choose the route only after the wait.
         _error.value = null
 
         val currentAttachments = _attachments.value
@@ -7819,8 +7781,18 @@ class ChatViewModel(
             // Finish that promoted-draft write before committing the user turn,
             // so a process restart after send cannot resurrect the old draft.
             composerWriteJob?.await()
-            // Ensure session exists in DB (creates on first message for draft sessions)
-            val activeSessionId = ensureSession()
+            val route = sessionRoute()
+            val provider = route.provider
+            if (provider == null) {
+                // The composer was cleared by the UI before sendMessage().
+                withContext(Dispatchers.Main.immediate) {
+                    if (_inputText.value.isEmpty()) setInputText(text)
+                    _attachments.value = currentAttachments + _attachments.value
+                    _error.value = "No provider configured"
+                }
+                return@launch
+            }
+            val activeSessionId = ensureSession(route = route)
 
             if (editingId != null) {
                 truncateBeforeEdit(editingId)
@@ -13395,44 +13367,71 @@ class ChatViewModel(
         val previous = projectRefreshJob
         viewModelScope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             previous?.join()
-            _projectFragment.value = resolveProjectFragment(projectId)
             val project = resolveProjectRow(projectId)
-            val binding = project?.defaultModelBinding
-            pendingProjectModelBinding = binding
-            val projectLevel = com.openminis.app.project.ProjectDefaults
-                .parseThinkingLevel(project?.defaultThinkingLevel)
-            pendingProjectThinkingLevel = projectLevel
-            // [P-project-defaults] 项目默认只作用于还没落库的草稿（"后续在
-            // 该项目中创建的会话"）—— 已有会话的模型/思考强度以会话行为准。
+            if (pendingProjectId != projectId) return@async
+            _projectFragment.value = projectFragmentFor(project)
             if (realSessionId.isEmpty()) {
-                // Never overwrite a user's explicit model choice.
-                var applied = false
-                if (binding != null && !modelUserSelected) {
-                    applied = runCatching { restoreFromBinding(binding) }.getOrDefault(false)
-                }
-                if (!thinkingLevelUserSelected) {
-                    if (projectLevel != null) {
-                        applyProjectThinkingLevel(projectLevel)
-                    } else if (applied) {
-                        // 项目只绑了分组：沿用分组自己的默认思考强度，
-                        // 和 selectGroup → applyGroupSessionDefaults 一致。
-                        val groupId = (com.openminis.app.project.ProjectDefaults.parseBinding(binding)
-                            as? com.openminis.app.project.ProjectDefaults.Binding.Group)?.groupId
-                        val groupLevel = groupId?.let { providerRepository.group(it)?.defaultThinkingLevel }
-                        if (groupLevel != null) {
-                            applyProjectThinkingLevel(groupLevel)
-                        } else if (_thinkingLevel.value.isEnabled) {
-                            // 没配项目/分组档位：沿用当前档位，但要收敛到
-                            // 新模型的上限（换到上限更低的模型不能发超档）。
-                            applyProjectThinkingLevel(_thinkingLevel.value)
-                        }
-                    }
-                }
+                pendingProjectModelBinding = project?.defaultModelBinding
+                pendingProjectThinkingLevel = ProjectDefaults.parseThinkingLevel(project?.defaultThinkingLevel)
+                resolveDraftDefaults()
             }
         }.also {
             projectRefreshJob = it
             it.start()
         }
+    }
+
+    /** Resolve from scratch for automatic choices. An empty/invalid next
+     * project must not inherit either field from the previous project. */
+    private fun resolveDraftDefaults() {
+        val globalGroup = initialGroupId ?: providerRepository.defaultPrimaryGroupId
+        if (!modelUserSelected || currentProvider == null) {
+            if (globalGroup == null && draftBaseEntryId == null) {
+                draftBaseEntryId = (providerRepository.lastUsedVisibleEntry()
+                    ?: providerRepository.newestProviderNewestTextEntry())?.id
+            }
+            val resolved = resolveDraftBinding(pendingProjectModelBinding) ||
+                (globalGroup != null && resolveDraftBinding(ProjectDefaults.groupBinding(globalGroup))) ||
+                (globalGroup == null && draftBaseEntryId?.let { resolveDraftBinding(ProjectDefaults.entryBinding(it)) } == true)
+            if (!resolved) {
+                currentProvider = null
+                currentModel = null
+                _activeEntryId.value = null
+                _selectedGroupId.value = null
+                _selectedGroupName.value = ""
+                _modelName.value = ""
+                _providerName.value = ""
+                applyNewChatDefaultModel()
+            }
+        }
+        if (!thinkingLevelUserSelected) {
+            val group = _selectedGroupId.value ?: globalGroup
+            val projectLevel = pendingProjectThinkingLevel
+                ?: group?.let { providerRepository.group(it)?.defaultThinkingLevel }
+                ?: ThinkingLevel.OFF
+            applyProjectThinkingLevel(projectLevel)
+        }
+    }
+
+    private fun resolveDraftBinding(raw: String?): Boolean {
+        when (val binding = ProjectDefaults.parseBinding(raw)) {
+            null -> return false
+            is ProjectDefaults.Binding.Entry -> {
+                if (!providerRepository.isEntryProviderEnabled(binding.entryId)) return false
+                if (currentProvider != null && _selectedGroupId.value == null &&
+                    _activeEntryId.value == binding.entryId
+                ) return true
+            }
+            is ProjectDefaults.Binding.Group -> {
+                val group = providerRepository.group(binding.groupId) ?: return false
+                if (currentProvider != null && ProjectDefaults.canReuseGroup(
+                        binding, _selectedGroupId.value, _activeEntryId.value,
+                        providerRepository.enabledMemberEntries(group),
+                    )
+                ) return true
+            }
+        }
+        return restoreFromBinding(raw)
     }
 
     /** A later UI rebind may replace the job while the first one is awaited. */
@@ -13487,22 +13486,17 @@ class ChatViewModel(
      * [P2-project-space] 解析会话所属项目的提示词片段。suspend：要读项目行。
      * 调用点只有会话加载（那里已经在 viewModelScope 的协程里）。
      */
-    private suspend fun resolveProjectFragment(projectId: String?): String? {
-        if (projectId == null) return null
-        return try {
-            val project = chatRepository.projectDao?.get(projectId) ?: return null
-            com.openminis.app.project.ProjectPolicy.promptFragment(
-                name = project.name,
-                description = project.description,
-                memoryEnabled = project.memoryOn,
-                // [P2-project-prompt] 少了这个 id，片段里就没有工作目录，
-                // 模型只能往会话 workspace 写 —— 同项目其它会话看不见产物。
-                projectId = project.id,
-            )
-        } catch (e: Exception) {
-            Log.w(TAG, "project fragment failed: ${e.message}")
-            null
-        }
+    private suspend fun resolveProjectFragment(projectId: String?): String? =
+        projectFragmentFor(resolveProjectRow(projectId))
+
+    private fun projectFragmentFor(project: com.openminis.app.data.db.ProjectEntity?): String? {
+        project ?: return null
+        return com.openminis.app.project.ProjectPolicy.promptFragment(
+            name = project.name,
+            description = project.description,
+            memoryEnabled = project.memoryOn,
+            projectId = project.id,
+        )
     }
 
     private fun envVarsSnapshot(): Map<String, String> =
