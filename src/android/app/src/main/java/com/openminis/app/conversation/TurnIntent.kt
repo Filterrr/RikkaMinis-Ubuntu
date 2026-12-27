@@ -1,0 +1,153 @@
+package com.openminis.app.conversation
+
+import com.openminis.app.data.db.MessageEntity
+import com.openminis.app.data.model.AgentContentPart
+import com.openminis.app.data.model.LLMMessage
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A project-binding epoch, not merely a project ID: A → B → A kills old calls. */
+internal data class TurnScope(val sessionId: String, val projectId: String?, val bindingRevision: Long)
+
+internal data class TurnInput(val text: String, val hasAttachments: Boolean = false)
+
+/** A deterministic, deliberately narrow restriction. It never grants tool permission. */
+object TurnIntent {
+    // Possessive whitespace keeps a long indented line from being re-scanned
+    // once per character when the optional list marker is absent.
+    private val readOnlyStart = Regex(
+        """(?:^|[，,。！？!?；;\r\n]|\.\s)[ \t]*+(?:[-*•]|\d{1,3}[.、)）])?[ \t]*+""" +
+            """(?:请|麻烦)?[ \t]*+(?:先|暂时)?[ \t]*+(?:""" +
+            """(?:别|不(?:要)?|禁止)(?:改|写|动|执行|运行|修改|删除|提交|推送)|""" +
+            """只(?:看|读|分析|做分析|检查|审查|给方案)|(?:怎么改|如何修改)(?:[，。！？?\s]|$)|""" +
+            """(?:read[- ]only|do not (?:edit|modify|write|run)|only (?:review|inspect)|how (?:can|should) (?:I|we) change)\b)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val explicitProceed = Regex(
+        """(?:现在)?[ \t]*(?:可以改代码(?:了)?|开始改代码|(?:接着|继续|开始)修改(?:代码|文件)?|开始实施|执行这(?:个|份)方案|按(?:这个|刚才的)方案(?:实施|修改|改代码)|go ahead and (?:edit|implement)|start implementing)[。.!！\s]*""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val safeTools = setOf(
+        "file_read", "file_glob", "grep_search", "read_image", "pdf_extract", "ocr",
+        "web_search", "agent_status", "ask_user", "list_agents", "project_list", "model_list",
+    )
+    internal const val HINT = "This task is read-only. Inspect and explain; do not change files or settings, run commands, or delegate actions. A generic continuation does not lift this restriction."
+
+    /** Batch order matters. For a single input, restriction wins over a proceed phrase. */
+    fun resolve(previous: Boolean, userTexts: Iterable<String>): Boolean = userTexts.fold(previous) { state, raw ->
+        val text = raw.trim()
+        when {
+            readOnlyStart.containsMatchIn(text) -> true
+            explicitProceed.matches(text) -> false
+            else -> state
+        }
+    }
+
+    /** Synthetic prompts have no inputs, so never replace the last real user policy. */
+    internal fun advance(previous: StoredTurnIntent?, inputs: List<TurnInput>, projectId: String?): StoredTurnIntent? {
+        if (inputs.isEmpty()) return null
+        var readOnly = previous?.readOnly == true
+        var focus = previous?.takeIf { it.projectId == projectId }?.focus ?: TaskFocus()
+        for (input in inputs) {
+            readOnly = resolve(readOnly, listOf(input.text))
+            focus = TaskFocus.advance(focus, input, explicitProceed.matches(input.text.trim()))
+        }
+        return StoredTurnIntent(readOnly, focus, projectId)
+    }
+
+    internal fun allows(readOnly: Boolean, tool: String): Boolean = !readOnly || tool in safeTools
+}
+
+/** Local message metadata: unknown-part readers ignore it and it isn't model content. */
+internal data class StoredTurnIntent(
+    val readOnly: Boolean,
+    val focus: TaskFocus = TaskFocus(),
+    val projectId: String? = null,
+) {
+    internal fun toPartJson(): String = JSONObject()
+        .put("type", PART_TYPE)
+        .put("readOnly", readOnly)
+        .put("projectId", projectId)
+        .put("focus", focus.toJson())
+        .toString()
+
+    companion object {
+        private const val PART_TYPE = "localTurnIntentV1"
+
+        internal fun fromRow(role: String, partsJson: String): StoredTurnIntent? {
+            if (role != "user" || !partsJson.contains(PART_TYPE)) return null
+            return runCatching {
+                val parts = JSONArray(partsJson)
+                val last = parts.optJSONObject(parts.length() - 1) ?: return null
+                if (last.optString("type") != PART_TYPE) return null
+                val readOnly = last.opt("readOnly") as? Boolean ?: return null
+                StoredTurnIntent(readOnly, TaskFocus.fromJson(last.optJSONObject("focus")), last.opt("projectId") as? String)
+            }.getOrNull()
+        }
+    }
+}
+
+/** Keep policy out of the provider model and independent of its retention window. */
+internal data class CommittedTurn(val rowId: String, val intent: StoredTurnIntent, val scope: TurnScope) {
+    fun forScope(current: TurnScope): StoredTurnIntent? = when {
+        current.sessionId != scope.sessionId -> null
+        current != scope || current.projectId != intent.projectId -> StoredTurnIntent(intent.readOnly)
+        else -> intent
+    }
+
+    // A context hint belongs to the exact user row, never to the system prefix,
+    // a tool_result, another session, or a synthetic continuation.
+    fun forRequest(
+        messages: List<LLMMessage>, current: TurnScope, defaults: ReplyProfile? = null,
+    ): List<LLMMessage> {
+        if (current != scope || current.projectId != intent.projectId) return messages
+        val focus = intent.focus
+        val profile = defaults?.takeIf { current.projectId != null }
+        if (focus.hint() == null && profile?.values.isNullOrEmpty()) return messages
+        val index = messages.indexOfLast { it.dbMessageId == rowId && it.role == LLMMessage.Role.USER }
+        if (index < 0) return messages
+        val row = messages[index]
+        if (row.contentParts.any { it is AgentContentPart.ToolResult || it is AgentContentPart.ToolUse }) return messages
+        // Explicit overrides and ongoing task format trump the project defaults.
+        val hint = listOfNotNull(profile?.forTurn(row.content, focus)?.hint(), focus.hint())
+            .joinToString("\n").ifEmpty { return messages }
+        val parts = if (row.contentParts.isEmpty()) emptyList() else listOf(AgentContentPart.Text(hint)) + row.contentParts
+        val copy = row.copy(content = "$hint\n\n${row.content}", contentParts = parts)
+        return messages.toMutableList().apply { set(index, copy) }
+    }
+
+    companion object {
+        fun latest(rows: List<MessageEntity>, scope: TurnScope): CommittedTurn? =
+            rows.asReversed().firstNotNullOfOrNull { row ->
+                if (row.sessionId != scope.sessionId) null else
+                    StoredTurnIntent.fromRow(row.role, row.partsJson)?.let { CommittedTurn(row.id, it, scope) }
+            }
+    }
+}
+
+internal data class TurnDispatchStamp(
+    val scope: TurnScope,
+    val runId: String,
+    val readOnly: Boolean,
+    val planMode: Boolean,
+    val memoryOn: Boolean,
+    val userQueueRevision: Long,
+) {
+    fun denial(
+        currentScope: TurnScope,
+        currentRunId: String?,
+        currentPlanMode: Boolean,
+        tool: String,
+        currentUserQueueRevision: Long,
+        hasPendingUserInput: Boolean,
+    ): String? = when {
+        scope != currentScope || runId != currentRunId -> "Tool call expired after the session, project or run changed."
+        userQueueRevision != currentUserQueueRevision || hasPendingUserInput -> "Tool call superseded by new user input."
+        planMode != currentPlanMode -> "Tool call expired after plan mode changed."
+        !TurnIntent.allows(readOnly, tool) -> "This task is read-only; '$tool' is unavailable."
+        else -> null
+    }
+}
+
+internal fun turnMemoryAllowed(sessionEnabled: Boolean, projectId: String?, projectEnabled: Boolean?): Boolean =
+    sessionEnabled && (projectId == null || projectEnabled == true)

@@ -1803,11 +1803,11 @@
 
     <!-- T241: slash command panel + Choose Model sheet -->
     <string name="slash_compact_subtitle">Compress conversation history into summary</string>
-    <string name="slash_memory_writes_on">Writes on — tap to toggle</string>
+    <string name="slash_memory_writes_on">Session memory on</string>
     <!-- feat/main-agent-plan-mode -->
     <string name="slash_plan_on">Read-only — tap to unlock execution</string>
     <string name="slash_plan_off">Plan before executing — tap to arm</string>
-    <string name="slash_memory_writes_off">Writes off — tap to toggle</string>
+    <string name="slash_memory_writes_off">Session memory off</string>
     <string name="slash_thinking_subtitle">Thinking %1$s — tap to toggle</string>
     <string name="slash_thinking_unsupported">Not supported by current model</string>
     <string name="slash_clear_subtitle">Clear all messages in this session</string>
@@ -2093,8 +2093,8 @@
     <string name="model_group_cost_tier_normal">Normal</string>
     <string name="model_group_cost_tier_expensive">Expensive</string>
     <!-- i18n-hardening-A -->
-    <string name="sysmsg_memory_writes_on">Memory writes enabled. Reads are unaffected.</string>
-    <string name="sysmsg_memory_writes_off">Memory writes disabled. Reads are unaffected.</string>
+    <string name="sysmsg_memory_writes_on">Session memory on</string>
+    <string name="sysmsg_memory_writes_off">Session memory off</string>
     <string name="sysmsg_thinking_unsupported">The current model does not support deep thinking.</string>
     <string name="sysmsg_thinking_set">Thinking set to %1$s.</string>
     <!-- feat/main-agent-plan-mode -->
@@ -2655,4 +2655,38 @@
     <string name="assistant_question_other_chats_action">View</string>
     <string name="assistant_question_row_badge">%1$d waiting</string>
     <string name="assistant_question_group_badge">%1$d waiting</string>
+    <string name="reply_prefs_menu">Review or remove reply settings for this project</string>
+    <string name="reply_table">Table</string>
+    <string name="reply_list">List</string>
+    <string name="reply_short">Concise</string>
+    <string name="reply_detailed">Detailed</string>
+    <string name="reply_chinese">Chinese</string>
+    <string name="reply_english">English</string>
+    <string name="reply_saved">Default saved for this project. Manage it with /prefs.</string>
+    <string name="reply_unchanged">Already set for this project.</string>
+    <string name="reply_removed">Preference removed.</string>
+    <string name="reply_failed">Could not read or save project settings. Check the draft and try again.</string>
+    <string name="reply_expired">The conversation or settings changed. Please try again.</string>
+    <string name="reply_unavailable">Open an active project with both chat and project memory enabled.</string>
+    <string name="reply_title">Reply settings · %1$s</string>
+    <string name="reply_empty">No preferences yet. Try sending “以后用中文回答” to set Chinese as the default.</string>
+    <string name="reply_explain">Applied to replies in this project only. Current requests take priority.</string>
+    <string name="reply_remove">Remove</string>
+    <string name="reply_ask">Use “%1$s” as the default in this project?</string>
+    <string name="reply_replace">Replaces: %1$s</string>
+    <string name="reply_local">This changes a local setting only. No chat message will be sent. Use /prefs to undo.</string>
+    <string name="reply_send">This message will be sent. Save the preference for future chats in this project or apply it just this time.</string>
+    <string name="reply_close">Close</string>
+    <string name="reply_save">Save</string>
+    <string name="reply_save_send">Save and send</string>
+    <string name="reply_cancel">Cancel</string>
+    <string name="reply_once">Send once</string>
+    <string name="reply_resume_title">Continue in %1$s?</string>
+    <string name="reply_resume_info">Open the original conversation in this project. No messages will be copied or sent.</string>
+    <string name="reply_resume_open">Open chat</string>
+    <string name="reply_resume_current">Send here</string>
+    <string name="reply_resume_none">No eligible chat found in this project. Send here instead?</string>
+    <string name="reply_resume_untitled">Untitled chat</string>
+    <string name="reply_resume_paused">Interrupted · %1$s</string>
+    <string name="reply_resume_recent">Recent · %1$s</string>
 </resources>

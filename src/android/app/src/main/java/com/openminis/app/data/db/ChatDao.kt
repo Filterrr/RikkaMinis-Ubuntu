@@ -7,6 +7,7 @@ import androidx.room.MapInfo
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.RawQuery
+import androidx.room.Transaction
 import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 
@@ -162,6 +163,13 @@ interface ChatDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertMessage(message: MessageEntity)
+
+    // A failed preview write must not leave a row that a queue retry duplicates.
+    @Transaction
+    suspend fun insertMessageWithPreview(message: MessageEntity, preview: String?) {
+        insertMessage(message)
+        updateLastMessage(message.sessionId, preview, message.createdAt)
+    }
 
     /**
      * [T-android-voice-correction] User messages newer than [since] (epoch ms),

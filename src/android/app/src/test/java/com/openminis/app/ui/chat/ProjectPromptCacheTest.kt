@@ -38,6 +38,14 @@ class ProjectPromptCacheTest {
         assertEquals("A2", cache.current("a") { "A2" })
     }
 
+    @Test fun `memory or plan switch rebuilds even when project has not changed`() {
+        val cache = ProjectPromptCache()
+        assertEquals("memory", cache.current("A", true, false) { "memory" })
+        assertEquals("no memory", cache.current("A", false, false) { "no memory" })
+        assertEquals("plan", cache.current("A", false, true) { "plan" })
+        assertEquals("plan", cache.current("A", false, true) { error("same key") })
+    }
+
     @Test fun `loop refreshes current project before every provider attempt`() {
         val vm = ProductionSources.read("ui/chat/ChatViewModel.kt")
         val start = vm.indexOf("private suspend fun runAgentLoop(")
@@ -48,9 +56,9 @@ class ProjectPromptCacheTest {
         assertTrue("per-run cache must be used", "ProjectPromptCache()" in loop)
         val request = loop.indexOf("streamChatTurnOffloaded(")
         val await = loop.lastIndexOf("awaitProjectContext()", request)
-        val cached = loop.lastIndexOf("projectPromptCache.current(projectFragment)", request)
+        val cached = loop.lastIndexOf("projectPromptCache.current(projectFragment, memoryOn, planMode)", request)
         assertTrue("must await refreshed context before reading cache", await >= 0 && cached > await && cached < request)
-        assertTrue("builder uses the exact cache-key snapshot", "buildSystemPrompt(projectFragment)" in loop)
+        assertTrue("builder uses the exact cache-key snapshot", "buildSystemPrompt(projectFragment, memoryOn, planMode)" in loop)
         assertTrue("request must send refreshed prompt", "systemPrompt = requestSystemPrompt" in loop)
     }
 

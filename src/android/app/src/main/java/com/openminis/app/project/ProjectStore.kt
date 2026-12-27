@@ -133,6 +133,10 @@ class ProjectStore(
         // 一批 project_id 指向不存在项目的会话 —— 界面找不到、数据还在，
         // 是最难查的那种脏数据。
         return try {
+            // Check local storage before detaching any sessions. Never touch workspace files.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.openminis.app.conversation.ProjectReplies.clear(context.noBackupFilesDir, existing.id)
+            }
             dao.unbindAllSessions(existing.id)
             dao.delete(existing.id)
             Result.Ok(bound)

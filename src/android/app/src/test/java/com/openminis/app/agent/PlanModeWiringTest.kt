@@ -43,7 +43,7 @@ class PlanModeWiringTest {
         )
         assertTrue(
             "ChatViewModel must pass the live flag, not a constant",
-            vm().contains("planMode = _planMode.value"),
+            vm().contains("val planMode = _planMode.value") && vm().contains("buildAgentTools(memoryOn, planMode)"),
         )
     }
 
@@ -68,7 +68,7 @@ class PlanModeWiringTest {
     fun `prompt carries the directive only when plan mode is on`() {
         assertTrue(
             "buildSystemPrompt must pass planModeFragment from the flag",
-            vm().contains("planModeFragment = if (_planMode.value)"),
+            vm().contains("planModeFragment = if (planMode)"),
         )
         assertTrue(
             "builder must forward planModeFragment",

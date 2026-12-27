@@ -1509,8 +1509,8 @@
     <string name="mount_path_unavailable">Cale indisponibilă</string>
     <string name="mount_add_failed">Montarea nu a putut fi adăugată. Numele poate fi deja folosit sau nevalid.</string>
     <string name="slash_compact_subtitle">Comprimă istoricul conversației într-un rezumat</string>
-    <string name="slash_memory_writes_on">Scriere activată — atinge pentru a comuta</string>
-    <string name="slash_memory_writes_off">Scriere dezactivată — atinge pentru a comuta</string>
+    <string name="slash_memory_writes_on">Memoria sesiunii activată</string>
+    <string name="slash_memory_writes_off">Memoria sesiunii dezactivată</string>
     <string name="slash_thinking_subtitle">Gândire: %1$s — atinge pentru a comuta</string>
     <string name="slash_thinking_unsupported">Neacceptat de modelul curent</string>
     <string name="slash_clear_subtitle">Golește toate mesajele din această sesiune</string>

@@ -1511,8 +1511,8 @@
     <string name="mount_path_unavailable">Ścieżka niedostępna</string>
     <string name="mount_add_failed">Nie udało się dodać podłączenia. Nazwa może być zajęta lub nieprawidłowa.</string>
     <string name="slash_compact_subtitle">Skróć historię rozmowy do podsumowania</string>
-    <string name="slash_memory_writes_on">Zapis włączony — dotknij, aby przełączyć</string>
-    <string name="slash_memory_writes_off">Zapis wyłączony — dotknij, aby przełączyć</string>
+    <string name="slash_memory_writes_on">Pamięć sesji włączona</string>
+    <string name="slash_memory_writes_off">Pamięć sesji wyłączona</string>
     <string name="slash_thinking_subtitle">Myślenie: %1$s — dotknij, aby przełączyć</string>
     <string name="slash_thinking_unsupported">Nieobsługiwane przez bieżący model</string>
     <string name="slash_clear_subtitle">Wyczyść wszystkie wiadomości w tej sesji</string>

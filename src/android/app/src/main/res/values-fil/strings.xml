@@ -1507,8 +1507,8 @@
     <string name="mount_path_unavailable">Hindi available ang path</string>
     <string name="mount_add_failed">Hindi naidagdag ang mount. Maaaring gamit na o hindi wasto ang pangalan.</string>
     <string name="slash_compact_subtitle">Paikliin ang kasaysayan ng usapan tungo sa buod</string>
-    <string name="slash_memory_writes_on">Naka-on ang pagsulat — i-tap para baguhin</string>
-    <string name="slash_memory_writes_off">Naka-off ang pagsulat — i-tap para baguhin</string>
+    <string name="slash_memory_writes_on">Naka-on ang memorya ng session</string>
+    <string name="slash_memory_writes_off">Naka-off ang memorya ng session</string>
     <string name="slash_thinking_subtitle">Pag-iisip %1$s — i-tap para baguhin</string>
     <string name="slash_thinking_unsupported">Hindi sinusuportahan ng kasalukuyang model</string>
     <string name="slash_clear_subtitle">I-clear ang lahat ng mensahe sa session na ito</string>

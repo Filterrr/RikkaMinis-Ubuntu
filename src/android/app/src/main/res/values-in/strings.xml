@@ -1512,8 +1512,8 @@
     <string name="mount_path_unavailable">Path tidak tersedia</string>
     <string name="mount_add_failed">Kaitan tidak dapat ditambahkan. Nama mungkin sudah dipakai atau tidak valid.</string>
     <string name="slash_compact_subtitle">Padatkan riwayat percakapan menjadi ringkasan</string>
-    <string name="slash_memory_writes_on">Penulisan aktif — ketuk untuk mengubah</string>
-    <string name="slash_memory_writes_off">Penulisan nonaktif — ketuk untuk mengubah</string>
+    <string name="slash_memory_writes_on">Memori sesi aktif</string>
+    <string name="slash_memory_writes_off">Memori sesi nonaktif</string>
     <string name="slash_thinking_subtitle">Penalaran %1$s — ketuk untuk mengubah</string>
     <string name="slash_thinking_unsupported">Tidak didukung oleh model saat ini</string>
     <string name="slash_clear_subtitle">Hapus semua pesan dalam sesi ini</string>

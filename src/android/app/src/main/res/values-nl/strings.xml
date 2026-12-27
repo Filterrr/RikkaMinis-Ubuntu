@@ -1626,8 +1626,8 @@
     <string name="mount_path_unavailable">Pad niet beschikbaar</string>
     <string name="mount_add_failed">Kan koppeling niet toevoegen. De naam is mogelijk al in gebruik of ongeldig.</string>
     <string name="slash_compact_subtitle">Gespreksgeschiedenis comprimeren tot een samenvatting</string>
-    <string name="slash_memory_writes_on">Schrijven aan — tik om te wisselen</string>
-    <string name="slash_memory_writes_off">Schrijven uit — tik om te wisselen</string>
+    <string name="slash_memory_writes_on">Sessiegeheugen aan</string>
+    <string name="slash_memory_writes_off">Sessiegeheugen uit</string>
     <string name="slash_thinking_subtitle">Denken %1$s — tik om te wisselen</string>
     <string name="slash_thinking_unsupported">Niet ondersteund door huidig model</string>
     <string name="slash_clear_subtitle">Alle berichten in deze sessie wissen</string>

@@ -1,0 +1,129 @@
+package com.openminis.app.conversation
+
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Captured on the UI thread. A draft edited back to its old text is still a new draft. */
+internal data class ProjectInput(
+    val scope: TurnScope,
+    val revision: Long,
+    val text: String,
+    val hasAttachments: Boolean,
+    val memoryOn: Boolean,
+    val empty: Boolean,
+    val draft: Boolean,
+)
+
+internal sealed interface ProjectDialog {
+    val input: ProjectInput
+    val project: String
+
+    data class Resume(
+        override val input: ProjectInput,
+        override val project: String,
+        val order: ResumeOrder,
+        val target: ResumeTarget?,
+    ) : ProjectDialog
+
+    data class Preferences(
+        override val input: ProjectInput,
+        override val project: String,
+        val profile: ReplyProfile,
+        val proposal: ReplyProposal?,
+    ) : ProjectDialog
+}
+
+internal sealed interface ProjectResult {
+    data class Show(val dialog: ProjectDialog) : ProjectResult
+    data class Open(val sessionId: String) : ProjectResult
+    data class Send(val saved: Boolean = false) : ProjectResult
+    enum class Notice : ProjectResult { SAVED, REMOVED, UNCHANGED, EXPIRED, UNAVAILABLE }
+}
+
+/** Only the composer enters here. No tool, history replay or synthetic turn may learn settings. */
+internal class ProjectActions(
+    private val root: () -> File,
+    private val current: () -> ProjectInput,
+    private val activeProject: suspend (ProjectInput) -> String?,
+    private val lookup: suspend (ProjectInput, ResumeOrder) -> ResumeTarget? = { _, _ -> null },
+) {
+    private val expired = ProjectResult.Notice.EXPIRED
+
+    companion object {
+        fun isPrefs(text: String) = text.trim().let { it.equals("/prefs", true) || it.equals("／prefs", true) }
+
+        fun intercept(text: String, attachments: Boolean): Boolean = isPrefs(text) ||
+            (!attachments && (ProjectReplies.parse(text) != null || ProjectResume.parse(text) != null))
+    }
+
+    suspend fun prepare(input: ProjectInput, menu: Boolean): ProjectResult {
+        if (input != current()) return expired
+        val manage = menu || isPrefs(input.text)
+        val order = if (!manage && input.empty && !input.hasAttachments) ProjectResume.parse(input.text) else null
+        if (order != null && input.scope.projectId != null && input.memoryOn) {
+            val project = activeProject(input) ?: return ProjectResult.Notice.UNAVAILABLE
+            if (input != current()) return expired
+            val candidate = lookup(input, order)
+            val dialog = ProjectDialog.Resume(input, project, order, candidate)
+            if (!valid(dialog)) return expired
+            return ProjectResult.Show(dialog)
+        }
+        val proposal = if (manage || input.hasAttachments) null else ProjectReplies.parse(input.text)
+        if (!manage && proposal == null) return ProjectResult.Send()
+        val id = input.scope.projectId
+        val project = if (id != null && input.memoryOn) activeProject(input) else null
+        if (input != current()) return expired
+        if (id == null || project == null) {
+            // Never ship a slash command to the model. A normal correction still works without memory.
+            return if (manage || (id != null && proposal?.localOnly == true)) ProjectResult.Notice.UNAVAILABLE
+                else ProjectResult.Send()
+        }
+        val profile = withContext(Dispatchers.IO) { ProjectReplies.read(root(), id) }
+        if (input != current()) return expired
+        if (proposal != null && profile.values[proposal.choice.key] == proposal.choice) {
+            return if (proposal.localOnly) ProjectResult.Notice.UNCHANGED else ProjectResult.Send()
+        }
+        return ProjectResult.Show(ProjectDialog.Preferences(input, project, profile, proposal))
+    }
+
+    private suspend fun valid(dialog: ProjectDialog): Boolean =
+        current() == dialog.input && dialog.input.memoryOn && dialog.input.scope.projectId != null &&
+            activeProject(dialog.input) == dialog.project && current() == dialog.input
+
+    suspend fun resume(dialog: ProjectDialog.Resume, here: Boolean): ProjectResult {
+        val input = dialog.input
+        if (!input.empty || input.hasAttachments || ProjectResume.parse(input.text) != dialog.order || !valid(dialog)) return expired
+        if (here) return ProjectResult.Send()
+        val target = dialog.target ?: return expired
+        // Repeat the SQL and live-busy filter. Never substitute another chat after consent.
+        val fresh = lookup(input, dialog.order)
+        if (fresh != target || current() != input) return expired
+        return ProjectResult.Open(target.id)
+    }
+
+    suspend fun sendOnce(dialog: ProjectDialog.Preferences): ProjectResult {
+        if (dialog.proposal?.localOnly != false || !valid(dialog)) return expired
+        return ProjectResult.Send()
+    }
+
+    /** key is non-null only for the individual Remove buttons in /prefs. */
+    suspend fun apply(dialog: ProjectDialog.Preferences, key: ReplyKey? = null): ProjectResult {
+        val change = dialog.proposal
+        val slot = when {
+            key == null && change != null -> change.choice.key
+            key != null && change == null && key in dialog.profile.values -> key
+            else -> return expired
+        }
+        if (!valid(dialog)) return expired
+        val id = dialog.input.scope.projectId ?: return expired
+        val written = withContext(Dispatchers.IO) {
+            ProjectReplies.update(root(), id, dialog.profile, slot, change?.choice)
+        }
+        if (!written) return expired
+        if (change == null) return ProjectResult.Notice.REMOVED
+        // Saving was authorized. A later draft or scope change must not authorize sending it.
+        if (change.localOnly || !valid(dialog)) return ProjectResult.Notice.SAVED
+        return ProjectResult.Send(saved = true)
+    }
+}

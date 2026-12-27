@@ -1636,8 +1636,8 @@
     <string name="mount_path_unavailable">Cesta není dostupná</string>
     <string name="mount_add_failed">Připojení nelze přidat. Název může být obsazený nebo neplatný.</string>
     <string name="slash_compact_subtitle">Zhustit historii konverzace do shrnutí</string>
-    <string name="slash_memory_writes_on">Zápisy zapnuté – klepnutím přepneš</string>
-    <string name="slash_memory_writes_off">Zápisy vypnuté – klepnutím přepneš</string>
+    <string name="slash_memory_writes_on">Paměť relace zapnutá</string>
+    <string name="slash_memory_writes_off">Paměť relace vypnutá</string>
     <string name="slash_thinking_subtitle">Uvažování %1$s – klepnutím přepneš</string>
     <string name="slash_thinking_unsupported">Aktuální model nepodporuje</string>
     <string name="slash_clear_subtitle">Vymazat všechny zprávy v této relaci</string>

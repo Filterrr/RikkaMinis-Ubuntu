@@ -912,8 +912,8 @@
 
     <!-- T241: スラッシュコマンドパネル + モデル選択シート -->
     <string name="slash_compact_subtitle">会話履歴を要約に圧縮</string>
-    <string name="slash_memory_writes_on">書き込みオン — タップで切替</string>
-    <string name="slash_memory_writes_off">書き込みオフ — タップで切替</string>
+    <string name="slash_memory_writes_on">セッションメモリはオンです</string>
+    <string name="slash_memory_writes_off">セッションメモリはオフです</string>
     <string name="slash_thinking_subtitle">思考 %1$s — タップで切替</string>
     <string name="slash_thinking_unsupported">現在のモデルは未対応</string>
     <string name="slash_clear_subtitle">このセッションのすべてのメッセージを消去</string>
@@ -1244,8 +1244,8 @@
     <string name="model_group_cost_tier_normal">Normal</string>
     <string name="model_group_cost_tier_expensive">Expensive</string>
     <!-- i18n-hardening-A -->
-    <string name="sysmsg_memory_writes_on">メモリ書き込みが有効になりました（読み取りは影響を受けません）。</string>
-    <string name="sysmsg_memory_writes_off">メモリ書き込みが無効になりました（読み取りは影響を受けません）。</string>
+    <string name="sysmsg_memory_writes_on">セッションメモリはオンです</string>
+    <string name="sysmsg_memory_writes_off">セッションメモリはオフです</string>
     <string name="sysmsg_thinking_unsupported">現在のモデルはディープシンキングに対応していません。</string>
     <string name="sysmsg_thinking_set">思考レベルを %1$s に設定しました。</string>
     <string name="sysmsg_compact_busy_turn">応答中は圧縮できません。先に現在の応答を停止してください。</string>

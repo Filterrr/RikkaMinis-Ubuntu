@@ -3,6 +3,9 @@ import java.io.File
 open class Context(val filesDir:File){
  val applicationContext get()=this
  val packageName="local.audit"; val cacheDir=File(filesDir,"cache")
+ val noBackupFilesDir by lazy {
+     File(filesDir, "no_backup").apply { check(mkdirs() || isDirectory) }
+ }
  val prefs=SharedPreferences()
  fun getSharedPreferences(name:String,mode:Int)=prefs
  companion object{ const val MODE_PRIVATE=0 }

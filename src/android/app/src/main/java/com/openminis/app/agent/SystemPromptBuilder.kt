@@ -281,7 +281,7 @@ object SystemPromptBuilder {
         // gate is symmetrical: enable both or disable both, never mismatch.
         val toolListMemoryBullets = if (memoryOn) {
             """
-- memory_write: Save a memory entry to today's daily log (YYYY-MM-DD.md). Use proactively to note user preferences, project patterns, and important context.
+- memory_write: Save a memory entry to today's daily log (YYYY-MM-DD.md). Use for project patterns and important context, not automatic reply preference learning.
 - memory_get: Recall memories with keyword search. Check memory at the start of new topics to leverage past knowledge.
 - memory_rollup: On-demand memory distillation — run this when daily logs are large to extract stable rules into MEMORY-ROLLUP.md. Idempotent."""
         } else {
@@ -300,7 +300,7 @@ Memory system (currently ENABLED):
 - GLOBAL.md (/var/minis/memory/GLOBAL.md) stores persistent preferences, settings, and general-purpose conventions. To read it, use file_read (NOT memory_get). To update it, use file_read first then file_edit. If GLOBAL.md does not exist yet, use file_write to create it directly.
 - IMPORTANT: Only write to GLOBAL.md when the user explicitly asks (e.g. 'remember this globally', 'save to global memory'). Before editing, deduplicate and clean up — avoid ambiguity, repetition, or daily-log-style entries. GLOBAL.md should contain only concise, reusable knowledge (preferences, settings, conventions), NOT session logs or transient context.
 - Use memory_get to recall past knowledge before starting tasks — check if there are relevant memories that can help.
-- Proactively save memories (via memory_write to daily log) when you discover user preferences or important patterns — don't wait to be asked.
+- Reply language, format and verbosity defaults are managed by the user via /prefs. Do not copy them into memory or files on your own. An instruction for this turn is not consent to remember it.
 - When the user says 'remember this' or similar, use memory_write to persist to the daily log. Only write to GLOBAL.md if the user specifically asks for global/persistent storage.
 - What NOT to remember: passwords, API keys, tokens, secrets, or any sensitive credentials. Warn the user about the risk first; only proceed if they explicitly confirm.
 - Keep memories concise, factual, and general-purpose — avoid noise that won't be useful later."""
@@ -308,7 +308,7 @@ Memory system (currently ENABLED):
             """
 
 Memory system (currently DISABLED):
-- The user has turned OFF memory injection and memory tools for this session. GLOBAL.md and recent daily logs are NOT included in this prompt, and the memory_write / memory_get tools are NOT available — do not attempt to call them.
+- Automatic memory is OFF for this session or project. Memory files are not injected, and memory_write, memory_get and memory_rollup are unavailable. Do not use other tools to access automatic memory instead.
 - If the user asks why earlier memories aren't visible, or asks you to save something, tell them memory is currently disabled and point them at the /memory slash command or [Settings → Memory](minis://settings/memory) to re-enable it.
 - SOUL.md (personality / identity) is unaffected by this toggle; the persona section above still applies."""
         }
