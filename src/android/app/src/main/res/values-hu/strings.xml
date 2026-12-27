@@ -1626,8 +1626,8 @@
     <string name="mount_path_unavailable">Az útvonal nem érhető el</string>
     <string name="mount_add_failed">Nem sikerült hozzáadni a csatolást. Lehet, hogy a név foglalt vagy érvénytelen.</string>
     <string name="slash_compact_subtitle">A beszélgetési előzmények összefoglalóvá tömörítése</string>
-    <string name="slash_memory_writes_on">Írás be – koppints a váltáshoz</string>
-    <string name="slash_memory_writes_off">Írás ki – koppints a váltáshoz</string>
+    <string name="slash_memory_writes_on">A munkamenet memóriája bekapcsolva</string>
+    <string name="slash_memory_writes_off">A munkamenet memóriája kikapcsolva</string>
     <string name="slash_thinking_subtitle">Gondolkodás: %1$s – koppints a váltáshoz</string>
     <string name="slash_thinking_unsupported">A jelenlegi modell nem támogatja</string>
     <string name="slash_clear_subtitle">A munkamenet összes üzenetének törlése</string>

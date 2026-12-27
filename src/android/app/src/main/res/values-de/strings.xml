@@ -913,8 +913,8 @@
 
     <!-- T241: Slash-Befehlsleiste + Modellauswahl-Sheet -->
     <string name="slash_compact_subtitle">Verlauf in Zusammenfassung komprimieren</string>
-    <string name="slash_memory_writes_on">Schreiben an — Tippen zum Umschalten</string>
-    <string name="slash_memory_writes_off">Schreiben aus — Tippen zum Umschalten</string>
+    <string name="slash_memory_writes_on">Sitzungsspeicher aktiviert</string>
+    <string name="slash_memory_writes_off">Sitzungsspeicher deaktiviert</string>
     <string name="slash_thinking_subtitle">Denken %1$s — Tippen zum Umschalten</string>
     <string name="slash_thinking_unsupported">Vom aktuellen Modell nicht unterstützt</string>
     <string name="thinking_level_off">Aus</string>
@@ -1238,8 +1238,8 @@
     <string name="model_group_cost_tier_normal">Normal</string>
     <string name="model_group_cost_tier_expensive">Expensive</string>
     <!-- i18n-hardening-A -->
-    <string name="sysmsg_memory_writes_on">Speichern in den Speicher aktiviert (Lesen ist nicht betroffen).</string>
-    <string name="sysmsg_memory_writes_off">Speichern in den Speicher deaktiviert (Lesen ist nicht betroffen).</string>
+    <string name="sysmsg_memory_writes_on">Sitzungsspeicher aktiviert</string>
+    <string name="sysmsg_memory_writes_off">Sitzungsspeicher deaktiviert</string>
     <string name="sysmsg_thinking_unsupported">Das aktuelle Modell unterstützt kein tiefes Denken.</string>
     <string name="sysmsg_thinking_set">Denkintensität auf %1$s gesetzt.</string>
     <string name="sysmsg_compact_busy_turn">Keine Komprimierung während einer laufenden Antwort möglich. Stoppen Sie zuerst die aktuelle Antwort.</string>

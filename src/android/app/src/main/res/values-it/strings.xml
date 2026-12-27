@@ -1631,8 +1631,8 @@
     <string name="mount_path_unavailable">Percorso non disponibile</string>
     <string name="mount_add_failed">Impossibile aggiungere la cartella montata. Il nome potrebbe essere già in uso o non valido.</string>
     <string name="slash_compact_subtitle">Comprimi la cronologia della conversazione in un riepilogo</string>
-    <string name="slash_memory_writes_on">Scrittura attiva — tocca per cambiare</string>
-    <string name="slash_memory_writes_off">Scrittura disattivata — tocca per cambiare</string>
+    <string name="slash_memory_writes_on">Memoria della sessione attiva</string>
+    <string name="slash_memory_writes_off">Memoria della sessione disattivata</string>
     <string name="slash_thinking_subtitle">Ragionamento %1$s — tocca per cambiare</string>
     <string name="slash_thinking_unsupported">Non supportato dal modello attuale</string>
     <string name="slash_clear_subtitle">Cancella tutti i messaggi di questa sessione</string>

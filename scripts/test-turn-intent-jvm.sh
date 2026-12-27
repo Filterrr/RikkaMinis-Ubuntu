@@ -1,0 +1,81 @@
+#!/bin/sh
+# Run from the repository root. JARS contains JUnit 4.13.2, Hamcrest 1.3,
+# JSON 20231013, kotlinx serialization core/json 1.7.3 and coroutines-core-jvm 1.9.0.
+set -eu
+KOTLINC=${KOTLINC:-kotlinc}
+JARS=${JARS:-/tmp/jars}
+KOTLIN_HOME=$(CDPATH='' cd -- "$(dirname "$(command -v "$KOTLINC")")/.." && pwd)
+BUILD=$(mktemp -d)
+trap 'rm -r "$BUILD"' EXIT
+P=src/android/app/src/main/java/com/openminis/app
+T=src/android/app/src/test/java/com/openminis/app
+CP="$JARS/junit-4.13.2.jar:$JARS/hamcrest-core-1.3.jar:$JARS/json-20231013.jar:$JARS/kotlinx-serialization-core-jvm-1.7.3.jar:$JARS/kotlinx-serialization-json-jvm-1.7.3.jar"
+CP="$CP:$JARS/kotlinx-coroutines-core-jvm-1.9.0.jar"
+CP="$CP:$JARS/sqlite-jdbc-3.45.1.0.jar:$JARS/slf4j-api-2.0.13.jar:$JARS/slf4j-nop-2.0.13.jar"
+# Platform annotations/logging and unrelated OAuth/model catalogue dependencies
+# are stubbed. The policy, prompt cache and message codecs are production code.
+cat > "$BUILD/Room.kt" <<'EOF'
+package androidx.room
+annotation class Dao
+annotation class Query(val value: String)
+annotation class Insert(val onConflict: Int)
+object OnConflictStrategy { const val ABORT = 3 }
+annotation class Entity(val tableName: String, val foreignKeys: Array<ForeignKey> = [], val indices: Array<Index> = [])
+annotation class Index(val value: Array<String>, val unique: Boolean = false, val name: String = "")
+annotation class ColumnInfo(val name: String)
+annotation class PrimaryKey
+annotation class ForeignKey(val entity: kotlin.reflect.KClass<*>, val parentColumns: Array<String>, val childColumns: Array<String>, val onDelete: Int) {
+    companion object { const val CASCADE: Int = 5 }
+}
+EOF
+printf "package androidx.compose.runtime\nannotation class Stable\n" > "$BUILD/Compose.kt"
+cat > "$BUILD/OAuth.kt" <<'EOF'
+package com.openminis.app.provider.antigravity
+import com.openminis.app.data.model.LLMModel
+object AntigravityOAuth { val FALLBACK_MODELS: List<LLMModel> = emptyList() }
+EOF
+cat > "$BUILD/Subagent.kt" <<'EOF'
+package com.openminis.app.tools
+object SubagentSkill {
+    const val PARENT_EXTEND_MAX_MINUTES_PER_CALL = 30
+    const val PARENT_EXTEND_MAX_TOTAL_MINUTES = 120
+}
+EOF
+printf 'package android.content\nclass Context { fun getString(id: Int): String = id.toString() }\n' > "$BUILD/Context.kt"
+  # Shell continuation starts at the compiler invocation below.
+"$KOTLINC" -jvm-target 17 -Xplugin="$KOTLIN_HOME/lib/kotlinx-serialization-compiler-plugin.jar" -classpath "$CP" -d "$BUILD/test.jar" \
+  "$BUILD/Context.kt" scripts/test-stubs/RStub.kt "$P/tools/SubagentNameKey.kt" \
+  "$BUILD/OAuth.kt" "$BUILD/Subagent.kt" "$P/backup/BackupFormat.kt" "$P/data/model/SubAgentDefinition.kt" \
+  "$BUILD/Compose.kt" scripts/test-stubs/AppLoggerStub.kt "$P/agent/ToolLoopDetector.kt" "$P/tools/SubagentOrchestrationTools.kt" \
+  "$P/data/model/AgentToolDefinition.kt" "$P/data/model/LLMUsage.kt" "$P/data/model/LLMModel.kt" "$P/data/model/ThinkingLevel.kt" \
+  "$P/data/model/ModelContextWindowHeuristic.kt" "$P/data/model/ProviderCredentialMeta.kt" "$P/data/model/ProviderConfig.kt" "$P/provider/workbuddy/WorkBuddyConstants.kt" \
+  "$BUILD/Room.kt" "$P/data/db/MessageEntity.kt" "$P/data/db/ChatSessionEntity.kt" \
+  "$P/data/model/ContentPart.kt" "$P/data/model/AgentContentPart.kt" "$P/data/model/LLMMessage.kt" \
+  "$P/data/SessionTitleSanitizer.kt" "$P/tools/SubagentModelResolver.kt" \
+  "$P/ui/chat/ChatViewModelUtils.kt" "$P/ui/chat/ChatMessageJson.kt" "$P/ui/chat/ChatViewModelMessageParser.kt" \
+  "$P/conversation/TurnIntent.kt" "$P/conversation/TaskFocus.kt" "$P/ui/chat/ProjectPromptCache.kt" \
+  "$P/conversation/ProjectReplies.kt" "$P/conversation/ProjectActions.kt" \
+  "$P/data/db/ProjectDao.kt" "$P/data/db/ProjectEntity.kt" "$P/conversation/ProjectResume.kt" \
+  "$T/conversation/ProjectResumeTest.kt" "$T/conversation/ProjectResumeSqlTest.kt" \
+  "$P/conversation/PendingTurnQueue.kt" "$P/ui/chat/SanitizeAgentHistory.kt" \
+  "$P/agent/SystemPromptAssembler.kt" "$P/agent/PlanModeGate.kt" \
+  "$T/ProductionSources.kt" "$T/conversation/TurnIntentTest.kt" "$T/ui/chat/ProjectPromptCacheTest.kt" \
+  "$T/conversation/ProjectRepliesTest.kt" "$T/conversation/ProjectActionsTest.kt" \
+  "$T/conversation/TaskFocusTest.kt" "$T/conversation/PendingTurnQueueTest.kt" \
+  "$T/ui/chat/ChatMessageJsonTest.kt" "$T/ui/chat/ChatViewModelMessageParserTest.kt" \
+  "$T/agent/SystemPromptAssemblerTest.kt" "$T/agent/SystemPromptAssemblerWiringTest.kt" \
+  "$T/agent/PlanModeGateTest.kt" "$T/agent/PlanModeWiringTest.kt" "$T/project/ProjectStoreTest.kt"
+java -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.runner.JUnitCore \
+  com.openminis.app.conversation.TurnIntentTest \
+  com.openminis.app.conversation.ProjectResumeTest com.openminis.app.conversation.ProjectResumeSqlTest \
+  com.openminis.app.conversation.ProjectRepliesTest com.openminis.app.conversation.ProjectActionsTest \
+  com.openminis.app.conversation.TaskFocusTest \
+  com.openminis.app.conversation.PendingTurnQueueTest \
+  com.openminis.app.ui.chat.ProjectPromptCacheTest \
+  com.openminis.app.ui.chat.ChatMessageJsonTest \
+  com.openminis.app.ui.chat.ChatViewModelMessageParserTest \
+  com.openminis.app.agent.SystemPromptAssemblerTest \
+  com.openminis.app.agent.SystemPromptAssemblerWiringTest \
+  com.openminis.app.agent.PlanModeGateTest \
+  com.openminis.app.agent.PlanModeWiringTest \
+  com.openminis.app.project.ProjectStoreTest

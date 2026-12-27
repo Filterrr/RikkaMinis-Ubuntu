@@ -1510,8 +1510,8 @@
     <string name="mount_path_unavailable">Ruta no disponible</string>
     <string name="mount_add_failed">No se pudo añadir el montaje. El nombre puede estar en uso o no ser válido.</string>
     <string name="slash_compact_subtitle">Comprimir el historial de la conversación en un resumen</string>
-    <string name="slash_memory_writes_on">Escrituras activadas: toca para cambiar</string>
-    <string name="slash_memory_writes_off">Escrituras desactivadas: toca para cambiar</string>
+    <string name="slash_memory_writes_on">Memoria de sesión activada</string>
+    <string name="slash_memory_writes_off">Memoria de sesión desactivada</string>
     <string name="slash_thinking_subtitle">Razonamiento %1$s: toca para cambiar</string>
     <string name="slash_thinking_unsupported">No compatible con el modelo actual</string>
     <string name="slash_clear_subtitle">Borrar todos los mensajes de esta sesión</string>

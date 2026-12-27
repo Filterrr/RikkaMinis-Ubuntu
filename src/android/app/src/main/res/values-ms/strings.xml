@@ -1507,8 +1507,8 @@
     <string name="mount_path_unavailable">Laluan tidak tersedia</string>
     <string name="mount_add_failed">Lekapan tidak dapat ditambah. Nama mungkin sudah digunakan atau tidak sah.</string>
     <string name="slash_compact_subtitle">Padatkan sejarah perbualan menjadi ringkasan</string>
-    <string name="slash_memory_writes_on">Penulisan dihidupkan — ketik untuk menukar</string>
-    <string name="slash_memory_writes_off">Penulisan dimatikan — ketik untuk menukar</string>
+    <string name="slash_memory_writes_on">Memori sesi dihidupkan</string>
+    <string name="slash_memory_writes_off">Memori sesi dimatikan</string>
     <string name="slash_thinking_subtitle">Penaakulan %1$s — ketik untuk menukar</string>
     <string name="slash_thinking_unsupported">Tidak disokong oleh model semasa</string>
     <string name="slash_clear_subtitle">Kosongkan semua mesej dalam sesi ini</string>

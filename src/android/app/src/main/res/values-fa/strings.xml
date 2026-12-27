@@ -1626,8 +1626,8 @@
     <string name="mount_path_unavailable">مسیر در دسترس نیست</string>
     <string name="mount_add_failed">افزودن اتصال ممکن نشد. ممکن است نام تکراری یا نامعتبر باشد.</string>
     <string name="slash_compact_subtitle">فشرده‌سازی تاریخچهٔ گفتگو در قالب خلاصه</string>
-    <string name="slash_memory_writes_on">نوشتن روشن — برای تغییر ضربه بزنید</string>
-    <string name="slash_memory_writes_off">نوشتن خاموش — برای تغییر ضربه بزنید</string>
+    <string name="slash_memory_writes_on">حافظهٔ جلسه روشن است</string>
+    <string name="slash_memory_writes_off">حافظهٔ جلسه خاموش است</string>
     <string name="slash_thinking_subtitle">تفکر %1$s — برای تغییر ضربه بزنید</string>
     <string name="slash_thinking_unsupported">مدل فعلی پشتیبانی نمی‌کند</string>
     <string name="slash_clear_subtitle">پاک کردن همهٔ پیام‌های این گفتگو</string>

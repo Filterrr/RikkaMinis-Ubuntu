@@ -5780,7 +5780,7 @@ private fun ChatInputArea(
     val swipeHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
 
 
-    val performSendOrEnqueue: (String) -> Unit = handler@{ rawText ->
+    val sendNow: (String) -> Unit = handler@{ rawText ->
         if (viewModel.tryExecuteInputAsSlashCommand(rawText)) {
             viewModel.setInputText("")
             keyboardController?.hide()
@@ -5824,6 +5824,10 @@ private fun ChatInputArea(
     // the drag-stop handler + explicit intents below (FollowController in
     // Commit D turns these into a single request protocol).
 
+    val submit = androidx.compose.runtime.key(viewModel) {
+        rememberProjectSubmit(viewModel, sendNow, onMoveToSession)
+    }
+    val performSendOrEnqueue: (String) -> Unit = { text -> submit(text, false) }
         // ─── Input area (iOS-style: rounded box with text + buttons below) ───
         Column(
             modifier = Modifier
@@ -5964,7 +5968,13 @@ private fun ChatInputArea(
                                                 // [T-android-slash-menu-clears-input] Pass the
                                                 // LIVE input so an action command keeps the
                                                 // user's body text instead of wiping it.
-                                                viewModel.setInputText(viewModel.executeSlashCommand(cmd, inputText))
+                                                if (cmd.id == "prefs") {
+                                                    val restored = viewModel.dismissSlashMenu(inputText)
+                                                    viewModel.setInputText(restored)
+                                                    submit(restored, true)
+                                                } else {
+                                                    viewModel.setInputText(viewModel.executeSlashCommand(cmd, inputText))
+                                                }
                                                 // For Skill rows, "/<name> "
                                                 // is a typing aid — the user
                                                 // still needs to type
@@ -6667,40 +6677,7 @@ private fun ChatInputArea(
                     // truth for what "press Enter to send" means.
                     val performEnterSend: () -> Boolean = handler@{
                         if (inputText.isBlank() && attachments.isEmpty()) return@handler false
-                        // Intercept slash commands so "/compact" et al.
-                        // run locally instead of being sent as a chat
-                        // turn. Mirrors iOS performSend().
-                        if (viewModel.tryExecuteInputAsSlashCommand(inputText)) {
-                            viewModel.setInputText("")
-                            keyboardController?.hide()
-                            focusManager.clearFocus()
-                            return@handler true
-                        }
-                        // T160: snapshot → clear state + IME →
-                        // sendMessage. Same ordering as the send-
-                        // button click; finishComposingText fires
-                        // when focus drops so any IME composing
-                        // buffer is committed/dropped before the
-                        // empty inputText becomes visible.
-                        val toSend = inputText
-                        lastSendTimeMs = SystemClock.elapsedRealtime()
-                        // [P2-scroll-user-send] snapshot BEFORE sendMessage
-                        // (insert pushes index 0 → 1; must not read after).
-                        val wasScrolledIntoHistory = !isNearBottom.value
-                        viewModel.setInputText("")
-                        keyboardController?.hide()
-                        focusManager.clearFocus()
-                        viewModel.sendMessage(toSend)
-                        noteSendForInputModePref()
-                        // [bottom-trigger] Re-engage follow only if the
-                        // reader was anchored at the bottom (P2: must not
-                        // turn a history reader into a follower).
-                        // [forward-stable] Exactly one pending request.
-                        if (!wasScrolledIntoHistory) {
-                            onFollowEvent(FollowEvent.Send)
-                        } else {
-                            AppLogger.debug("USER-SEND", "ime-action reader-in-history, skip yank")
-                        }
+                        performSendOrEnqueue(inputText)
                         true
                     }
                     BasicTextField(

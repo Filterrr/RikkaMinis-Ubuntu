@@ -43,6 +43,17 @@ import com.openminis.app.data.ContextOffload
 import com.openminis.app.data.ContextPolicy
 import com.openminis.app.conversation.ContextCompactor
 import com.openminis.app.conversation.WorkingMemory
+import com.openminis.app.conversation.CommittedTurn
+import com.openminis.app.conversation.ProjectActions
+import com.openminis.app.conversation.ProjectInput
+import com.openminis.app.conversation.ProjectReplies
+import com.openminis.app.conversation.ReplyProfile
+import com.openminis.app.conversation.PendingTurnQueue
+import com.openminis.app.conversation.TurnInput
+import com.openminis.app.conversation.TurnIntent
+import com.openminis.app.conversation.turnMemoryAllowed
+import com.openminis.app.conversation.TurnScope
+import com.openminis.app.conversation.TurnDispatchStamp
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.data.FileMentionIndex
 import com.openminis.app.data.db.CompactMarkerEntity
@@ -140,6 +151,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -949,6 +962,95 @@ class ChatViewModel(
      */
     @Volatile
     private var pendingProjectId: String? = null
+    private var projectBindingRevision = 0L // guarded by projectRefreshLock
+    private val userQueueRevision = java.util.concurrent.atomic.AtomicLong()
+    private val MEMORY_TOOLS = setOf("memory_get", "memory_write", "memory_rollup")
+    private val MEMORY_DISABLED = "Memory is disabled for this session or project."
+
+    private fun turnScope(): TurnScope = synchronized(projectRefreshLock) {
+        TurnScope(activeSessionId, pendingProjectId, projectBindingRevision)
+    }
+
+    // A conversation restriction travels with the conversation when rebound.
+    // Keep it independently of the model-facing history/compaction window.
+    @Volatile
+    private var committedTurn: CommittedTurn? = null
+
+    private data class SavedUserTurn(val row: MessageEntity, val turn: CommittedTurn?)
+
+    private suspend fun appendUserTurn(
+        sid: String, text: String, prepared: PreparedAttachments, inputs: List<TurnInput>,
+    ): SavedUserTurn {
+        val scope = turnScope()
+        check(scope.sessionId == sid) { "Session changed while saving user turn" }
+        val intent = TurnIntent.advance(committedTurn?.forScope(scope), inputs, scope.projectId)
+        val partsJson = buildUserPartsJson(
+            text, prepared.mediaRefPartsJson, prepared.attachedFilesXml, intent,
+            maxLength = ChatRepository.MAX_MESSAGE_PARTS_JSON_LENGTH,
+        )
+        val saved = chatRepository.appendMessage(sid, "user", partsJson)
+        return SavedUserTurn(saved, intent?.let { CommittedTurn(saved.id, it, scope) })
+    }
+
+    private suspend fun memoryAllowed(scope: TurnScope): Boolean {
+        if (!_memoryEnabled.value || scope != turnScope()) return false
+        val projectEnabled = scope.projectId?.let { resolveProjectRow(it)?.memoryOn }
+        return scope == turnScope() && turnMemoryAllowed(_memoryEnabled.value, scope.projectId, projectEnabled)
+    }
+
+    internal fun projectInput() = ProjectInput(
+        scope = turnScope(), revision = composerRevision, text = inputText.value,
+        hasAttachments = attachments.value.isNotEmpty(), memoryOn = memoryEnabled.value,
+        empty = messages.value.isEmpty() && promptQueue.value.isEmpty() && !hasActiveWriters(),
+        draft = realSessionId.isEmpty(),
+    )
+
+    internal fun newProjectActions() = ProjectActions(
+        root = { context.noBackupFilesDir }, current = ::projectInput,
+        activeProject = { input -> activeReplyProject(input.scope, input.draft) },
+        lookup = lookup@{ input, order ->
+            val scope = input.scope
+            val id = scope.projectId ?: return@lookup null
+            val rows = chatRepository.projectDao?.resumeRows(id, scope.sessionId, input.draft) ?: return@lookup null
+            com.openminis.app.conversation.ProjectResume.select(
+                scope, order, rows,
+                busy = { sid ->
+                    sid in SessionActivityTracker.activeSessions.value || ChatViewModelStore.hasActiveWorkProvider(sid)
+                },
+                paused = { sid ->
+                    com.openminis.app.service.SessionBadgeStore.headFor(sid) ==
+                        com.openminis.app.service.SessionBadgeStore.SessionBadgeState.PAUSED
+                },
+            )
+        },
+    )
+
+    // Draft IDs have no row until first send. Never treat a missing real row as a draft.
+    private suspend fun activeReplyProject(scope: TurnScope, draft: Boolean): String? {
+        val id = scope.projectId ?: return null
+        if (scope != turnScope() || !memoryEnabled.value || draft != realSessionId.isEmpty()) return null
+        if (!draft) {
+            val row = chatRepository.getSession(scope.sessionId) ?: return null
+            if (row.projectId != id || row.memoryEnabled == 0 || row.isChild) return null
+        }
+        val project = chatRepository.projectDao?.get(id) ?: return null
+        return project.name.takeIf { !project.isArchived && project.memoryOn && memoryEnabled.value && scope == turnScope() }
+    }
+
+    // Re-read at each request, including retries. A broken local setting must not break chat.
+    private suspend fun projectDefaults(scope: TurnScope): ReplyProfile? {
+        val id = scope.projectId ?: return null
+        return try {
+            if (activeReplyProject(scope, draft = false) == null) return null
+            val result = withContext(Dispatchers.IO) { ProjectReplies.read(context.noBackupFilesDir, id) }
+            result.takeIf { scope == turnScope() && memoryEnabled.value }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Log.w(TAG, "Project reply settings unavailable")
+            null
+        }
+    }
 
     // Main-thread draft state. Reuse the same policy on project and config changes.
     private var pendingProjectModelBinding: String? = null
@@ -2144,8 +2246,8 @@ class ChatViewModel(
     val activeEntryId: StateFlow<String?> = _activeEntryId.asStateFlow()
 
     /** Prompts enqueued while the agent loop is running. Drained after the loop finishes. */
-    private val _promptQueue = MutableStateFlow<List<QueuedPrompt>>(emptyList())
-    val promptQueue: StateFlow<List<QueuedPrompt>> = _promptQueue.asStateFlow()
+    private val turnQueue = PendingTurnQueue<QueuedPrompt> { it.id }
+    val promptQueue: StateFlow<List<QueuedPrompt>> = turnQueue.pending
 
     /**
      * Input-token count reported by the most recent API call, used by
@@ -2204,8 +2306,11 @@ class ChatViewModel(
      * fixed list of definition objects, no I/O.
      */
     private val agentTools: List<AgentToolDefinition>
-        get() = AgentTools.makeAgentTools(
-            memoryEnabled = _memoryEnabled.value,
+        get() = buildAgentTools(_memoryEnabled.value, _planMode.value)
+
+    private fun buildAgentTools(memoryOn: Boolean, planMode: Boolean): List<AgentToolDefinition> =
+        AgentTools.makeAgentTools(
+            memoryEnabled = memoryOn,
             // [T-subagent-model-routing] Embed the CURRENT model list so the
             // parent can name a cheaper model for a spawn instead of guessing
             // one. Same source as Deps.modelCatalog() — the schema and the
@@ -2266,7 +2371,7 @@ class ChatViewModel(
             // mode on/off must change the very next request's schema, exactly
             // like the memory toggle above. Only then does the directive's
             // "the runtime refuses them" stay true.
-            planMode = _planMode.value,
+            planMode = planMode,
             imageModelHint = ImageGenerateTool.modelHint(imageGenerationCandidates()).takeIf { it.isNotBlank() },
         )
 
@@ -3189,6 +3294,12 @@ class ChatViewModel(
             subtitle = "",
         ),
         SlashCommand(
+            id = "prefs",
+            icon = Icons.Default.Psychology,
+            title = "Prefs",
+            subtitle = context.getString(R.string.reply_prefs_menu),
+        ),
+        SlashCommand(
             id = "memory",
             icon = Icons.Default.Psychology,
             title = "Memory",
@@ -3307,7 +3418,7 @@ class ChatViewModel(
         return ""
     }
 
-    /** Toggle memory writes on/off, persist to DB, and append a system-info message. */
+    /** Toggle automatic memory and its tools, persist to DB, and append a system-info message. */
     private fun toggleMemoryEnabled() {
         val newValue = !_memoryEnabled.value
         _memoryEnabled.value = newValue
@@ -3852,8 +3963,8 @@ class ChatViewModel(
             // and drains through the normal stream-slot machinery — no new
             // reentrancy path. Runs after `finally` so isCompacting is already
             // false. Mirrors the iOS fix for the same report.
-            if (compactSucceeded && _promptQueue.value.isNotEmpty()) {
-                AppLogger.info(TAG, "[Compact] success with ${_promptQueue.value.size} queued prompt(s) — kicking drain")
+            if (compactSucceeded && promptQueue.value.isNotEmpty()) {
+                AppLogger.info(TAG, "[Compact] success with ${promptQueue.value.size} queued prompt(s) — kicking drain")
                 resumeQueueAfterCancel()
             }
         }
@@ -3961,6 +4072,7 @@ class ChatViewModel(
         val rows = loadContextHistory(sid)
         agentHistory.clear()
         for (entity in rows) agentHistory.add(entity.toLLMMessage())
+        committedTurn = CommittedTurn.latest(rows, turnScope())
     }
 
     /**
@@ -5315,6 +5427,7 @@ class ChatViewModel(
                 // A bind requested while Room was loading supersedes this
                 // initial snapshot, even if its fragment is not ready yet.
                 if (projectRefreshJob == null) {
+                    if (pendingProjectId != session.projectId) projectBindingRevision++
                     pendingProjectId = session.projectId
                     _projectFragment.value = loadedProjectFragment
                 }
@@ -5406,6 +5519,7 @@ class ChatViewModel(
                 val ordered: List<ChatMessage>,
                 val pagingResults: PagingToolResults<ToolResultData>,
                 val llmHistory: List<LLMMessage>,
+                val turn: CommittedTurn?,
                 val loadMs: Long,
                 val transformMs: Long,
             )
@@ -5459,6 +5573,7 @@ class ChatViewModel(
                     ordered = chatUi,
                     pagingResults = pagingResults,
                     llmHistory = llm,
+                    turn = CommittedTurn.latest(contextRows, turnScope()),
                     loadMs = tIoAfterLoad - tIoBeforeLoad,
                     transformMs = tIoAfterTransform - tIoAfterLoad,
                 )
@@ -5525,6 +5640,7 @@ class ChatViewModel(
             // Restore committed context without a silent row-count cut.
             agentHistory.clear()
             agentHistory.addAll(loaded.llmHistory)
+            committedTurn = loaded.turn
             // Restore durable tool results to context but never auto-run network work.
             val deliveries = withContext(Dispatchers.IO) { assistantQuestionRepository.deliver(activeSessionId) }
             for (delivery in deliveries) {
@@ -6193,7 +6309,7 @@ class ChatViewModel(
      * committed user message, then restarts the loop on the newly-selected
      * provider so the CURRENT user message is answered by the new model.
      *
-     * Note: enqueued prompts (_promptQueue) are intentionally left untouched —
+     * Note: enqueued prompts (promptQueue) are intentionally left untouched —
      * they stay as dashed bubbles the user can retry after the switch; the
      * restart answers the current turn only.
      */
@@ -6450,9 +6566,12 @@ class ChatViewModel(
         // so none re-adds an orphan side-channel entry after the wipe.
         clearAllStreamFlushStates()
         _streamingById.value = emptyMap()
-        // Memory state — match iOS clearChat() field list one-for-one.
+        // Invalidate the queue before clearing the in-memory state it publishes.
+        turnQueue.clear()
+        userQueueRevision.incrementAndGet()
         _messages.value = emptyList()
         agentHistory.clear()
+        committedTurn = null
         // [feat/main-agent-plan-mode] A cleared chat is a fresh start for the
         // user; leaving the read-only gate armed would make the next message
         // bounce off a denial they never asked for.
@@ -6462,7 +6581,6 @@ class ChatViewModel(
         toolLoopDetector.reset()
         _canResume.value = false
         _attachments.value = emptyList()
-        _promptQueue.value = emptyList()
         _hasInjectedShareContent.value = false
         // T261: tool-detail sheet is per-session UI state — clear it so a
         // newly cleared chat doesn't briefly flash a stale tool's sheet
@@ -6493,6 +6611,7 @@ class ChatViewModel(
         // Persist: drop messages + compact markers. Files (workspace,
         // attachments, offloads) intentionally retained.
         viewModelScope.launch {
+            turnQueue.awaitIdle()
             chatRepository.dao.deleteMessages(sid)
             chatRepository.dao.deleteCompactMarkers(sid)
             Log.i(TAG, "clearChat: session=$sid wiped (files preserved)")
@@ -6845,7 +6964,14 @@ class ChatViewModel(
         val message = messages[index]
         // [T-android-tool-autoscroll] Start-of-turn snap — see resume().
         _forceScrollToBottom.tryEmit(Unit)
-        if (message.role != "user" || message.content.isBlank()) return
+        if (message.role != "user") return
+        // A pending bubble has no DB row to roll back to. Route manual retry
+        // through the same single-consumer path, including attachment-only turns.
+        if (message.isQueued) {
+            resumeQueueAfterCancel()
+            return
+        }
+        if (message.content.isBlank() && message.attachmentNames.isEmpty() && message.imageUris.isEmpty()) return
 
         val initialProvider = currentProvider
         if (initialProvider == null) {
@@ -6861,19 +6987,7 @@ class ChatViewModel(
         val deletedMessages = messages.subList(index + 1, messages.size).toList()
 
         // Truncate UI messages: keep up to and including this user message.
-        // T189: if the retried bubble was still in the queued state (manual
-        // retry of a queued message before resumeQueueAfterCancel's grace
-        // window — or fallback when auto-resume is disabled), flip it out of
-        // queued visuals and drop its queue entry so the upcoming send
-        // doesn't double up against a later auto-drain.
-        val retainedHead = messages.subList(0, index + 1).map { m ->
-            if (m.id == messageId && m.isQueued) {
-                m.queuedPromptId?.let { pid ->
-                    _promptQueue.value = _promptQueue.value.filterNot { it.id == pid }
-                }
-                m.copy(isQueued = false, queuedPromptId = null)
-            } else m
-        }
+        val retainedHead = messages.take(index + 1) + deletedMessages.filter { it.isQueued }
         _messages.value = retainedHead
         // T-streaming-side-channel: scrub stream deltas pointing at
         // messages we just truncated so they can't resurface later.
@@ -7252,7 +7366,7 @@ class ChatViewModel(
             text = trimmed,
             attachments = pendingAttachments,
         )
-        _promptQueue.value = _promptQueue.value + prompt
+        userQueueRevision.incrementAndGet()
 
         val attachmentNames = pendingAttachments.map { it.fileName }
         val imageUris = pendingAttachments.filter { it.isImage }.map { it.uri }
@@ -7267,9 +7381,10 @@ class ChatViewModel(
             isQueued = true,
             queuedPromptId = prompt.id,
         )
-        _messages.value = _messages.value + chatMsg
+        _messages.update { it + chatMsg }
+        turnQueue.enqueue(prompt)
         clearAttachments()
-        Log.i(TAG, "Enqueued prompt (${trimmed.length}ch, ${pendingAttachments.size} attachments), queue=${_promptQueue.value.size}")
+        Log.i(TAG, "Enqueued prompt (${trimmed.length}ch, ${pendingAttachments.size} attachments), queue=${promptQueue.value.size}")
     }
 
     /**
@@ -7282,9 +7397,8 @@ class ChatViewModel(
      * neither — it must not swallow a draft the user is still composing, and
      * must not fire while the user's own queue is mid-drain.
      *
-     * Returns false when [text] is blank. The caller (SubagentRunner) invokes
-     * this on a VM-coroutine; both queue mutation sites are plain StateFlow
-     * assignments, consistent with the rest of the queue path.
+     * Returns false when [text] is blank. Publish the placeholder before the
+     * queue item so a fast consumer can always find the matching bubble.
      */
     fun enqueueSyntheticPrompt(text: String): Boolean {
         val trimmed = text.trim()
@@ -7293,23 +7407,25 @@ class ChatViewModel(
             id = "queued_synthetic_${System.currentTimeMillis()}_${(Math.random() * 1_000_000).toInt()}",
             text = trimmed,
             attachments = emptyList(),
+            isSynthetic = true,
         )
-        _promptQueue.value = _promptQueue.value + prompt
-        _messages.value = _messages.value + ChatMessage(
+        val bubble = ChatMessage(
             id = "queued_msg_${prompt.id}",
             role = "user",
             content = trimmed,
             isQueued = true,
             queuedPromptId = prompt.id,
         )
-        Log.i(TAG, "Enqueued synthetic prompt (${trimmed.length}ch), queue=${_promptQueue.value.size}")
+        _messages.update { it + bubble }
+        turnQueue.enqueue(prompt)
+        Log.i(TAG, "Enqueued synthetic prompt (${trimmed.length}ch), queue=${promptQueue.value.size}")
         return true
     }
 
     /** Remove a queued prompt and its chat message by prompt id. */
     fun removeQueuedPrompt(promptId: String) {
-        _promptQueue.value = _promptQueue.value.filterNot { it.id == promptId }
-        _messages.value = _messages.value.filterNot { it.queuedPromptId == promptId }
+        if (!turnQueue.withdraw(promptId)) return
+        _messages.update { messages -> messages.filterNot { it.queuedPromptId == promptId } }
     }
 
     /** Withdraw a queued message before it gets injected into the agent loop. */
@@ -7317,9 +7433,9 @@ class ChatViewModel(
         val msg = _messages.value.firstOrNull { it.id == messageId } ?: return
         if (!msg.isQueued) return
         val pid = msg.queuedPromptId ?: return
-        _promptQueue.value = _promptQueue.value.filterNot { it.id == pid }
-        _messages.value = _messages.value.filterNot { it.id == messageId }
-        Log.i(TAG, "Withdrew queued message, queue=${_promptQueue.value.size}")
+        if (!turnQueue.withdraw(pid)) return
+        _messages.update { messages -> messages.filterNot { it.id == messageId } }
+        Log.i(TAG, "Withdrew queued message, queue=${promptQueue.value.size}")
     }
 
     /**
@@ -7354,27 +7470,64 @@ class ChatViewModel(
         ensureRoleAlternationBeforeUserAppend(agentHistory)
     }
 
-    /**
-     * [T-android-queued-message-interrupt-on-toolclose] Mid-tool-loop
-     * interrupt: take everything in [_promptQueue] right now, finalize the
-     * just-finished assistant bubble in the UI, persist a fresh user
-     * message carrying the queued text + attachments, append an assistant
-     * "bridge" entry into [agentHistory] (so Anthropic's
-     * mergeConsecutiveSameRole doesn't fold the queued user msg into the
-     * preceding tool_result), and spawn a new assistant placeholder for
-     * the next iteration's response.
-     *
-     * Returns an [InjectedTurn] carrying the new assistantId (which the
-     * caller swaps into its loop-scope `assistantId` before `continue`-ing
-     * the agent loop), or `null` if every queued prompt was empty after
-     * attachment processing (caller falls through to a normal next-turn
-     * dispatch in that case).
-     *
-     * Mirrors iOS `injectQueuedPromptsAsNewTurn`
-     * (AIChatViewModel.swift:2794). Unlike iOS we don't persist the bridge
-     * entry — its sole purpose is to break up the consecutive-user run for
-     * the next API call; chat history reconstruction would just hide it.
-     */
+    private data class PreparedBatch(
+        val sid: String,
+        val ids: Set<String>,
+        val text: String,
+        val attachments: PreparedAttachments,
+        val parts: List<AgentContentPart>,
+        val inputs: List<TurnInput>,
+    )
+
+    // Mid-loop interruptions and end-of-loop drains must agree on what was saved.
+    // In particular, a failed attachment or write must not add a phantom bridge.
+    private suspend fun consumeQueuedTurn(): SavedUserTurn? = turnQueue.consume(
+        prepare = { queued ->
+            val sid = ensureSession()
+            val attachments = queued.flatMap { it.attachments }
+            val prepared = prepareUserAttachments(attachments, sid)
+            val captions = queued.map { it.text }.filter { it.isNotEmpty() }
+            val parts = mutableListOf<AgentContentPart>()
+            captions.forEach { parts.add(AgentContentPart.Text(it)) }
+            prepared.imageParts.forEachIndexed { index, image ->
+                val path = prepared.imageUploadPaths.getOrNull(index)
+                if (path != null) parts.add(AgentContentPart.Text("[attached image: $path]"))
+                parts.add(AgentContentPart.ImageData(image.data, image.mimeType, linuxPath = path))
+            }
+            prepared.attachedFilesXml?.let { parts.add(AgentContentPart.Text(it)) }
+            // Missing files are not a successful text-only send. Keep the batch
+            // available for explicit retry or withdrawal instead of looping on it.
+            check(parts.isNotEmpty() && prepared.uploadCount == attachments.size) {
+                context.getString(R.string.filepreview_file_read_error)
+            }
+            PreparedBatch(
+                sid, queued.map { it.id }.toSet(), captions.joinToString("\n\n"), prepared, parts,
+                queued.filterNot { it.isSynthetic }.map { TurnInput(it.text, it.attachments.isNotEmpty()) },
+            )
+        },
+        persist = { batch -> appendUserTurn(batch.sid, batch.text, batch.attachments, batch.inputs) },
+        publish = { batch, saved ->
+            saved.turn?.let { committedTurn = it }
+            ensureTrailingRoleAlternativeBeforeUserAppend()
+            agentHistory.add(LLMMessage(
+                role = LLMMessage.Role.USER,
+                content = batch.text,
+                imageParts = batch.attachments.imageParts,
+                contentParts = batch.parts,
+                dbMessageId = saved.row.id,
+            ))
+            // Preserve UI keys. Retry/edit must target the committed row, not a
+            // queued_msg_… placeholder, and newer bubbles must survive this update.
+            _messages.update { messages ->
+                messages.map { m ->
+                    if (m.queuedPromptId != null && m.queuedPromptId in batch.ids) {
+                        m.copy(isQueued = false, queuedPromptId = null, sourceDbIds = listOf(saved.row.id))
+                    } else m
+                }
+            }
+        },
+    )
+
     private data class InjectedTurn(val newAssistantId: String)
 
     private suspend fun injectQueuedPromptsAsNewTurn(
@@ -7382,98 +7535,10 @@ class ChatViewModel(
         finishedAccumulatedText: String,
         finishedAllToolBlocks: List<AssistantBlock>,
     ): InjectedTurn? {
-        if (_promptQueue.value.isEmpty()) return null
-        val queued = _promptQueue.value
-        _promptQueue.value = emptyList()
-
-        // [T-android-queued-message-duplicated-on-inject] REMOVE the queued
-        // placeholder bubbles (the ones enqueuePrompt added with
-        // id="queued_msg_…") for the prompts we're injecting. Step (c) below
-        // appends a single combined user bubble (id=userEntity.id) for the same
-        // text — so flipping isQueued=false and KEEPING the placeholders (the
-        // old behaviour) rendered the message TWICE: once as the un-queued
-        // placeholder, once as the injected bubble. drainQueuedPrompts reuses
-        // its placeholders and never re-appends, so it didn't dupe; this mid-
-        // loop inject path appends a fresh bubble, so the placeholders must go.
-        val queuedIds = queued.map { it.id }.toSet()
-        val msgsAfterUnqueue = _messages.value.filterNot { m ->
-            m.queuedPromptId != null && queuedIds.contains(m.queuedPromptId)
-        }
-
-        // Build the combined user message from all queued prompts.
-        val sid = ensureSession()
-        val combinedAttachments = queued.flatMap { it.attachments }
-        val prepared = prepareUserAttachments(combinedAttachments, sid)
-
-        val combinedParts = mutableListOf<AgentContentPart>()
-        val combinedText = StringBuilder()
-        for (prompt in queued) {
-            if (prompt.text.isNotEmpty()) {
-                if (combinedText.isNotEmpty()) combinedText.append("\n\n")
-                combinedText.append(prompt.text)
-                combinedParts.add(AgentContentPart.Text(prompt.text))
-            }
-        }
-        prepared.imageParts.forEachIndexed { idx, part ->
-            val path = prepared.imageUploadPaths.getOrNull(idx)
-            if (path != null) combinedParts.add(AgentContentPart.Text("[attached image: $path]"))
-            combinedParts.add(AgentContentPart.ImageData(part.data, part.mimeType, linuxPath = path))
-        }
-        prepared.attachedFilesXml?.let { combinedParts.add(AgentContentPart.Text(it)) }
-
-        // Guard: every queued prompt produced no content (no text, no
-        // image). An empty user msg is a 400 from every provider. Skip —
-        // the caller falls through to a normal next-turn dispatch so the
-        // loop doesn't spin.
-        if (combinedParts.isEmpty()) {
-            AppLogger.warning(
-                TAG_STREAM,
-                "injectQueuedPromptsAsNewTurn: ${queued.size} queued prompt(s) produced no content, skipping",
-            )
-            return null
-        }
-
-        // Bridge entry into agentHistory ONLY (not persisted). The tail
-        // before this call is user(tool_result); without the bridge the
-        // queued user message becomes two consecutive user roles and the
-        // provider merges them — exactly the regression iOS hit at #579.
-        // Empty/whitespace-only bridge text would itself be merged out by
-        // some sanitizers; keep a small visible string for parity with iOS.
-        agentHistory.add(
-            LLMMessage(
-                role = LLMMessage.Role.ASSISTANT,
-                content = "(Interrupted mid-task by a new user message. Decide based on the new message and overall context whether the prior task should continue — do not forget or abandon it unless the user explicitly says to stop, or the new message makes clear it is no longer needed.)",
-                contentParts = listOf(
-                    AgentContentPart.Text("(Interrupted mid-task by a new user message. Decide based on the new message and overall context whether the prior task should continue — do not forget or abandon it unless the user explicitly says to stop, or the new message makes clear it is no longer needed.)"),
-                ),
-            ),
-        )
-
-        // Persist the queued user message as its own DB row + append to
-        // agentHistory so the next API call carries it.
-        val userText = combinedText.toString()
-        val userPartsJson = buildUserPartsJson(userText, prepared.mediaRefPartsJson, prepared.attachedFilesXml)
-        val userEntity = chatRepository.appendMessage(sid, "user", userPartsJson)
-        agentHistory.add(
-            LLMMessage(
-                role = LLMMessage.Role.USER,
-                content = userText,
-                imageParts = prepared.imageParts,
-                contentParts = combinedParts,
-                dbMessageId = userEntity.id,
-            ),
-        )
-
-        // Finalize the just-finished assistant bubble in the UI on Main:
-        // (a) un-queue the queued chat bubbles, (b) flush the side-channel
-        // delta into the canonical row and clear isStreaming /
-        // isAwaitingModelResponse, then (c) append the freshly-created
-        // queued user ChatMessage + a NEW empty assistant placeholder so
-        // the next iteration's streaming writes target the new bubble.
+        consumeQueuedTurn() ?: return null
+        currentCoroutineContext().ensureActive()
         val newAssistantId = "assistant_${System.currentTimeMillis()}"
         withContext(Dispatchers.Main) {
-            // (a) + (b) one emit: build the post-finalize list.
-            _messages.value = msgsAfterUnqueue
             updateAssistantMessage(
                 finishedAssistantId,
                 finishedAccumulatedText,
@@ -7494,17 +7559,7 @@ class ChatViewModel(
             // updateAssistantMessage call, so we only drop the stale overlay
             // without touching the just-written content.
             _streamingById.value = _streamingById.value - finishedAssistantId
-            // (c) — append the queued user bubble + the new assistant
-            // placeholder. Mirrors sendMessage's user-bubble append shape so
-            // attachments / images / file chips render the same.
-            val queuedUserMsg = ChatMessage(
-                id = userEntity.id,
-                role = "user",
-                content = userText,
-                imageUris = prepared.imageUris,
-                attachmentNames = prepared.attachmentNames,
-                attachmentUris = prepared.nonImageUris,
-            )
+            // consumeQueuedTurn has already promoted the user's bubbles in place.
             val nextAssistantMsg = ChatMessage(
                 id = newAssistantId,
                 role = "assistant",
@@ -7513,21 +7568,8 @@ class ChatViewModel(
                 isAwaitingModelResponse = true,
                 thinkingLevel = _thinkingLevel.value,
             )
-            _messages.value = _messages.value + queuedUserMsg + nextAssistantMsg
-            // Note: ChatScreen's `lastUserAppendMs` (the trailing-row
-            // ScrollPin send-grace window) is updated reactively by
-            // ChatScreen's `LaunchedEffect(messages.size)` user-send hook
-            // when messages.size grows — appending the queuedUserMsg above
-            // bumps the size, so the pin window opens just like a normal
-            // send. No direct write needed from here (and we couldn't —
-            // `lastUserAppendMs` lives in ChatScreen's composition scope).
+            _messages.update { it + nextAssistantMsg }
         }
-
-        AppLogger.info(
-            TAG_STREAM,
-            "injectQueuedPromptsAsNewTurn: injected ${queued.size} queued prompt(s) as new turn, " +
-                "finishedId=$finishedAssistantId newId=$newAssistantId",
-        )
         return InjectedTurn(newAssistantId)
     }
 
@@ -7546,70 +7588,9 @@ class ChatViewModel(
         provider: LLMProvider,
         fallbackStrategy: com.openminis.app.data.model.FallbackStrategy,
     ) {
-        while (_promptQueue.value.isNotEmpty()) {
-            val queued = _promptQueue.value
-            _promptQueue.value = emptyList()
-            Log.i(TAG, "📨[DRAIN] Draining ${queued.size} queued prompt(s): " +
-                queued.joinToString(", ") { "${it.id}=\"${it.text.take(20)}...\"" })
-
-            // Flip isQueued=false on corresponding chat messages so they render as sent.
-            // T189: also clear queuedPromptId so a later retry of this bubble
-            // doesn't try to drop a phantom queue entry (and so the field state
-            // matches what retryFromMessage's truncate path now produces).
-            val queuedIds = queued.map { it.id }.toSet()
-            _messages.value = _messages.value.map { m ->
-                if (m.queuedPromptId != null && queuedIds.contains(m.queuedPromptId)) {
-                    m.copy(isQueued = false, queuedPromptId = null)
-                } else m
-            }
-
-            // Build a combined user message (text + images from all queued prompts).
-            // Persist as a single row.
-            val sid = ensureSession()
-            val combinedAttachments = queued.flatMap { it.attachments }
-            val prepared = prepareUserAttachments(combinedAttachments, sid)
-
-            // T132: same shape as sendMessage — caption(s) first, then for each
-            // image emit "[attached image: <path>]" + ImageData, finally the
-            // <user-attached-files> XML. Keeps caption adjacent to image and
-            // lets the agent re-read the file via read_image.
-            val combinedParts = mutableListOf<AgentContentPart>()
-            val combinedText = StringBuilder()
-            for (prompt in queued) {
-                if (prompt.text.isNotEmpty()) {
-                    if (combinedText.isNotEmpty()) combinedText.append("\n\n")
-                    combinedText.append(prompt.text)
-                    combinedParts.add(AgentContentPart.Text(prompt.text))
-                }
-            }
-            prepared.imageParts.forEachIndexed { idx, part ->
-                val path = prepared.imageUploadPaths.getOrNull(idx)
-                if (path != null) combinedParts.add(AgentContentPart.Text("[attached image: $path]"))
-                combinedParts.add(AgentContentPart.ImageData(part.data, part.mimeType, linuxPath = path))
-            }
-            prepared.attachedFilesXml?.let { combinedParts.add(AgentContentPart.Text(it)) }
-
-            val userText = combinedText.toString()
-            val userPartsJson = buildUserPartsJson(userText, prepared.mediaRefPartsJson, prepared.attachedFilesXml)
-            chatRepository.appendMessage(sid, "user", userPartsJson)
-
-            // [T-consecutive-user-bridge] The prior runAgentLoop may have
-            // exited with agentHistory ending on user(tool_result) — e.g. the
-            // MAX_AGENT_TURNS ceiling was hit between a tool result landing
-            // and the next assistant turn. Appending another user would make
-            // two consecutive user roles → deterministic 400 (Anthropic must
-            // alternate) / merged-away (OpenAI). Inject an assistant bridge
-            // (agentHistory-only, never persisted) exactly like
-            // injectQueuedPromptsAsNewTurn does for the mid-loop interrupt.
-            ensureTrailingRoleAlternativeBeforeUserAppend()
-
-            agentHistory.add(LLMMessage(
-                role = LLMMessage.Role.USER,
-                content = userText,
-                imageParts = prepared.imageParts,
-                contentParts = combinedParts,
-            ))
-
+        while (promptQueue.value.isNotEmpty()) {
+            consumeQueuedTurn() ?: break
+            currentCoroutineContext().ensureActive()
             try {
                 // [P0-fallback-reentry] Re-anchor to the class-level
                 // `currentProvider` before the queued prompt re-enters the
@@ -7644,7 +7625,7 @@ class ChatViewModel(
                 )
             } catch (e: CancellationException) {
                 Log.d(TAG, "Agent loop (queued-drain) cancelled")
-                // Cancel mid-drain: cancelStream() will check _promptQueue
+                // Cancel mid-drain: cancelStream() will check promptQueue
                 // and call resumeQueueAfterCancel() if anything's still pending,
                 // so just propagate.
                 throw e
@@ -7781,6 +7762,8 @@ class ChatViewModel(
             // Finish that promoted-draft write before committing the user turn,
             // so a process restart after send cannot resurrect the old draft.
             composerWriteJob?.await()
+            // Do not overwrite a restored restriction with a cold-start send.
+            _sessionLoaded.first { it }
             val route = sessionRoute()
             val provider = route.provider
             if (provider == null) {
@@ -7803,8 +7786,11 @@ class ChatViewModel(
             // Save user message — text + persisted mediaRef parts so images survive
             // a session reload (T128). Non-image attachments still only contribute
             // their name (rendered as a file tile) and are not persisted.
-            val userPartsJson = buildUserPartsJson(trimmed, prepared.mediaRefPartsJson, prepared.attachedFilesXml)
-            val persistedUser = chatRepository.appendMessage(activeSessionId, "user", userPartsJson)
+            val saved = appendUserTurn(
+                activeSessionId, trimmed, prepared, listOf(TurnInput(trimmed, currentAttachments.isNotEmpty())),
+            )
+            saved.turn?.let { committedTurn = it }
+            val persistedUser = saved.row
 
             val userMsg = ChatMessage(
                 id = persistedUser.id,
@@ -7814,7 +7800,7 @@ class ChatViewModel(
                 attachmentNames = prepared.attachmentNames,
                 attachmentUris = prepared.nonImageUris,
             )
-            _messages.value = _messages.value + userMsg
+            _messages.update { it + userMsg }
             val imageParts = prepared.imageParts
 
             // T132: build the user contentParts in iOS order — caption first
@@ -9371,6 +9357,8 @@ class ChatViewModel(
             // callbackFlow wraps throws into CancellationException(cause=LLMError),
             // so we catch at collect level and unwrap.
             var collectDone = false
+            var sentStamp: TurnDispatchStamp? = null
+            var sentTools: List<AgentToolDefinition> = emptyList()
             var retryAttempt = 0  // per-turn auto-retry counter (resets on each new turn)
             while (!collectDone) {
                 // T7-C: deadline 到达后不发新 provider 请求
@@ -9416,19 +9404,36 @@ class ChatViewModel(
                     // project_bind is a serial tool barrier. Wait for its new
                     // project context before the next request, including retries,
                     // then rebuild only when that exact fragment changes.
+                    // Capture policy with the request that produced its tool calls, not the
+                    // current schema at dispatch. Recheck scope after the suspend DB lookup.
+                    val requestScope = turnScope()
                     awaitProjectContext()
+                    val defaults = projectDefaults(requestScope)
+                    val memoryOn = memoryAllowed(requestScope)
                     val projectFragment = _projectFragment.value
-                    val requestSystemPrompt = projectPromptCache.current(projectFragment) {
-                        buildSystemPrompt(projectFragment)
+                    currentCoroutineContext().ensureActive()
+                    if (requestScope != turnScope()) continue
+                    val planMode = _planMode.value
+                    val committed = committedTurn
+                    val readOnly = committed?.forScope(requestScope)?.readOnly == true
+                    val stamp = TurnDispatchStamp(requestScope, runId, readOnly, planMode, memoryOn, userQueueRevision.get())
+                    val tools = buildAgentTools(memoryOn, planMode).filter { TurnIntent.allows(readOnly, it.name) }
+                    val stablePrompt = projectPromptCache.current(projectFragment, memoryOn, planMode) {
+                        buildSystemPrompt(projectFragment, memoryOn, planMode)
                     }
+                    val requestSystemPrompt = listOfNotNull(stablePrompt, TurnIntent.HINT.takeIf { readOnly }).joinToString("\n\n")
+                        .takeIf { it.isNotEmpty() }
+                    sentStamp = stamp
+                    sentTools = tools
+                    val history = applyRequestImageBudget(effectiveAgentHistory())
                     streamChatTurnOffloaded(
                         provider = currentProvider,
-                        messages = applyRequestImageBudget(effectiveAgentHistory()),
+                        messages = committed?.forRequest(history, requestScope, defaults.takeIf { memoryOn }) ?: history,
                         systemPrompt = requestSystemPrompt,
                         maxTokens = dynamicMaxTokens(currentProvider, lastContextTokens),
                         temperature = null,
                         imageParts = emptyList(),
-                        tools = agentTools,
+                        tools = tools,
                         thinkingLevel = if (currentModelSupportsReasoning) _thinkingLevel.value else ThinkingLevel.OFF,
                         credentialIndex = credentialIndex,
                     ).collect { chunk ->
@@ -10996,7 +11001,7 @@ class ChatViewModel(
                 // the repaired payload. Mirrors iOS repairToolArgs in
                 // AIChatViewModel.swift.
                 val repairs = com.openminis.app.provider.ToolJsonRepair.repair(
-                    name, args, toolInputChunkRings[id]?.lastOrNull(), agentTools,
+                    name, args, toolInputChunkRings[id]?.lastOrNull(), sentTools,
                 )
                 if (repairs.isNotEmpty()) {
                     AppLogger.warning(
@@ -11055,7 +11060,7 @@ class ChatViewModel(
                 // AIChatViewModel.swift. Synthesizes a tool_result error so the
                 // model can self-correct on the next turn without us spawning
                 // shells or touching the filesystem on `{}` args.
-                val preflightError = preflightValidateToolCall(name, args, agentTools)
+                val preflightError = preflightValidateToolCall(name, args, sentTools)
                 if (preflightError != null) {
                     val chunkRing: List<String> = toolInputChunkRings.remove(id) ?: emptyList()
                     AppLogger.warning(
@@ -11164,7 +11169,8 @@ class ChatViewModel(
                 },
             ) { call ->
                 val p = pending.first { it.id == call.id }
-                executeTool(p.name, p.argsStr, p.id, allToolBlocks, assistantId, accumulatedText, spawnGroupIds[p.id] ?: "")
+                executeTool(p.name, p.argsStr, p.id, allToolBlocks, assistantId, accumulatedText,
+                    spawnGroupIds[p.id].orEmpty(), sentStamp)
             }
             for ((p, result) in pending.zip(batchResults)) {
                 resultsById[p.id] = result
@@ -11377,21 +11383,18 @@ class ChatViewModel(
             //   …assistant(responds-to-queued).
             // The bridge lives in agentHistory only (NOT persisted) —
             // it's purely a wire-format spacer for the API call.
-            if (_promptQueue.value.isNotEmpty()) {
+            if (promptQueue.value.isNotEmpty()) {
                 AppLogger.info(
                     TAG_STREAM,
-                    "📨[QueueInterrupt] turn=$turn ${_promptQueue.value.size} queued prompt(s) — interrupting after current tool call to start a standalone turn",
+                    "📨[QueueInterrupt] turn=$turn ${promptQueue.value.size} queued prompt(s) — interrupting after current tool call to start a standalone turn",
                 )
-                val handled = try {
-                    injectQueuedPromptsAsNewTurn(
-                        finishedAssistantId = assistantId,
-                        finishedAccumulatedText = accumulatedText,
-                        finishedAllToolBlocks = allToolBlocks,
-                    )
-                } catch (e: Exception) {
-                    Log.e(TAG, "injectQueuedPromptsAsNewTurn failed", e)
-                    null
-                }
+                // Propagate preparation/DB failures to the run's error handler.
+                // The uncommitted batch stays pending; never spin on stale context.
+                val handled = injectQueuedPromptsAsNewTurn(
+                    finishedAssistantId = assistantId,
+                    finishedAccumulatedText = accumulatedText,
+                    finishedAllToolBlocks = allToolBlocks,
+                )
                 if (handled != null) {
                     // Switch loop-scope state to the new bubble. Subsequent
                     // iterations populate `handled.newAssistantId` and slice
@@ -11408,9 +11411,7 @@ class ChatViewModel(
                     _canResume.value = false
                     continue
                 }
-                // null return = empty-after-build / drain rejected; fall
-                // through to normal next-turn dispatch so the queue doesn't
-                // pin the loop indefinitely.
+                // A concurrent withdrawal can leave the batch empty.
             }
         }
         // Two ways to leave the for-loop above:
@@ -11617,7 +11618,8 @@ class ChatViewModel(
         toolBlocks: MutableList<AssistantBlock>,
         assistantId: String,
         currentText: String,
-        spawnGroupId: String = "",
+        spawnGroupId: String,
+        sentStamp: TurnDispatchStamp?,
     ): ToolExecutionResult {
         // T330: tri-state permission gating moved into the offload IPC
         // handler (OffloadGate). The CLIs land there whether the LLM
@@ -11628,6 +11630,21 @@ class ChatViewModel(
         // — they always fall through to shell_execute or the offload
         // bridge, which is now where checkPermission runs.
         val toolTitle = try { JSONObject(argsJson).optString("tool_title", name) } catch (_: Exception) { name }
+
+        fun denied(reason: String) = ToolExecutionResult(reason, false, toolTitle = toolTitle)
+        fun dispatchDenial(): String? {
+            val scope = turnScope()
+            val stamp = sentStamp ?: return "Tool call has no active request policy."
+            return stamp.denial(scope, activeRunId, _planMode.value, name, userQueueRevision.get(),
+                promptQueue.value.any { !it.isSynthetic })
+        }
+        currentCoroutineContext().ensureActive()
+        dispatchDenial()?.let { return denied(it) }
+        if (name in MEMORY_TOOLS && (sentStamp?.memoryOn != true || !memoryAllowed(sentStamp.scope))) {
+            return denied(MEMORY_DISABLED)
+        }
+        currentCoroutineContext().ensureActive()
+        dispatchDenial()?.let { return denied(it) }
 
         // [FIX-261125-37] (iOS 6408bfb0d) Every tool, every top-level string
         // argument (file_edit `old_string` aside): a context-trim notice the
@@ -11662,6 +11679,13 @@ class ChatViewModel(
         // 无人值守时超时 = DENY，不是放行。
         val approvalDenied = gateDangerousToolCall(name, argsJson)
         if (approvalDenied != null) return approvalDenied
+        if (name in MEMORY_TOOLS && (sentStamp?.memoryOn != true || !memoryAllowed(sentStamp.scope))) {
+            return denied(MEMORY_DISABLED)
+        }
+        // Approval can suspend: abandon the old tool if a real user queued a correction,
+        // changed project/plan, or cancelled while the approval dialog was open.
+        currentCoroutineContext().ensureActive()
+        dispatchDenial()?.let { return denied(it) }
 
         // T9: record tool call event
         val etStartMs = System.currentTimeMillis()
@@ -11844,7 +11868,7 @@ class ChatViewModel(
         // appends a structured, deduplicated block to the session's
         // `.learnings/ERRORS.md` so later agent turns can learn from it
         // without relying on the agent remembering to check the skill.
-        if (!result.success) {
+        if (!result.success && sentStamp?.readOnly == false && sentStamp.memoryOn && memoryAllowed(sentStamp.scope)) {
             runCatching {
                 // [fix/tool-output-env-redaction] The learning hook writes to
                 // a durable, agent-readable file (`.learnings/ERRORS.md`).
@@ -12831,12 +12855,15 @@ class ChatViewModel(
     }
 
     private fun executeMemoryWriteTool(argsJson: String): ToolExecutionResult {
-        val repo = memoryRepository ?: return ToolExecutionResult("Error: Memory not available", false)
-        if (!_memoryEnabled.value) {
-            val msg = "Memory writes are disabled for this session (user toggled /memory off). Reads remain available."
-            return ToolExecutionResult(msg, false, toolTitle = "Memory (disabled)")
-        }
+        val result = applyMemoryWrite(argsJson)
+        return ToolExecutionResult(result.output, result.success, toolTitle = result.toolTitle)
+    }
+
+    private fun applyMemoryWrite(argsJson: String): MemoryTools.ToolResult {
+        if (!_memoryEnabled.value) return MemoryTools.ToolResult(MEMORY_DISABLED, false)
+        val repo = memoryRepository ?: return MemoryTools.ToolResult("Error: Memory not available", false)
         val result = MemoryTools.executeMemoryWrite(argsJson, repo)
+        if (!result.success) return result
         // Record for SessionMemorySheet
         val content = try {
             JSONObject(argsJson).optString("content", "")
@@ -12848,11 +12875,17 @@ class ChatViewModel(
             output = result.output,
             writtenContent = content,
         ) }
-        return ToolExecutionResult(result.output, result.success, toolTitle = result.toolTitle)
+        return result
     }
 
     private fun executeMemoryGetTool(argsJson: String): ToolExecutionResult {
-        val repo = memoryRepository ?: return ToolExecutionResult("Error: Memory not available", false)
+        val result = applyMemoryGet(argsJson)
+        return ToolExecutionResult(result.output, result.success, toolTitle = result.toolTitle)
+    }
+
+    private fun applyMemoryGet(argsJson: String): MemoryTools.ToolResult {
+        if (!_memoryEnabled.value) return MemoryTools.ToolResult(MEMORY_DISABLED, false)
+        val repo = memoryRepository ?: return MemoryTools.ToolResult("Error: Memory not available", false)
         val result = MemoryTools.executeMemoryGet(argsJson, repo)
         val keywords = try {
             JSONObject(argsJson).optString("keywords", "")
@@ -12864,12 +12897,13 @@ class ChatViewModel(
             output = result.output,
             keywords = keywords,
         ) }
-        return ToolExecutionResult(result.output, result.success, toolTitle = result.toolTitle)
+        return result
     }
 
     // [T6-rollup] On-demand memory rollup: distills the previous day's daily
     // log into MEMORY-ROLLUP.md. Uses the same memory dir as the repository.
     private fun executeMemoryRollupTool(): ToolExecutionResult {
+        if (!_memoryEnabled.value) return ToolExecutionResult(MEMORY_DISABLED, false)
         val repo = memoryRepository ?: return ToolExecutionResult("Error: Memory not available", false)
         val memoryDir = repo.memoryDirectory()
         val result = MemoryRollupTool.execute(memoryDir)
@@ -13363,6 +13397,7 @@ class ChatViewModel(
     /** Both the UI bridge and project_bind use the same ordered refresh. */
     private fun refreshProjectContext(projectId: String?): Deferred<Unit> = synchronized(projectRefreshLock) {
         // Remember draft ownership immediately, before ensureSession can run.
+        if (pendingProjectId != projectId) projectBindingRevision++
         pendingProjectId = projectId
         val previous = projectRefreshJob
         viewModelScope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
@@ -13448,8 +13483,11 @@ class ChatViewModel(
         if (projectId == null) return null
         return try {
             chatRepository.projectDao?.get(projectId)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "project defaults failed: ${e.message}")
+            null
             null
         }
     }
@@ -13517,11 +13555,10 @@ class ChatViewModel(
             emptyMap()
         }
 
-    private fun buildSystemPrompt(projectFragment: String? = _projectFragment.value): String? {
+    private fun buildSystemPrompt(projectFragment: String?, memoryOn: Boolean, planMode: Boolean): String? {
         // Keep repository reads and VM-owned runtime fragments here; the
         // stable prompt layout itself lives in SystemPromptBuilder.
         val modelUseCount = try { providerRepository.resolvedAgentLoopEntries().size } catch (_: Exception) { 0 }
-        val memoryOn = _memoryEnabled.value
         skillRepository?.reloadFromDisk()
         val skillFragment = skillRepository?.skillPromptFragment(activeSessionId)
         mcpRepository?.reloadFromDisk()
@@ -13544,7 +13581,7 @@ class ChatViewModel(
         val rollupSizeHint = if (memoryOn) memoryRepository?.dailyLogSizeSummary() else null
         val rollupBytes = if (memoryOn) memoryRepository?.largestDailyLogBytes() ?: 0L else 0L
         val rollupFragment = if (memoryOn) memoryRepository?.loadRollupFragment() else null
-        val recentErrorsFragment = loadRecentErrorsFragment()
+        val recentErrorsFragment = if (memoryOn) loadRecentErrorsFragment() else null
         // [P2-project-space] 项目上下文。**不挂在 memory 门下**：项目说明是
         // 会话配置，memory 关掉也得告诉模型这属于哪个项目。片段本身已由
         // ProjectPolicy 按 8KB 截断（超出会写明截了多少字节）。
@@ -13568,7 +13605,7 @@ class ChatViewModel(
             // [feat/main-agent-plan-mode] Read-only directive. Null when off,
             // so the prompt stays byte-identical for every normal session
             // and the stable prefix keeps its cache hit.
-            planModeFragment = if (_planMode.value) {
+            planModeFragment = if (planMode) {
                 com.openminis.app.agent.PlanModeGate.DIRECTIVE
             } else {
                 null
@@ -13579,43 +13616,11 @@ class ChatViewModel(
 
     // ─── Legacy tool execution methods (kept for compatibility) ───────────
 
-    fun executeMemoryWrite(argsJson: String): MemoryTools.ToolResult {
-        val repo = memoryRepository ?: return MemoryTools.ToolResult("Error: Memory not available", false)
-        if (!_memoryEnabled.value) {
-            return MemoryTools.ToolResult(
-                "Memory writes are disabled for this session. Reads are still available. The user can re-enable writes via the /memory slash command.",
-                false,
-            )
-        }
-        val result = MemoryTools.executeMemoryWrite(argsJson, repo)
-        val content = try {
-            JSONObject(argsJson).optString("content", "")
-        } catch (_: Exception) { "" }
-        _memoryToolRecords.value = _memoryToolRecords.value + MemoryToolRecord(
-            title = result.toolTitle,
-            isWrite = true,
-            preview = content.lines().firstOrNull { it.isNotBlank() }?.take(100) ?: "",
-            output = result.output,
-            writtenContent = content,
-        )
-        return result
-    }
+    suspend fun executeMemoryWrite(argsJson: String): MemoryTools.ToolResult =
+        if (memoryAllowed(turnScope())) applyMemoryWrite(argsJson) else MemoryTools.ToolResult(MEMORY_DISABLED, false)
 
-    fun executeMemoryGet(argsJson: String): MemoryTools.ToolResult {
-        val repo = memoryRepository ?: return MemoryTools.ToolResult("Error: Memory not available", false)
-        val result = MemoryTools.executeMemoryGet(argsJson, repo)
-        val keywords = try {
-            JSONObject(argsJson).optString("keywords", "")
-        } catch (_: Exception) { "" }
-        _memoryToolRecords.value = _memoryToolRecords.value + MemoryToolRecord(
-            title = result.toolTitle,
-            isWrite = false,
-            preview = if (keywords.isNotBlank()) "Search: $keywords" else result.output.take(100),
-            output = result.output,
-            keywords = keywords,
-        )
-        return result
-    }
+    suspend fun executeMemoryGet(argsJson: String): MemoryTools.ToolResult =
+        if (memoryAllowed(turnScope())) applyMemoryGet(argsJson) else MemoryTools.ToolResult(MEMORY_DISABLED, false)
 
     suspend fun executeBrowserUse(argsJson: String): BrowserToolResult {
         val input = BrowserActionInput.parse(argsJson)
@@ -13707,6 +13712,7 @@ class ChatViewModel(
         //     <user-attached-files> XML block iOS appends to the user turn.
         val imageUploadPaths: List<String>,
         val attachedFilesXml: String?,
+        val uploadCount: Int,
         // T150: file:// URIs of persisted non-image attachments, in the same
         // order as the non-image suffix of `attachmentNames`. Carried into
         // ChatMessage so the user-bubble file chip can route a tap directly
@@ -13938,6 +13944,7 @@ class ChatViewModel(
             mediaRefPartsJson = imageMediaRefPartsJson + nonImageMediaRefPartsJson,
             imageUploadPaths = imageUploadPaths,
             attachedFilesXml = xml,
+            uploadCount = metas.size,
             nonImageUris = nonImageUris,
         )
     }
@@ -14395,7 +14402,7 @@ class ChatViewModel(
         // enqueued prompts during the cancelled stream, auto-resume the drain
         // instead of leaving them stuck as dashed bubbles waiting for a manual
         // long-press retry.
-        val pending = _promptQueue.value
+        val pending = promptQueue.value
         if (pending.isNotEmpty()) {
             AppLogger.info(TAG_STREAM, "cancel — ${pending.size} queued prompt(s) remain, restarting drain")
             resumeQueueAfterCancel()
@@ -14417,7 +14424,7 @@ class ChatViewModel(
     private fun resumeQueueAfterCancel() {
         viewModelScope.launch(Dispatchers.IO) {
             kotlinx.coroutines.delay(200)
-            if (_promptQueue.value.isEmpty()) return@launch
+            if (promptQueue.value.isEmpty()) return@launch
             if (_isStreaming.value) return@launch
             // [T-android-compact-queued-drain] Defer while a compact is in
             // flight — draining would mutate agentHistory mid-marker-write.
@@ -14431,9 +14438,8 @@ class ChatViewModel(
 
             val initialProvider = currentProvider
             if (initialProvider == null) {
-                AppLogger.warning(TAG, "resumeQueueAfterCancel: no provider, dropping queue")
-                _promptQueue.value = emptyList()
-                _messages.value = _messages.value.filterNot { it.isQueued }
+                AppLogger.warning(TAG, "resumeQueueAfterCancel: no provider, keeping queue")
+                _error.value = context.getString(R.string.provider_list_no_providers_configured)
                 return@launch
             }
             var provider: LLMProvider = initialProvider
@@ -14441,8 +14447,8 @@ class ChatViewModel(
             // T145: claim the streaming flag synchronously before launching
             // the streamJob so a concurrent send/retry tap is rejected by the
             // entry guard. Mirrors sendMessage discipline.
+            if (!_isStreaming.compareAndSet(false, true)) return@launch
             AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel _isStreaming=true (sync, sid=$activeSessionId)")
-            _isStreaming.value = true
             streamEpoch++
             _canResume.value = false
             _error.value = null

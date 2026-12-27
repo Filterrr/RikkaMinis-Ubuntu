@@ -1507,8 +1507,8 @@
     <string name="mount_path_unavailable">Caminho indisponível</string>
     <string name="mount_add_failed">Não foi possível adicionar a montagem. O nome pode já estar em uso ou ser inválido.</string>
     <string name="slash_compact_subtitle">Compacta o histórico da conversa em um resumo</string>
-    <string name="slash_memory_writes_on">Gravação ligada — toque para alternar</string>
-    <string name="slash_memory_writes_off">Gravação desligada — toque para alternar</string>
+    <string name="slash_memory_writes_on">Memória da sessão ativada</string>
+    <string name="slash_memory_writes_off">Memória da sessão desativada</string>
     <string name="slash_thinking_subtitle">Raciocínio: %1$s — toque para alternar</string>
     <string name="slash_thinking_unsupported">Não compatível com o modelo atual</string>
     <string name="slash_clear_subtitle">Limpa todas as mensagens desta sessão</string>

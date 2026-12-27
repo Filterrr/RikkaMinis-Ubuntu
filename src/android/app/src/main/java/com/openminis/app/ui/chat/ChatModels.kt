@@ -213,6 +213,7 @@ data class QueuedPrompt(
     val id: String,
     val text: String,
     val attachments: List<InputAttachment> = emptyList(),
+    val isSynthetic: Boolean = false,
 )
 
 /**

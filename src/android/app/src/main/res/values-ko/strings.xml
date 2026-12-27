@@ -912,8 +912,8 @@
 
     <!-- T241: 슬래시 명령어 패널 + 모델 선택 시트 -->
     <string name="slash_compact_subtitle">대화 기록을 요약으로 압축</string>
-    <string name="slash_memory_writes_on">쓰기 켜짐 — 탭하여 전환</string>
-    <string name="slash_memory_writes_off">쓰기 꺼짐 — 탭하여 전환</string>
+    <string name="slash_memory_writes_on">세션 메모리 켜짐</string>
+    <string name="slash_memory_writes_off">세션 메모리 꺼짐</string>
     <string name="slash_thinking_subtitle">사고 %1$s — 탭하여 전환</string>
     <string name="slash_thinking_unsupported">현재 모델은 지원하지 않음</string>
     <string name="thinking_level_off">꺼짐</string>
@@ -1236,8 +1236,8 @@
     <string name="model_group_cost_tier_normal">Normal</string>
     <string name="model_group_cost_tier_expensive">Expensive</string>
     <!-- i18n-hardening-A -->
-    <string name="sysmsg_memory_writes_on">메모리 쓰기가 활성화되었습니다(읽기는 영향을 받지 않습니다).</string>
-    <string name="sysmsg_memory_writes_off">메모리 쓰기가 비활성화되었습니다(읽기는 영향을 받지 않습니다).</string>
+    <string name="sysmsg_memory_writes_on">세션 메모리 켜짐</string>
+    <string name="sysmsg_memory_writes_off">세션 메모리 꺼짐</string>
     <string name="sysmsg_thinking_unsupported">현재 모델은 딥 씽킹을 지원하지 않습니다.</string>
     <string name="sysmsg_thinking_set">사고 강도가 %1$s(으)로 설정되었습니다.</string>
     <string name="sysmsg_compact_busy_turn">응답 진행 중에는 압축할 수 없습니다. 현재 응답을 먼저 중지하세요.</string>

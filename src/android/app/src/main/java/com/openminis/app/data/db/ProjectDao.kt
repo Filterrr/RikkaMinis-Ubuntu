@@ -6,8 +6,38 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+/** Metadata only. Never project the preview, unsent draft or any message text. */
+data class ResumeRow(
+    val id: String,
+    val projectId: String,
+    val title: String?,
+    val updatedAt: Long,
+    val tailId: String,
+)
+
+internal const val PROJECT_RESUME_SQL = """
+    SELECT s.id, p.id AS projectId, substr(s.title, 1, 256) AS title,
+           s.updated_at AS updatedAt, tail.id AS tailId
+    FROM sessions s
+    JOIN projects p ON p.id = s.project_id
+    JOIN messages tail ON tail.session_id = s.id AND tail.sort_order = (
+        SELECT MAX(m.sort_order) FROM messages m WHERE m.session_id = s.id
+    )
+    WHERE s.project_id = :projectId AND s.id != :currentId
+      AND p.archived_at IS NULL AND p.memory_enabled != 0 AND s.memory_enabled != 0
+      AND s.parent_session_id IS NULL AND (s.source IS NULL OR s.source = '' OR s.source LIKE 'fork:%')
+      AND EXISTS (SELECT 1 FROM messages u WHERE u.session_id = s.id AND u.role = 'user')
+      AND NOT EXISTS (SELECT 1 FROM messages c WHERE c.session_id = :currentId)
+      AND ((:draft = 1 AND NOT EXISTS (SELECT 1 FROM sessions d WHERE d.id = :currentId)) OR
+           (:draft = 0 AND EXISTS (SELECT 1 FROM sessions cur WHERE cur.id = :currentId
+               AND cur.project_id = :projectId AND cur.memory_enabled != 0 AND cur.parent_session_id IS NULL)))
+    ORDER BY s.updated_at DESC, s.id ASC
+"""
+
 @Dao
 interface ProjectDao {
+    @Query(PROJECT_RESUME_SQL)
+    suspend fun resumeRows(projectId: String, currentId: String, draft: Boolean): List<ResumeRow>
 
     @Query("SELECT * FROM projects WHERE archived_at IS NULL ORDER BY updated_at DESC")
     suspend fun listActive(): List<ProjectEntity>

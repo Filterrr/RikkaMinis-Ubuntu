@@ -572,9 +572,10 @@ class ChatRepository(
             usageModelId = usageModelId,
             usageEntryId = usageEntryId,
         )
+        val preview = extractTextPreview(capped)
         val persisted: MessageEntity = try {
             android.util.Log.i("ChatRepository", "appendMessage: insertMessage enter id=${message.id}")
-            dao.insertMessage(message)
+            dao.insertMessageWithPreview(message, preview)
             android.util.Log.i("ChatRepository", "appendMessage: insertMessage done (${System.currentTimeMillis() - t0}ms)")
             message
         } catch (e: SQLiteConstraintException) {
@@ -587,14 +588,10 @@ class ChatRepository(
             // MessageEntity the `persisted` val is initialized from. Logging
             // AFTER it would make the block's inferred type `Any` (Log.i → Unit).
             message.copy(sortOrder = retrySortOrder).also {
-                dao.insertMessage(it)
+                dao.insertMessageWithPreview(it, preview)
                 android.util.Log.i("ChatRepository", "appendMessage: insertMessage(retry) done (${System.currentTimeMillis() - t0}ms)")
             }
         }
-        val preview = extractTextPreview(capped)
-        android.util.Log.i("ChatRepository", "appendMessage: updateLastMessage enter")
-        dao.updateLastMessage(sessionId, preview, now)
-        android.util.Log.i("ChatRepository", "appendMessage: updateLastMessage done (${System.currentTimeMillis() - t0}ms)")
         // [T-session-search-fts] 让新消息立刻可搜。失败不能影响主写入路径：
         // 索引是派生数据，触发器已经把 id 排进队列，后台排空会补上。
         searchIndexer?.let { idx ->

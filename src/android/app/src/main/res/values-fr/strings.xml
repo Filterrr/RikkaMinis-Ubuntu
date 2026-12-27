@@ -1510,8 +1510,8 @@
     <string name="mount_path_unavailable">Chemin indisponible</string>
     <string name="mount_add_failed">Impossible d\'ajouter le montage. Le nom est peut-être déjà pris ou invalide.</string>
     <string name="slash_compact_subtitle">Compresser l\'historique en résumé</string>
-    <string name="slash_memory_writes_on">Écriture activée — appuyer pour basculer</string>
-    <string name="slash_memory_writes_off">Écriture désactivée — appuyer pour basculer</string>
+    <string name="slash_memory_writes_on">Mémoire de session activée</string>
+    <string name="slash_memory_writes_off">Mémoire de session désactivée</string>
     <string name="slash_thinking_subtitle">Réflexion %1$s — appuyer pour basculer</string>
     <string name="slash_thinking_unsupported">Non pris en charge par le modèle actuel</string>
     <string name="slash_clear_subtitle">Effacer tous les messages de cette session</string>

@@ -1507,8 +1507,8 @@
     <string name="mount_path_unavailable">Yol kullanılamıyor</string>
     <string name="mount_add_failed">Bağlama eklenemedi. Ad kullanılıyor ya da geçersiz olabilir.</string>
     <string name="slash_compact_subtitle">Sohbet geçmişini bir özete sıkıştır</string>
-    <string name="slash_memory_writes_on">Yazma açık — değiştirmek için dokunun</string>
-    <string name="slash_memory_writes_off">Yazma kapalı — değiştirmek için dokunun</string>
+    <string name="slash_memory_writes_on">Oturum belleği açık</string>
+    <string name="slash_memory_writes_off">Oturum belleği kapalı</string>
     <string name="slash_thinking_subtitle">Düşünme %1$s — değiştirmek için dokunun</string>
     <string name="slash_thinking_unsupported">Geçerli model desteklemiyor</string>
     <string name="slash_clear_subtitle">Bu oturumdaki tüm mesajları temizle</string>

@@ -1,0 +1,219 @@
+package com.openminis.app.ui.chat
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.openminis.app.R
+import com.openminis.app.conversation.ProjectActions
+import com.openminis.app.conversation.ProjectDialog
+import com.openminis.app.conversation.ProjectInput
+import com.openminis.app.conversation.ProjectResult
+import com.openminis.app.conversation.ReplyChoice
+import com.openminis.app.conversation.ReplyKey
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+private fun ReplyChoice.label() = when (this) {
+    ReplyChoice.TABLE -> R.string.reply_table
+    ReplyChoice.LIST -> R.string.reply_list
+    ReplyChoice.SHORT -> R.string.reply_short
+    ReplyChoice.DETAILED -> R.string.reply_detailed
+    ReplyChoice.CHINESE -> R.string.reply_chinese
+    ReplyChoice.ENGLISH -> R.string.reply_english
+}
+
+/** Composition owns pending confirmations; leaving the screen cannot replay an action. */
+@Composable
+internal fun rememberProjectSubmit(
+    vm: ChatViewModel,
+    send: (String) -> Unit,
+    open: (String) -> Unit,
+): (String, Boolean) -> Unit {
+    val context = LocalContext.current
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
+    val sendNow by rememberUpdatedState(send)
+    val openNow by rememberUpdatedState(open)
+    val actions = remember(vm) { vm.newProjectActions() }
+    var busy by remember(vm) { mutableStateOf(false) }
+    var dialog by remember(vm) { mutableStateOf<ProjectDialog?>(null) }
+    fun notice(id: Int) = Toast.makeText(context, id, Toast.LENGTH_SHORT).show()
+    fun clearIfSame(input: ProjectInput) {
+        if (vm.projectInput() == input) vm.setInputText("")
+    }
+    fun runAction(input: ProjectInput, expected: ProjectDialog?, operation: suspend () -> ProjectResult) {
+        if (busy || dialog !== expected) return
+        busy = true
+        scope.launch {
+            try {
+                vm.sessionLoaded.first { it }
+                if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@launch
+                val result = operation()
+                dialog = null
+                if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@launch
+                if (input != vm.projectInput()) {
+                    notice(if (result == ProjectResult.Notice.SAVED) R.string.reply_saved else R.string.reply_expired)
+                    return@launch
+                }
+                when (result) {
+                    is ProjectResult.Show -> dialog = result.dialog
+                    is ProjectResult.Open -> {
+                        // No pending-transfer slot, transcript copy, send, or automatic retry.
+                        openNow(result.sessionId)
+                        clearIfSame(input)
+                    }
+                    is ProjectResult.Send -> {
+                        if (result.saved) notice(R.string.reply_saved)
+                        sendNow(input.text)
+                    }
+                    is ProjectResult.Notice -> {
+                        val id = when (result) {
+                            ProjectResult.Notice.SAVED -> R.string.reply_saved
+                            ProjectResult.Notice.REMOVED -> R.string.reply_removed
+                            ProjectResult.Notice.UNCHANGED -> R.string.reply_unchanged
+                            ProjectResult.Notice.EXPIRED -> R.string.reply_expired
+                            ProjectResult.Notice.UNAVAILABLE -> R.string.reply_unavailable
+                        }
+                        if (result == ProjectResult.Notice.SAVED || result == ProjectResult.Notice.UNCHANGED ||
+                            (result == ProjectResult.Notice.REMOVED && ProjectActions.isPrefs(input.text))) {
+                            clearIfSame(input)
+                        }
+                        notice(id)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                dialog = null
+                notice(R.string.reply_failed)
+            } finally {
+                busy = false
+            }
+        }
+    }
+    val pending = dialog
+    fun dismiss() {
+        if (busy || dialog !== pending) return
+        if (pending is ProjectDialog.Preferences && ProjectActions.isPrefs(pending.input.text)) clearIfSame(pending.input)
+        dialog = null
+    }
+    when (pending) {
+        is ProjectDialog.Resume -> ResumeDialog(
+            pending, !busy, ::dismiss,
+            open = { runAction(pending.input, pending) { actions.resume(pending, here = false) } },
+            here = { runAction(pending.input, pending) { actions.resume(pending, here = true) } },
+        )
+        is ProjectDialog.Preferences -> PreferenceDialog(
+            pending, !busy, ::dismiss,
+            once = { runAction(pending.input, pending) { actions.sendOnce(pending) } },
+            apply = { key -> runAction(pending.input, pending) { actions.apply(pending, key) } },
+        )
+        null -> Unit
+    }
+    return submit@{ raw, menu ->
+        if (busy || dialog != null) return@submit
+        if (!menu && !ProjectActions.intercept(raw, vm.attachments.value.isNotEmpty())) {
+            sendNow(raw)
+        } else {
+            val input = vm.projectInput()
+            if (input.text != raw) notice(R.string.reply_expired)
+            else runAction(input, null) { actions.prepare(input, menu) }
+        }
+    }
+}
+
+@Composable
+private fun PreferenceDialog(
+    state: ProjectDialog.Preferences, enabled: Boolean, dismiss: () -> Unit,
+    once: () -> Unit, apply: (ReplyKey?) -> Unit,
+) {
+    val proposal = state.proposal
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.reply_title, state.project)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (proposal == null) {
+                    Text(stringResource(if (state.profile.values.isEmpty()) R.string.reply_empty else R.string.reply_explain))
+                    state.profile.values.forEach { (key, value) ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(value.label()))
+                            TextButton(onClick = { apply(key) }, enabled = enabled) { Text(stringResource(R.string.reply_remove)) }
+                        }
+                    }
+                } else {
+                    Text(stringResource(R.string.reply_ask, stringResource(proposal.choice.label())))
+                    state.profile.values[proposal.choice.key]?.let { old ->
+                        Text(stringResource(R.string.reply_replace, stringResource(old.label())))
+                    }
+                    Text(stringResource(if (proposal.localOnly) R.string.reply_local else R.string.reply_send))
+                    if (!proposal.localOnly) TextButton(onClick = once, enabled = enabled) { Text(stringResource(R.string.reply_once)) }
+                }
+            }
+        },
+        confirmButton = {
+            if (proposal == null) TextButton(onClick = dismiss, enabled = enabled) { Text(stringResource(R.string.reply_close)) }
+            else TextButton(onClick = { apply(null) }, enabled = enabled) {
+                Text(stringResource(if (proposal.localOnly) R.string.reply_save else R.string.reply_save_send))
+            }
+        },
+        dismissButton = {
+            if (proposal != null) TextButton(onClick = dismiss, enabled = enabled) { Text(stringResource(R.string.reply_cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun ResumeDialog(
+    state: ProjectDialog.Resume, enabled: Boolean, dismiss: () -> Unit,
+    open: () -> Unit, here: () -> Unit,
+) {
+    val target = state.target
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.reply_resume_title, state.project)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (target == null) {
+                    Text(stringResource(R.string.reply_resume_none))
+                } else {
+                    Text(target.title ?: stringResource(R.string.reply_resume_untitled))
+                    val time = java.text.DateFormat.getDateTimeInstance(
+                        java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT,
+                    ).format(java.util.Date(target.updatedAt))
+                    Text(stringResource(if (target.paused) R.string.reply_resume_paused else R.string.reply_resume_recent, time))
+                    Text(stringResource(R.string.reply_resume_info))
+                    TextButton(onClick = here, enabled = enabled) { Text(stringResource(R.string.reply_resume_current)) }
+                }
+            }
+        },
+        confirmButton = {
+            if (target == null) TextButton(onClick = here, enabled = enabled) { Text(stringResource(R.string.reply_resume_current)) }
+            else TextButton(onClick = open, enabled = enabled) { Text(stringResource(R.string.reply_resume_open)) }
+        },
+        dismissButton = {
+            TextButton(onClick = dismiss, enabled = enabled) { Text(stringResource(R.string.reply_cancel)) }
+        },
+    )
+}

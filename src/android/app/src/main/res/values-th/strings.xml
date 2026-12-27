@@ -1508,8 +1508,8 @@
     <string name="mount_path_unavailable">พาธไม่พร้อมใช้งาน</string>
     <string name="mount_add_failed">เพิ่มการเมานต์ไม่สำเร็จ ชื่ออาจถูกใช้ไปแล้วหรือไม่ถูกต้อง</string>
     <string name="slash_compact_subtitle">ย่อประวัติบทสนทนาให้เป็นบทสรุป</string>
-    <string name="slash_memory_writes_on">เปิดการเขียนอยู่ — แตะเพื่อสลับ</string>
-    <string name="slash_memory_writes_off">ปิดการเขียนอยู่ — แตะเพื่อสลับ</string>
+    <string name="slash_memory_writes_on">เปิดความจำของเซสชันแล้ว</string>
+    <string name="slash_memory_writes_off">ปิดความจำของเซสชันแล้ว</string>
     <string name="slash_thinking_subtitle">การคิด %1$s — แตะเพื่อสลับ</string>
     <string name="slash_thinking_unsupported">โมเดลปัจจุบันไม่รองรับ</string>
     <string name="slash_clear_subtitle">ล้างข้อความทั้งหมดในเซสชันนี้</string>

@@ -623,8 +623,8 @@
 
     <!-- T241: 斜線指令面板 + 選擇模型 sheet -->
     <string name="slash_compact_subtitle">壓縮對話歷史為摘要</string>
-    <string name="slash_memory_writes_on">寫入已開啟 — 點擊切換</string>
-    <string name="slash_memory_writes_off">寫入已關閉 — 點擊切換</string>
+    <string name="slash_memory_writes_on">工作階段記憶已開啟</string>
+    <string name="slash_memory_writes_off">工作階段記憶已關閉</string>
     <string name="slash_thinking_subtitle">思考 %1$s — 點擊切換</string>
     <string name="slash_thinking_unsupported">目前模型不支援</string>
     <string name="thinking_level_off">關閉</string>
@@ -958,8 +958,8 @@
     <string name="model_group_cost_tier_normal">Normal</string>
     <string name="model_group_cost_tier_expensive">Expensive</string>
     <!-- i18n-hardening-A -->
-    <string name="sysmsg_memory_writes_on">記憶體寫入已開啟（讀取不受影響）。</string>
-    <string name="sysmsg_memory_writes_off">記憶體寫入已關閉（讀取不受影響）。</string>
+    <string name="sysmsg_memory_writes_on">工作階段記憶已開啟</string>
+    <string name="sysmsg_memory_writes_off">工作階段記憶已關閉</string>
     <string name="sysmsg_thinking_unsupported">目前模型不支援深度思考。</string>
     <string name="sysmsg_thinking_set">思考強度已設為 %1$s。</string>
     <string name="sysmsg_compact_busy_turn">回覆進行中無法壓縮，請先停止目前回覆。</string>

@@ -1649,8 +1649,8 @@
 
     <!-- T241: slash command panel + Choose Model sheet -->
     <string name="slash_compact_subtitle">Sažmi povijest razgovora u sažetak</string>
-    <string name="slash_memory_writes_on">Zapisivanje uključeno — dodirnite za promjenu</string>
-    <string name="slash_memory_writes_off">Zapisivanje isključeno — dodirnite za promjenu</string>
+    <string name="slash_memory_writes_on">Memorija sesije uključena</string>
+    <string name="slash_memory_writes_off">Memorija sesije isključena</string>
     <string name="slash_thinking_subtitle">Razmišljanje %1$s — dodirnite za promjenu</string>
     <string name="slash_thinking_unsupported">Trenutni model to ne podržava</string>
     <string name="slash_clear_subtitle">Očisti sve poruke u ovoj sesiji</string>
