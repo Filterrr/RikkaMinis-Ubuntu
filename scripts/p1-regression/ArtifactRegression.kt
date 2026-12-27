@@ -2,6 +2,9 @@ package audit
 
 import com.openminis.app.MinisApp
 import com.openminis.app.artifacts.*
+import com.openminis.app.conversation.ProjectReplies
+import com.openminis.app.conversation.ReplyChoice
+import com.openminis.app.conversation.ReplyKey
 import com.openminis.app.data.db.AppDatabase
 import com.openminis.app.project.ProjectStore
 import com.openminis.app.ui.artifacts.*
@@ -110,6 +113,23 @@ fun main() = runBlocking {
     val applied = withTimeout(5000) { vm.state.first { it.gcDeleted != null || it.gcFailed } }
     check(applied.gcDeleted == 0 && applied.gcSkipped == 1 && centerBlobs.has(orphanSha))
     println("PASS cleanup rechecks all sessions and protects versions created after preview")
+
+    // Delete metadata via the real store. The session and workspace must survive.
+    val store = ProjectStore(app, db.projectDao())
+    val member = db.chatDao().createEmpty()
+    check(store.bindSession(member, project.id) is ProjectStore.Result.Ok)
+    val root = app.noBackupFilesDir
+    for (id in listOf(project.id, projectB.id)) {
+        val before = ProjectReplies.read(root, id)
+        check(ProjectReplies.update(root, id, before, ReplyKey.LANGUAGE, ReplyChoice.CHINESE))
+    }
+    val otherProfile = ProjectReplies.read(root, projectB.id)
+    check(store.delete(project.id) == ProjectStore.Result.Ok(1))
+    check(store.get(project.id) == null && db.chatDao().getSession(member)!!.projectId == null)
+    check(ProjectReplies.read(root, project.id).values.isEmpty())
+    check(ProjectReplies.read(root, projectB.id) == otherProfile)
+    check(file.readText() == "project-v1" && collision.readText() == "unrelated-workspace-file")
+    println("PASS project deletion clears only its preferences, unbinds the session and preserves files")
     db.sql.close()
     dir.deleteRecursively()
     println("Artifact P1 regression scenarios completed. Real files, ViewModels and SQLite SQL; no Android UI.")
