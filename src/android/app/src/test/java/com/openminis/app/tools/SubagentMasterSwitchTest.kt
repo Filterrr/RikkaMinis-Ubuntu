@@ -61,14 +61,24 @@ class SubagentMasterSwitchTest {
 
     @Test
     fun `the view model passes the live value into the schema`() {
+        // Both the getter and each outgoing turn must build a fresh schema.
+        val getter = chatVm.substringAfter("private val agentTools: List<AgentToolDefinition>", "").trimStart()
         assertTrue(
-            chatVm.contains("subagentEnabled = com.openminis.app.data.SubagentFeaturePrefs.isEnabled()"),
+            "agentTools must not cache the schema",
+            getter.startsWith("get() = buildAgentTools(_memoryEnabled.value, _planMode.value)"),
         )
-        // The getter must stay a getter: a cached val would keep the old
-        // schema until the VM is rebuilt, so the toggle would look broken.
+        val builder = chatVm.substringAfter("private fun buildAgentTools(", "")
+            .substringBefore("\n    private fun ")
         assertTrue(
-            chatVm.contains("private val agentTools: List<AgentToolDefinition>") &&
-                chatVm.contains("get() = AgentTools.makeAgentTools("),
+            "the shared builder must pass the live switch into makeAgentTools",
+            builder.substringAfter("AgentTools.makeAgentTools(", "")
+                .contains("subagentEnabled = com.openminis.app.data.SubagentFeaturePrefs.isEnabled()"),
+        )
+        val request = chatVm.substringAfter("val tools = buildAgentTools(memoryOn, planMode)", "")
+            .substringBefore(").collect {")
+        assertTrue(
+            "the outgoing request must use the freshly built tools",
+            request.substringAfter("streamChatTurnOffloaded(", "").contains("tools = tools,"),
         )
     }
 

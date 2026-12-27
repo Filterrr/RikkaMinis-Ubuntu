@@ -21,6 +21,14 @@ class PendingTurnQueueTest {
 
     private suspend fun drain() = queue.consume({ it }, { it.joinToString() }, { _, _ -> })
 
+    // With JVM assertions enabled, coroutine stack-trace recovery can copy an
+    // exception across withContext. The original must still be its cause.
+    private fun assertPropagated(expected: Throwable, actual: Throwable?) {
+        assertEquals(expected.javaClass, actual?.javaClass)
+        assertEquals(expected.message, actual?.message)
+        if (actual !== expected) assertSame(expected, actual?.cause)
+    }
+
     @Test(timeout = 5000)
     fun emptyAndMissingAreNoOps() = runBlocking {
         assertNull(drain())
@@ -117,7 +125,7 @@ class PendingTurnQueueTest {
                     publish = { _, _ -> error("unexpected publish") },
                 )
             }
-            assertSame(failure, result.exceptionOrNull())
+            assertPropagated(failure, result.exceptionOrNull())
             assertEquals(listOf("a"), queue.pending.value)
             queue.awaitIdle()
         }
@@ -172,7 +180,7 @@ class PendingTurnQueueTest {
         val result = runCatching {
             queue.consume({ it }, { queue.enqueue("b"); it }, { _, _ -> throw failure })
         }
-        assertSame(failure, result.exceptionOrNull())
+        assertPropagated(failure, result.exceptionOrNull())
         assertEquals("b", drain())
         assertNull(drain())
     }
