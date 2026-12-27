@@ -26,6 +26,14 @@ internal sealed interface ProjectDialog {
         val target: ResumeTarget?,
     ) : ProjectDialog
 
+    data class Lessons(
+        override val input: ProjectInput,
+        override val project: String,
+        val book: LessonBook,
+        val proposal: LessonProposal?,
+        val fromMenu: Boolean,
+    ) : ProjectDialog
+
     data class Preferences(
         override val input: ProjectInput,
         override val project: String,
@@ -37,8 +45,8 @@ internal sealed interface ProjectDialog {
 internal sealed interface ProjectResult {
     data class Show(val dialog: ProjectDialog) : ProjectResult
     data class Open(val sessionId: String) : ProjectResult
-    data class Send(val saved: Boolean = false) : ProjectResult
-    enum class Notice : ProjectResult { SAVED, REMOVED, UNCHANGED, EXPIRED, UNAVAILABLE }
+    data class Send(val saved: Boolean = false, val learned: Boolean = false) : ProjectResult
+    enum class Notice : ProjectResult { SAVED, REMOVED, UNCHANGED, EXPIRED, UNAVAILABLE, LEARNED, INVALID_LESSON, FULL }
 }
 
 /** Only the composer enters here. No tool, history replay or synthetic turn may learn settings. */
@@ -53,12 +61,21 @@ internal class ProjectActions(
     companion object {
         fun isPrefs(text: String) = text.trim().let { it.equals("/prefs", true) || it.equals("／prefs", true) }
 
-        fun intercept(text: String, attachments: Boolean): Boolean = isPrefs(text) ||
-            (!attachments && (ProjectReplies.parse(text) != null || ProjectResume.parse(text) != null))
+        fun intercept(text: String, attachments: Boolean): Boolean = isPrefs(text) || ProjectLessons.command(text) ||
+            (!attachments && (ProjectReplies.parse(text) != null || ProjectResume.parse(text) != null ||
+                ProjectLessons.parse(text) != null))
     }
 
-    suspend fun prepare(input: ProjectInput, menu: Boolean): ProjectResult {
+    suspend fun prepare(input: ProjectInput, menu: Boolean, lessonsMenu: Boolean = false): ProjectResult {
         if (input != current()) return expired
+        if (lessonsMenu) return prepareLessons(input, null, fromMenu = true)
+        if (!menu) {
+            val proposal = if (!input.hasAttachments) ProjectLessons.parse(input.text) else null
+            if (ProjectLessons.command(input.text) && !ProjectLessons.manage(input.text) && proposal == null) {
+                return ProjectResult.Notice.INVALID_LESSON
+            }
+            if (proposal != null || ProjectLessons.manage(input.text)) return prepareLessons(input, proposal, false)
+        }
         val manage = menu || isPrefs(input.text)
         val order = if (!manage && input.empty && !input.hasAttachments) ProjectResume.parse(input.text) else null
         if (order != null && input.scope.projectId != null && input.memoryOn) {
@@ -85,6 +102,38 @@ internal class ProjectActions(
             return if (proposal.localOnly) ProjectResult.Notice.UNCHANGED else ProjectResult.Send()
         }
         return ProjectResult.Show(ProjectDialog.Preferences(input, project, profile, proposal))
+    }
+
+    private suspend fun prepareLessons(input: ProjectInput, proposal: LessonProposal?, fromMenu: Boolean): ProjectResult {
+        val id = input.scope.projectId
+        val project = if (id != null && input.memoryOn) activeProject(input) else null
+        if (input != current()) return expired
+        if (id == null || project == null) {
+            return if (proposal?.sendCorrection == true) ProjectResult.Send() else ProjectResult.Notice.UNAVAILABLE
+        }
+        val book = withContext(Dispatchers.IO) { ProjectLessons.read(root(), id) }
+        val dialog = ProjectDialog.Lessons(input, project, book, proposal, fromMenu)
+        if (!valid(dialog)) return expired
+        return ProjectResult.Show(dialog)
+    }
+
+    suspend fun once(dialog: ProjectDialog.Lessons): ProjectResult {
+        if (dialog.proposal?.sendCorrection != true || !valid(dialog)) return expired
+        return ProjectResult.Send()
+    }
+
+    suspend fun learn(dialog: ProjectDialog.Lessons, change: ProjectLessons.Change): ProjectResult {
+        val proposal = dialog.proposal
+        if (change is ProjectLessons.Change.Add) {
+            if (proposal == null || change.item != proposal.lesson || ProjectLessons.parse(dialog.input.text) != proposal) return expired
+            if (ProjectLessons.isFull(dialog.book)) return ProjectResult.Notice.FULL
+        } else if (proposal != null) return expired
+        val id = dialog.input.scope.projectId ?: return expired
+        if (!valid(dialog)) return expired
+        val saved = withContext(Dispatchers.IO) { ProjectLessons.change(root(), id, dialog.book, change) }
+        if (!saved) return expired
+        if (proposal?.sendCorrection == true && valid(dialog)) return ProjectResult.Send(learned = true)
+        return ProjectResult.Notice.LEARNED
     }
 
     private suspend fun valid(dialog: ProjectDialog): Boolean =

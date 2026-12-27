@@ -41,9 +41,22 @@ object SubagentSkill {
     const val PARENT_EXTEND_MAX_TOTAL_MINUTES = 120
 }
 EOF
-printf 'package android.content\nclass Context { fun getString(id: Int): String = id.toString() }\n' > "$BUILD/Context.kt"
-  # Shell continuation starts at the compiler invocation below.
+printf 'package android.content\nclass Context { val filesDir: java.io.File get() = error("test context has no app files"); fun getString(id: Int): String = id.toString() }\n' > "$BUILD/Context.kt"
+cat > "$BUILD/Log.kt" <<'EOF'
+package android.util
+object Log {
+    fun i(tag: String, message: String) = 0
+    fun e(tag: String, message: String, error: Throwable) = 0
+}
+EOF
 "$KOTLINC" -jvm-target 17 -Xplugin="$KOTLIN_HOME/lib/kotlinx-serialization-compiler-plugin.jar" -classpath "$CP" -d "$BUILD/test.jar" \
+  "$BUILD/Log.kt" "$P/agent/SoulRawEdit.kt" "$P/agent/SoulStore.kt" "$P/data/ContextOffload.kt" \
+  "$P/tools/FileTransactions.kt" "$P/tools/MemoryTools.kt" \
+  "$P/workspace/MemoryRollupEngine.kt" "$P/workspace/MemoryRollupRunner.kt" \
+  "$P/data/repository/MemoryRecall.kt" "$P/data/repository/MemoryRepository.kt" \
+  "$T/data/repository/MemoryRepositoryTest.kt" "$T/data/repository/MemoryRecallTest.kt" "$T/data/repository/ProjectMemoryTest.kt" \
+  "$T/workspace/MemoryRollupEngineTest.kt" "$T/workspace/MemoryRollupRunnerTest.kt" "$T/tools/MemoryUpstreamGuardTest.kt" \
+  "$T/conversation/ProjectLessonsTest.kt" \
   "$BUILD/Context.kt" scripts/test-stubs/RStub.kt "$P/tools/SubagentNameKey.kt" \
   "$BUILD/OAuth.kt" "$BUILD/Subagent.kt" "$P/backup/BackupFormat.kt" "$P/data/model/SubAgentDefinition.kt" \
   "$BUILD/Compose.kt" scripts/test-stubs/AppLoggerStub.kt "$P/agent/ToolLoopDetector.kt" "$P/tools/SubagentOrchestrationTools.kt" \
@@ -54,6 +67,7 @@ printf 'package android.content\nclass Context { fun getString(id: Int): String 
   "$P/data/SessionTitleSanitizer.kt" "$P/tools/SubagentModelResolver.kt" \
   "$P/ui/chat/ChatViewModelUtils.kt" "$P/ui/chat/ChatMessageJson.kt" "$P/ui/chat/ChatViewModelMessageParser.kt" \
   "$P/conversation/TurnIntent.kt" "$P/conversation/TaskFocus.kt" "$P/ui/chat/ProjectPromptCache.kt" \
+  "$P/conversation/ProjectMemorySpace.kt" "$P/conversation/ProjectLessons.kt" \
   "$P/conversation/ProjectReplies.kt" "$P/conversation/ProjectActions.kt" \
   "$P/data/db/ProjectDao.kt" "$P/data/db/ProjectEntity.kt" "$P/conversation/ProjectResume.kt" \
   "$T/conversation/ProjectResumeTest.kt" "$T/conversation/ProjectResumeSqlTest.kt" \
@@ -68,6 +82,10 @@ printf 'package android.content\nclass Context { fun getString(id: Int): String 
   "$T/tools/SubagentMasterSwitchTest.kt"
 # Match Gradle's test JVM, including coroutine stack-trace recovery.
 java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.runner.JUnitCore \
+  com.openminis.app.data.repository.MemoryRepositoryTest com.openminis.app.data.repository.MemoryRecallTest \
+  com.openminis.app.data.repository.ProjectMemoryTest com.openminis.app.tools.MemoryUpstreamGuardTest \
+  com.openminis.app.workspace.MemoryRollupEngineTest com.openminis.app.workspace.MemoryRollupRunnerTest \
+  com.openminis.app.conversation.ProjectLessonsTest \
   com.openminis.app.tools.SubagentMasterSwitchTest \
   com.openminis.app.conversation.TurnIntentTest \
   com.openminis.app.conversation.ProjectResumeTest com.openminis.app.conversation.ProjectResumeSqlTest \

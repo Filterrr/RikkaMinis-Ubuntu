@@ -5289,13 +5289,7 @@ fun ChatScreen(
 
     // Memory bottom sheet
     if (showMemorySheet && memoryRepository != null) {
-        SessionMemorySheet(
-            memoryRepository = memoryRepository,
-            toolRecords = memoryToolRecords,
-            onDismiss = { viewModel.dismissMemorySheet() },
-            onRevokeRecord = { record -> viewModel.revokeMemoryRecord(record) },
-            onSaveRecord = { record, newContent -> viewModel.replaceMemoryRecord(record, newContent) },
-        )
+        ScopedMemorySheet(viewModel, memoryToolRecords)
     }
 
     // Session Skills bottom sheet
@@ -5827,7 +5821,7 @@ private fun ChatInputArea(
     val submit = androidx.compose.runtime.key(viewModel) {
         rememberProjectSubmit(viewModel, sendNow, onMoveToSession)
     }
-    val performSendOrEnqueue: (String) -> Unit = { text -> submit(text, false) }
+    val performSendOrEnqueue: (String) -> Unit = { text -> submit(text, null) }
         // ─── Input area (iOS-style: rounded box with text + buttons below) ───
         Column(
             modifier = Modifier
@@ -5968,10 +5962,10 @@ private fun ChatInputArea(
                                                 // [T-android-slash-menu-clears-input] Pass the
                                                 // LIVE input so an action command keeps the
                                                 // user's body text instead of wiping it.
-                                                if (cmd.id == "prefs") {
+                                                if (cmd.id == "prefs" || cmd.id == "learn") {
                                                     val restored = viewModel.dismissSlashMenu(inputText)
                                                     viewModel.setInputText(restored)
-                                                    submit(restored, true)
+                                                    submit(restored, cmd.id)
                                                 } else {
                                                     viewModel.setInputText(viewModel.executeSlashCommand(cmd, inputText))
                                                 }

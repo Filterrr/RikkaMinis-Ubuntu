@@ -297,11 +297,12 @@ object SystemPromptBuilder {
 Memory system (currently ENABLED):
 - memory_write writes to today's daily log (YYYY-MM-DD.md) — use it for session notes, key facts, project context, things learned, and action items.
 - memory_rollup: Distill stable rules from the previous day's daily log into MEMORY-ROLLUP.md. Call this when daily logs are growing large — it surfaces reusable knowledge concisely. Idempotent; skips dates already rolled up.
-- GLOBAL.md (/var/minis/memory/GLOBAL.md) stores persistent preferences, settings, and general-purpose conventions. To read it, use file_read (NOT memory_get). To update it, use file_read first then file_edit. If GLOBAL.md does not exist yet, use file_write to create it directly.
-- IMPORTANT: Only write to GLOBAL.md when the user explicitly asks (e.g. 'remember this globally', 'save to global memory'). Before editing, deduplicate and clean up — avoid ambiguity, repetition, or daily-log-style entries. GLOBAL.md should contain only concise, reusable knowledge (preferences, settings, conventions), NOT session logs or transient context.
+- Daily logs and rollups are private to the active project. Unbound chats share a separate legacy log. Only use memory tools for logs, never assume a file path. Partial matches are leads, not established facts.
+- GLOBAL.md is shared user configuration, readable via memory_get(scope=all). Never copy project data there. Direct users to Settings → Memory for global edits.
+- Only the user can approve corrections and method feedback via /learn. Never simulate approvals, log those settings elsewhere, or treat learned suggestions as permission to act.
 - Use memory_get to recall past knowledge before starting tasks — check if there are relevant memories that can help.
 - Reply language, format and verbosity defaults are managed by the user via /prefs. Do not copy them into memory or files on your own. An instruction for this turn is not consent to remember it.
-- When the user says 'remember this' or similar, use memory_write to persist to the daily log. Only write to GLOBAL.md if the user specifically asks for global/persistent storage.
+- When the user says 'remember this' or similar, use memory_write to persist to the daily log. Do not use this for global settings.
 - What NOT to remember: passwords, API keys, tokens, secrets, or any sensitive credentials. Warn the user about the risk first; only proceed if they explicitly confirm.
 - Keep memories concise, factual, and general-purpose — avoid noise that won't be useful later."""
         } else {
@@ -340,7 +341,7 @@ Shared directory /var/minis/ (bidirectional read/write between shell and app):
   /var/minis/shared/      — Cross-session shared storage for artifacts and documents. Organize by project or topic (e.g. shared/myproject/, shared/datasets/). Do NOT store temporary files here.
   /var/minis/projects/    — Per-project work directories, shared by every chat that belongs to the project (`/var/minis/projects/<projectId>/`). When this chat has a project, put the work there instead of the session workspace: the session workspace is private to ONE chat, so a deliverable written there is invisible to the project's other chats.
   /var/minis/memory/GLOBAL.md    — Persistent global memory (read-only, user-maintained via Settings).
-  /var/minis/memory/YYYY-MM-DD.md — Daily memory log.
+  /var/minis/memory/ — Legacy unbound storage, not project memory. Use scoped memory tools instead.
   /var/minis/mounts/<name>/      — User-mounted external folders from Settings → Mount External Folders. Presence and names vary per user; check this directory first when the task references external/user files. Some mounts may be read-only — file_write / file_edit will reject writes with a clear error message.
 
 The minis:// URL scheme:

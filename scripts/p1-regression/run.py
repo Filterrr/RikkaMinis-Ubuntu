@@ -48,7 +48,7 @@ modules = {
     'artifacts': 'VersionDiff ArtifactPathPolicy ArtifactTreeScan ArtifactModels EditDraftPolicy SelectiveRollback ArtifactBlobStore ArtifactBlobGarbageCollector ArtifactMime ArtifactRecorder ArtifactSchema ArtifactRepository ArtifactCenter ArtifactExporter',
     'project': 'ProjectPolicy ProjectStore ProjectSchema',
     # ProjectStore.delete clears the project's on-disk reply preferences.
-    'conversation': 'ProjectReplies TaskFocus',
+    'conversation': 'ProjectReplies TaskFocus ProjectMemorySpace',
     'ui/chat': 'SessionWriteGate',
     'ui/project': 'ProjectBindingBridge ProjectPickerViewModel',
     'ui/workflow': 'WorkflowRunViewModel WorkflowTemplatesViewModel',

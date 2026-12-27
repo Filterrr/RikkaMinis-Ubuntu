@@ -1508,7 +1508,7 @@
     <string name="projects_archive">Archive</string>
     <string name="projects_delete">Delete project</string>
     <string name="projects_delete_title">Delete this project?</string>
-    <string name="projects_delete_body">「%1$s」will be removed and its chats moved out of the project. The files under the project directory are NOT deleted.</string>
+    <string name="projects_delete_body">Delete “%1$s” and its private logs, summaries, lessons and reply settings? Chats will be unbound. Workspace files will be kept.</string>
     <string name="projects_field_name">Name</string>
     <string name="projects_field_description">Description (goes into the system prompt)</string>
     <string name="projects_field_memory">Memory enabled</string>
@@ -2689,4 +2689,29 @@
     <string name="reply_resume_untitled">Untitled chat</string>
     <string name="reply_resume_paused">Interrupted · %1$s</string>
     <string name="reply_resume_recent">Recent · %1$s</string>
+    <string name="memory_project_footer">Daily logs belong to this project and stay on this device. GLOBAL.md and SOUL.md are shared.</string>
+    <string name="memory_scope_unavailable">Memory is unavailable or disabled for this chat or project.</string>
+    <string name="learn_menu">Manage project corrections, results and statistics</string>
+    <string name="learn_title">Project learning · %1$s</string>
+    <string name="learn_alias">Interpret “%1$s” as “%2$s”</string>
+    <string name="learn_ok">Worked for %1$s: %2$s</string>
+    <string name="learn_fail">Failed for %1$s: %2$s</string>
+    <string name="learn_previous">Replaces: %1$s</string>
+    <string name="learn_counts">%1$s · %2$d successes, %3$d failures</string>
+    <string name="learn_privacy">Stored only in this project on this device. Matching requests can send relevant hints to the model. Do not enter secrets. Hints never grant permission.</string>
+    <string name="learn_local">Saves without sending a chat message. Use /learn to undo.</string>
+    <string name="learn_examples">Enter one line in chat, then confirm:\n/learn alias review = market recap\n/learn ok build = branch CI\n/learn fail build = local build</string>
+    <string name="learn_stats_explain">Optional, off by default. Keep the last 64 plain web GET outcomes (tool name and status only). Compare web_fetch and http_request after 3 samples each. Tool success is not task success. Turning this off erases these samples.</string>
+    <string name="learn_enable">Enable web tool statistics</string>
+    <string name="learn_disable">Disable and erase statistics</string>
+    <string name="learn_undo">Undo last manual observation</string>
+    <string name="learn_undo_ask">Undo this observation? Earlier observations will apply again.\n%1$s</string>
+    <string name="learn_forget">Forget this entry and its history</string>
+    <string name="learn_forget_ask">Permanently forget all versions or results for this item?\n%1$s</string>
+    <string name="learn_clear">Clear project learning</string>
+    <string name="learn_clear_ask">Erase all corrections, outcomes and statistics and disable collection? Daily logs and reply preferences are kept. This cannot be undone.</string>
+    <string name="learn_confirm">Confirm</string>
+    <string name="learn_saved">Project learning updated. Review with /learn.</string>
+    <string name="learn_invalid">Invalid or sensitive entry. Try /learn for examples.</string>
+    <string name="learn_full">History full (96). Forget old items via /learn first.</string>
 </resources>

@@ -7,7 +7,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Manages the memory directory (`minis-global/memory/`).
+ * Manages unbound or project-private daily logs. User configuration stays in minis-global/memory/.
  * Mirrors iOS memory system:
  *   - GLOBAL.md: read-only for agent, user-maintained via Settings
  *   - YYYY-MM-DD.md: daily logs with timestamped entries, agent writes via memory_write
@@ -15,7 +15,20 @@ import java.util.Locale
  *   - loadGlobalMemoryFragment() / loadRecentDailyMemoryFragment(): emit
  *     two separate text blocks for the system prompt (mirrors iOS exactly)
  */
-class MemoryRepository(private val memoryDir: File) {
+class MemoryRepository private constructor(
+    private val memoryDir: File,
+    private val configDir: File,
+) {
+    constructor(memoryDir: File) : this(memoryDir, memoryDir)
+
+    /** Only GLOBAL and SOUL belong to the user across scopes. Never fall back to old daily logs. */
+    internal fun inProject(directory: File): MemoryRepository = MemoryRepository(directory, configDir)
+
+    private fun namedFile(name: String): File {
+        require(name.isNotBlank() && name !in setOf(".", "..") && '/' !in name && '\\' !in name)
+        return File(if (name == GLOBAL_FILE || name == SOUL_FILE) configDir else memoryDir, name)
+    }
+
 
     companion object {
         private const val TAG = "MemoryRepository"
@@ -56,10 +69,7 @@ class MemoryRepository(private val memoryDir: File) {
         // memory_get full-dump (no keywords): cap at 500 lines — matches iOS
         // `maxTotalLines = 500` in AIChatViewModel+MemoryTools.swift.
         private const val MAX_DUMP_LINES = 500
-        // memory_get keyword search: cap at 60 lines. iOS caps at 60 *entries*
-        // (timestamp-delimited memory_write blocks); Android's keyword search
-        // is line-based with ±2 context windows, so we keep the same algorithm
-        // and align on the 60 magnitude as the line budget.
+        // Bounded content-line budget; labels and notices also count toward MAX_OUTPUT_BYTES.
         private const val MAX_SEARCH_LINES = 60
         private const val MAX_LOOKBACK_DAYS = 30
         private const val MAX_RECENT_FILES = 3
@@ -186,20 +196,15 @@ class MemoryRepository(private val memoryDir: File) {
 
     /**
      * Fuzzy keyword search across memory files.
-     * @param keywords space-separated, case-insensitive, ALL must match
+     * @param keywords local, ranked search; weaker matches are explicitly labeled
      * @param scope "daily" (logs only) or "all" (include GLOBAL.md)
      * @return search results with context lines
      */
     fun getMemory(keywords: String, scope: String): String {
-        val keywordList = keywords.trim()
-            .lowercase()
-            .split(Regex("\\s+"))
-            .filter { it.isNotEmpty() }
-
         val filesToSearch = mutableListOf<Pair<String, File>>() // label to file
 
         if (scope == "all") {
-            val globalFile = File(memoryDir, GLOBAL_FILE)
+            val globalFile = File(configDir, GLOBAL_FILE)
             if (globalFile.exists() && globalFile.length() > 0) {
                 filesToSearch.add(GLOBAL_FILE to globalFile)
             }
@@ -221,140 +226,38 @@ class MemoryRepository(private val memoryDir: File) {
             return "No memory files found."
         }
 
+        if (keywords.isNotBlank()) {
+            return MemoryRecall.search(filesToSearch, keywords, MAX_SEARCH_LINES, MAX_OUTPUT_BYTES)
+        }
+
+        // Empty query is deliberately distinct from a rejected, nonempty keyword search.
         val results = mutableListOf<String>()
         var totalLines = 0
-        // [T-memory-get-truncate-android] UTF-8 byte tally — see
-        // MAX_OUTPUT_BYTES rationale in the companion object. The budget is
-        // checked before each result is appended, and the result is UTF-8
-        // truncated when needed so one giant line cannot bypass the ceiling.
         var totalBytes = 0
-        // Total ranges/files matched vs. files actually included in the
-        // returned output. Reported in the truncation note so the caller
-        // can tell whether the cap dropped further matches.
-        var totalMatchedFiles = 0
-        var includedFiles = 0
         var byteCapHit = false
-        // Two separate caps so a full dump (no keywords) gets enough room to
-        // show recent daily logs while keyword searches stay tight enough not
-        // to flood agent context.
-        val lineCap = if (keywordList.isEmpty()) MAX_DUMP_LINES else MAX_SEARCH_LINES
-
         for ((label, file) in filesToSearch) {
-            if (totalLines >= lineCap || byteCapHit) break
+            if (totalLines >= MAX_DUMP_LINES) break
             val content = try { file.readText() } catch (_: Exception) { continue }
             if (content.isEmpty()) continue
-            val budget = lineCap - totalLines
-
-            val entry: String? = if (keywordList.isEmpty()) {
-                // Return newest complete entries first. The log is append-
-                // ordered, so the file head hides the newest memories once
-                // the line cap is reached.
-                val lines = content.lines()
-                val previewLines = newestFirstLines(content, budget)
-                val shown = previewLines.size
-                val truncated = if (lines.size > shown) {
-                    " (showing newest $shown of ${lines.size} lines)"
-                } else ""
-                totalLines += shown
-                totalMatchedFiles += 1
-                "[$label$truncated]\n${previewLines.joinToString("\n")}"
-            } else {
-                // Keyword search with ±2 context window. Timestamp markers
-                // fence entries so one entry cannot borrow a keyword from its
-                // neighbor. Matching entries/windows are returned newest-first.
-                val lines = content.lines()
-                val merged = newestKeywordMatchRanges(lines, keywordList)
-
-                if (merged.isEmpty()) {
-                    null
-                } else {
-                    totalMatchedFiles += 1
-                    val fileMatches = mutableListOf<String>()
-
-                    for (range in merged) {
-                        val chunkLines = range.last - range.first + 1
-                        if (totalLines + chunkLines > lineCap) {
-                            val remaining = lineCap - totalLines
-                            if (remaining > 0) {
-                                // Keep the newest end of this window, while
-                                // retaining its original line order.
-                                val start = range.last - remaining + 1
-                                fileMatches.add(lines.subList(start, range.last + 1).joinToString("\n"))
-                                totalLines += remaining
-                            }
-                            break
-                        }
-                        fileMatches.add(lines.subList(range.first, range.last + 1).joinToString("\n"))
-                        totalLines += chunkLines
-                    }
-
-                    if (fileMatches.isNotEmpty())
-                        "[$label — ${fileMatches.size} match(es)]\n${fileMatches.joinToString("\n---\n")}"
-                    else null
-                }
-            }
-
-            if (entry != null) {
-                // Reserve room for the truncation note before accepting an
-                // entry. The old code added a complete giant line first and
-                // only then checked the byte count, bypassing the nominal
-                // 30 KB ceiling.
-                val separatorBytes = if (results.isEmpty()) 0 else 2
-                val available = MAX_OUTPUT_BYTES - MAX_OUTPUT_NOTE_RESERVE - totalBytes - separatorBytes
-                if (available <= 0) {
-                    byteCapHit = true
-                    break
-                }
-                val bounded = truncateUtf8(entry, available)
-                if (bounded.isEmpty()) {
-                    byteCapHit = true
-                    break
-                }
-                if (bounded != entry) byteCapHit = true
-                results.add(bounded)
-                includedFiles += 1
-                // Byte accounting is conservative: count the entry itself
-                // PLUS the "\n\n" separator between entries (added at the
-                // joinToString tail). We break AFTER appending so a single
-                // large entry never gets silently dropped — the cap acts as
-                // a "this was the last one we'll show" gate, not a guillotine
-                // on the current entry.
-                totalBytes += bounded.toByteArray(Charsets.UTF_8).size + separatorBytes
-                if (bounded != entry) break
+            val preview = newestFirstLines(content, MAX_DUMP_LINES - totalLines)
+            val count = content.lineSequence().count()
+            val note = if (count > preview.size) " (showing newest ${preview.size} of $count lines)" else ""
+            val entry = "[$label$note]\n${preview.joinToString("\n")}"
+            totalLines += preview.size
+            val separator = if (results.isEmpty()) 0 else 2
+            val available = MAX_OUTPUT_BYTES - MAX_OUTPUT_NOTE_RESERVE - totalBytes - separator
+            val bounded = truncateUtf8(entry, available)
+            if (bounded.isNotEmpty()) results.add(bounded)
+            totalBytes += bounded.toByteArray().size + separator
+            if (bounded != entry) {
+                byteCapHit = true
+                break
             }
         }
-
-        if (results.isEmpty()) {
-            return "No matches found for keywords: ${keywordList.joinToString(", ")}"
-        }
-
-        // Compose the truncation note. Line-cap and byte-cap can both fire;
-        // include whichever applies. Counts use "files" because the loop is
-        // file-by-file — for the agent the distinction between "matched file"
-        // and "matched entry" is fine here, the keyword scope is unambiguous.
-        val notes = mutableListOf<String>()
-        if (byteCapHit && includedFiles < totalMatchedFiles) {
-            val totalKb = totalBytes / 1024
-            notes.add(
-                "[Truncated: $totalMatchedFiles file(s) matched, showing first " +
-                    "$includedFiles, ~${totalKb}KB. Use more specific keywords " +
-                    "to narrow results.]",
-            )
-        } else if (byteCapHit) {
-            val totalKb = totalBytes / 1024
-            notes.add("[Truncated at ${MAX_OUTPUT_BYTES / 1024}KB byte cap (~${totalKb}KB returned).]")
-        }
-        if (totalLines >= lineCap) {
-            notes.add("[Output truncated at $lineCap lines]")
-        }
-        val truncatedNote = if (notes.isNotEmpty()) "\n\n" + notes.joinToString("\n") else ""
-        val output = results.joinToString("\n\n") + truncatedNote
-        return if (output.toByteArray(Charsets.UTF_8).size <= MAX_OUTPUT_BYTES) {
-            output
-        } else {
-            truncateUtf8WithNotice(output, MAX_OUTPUT_BYTES,
-                "[Truncated at ${MAX_OUTPUT_BYTES / 1024}KB byte cap; use more specific keywords.]")
-        }
+        if (results.isEmpty()) return "No memory files found."
+        if (byteCapHit) results.add("[Truncated at ${MAX_OUTPUT_BYTES / 1024}KB byte cap.]")
+        if (totalLines >= MAX_DUMP_LINES) results.add("[Output truncated at $MAX_DUMP_LINES lines]")
+        return results.joinToString("\n\n")
     }
 
     // -- System Prompt Fragment --
@@ -369,7 +272,7 @@ class MemoryRepository(private val memoryDir: File) {
      * is missing or empty.
      */
     fun loadGlobalMemoryFragment(): String? {
-        val globalFile = File(memoryDir, GLOBAL_FILE)
+        val globalFile = File(configDir, GLOBAL_FILE)
         if (!globalFile.exists()) return null
         val content = try { globalFile.readText() } catch (_: Exception) { "" }
         // Match iOS: literal-empty check (`!content.isEmpty`), not blank.
@@ -534,7 +437,7 @@ class MemoryRepository(private val memoryDir: File) {
         val items = mutableListOf<MemoryFileInfo>()
 
         // GLOBAL.md always first
-        val globalFile = File(memoryDir, GLOBAL_FILE)
+        val globalFile = File(configDir, GLOBAL_FILE)
         val globalModDate = if (globalFile.exists()) dateFmt.format(Date(globalFile.lastModified())) else ""
         items.add(MemoryFileInfo(
             name = GLOBAL_FILE,
@@ -573,16 +476,16 @@ class MemoryRepository(private val memoryDir: File) {
     }
 
     fun loadGlobalMd(): String {
-        val file = File(memoryDir, GLOBAL_FILE)
+        val file = File(configDir, GLOBAL_FILE)
         return if (file.exists()) try { file.readText() } catch (_: Exception) { "" } else ""
     }
 
     fun saveGlobalMd(content: String) {
-        File(memoryDir, GLOBAL_FILE).writeText(content)
+        File(configDir, GLOBAL_FILE).writeText(content)
     }
 
     fun readFile(name: String): String {
-        val file = File(memoryDir, name)
+        val file = namedFile(name)
         val text = if (file.exists()) try { file.readText() } catch (_: Exception) { "" } else ""
         // [PAR-261116-02] SOUL.md comes without the user's profile lines and
         // saveFile() puts them back (see SoulRawEdit). Every caller is an
@@ -591,8 +494,25 @@ class MemoryRepository(private val memoryDir: File) {
         return if (name == SOUL_FILE) com.openminis.app.agent.SoulRawEdit.hidden(text) else text
     }
 
+    /** A sheet may stay open while new entries arrive. Never overwrite those appends. */
+    internal fun saveIfUnchanged(name: String, expected: String, content: String): Boolean {
+        require(name == GLOBAL_FILE || name == SOUL_FILE || DAILY_LOG_NAME.matches(name))
+        return com.openminis.app.tools.FileTransactions.withLocks(listOf(namedFile(name))) { files ->
+            val target = files.single()
+            val before = com.openminis.app.tools.FileTransactions.readExisting(target)
+            val raw = before?.toString(Charsets.UTF_8).orEmpty()
+            val visible = if (name == SOUL_FILE) com.openminis.app.agent.SoulRawEdit.hidden(raw) else raw
+            if (expected != visible) return@withLocks false
+            val next = if (name == SOUL_FILE) com.openminis.app.agent.SoulRawEdit.restored(content, raw) else content
+            com.openminis.app.tools.FileTransactions.commit(listOf(
+                com.openminis.app.tools.FileTransactions.Change(target, before, next.toByteArray()),
+            ))
+            true
+        }
+    }
+
     fun saveFile(name: String, content: String) {
-        val file = File(memoryDir, name)
+        val file = namedFile(name)
         if (name != SOUL_FILE) { file.writeText(content); return }
         val onDisk = if (file.exists()) try { file.readText() } catch (_: Exception) { "" } else ""
         file.writeText(com.openminis.app.agent.SoulRawEdit.restored(content, onDisk))
@@ -607,13 +527,13 @@ class MemoryRepository(private val memoryDir: File) {
      * one the backup carried.
      */
     fun readFileRaw(name: String): String {
-        val file = File(memoryDir, name)
+        val file = namedFile(name)
         return if (file.exists()) try { file.readText() } catch (_: Exception) { "" } else ""
     }
 
     /** [PAR-261116-02] Whole-file overwrite with no profile merge — for backup / sync restore. */
     fun saveFileRaw(name: String, content: String) {
-        File(memoryDir, name).writeText(content)
+        namedFile(name).writeText(content)
     }
 
     fun deleteFile(name: String): Boolean {
@@ -622,7 +542,7 @@ class MemoryRepository(private val memoryDir: File) {
         // this directory, so the generic delete must refuse them even if a
         // future caller forgets to check `deletable`.
         if (name == GLOBAL_FILE || name == SOUL_FILE) return false
-        return File(memoryDir, name).delete()
+        return namedFile(name).delete()
     }
 
     // -- Entry-level operations (used by Session Memory revoke/edit) --
@@ -881,42 +801,6 @@ class MemoryRepository(private val memoryDir: File) {
         }
     }
 
-    /**
-     * Select matching ±2-line windows newest-first. A timestamp marker is a
-     * hard boundary: a match in one entry must not borrow a keyword from an
-     * adjacent entry. Within each selected entry the source line order is kept.
-     */
-    private fun newestKeywordMatchRanges(lines: List<String>, keywords: List<String>): List<IntRange> {
-        val blocks = splitEntryRanges(lines)
-        val selected = mutableListOf<IntRange>()
-        for (block in blocks.asReversed()) {
-            val matches = mutableListOf<IntRange>()
-            for (i in block) {
-                val start = maxOf(block.first, i - 2)
-                val end = minOf(block.last, i + 2)
-                val text = lines.subList(start, end + 1).joinToString(" ").lowercase()
-                if (keywords.all(text::contains)) matches.add(start..end)
-            }
-            selected.addAll(mergeRanges(matches))
-        }
-        return selected
-    }
-
-    /** Split a file into marker-delimited ranges, including any preamble. */
-    private fun splitEntryRanges(lines: List<String>): List<IntRange> {
-        if (lines.isEmpty()) return emptyList()
-        val starts = lines.indices.filter { ENTRY_MARKER_LINE.matches(lines[it]) }
-        if (starts.isEmpty()) return listOf(lines.indices)
-        val ranges = mutableListOf<IntRange>()
-        if (starts.first() > 0) ranges.add(0 until starts.first())
-        for (i in starts.indices) {
-            val start = starts[i]
-            val endExclusive = starts.getOrNull(i + 1) ?: lines.size
-            if (start < endExclusive) ranges.add(start until endExclusive)
-        }
-        return ranges
-    }
-
     /** UTF-8-safe prefix retaining the most recent search results. */
     private fun truncateUtf8(value: String, maxBytes: Int): String {
         if (maxBytes <= 0) return ""
@@ -949,21 +833,5 @@ class MemoryRepository(private val memoryDir: File) {
         val prefixBudget = (maxBytes - suffix.toByteArray(Charsets.UTF_8).size).coerceAtLeast(0)
         val prefix = truncateUtf8(value, prefixBudget)
         return if (prefix.isEmpty()) safeNotice else prefix + suffix
-    }
-
-    private fun mergeRanges(ranges: List<IntRange>): List<IntRange> {
-        if (ranges.isEmpty()) return emptyList()
-        val sorted = ranges.sortedBy { it.first }
-        val result = mutableListOf(sorted[0])
-        for (i in 1 until sorted.size) {
-            val last = result.last()
-            val current = sorted[i]
-            if (current.first <= last.last + 1) {
-                result[result.lastIndex] = last.first..maxOf(last.last, current.last)
-            } else {
-                result.add(current)
-            }
-        }
-        return result
     }
 }

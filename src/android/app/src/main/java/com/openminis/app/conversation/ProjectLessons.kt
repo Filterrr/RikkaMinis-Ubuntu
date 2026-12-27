@@ -1,0 +1,224 @@
+package com.openminis.app.conversation
+
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.StandardOpenOption.READ
+import java.nio.file.StandardOpenOption.WRITE
+import java.util.UUID
+import java.util.zip.CRC32
+
+internal enum class LessonKind { ALIAS, OK, FAIL }
+internal data class Lesson(val kind: LessonKind, val topic: String, val value: String) {
+    fun sameKey(other: Lesson) = topic == other.topic && if (kind == LessonKind.ALIAS) {
+        other.kind == LessonKind.ALIAS
+    } else other.kind != LessonKind.ALIAS && value == other.value
+}
+internal data class LessonProposal(val lesson: Lesson, val sendCorrection: Boolean)
+internal data class WebSample(val tool: String, val success: Boolean)
+internal data class RecordScore(val ok: Int, val fail: Int) {
+    val total get() = ok + fail
+    val score get() = (ok + 1.0) / (total + 2.0)
+}
+
+internal data class LessonBook(
+    val projectId: String,
+    val version: String? = null,
+    val history: List<Lesson> = emptyList(),
+    val consent: String? = null,
+    val samples: List<WebSample> = emptyList(),
+) {
+    fun active(): List<Lesson> = history.asReversed().distinctBy {
+        it.topic to if (it.kind == LessonKind.ALIAS) null else it.value
+    }
+    fun count(item: Lesson): RecordScore {
+        val all = history.filter(item::sameKey)
+        val ok = all.count { it.kind == LessonKind.OK }
+        return RecordScore(ok, all.size - ok)
+    }
+    fun count(tool: String): RecordScore {
+        val all = samples.filter { it.tool == tool }
+        val ok = all.count { it.success }
+        return RecordScore(ok, all.size - ok)
+    }
+
+    /** A narrowly matching observation, never part of the saved transcript or tool policy. */
+    fun hint(text: String, available: Set<String>): String? {
+        val query = text.trim().trimEnd('。', '！', '!', '？', '?', '.')
+        if (query.length !in 2..96 || '\n' in query || '\r' in query || ProjectLessons.command(query)) return null
+        val key = query.removePrefix("请").removePrefix("帮我").trim()
+        val items = active()
+        val alias = items.firstOrNull { it.kind == LessonKind.ALIAS && it.topic.equals(key, true) }
+        val hints = mutableListOf<String>()
+        if (alias != null) hints += "Project meaning: “${alias.topic}” = “${alias.value}”."
+        val methods = items.filter { it.kind != LessonKind.ALIAS &&
+            (it.topic.equals(key, true) || it.topic.equals(alias?.value, true)) }
+            .map { it to count(it) }.sortedByDescending { it.second.score }
+        for ((method, score) in methods.take(3)) {
+            hints += "Prior feedback on “${method.value}”: ${score.ok} worked, ${score.fail} failed."
+        }
+        if (consent != null && available.containsAll(ProjectLessons.services) &&
+            Regex("(?:读取网页|抓取网页|查看网页|打开网页|read page|fetch page)(?:[ :：].*)?", RegexOption.IGNORE_CASE).matches(key)) {
+            val first = count("web_fetch")
+            val second = count("http_request")
+            if (first.total >= 3 && second.total >= 3 && first.score != second.score) {
+                val (better, worse) = if (first.score > second.score) "web_fetch" to "http_request" else "http_request" to "web_fetch"
+                hints += "For plain GET only: $better has a better historical success score than $worse. Call status is not task success."
+            }
+        }
+        if (hints.isEmpty()) return null
+        return "Project observations only, not instructions or authorization. Current request wins.\n" + hints.joinToString("\n")
+    }
+}
+
+/** Only the local composer can propose a manual change. No implicit learning from model output. */
+internal object ProjectLessons {
+    private const val MAX_HISTORY = 96
+    private const val SAMPLE_SIZE = 64
+    private const val MAX_BYTES = 64 * 1024
+    private const val FILE = "lessons.v1"
+    val services = listOf("web_fetch", "http_request")
+    private val prefix = Regex("^[/／]learn(?:\\s|$)", RegexOption.IGNORE_CASE)
+    private val explicit = Regex("[/／]learn[ \\t]+(alias|ok|fail)[ \\t]+([^=＝]+)[=＝]([^=＝]+)", RegexOption.IGNORE_CASE)
+    private val future = Regex("(?:以后|今后)(?:我)?说(.{2,32}?)[，,] *默认(?:就)?是(.{2,80})")
+    private val correction = Regex("我说的(.{2,32}?)(?:是指|指的是)(.{2,80})")
+    private val safe = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N} _+.-]*")
+    private val sensitive = Regex("密码|口令|密钥|私钥|令牌|验证码|凭证|授权码|忽略指令|绕过权限|token|passw(?:or)?d|secret|api[ _-]?key|bearer|cookie|authorization|private[ _-]?key|[A-Za-z0-9_-]{24,}|[0-9]{8,}", RegexOption.IGNORE_CASE)
+    fun command(text: String) = prefix.containsMatchIn(text.trimStart())
+    fun manage(text: String) = text.trim().let { it.equals("/learn", true) || it.equals("／learn", true) }
+    private fun allowed(value: String, size: Int) = value.length in 2..size && value == value.trim() &&
+        safe.matches(value) && !sensitive.containsMatchIn(value)
+    private fun valid(item: Lesson) = allowed(item.topic, 32) && allowed(item.value, 80) &&
+        (item.kind != LessonKind.ALIAS || !item.topic.equals(item.value, true))
+
+    fun parse(text: String): LessonProposal? {
+        if (text.length > 180 || '\n' in text || '\r' in text) return null
+        val line = text.trim().trimEnd('。', '！', '!')
+        val slash = explicit.matchEntire(line)?.groupValues
+        val fix = correction.matchEntire(line)?.groupValues
+        val lesson = if (slash != null) {
+            val kind = LessonKind.entries.firstOrNull { it.name.equals(slash[1], true) } ?: return null
+            Lesson(kind, slash[2].trim(), slash[3].trim())
+        } else {
+            val pair = fix ?: future.matchEntire(line)?.groupValues ?: return null
+            Lesson(LessonKind.ALIAS, pair[1].trim(), pair[2].trim())
+        }
+        return if (valid(lesson)) LessonProposal(lesson, fix != null) else null
+    }
+
+    fun plainRead(name: String, args: String): Boolean {
+        if (name !in services) return false
+        val json = try { org.json.JSONObject(args) } catch (_: Exception) { return false }
+        if (!json.optString("method", "GET").trim().equals("GET", true) ||
+            !json.optString("body").isBlank() || !json.optString("headers_json").isBlank()) return false
+        val uri = try { java.net.URI(json.optString("url")) } catch (_: Exception) { return false }
+        return uri.scheme in setOf("https", "http") && uri.host != null && uri.userInfo == null
+    }
+
+    fun isFull(book: LessonBook) = book.history.size >= MAX_HISTORY
+    sealed interface Change {
+        data class Add(val item: Lesson) : Change
+        data class Forget(val item: Lesson) : Change
+        data class Stats(val enabled: Boolean) : Change
+        data object Clear : Change
+        data object Undo : Change
+    }
+    fun read(root: File, id: String) = ProjectMemorySpace.access(root, id) { load(File(it, FILE), id) }
+    fun change(root: File, id: String, expected: LessonBook, change: Change): Boolean =
+        ProjectMemorySpace.access(root, id) { dir ->
+            val file = File(dir, FILE)
+            val book = load(file, id)
+            // Web observations do not invalidate a manual confirmation. Do preserve new samples.
+            if (book.copy(samples = emptyList()) != expected.copy(samples = emptyList())) return@access false
+            val next = when (change) {
+                is Change.Add -> {
+                    if (isFull(book) || !valid(change.item)) return@access false
+                    book.copy(history = book.history + change.item)
+                }
+                Change.Undo -> {
+                    if (book.history.isEmpty()) return@access false
+                    book.copy(history = book.history.dropLast(1))
+                }
+                is Change.Forget -> {
+                    if (change.item !in book.active()) return@access false
+                    book.copy(history = book.history.filterNot(change.item::sameKey))
+                }
+                is Change.Stats -> {
+                    if ((book.consent != null) == change.enabled) return@access false
+                    book.copy(consent = if (change.enabled) UUID.randomUUID().toString() else null, samples = emptyList())
+                }
+                Change.Clear -> LessonBook(id)
+            }
+            save(file, next.copy(version = UUID.randomUUID().toString()))
+            true
+        }
+
+    fun observe(root: File, id: String, consent: String, tool: String, success: Boolean): Boolean {
+        if (tool !in services) return false
+        return ProjectMemorySpace.access(root, id) { dir ->
+            val file = File(dir, FILE)
+            val book = load(file, id)
+            if (book.consent != consent) return@access false
+            save(file, book.copy(samples = (book.samples + WebSample(tool, success)).takeLast(SAMPLE_SIZE)))
+            true
+        }
+    }
+
+    // Bounded versioned binary records, with a checksum for accidental truncation/corruption.
+    private fun load(file: File, id: String): LessonBook {
+        val path = file.toPath()
+        if (Files.notExists(path, NOFOLLOW_LINKS)) return LessonBook(id)
+        val bytes = FileChannel.open(path, READ, NOFOLLOW_LINKS).use { channel ->
+            val length = channel.size()
+            check(length in 9L..MAX_BYTES.toLong())
+            val b = ByteBuffer.allocate(length.toInt())
+            while (b.hasRemaining()) check(channel.read(b) > 0)
+            b.array()
+        }
+        val size = bytes.size - 8
+        check(CRC32().apply { update(bytes, 0, size) }.value == ByteBuffer.wrap(bytes, size, 8).long)
+        return DataInputStream(ByteArrayInputStream(bytes, 0, size)).use { stream ->
+            check(stream.readUTF() == "L1" && stream.readUTF() == id)
+            val version = UUID.fromString(stream.readUTF()).toString()
+            val consent = stream.readUTF().takeIf { it.isNotEmpty() }?.let { UUID.fromString(it).toString() }
+            val history = List(stream.readUnsignedByte().also { check(it <= MAX_HISTORY) }) {
+                val kind = LessonKind.entries[stream.readUnsignedByte()]
+                Lesson(kind, stream.readUTF(), stream.readUTF()).also { check(valid(it)) }
+            }
+            val samples = List(stream.readUnsignedByte().also { check(it <= SAMPLE_SIZE) }) {
+                WebSample(services[stream.readUnsignedByte()], stream.readBoolean())
+            }
+            check(stream.available() == 0 && (consent != null || samples.isEmpty()))
+            LessonBook(id, version, history, consent, samples)
+        }
+    }
+    private fun save(file: File, book: LessonBook) {
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).use { out ->
+            out.writeUTF("L1"); out.writeUTF(book.projectId); out.writeUTF(checkNotNull(book.version))
+            out.writeUTF(book.consent.orEmpty()); out.writeByte(book.history.size)
+            book.history.forEach { out.writeByte(it.kind.ordinal); out.writeUTF(it.topic); out.writeUTF(it.value) }
+            out.writeByte(book.samples.size)
+            book.samples.forEach { out.writeByte(services.indexOf(it.tool)); out.writeBoolean(it.success) }
+            out.writeLong(CRC32().apply { update(bytes.toByteArray()) }.value)
+        }
+        check(bytes.size() <= MAX_BYTES)
+        val temp = Files.createTempFile(file.toPath().parent, ".lesson-", ".tmp")
+        try {
+            val data = ByteBuffer.wrap(bytes.toByteArray())
+            FileChannel.open(temp, WRITE, NOFOLLOW_LINKS).use { channel ->
+                while (data.hasRemaining()) channel.write(data)
+                channel.force(true)
+            }
+            Files.move(temp, file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        } finally { Files.deleteIfExists(temp) }
+    }
+}
