@@ -148,7 +148,9 @@ internal data class LessonBook(
 /** Only the local composer can propose a manual change. No implicit learning from model output. */
 internal interface LessonStorage {
     // Called under the project file lock, on the IO dispatcher. Returning null is read-only.
-    fun snapshot(projectId: String, legacy: () -> LessonBook, update: (LessonBook) -> LessonBook?): LessonBook
+    // Cleanup is optional and idempotent. Never run it for an uncommitted nested import.
+    fun snapshot(projectId: String, legacy: () -> LessonBook, update: (LessonBook) -> LessonBook?,
+                 onCommitted: () -> Unit): LessonBook
 }
 
 internal object ProjectLessons {
@@ -209,11 +211,10 @@ internal object ProjectLessons {
     private fun snapshot(dir: File, id: String, storage: LessonStorage?, update: (LessonBook) -> LessonBook?): LessonBook {
         val file = File(dir, FILE)
         if (storage != null) {
-            val book = storage.snapshot(id, { load(file, id).withLegacyIds() }, update)
-            // A committed Room snapshot is authoritative; retain legacy bytes only if import failed.
-            // Retry unlink on the next access if Android interrupts cleanup after commit.
-            try { Files.deleteIfExists(file.toPath()) } catch (_: java.io.IOException) { }
-            return book
+            return storage.snapshot(id, { load(file, id).withLegacyIds() }, update) {
+                // A committed snapshot wins. Retry interrupted or deferred cleanup on the next access.
+                try { Files.deleteIfExists(file.toPath()) } catch (_: java.io.IOException) { }
+            }
         }
         val book = load(file, id)
         update(book)?.let { save(file, it) }

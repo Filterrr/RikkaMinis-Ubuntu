@@ -82,8 +82,9 @@ internal class RoomLessonStorage(private val database: ProjectLessonDatabase) : 
         const val CHUNK = 128 * 1024
     }
 
-    override fun snapshot(projectId: String, legacy: () -> LessonBook, update: (LessonBook) -> LessonBook?): LessonBook =
-        database.runInTransaction(java.util.concurrent.Callable {
+    override fun snapshot(projectId: String, legacy: () -> LessonBook, update: (LessonBook) -> LessonBook?,
+                          onCommitted: () -> Unit): LessonBook {
+        val before = database.runInTransaction(java.util.concurrent.Callable {
             val dao = database.lessons()
             val stored = dao.get(projectId)
             val current = if (stored.isEmpty()) legacy() else {
@@ -110,4 +111,9 @@ internal class RoomLessonStorage(private val database: ProjectLessonDatabase) : 
             }
             current
         })
+        // A successful nested Room write can still be rolled back by the caller.
+        // Check on this thread, before releasing the project lock. Do not queue an unlink.
+        if (!database.inTransaction()) onCommitted()
+        return before
+    }
 }
