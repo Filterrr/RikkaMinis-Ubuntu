@@ -2618,4 +2618,6 @@
     <string name="learn_rank_shadow">影子对照（不改结果）</string>
     <string name="learn_rank_feedback">启用反馈试用</string>
     <string name="learn_rank_confirm">切换到「%1$s」？只调候选顺序，不改权限。</string>
+    <string name="settings_semantic_intent_title">语义意图建议（实验）</string>
+    <string name="settings_semantic_intent_subtitle">遇到部分简短、含糊的消息时，额外向当前模型发送本条文字。不额外发送聊天记录或附件，可能增加延迟和用量。</string>
 </resources>

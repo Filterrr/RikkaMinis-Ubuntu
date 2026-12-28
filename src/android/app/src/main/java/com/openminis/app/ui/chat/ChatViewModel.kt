@@ -47,6 +47,8 @@ import com.openminis.app.conversation.CommittedTurn
 import com.openminis.app.conversation.LessonSource
 import com.openminis.app.conversation.LessonTrace
 import com.openminis.app.conversation.OptionReference
+import com.openminis.app.conversation.SemanticTurnHint
+import com.openminis.app.data.SemanticIntentPrefs
 import com.openminis.app.conversation.ProjectActions
 import com.openminis.app.conversation.ProjectMemorySpace
 import com.openminis.app.conversation.ProjectLessons
@@ -1002,8 +1004,11 @@ class ChatViewModel(
             maxLength = ChatRepository.MAX_MESSAGE_PARTS_JSON_LENGTH,
         )
         val saved = chatRepository.appendMessage(sid, "user", partsJson)
-        return SavedUserTurn(saved, intent?.let { CommittedTurn(saved.id, it, scope) })
+        val semanticSource = inputs.singleOrNull()?.takeIf { !it.hasAttachments && it.text == text }?.text
+        return SavedUserTurn(saved, intent?.let { CommittedTurn(saved.id, it, scope, semanticSource) })
     }
+
+    private val lessonStorage by lazy { com.openminis.app.data.db.ProjectLessonDatabase.store(context) }
 
     private suspend fun linkLearningSource(trace: LessonTrace?, scope: TurnScope, messageId: String) {
         if (trace == null || trace.origin.projectId == null || trace.origin.projectId != scope.projectId ||
@@ -1011,7 +1016,7 @@ class ChatViewModel(
         try {
             withContext(Dispatchers.IO) {
                 ProjectLessons.linkSource(context.noBackupFilesDir, trace, LessonSource(scope.sessionId, messageId),
-                    promotedFromDraft = trace.origin.sessionId.takeIf { trace.draft && it == sessionId })
+                    promotedFromDraft = trace.origin.sessionId.takeIf { trace.draft && it == sessionId }, storage = lessonStorage)
             }
         } catch (e: CancellationException) {
             throw e
@@ -1048,7 +1053,7 @@ class ChatViewModel(
         return try {
             val id = scope.projectId
             val value = if (id == null) work(base, null) else ProjectMemorySpace.access(context.noBackupFilesDir, id) { dir ->
-                if (active()) work(base.inProject(dir), if (filterDaily) ProjectLessons.recallPolicy(dir, id) else null)
+                if (active()) work(base.inProject(dir), if (filterDaily) ProjectLessons.recallPolicy(dir, id, lessonStorage) else null)
                 else null
             }
             value.takeIf { active() }
@@ -1068,7 +1073,7 @@ class ChatViewModel(
     )
 
     internal fun newProjectActions() = ProjectActions(
-        root = { context.noBackupFilesDir }, current = ::projectInput,
+        root = { context.noBackupFilesDir }, current = ::projectInput, lessonStorage = lessonStorage,
         activeProject = { input -> activeReplyProject(input.scope, input.draft) },
         lookup = lookup@{ input, order ->
             val scope = input.scope
@@ -1111,7 +1116,7 @@ class ChatViewModel(
                 // Damage to one store must not suppress the other or authorize an overwrite.
                 ProjectHints(
                     try { ProjectReplies.read(root, id) } catch (_: Exception) { null },
-                    try { ProjectLessons.read(root, id) } catch (_: Exception) { null },
+                    try { ProjectLessons.read(root, id, lessonStorage) } catch (_: Exception) { null },
                 )
             }
             result.takeIf { scope == turnScope() && memoryEnabled.value }
@@ -8994,6 +8999,9 @@ class ChatViewModel(
             }
     }
 
+    // Main-thread, in-memory deduplication. A retry/regenerate never reclassifies the same user row.
+    private var lastSemanticRowId: String? = null
+
     private suspend fun runAgentLoop(
         provider: LLMProvider,
         fallbackProviders: List<FallbackCandidate> = emptyList(),
@@ -9001,6 +9009,8 @@ class ChatViewModel(
     ) {
         AppLogger.info(TAG_STREAM, "runAgentLoop ENTER provider=${provider.javaClass.simpleName} historySize=${agentHistory.size}")
         val projectPromptCache = ProjectPromptCache()
+        var semanticHint: Pair<TurnDispatchStamp, String>? = null
+        var semanticRow: String? = null
         var measuredFirstBody = false
         val runStartedAt = SystemClock.elapsedRealtime()
         // T9: start a fresh trace for this run. The file is captured once so
@@ -9539,7 +9549,35 @@ class ChatViewModel(
                     currentCoroutineContext().ensureActive()
                     if ((memoryOn && !memoryAllowed(requestScope)) || turnScope() != requestScope ||
                         stamp.userQueueRevision != userQueueRevision.get()) continue
-                    val requestSystemPrompt = listOfNotNull(stablePrompt, recall, TurnIntent.HINT.takeIf { readOnly }).joinToString("\n\n")
+                    if (committed?.rowId != semanticRow) semanticHint = null
+                    val semanticSource = committed?.semanticSource?.takeIf { it == task }
+                    val instance = currentProvider.instanceContext
+                    if (committed != null && semanticSource != null && instance != null &&
+                        currentProvider.model.isTextOutput && !planMode && !readOnly &&
+                        lastSemanticRowId != committed.rowId && SemanticIntentPrefs.enabled(context) &&
+                        SemanticTurnHint.eligible(semanticSource, committed.intent)
+                    ) {
+                        lastSemanticRowId = committed.rowId
+                        semanticRow = committed.rowId
+                        val remaining = activeRunBudget?.remaining()?.millisRemaining ?: (SemanticTurnHint.TIMEOUT_MS + 200L)
+                        val advice = SemanticTurnHint.classify(remaining - 200L) {
+                            ProviderExecutionGateway.stream(
+                                context = context, instance = instance, model = currentProvider.model,
+                                messages = listOf(LLMMessage(LLMMessage.Role.USER, SemanticTurnHint.payload(semanticSource))),
+                                systemPrompt = SemanticTurnHint.SYSTEM, maxTokens = SemanticTurnHint.MAX_TOKENS,
+                                temperature = null, tools = emptyList(), thinkingLevel = ThinkingLevel.OFF,
+                                credentialIndex = credentialIndex,
+                            )
+                        }
+                        semanticHint = advice?.hint(explicitFormat = committed.intent.focus.format != null)?.let { stamp to it }
+                    }
+                    currentCoroutineContext().ensureActive()
+                    if (turnScope() != requestScope || stamp.userQueueRevision != userQueueRevision.get() ||
+                        (memoryOn && !memoryAllowed(requestScope)) || _planMode.value != planMode) continue
+                    if (activeRunBudget?.isExpired() == true) continue
+                    val semantic = semanticHint?.takeIf { it.first == stamp && SemanticIntentPrefs.enabled(context) }?.second
+                    val requestSystemPrompt = listOfNotNull(stablePrompt, recall, TurnIntent.HINT.takeIf { readOnly }, semantic)
+                        .joinToString("\n\n")
                         .takeIf { it.isNotEmpty() }
                     sentStamp = stamp
                     sentTools = tools
@@ -11997,7 +12035,7 @@ class ChatViewModel(
             try {
                 if (id != null && ProjectLessons.plainRead(name, argsJson)) withContext(Dispatchers.IO) {
                     if (turnScope() == sentStamp.scope && memoryEnabled.value) {
-                        ProjectLessons.observe(context.noBackupFilesDir, id, sentStamp.statsConsent, name, result.success)
+                        ProjectLessons.observe(context.noBackupFilesDir, id, sentStamp.statsConsent, name, result.success, lessonStorage)
                     }
                 }
             } catch (e: CancellationException) {

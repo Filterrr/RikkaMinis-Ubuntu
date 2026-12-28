@@ -43,9 +43,10 @@ internal object ProjectMemorySpace {
         action(dir)
     }
 
-    /** Block stale tools before unbinding. A marker survives process restarts and failed cleanup.
-     * A failed database/preference operation restores access to the original partition. */
-    suspend fun retire(root: File, id: String, removeProject: suspend () -> Unit) = deletions.withLock {
+    /** Block stale tools before unbinding. Keep the project's metadata until cleanup succeeds,
+     * so a failure after prospective data removal is retryable without reviving the partition. */
+    suspend fun retire(root: File, id: String, purgeLessons: () -> Unit = {},
+                       finish: suspend () -> Unit = {}, prepare: suspend () -> Unit) = deletions.withLock {
         val markedHere = locked(root, id) { dir, marker ->
             if (!Files.notExists(dir.toPath(), NOFOLLOW_LINKS)) contents(dir)
             if (Files.notExists(marker.toPath(), NOFOLLOW_LINKS)) {
@@ -57,16 +58,18 @@ internal object ProjectMemorySpace {
             }
         }
         try {
-            removeProject()
+            prepare()
         } catch (failure: Throwable) {
             if (markedHere) locked(root, id) { _, marker -> Files.deleteIfExists(marker.toPath()) }
             throw failure
         }
         locked(root, id) { dir, _ ->
+            purgeLessons()
             if (!Files.notExists(dir.toPath(), NOFOLLOW_LINKS)) {
                 contents(dir).forEach { Files.delete(it.toPath()) }
                 Files.delete(dir.toPath())
             }
         }
+        finish()
     }
 }

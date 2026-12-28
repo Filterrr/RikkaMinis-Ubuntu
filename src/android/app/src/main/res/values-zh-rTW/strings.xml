@@ -1945,4 +1945,6 @@
     <string name="workflow_check_spec">規則參數</string>
     <string name="workflow_check_invalid">請檢查相對路徑和規則參數。每步最多 4 個命令檢查。</string>
     <string name="workflow_check_preset_hint">nonempty：檔案非空；gzip_valid：gzip 完整性。每次執行前需授權。</string>
+    <string name="settings_semantic_intent_title">語意意圖建議（實驗）</string>
+    <string name="settings_semantic_intent_subtitle">遇到部分簡短、含糊的訊息時，額外向目前模型傳送這則文字。不額外傳送聊天記錄或附件，可能增加延遲和用量。</string>
 </resources>

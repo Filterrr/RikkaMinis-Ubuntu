@@ -55,6 +55,7 @@ internal class ProjectActions(
     private val root: () -> File,
     private val current: () -> ProjectInput,
     private val activeProject: suspend (ProjectInput) -> String?,
+    private val lessonStorage: LessonStorage? = null,
     private val lookup: suspend (ProjectInput, ResumeOrder) -> ResumeTarget? = { _, _ -> null },
 ) {
     private val expired = ProjectResult.Notice.EXPIRED
@@ -120,7 +121,7 @@ internal class ProjectActions(
         if (id == null || project == null) {
             return if (proposal?.sendCorrection == true) ProjectResult.Send() else ProjectResult.Notice.UNAVAILABLE
         }
-        val book = withContext(Dispatchers.IO) { ProjectLessons.read(root(), id) }
+        val book = withContext(Dispatchers.IO) { ProjectLessons.read(root(), id, lessonStorage) }
         val dialog = ProjectDialog.Lessons(input, project, book, proposal, fromMenu)
         if (!valid(dialog)) return expired
         pending.set(dialog)
@@ -150,7 +151,7 @@ internal class ProjectActions(
             LessonTrace(dialog.input.scope, dialog.input.draft, dialog.confirmationId)
         } else null
         val saved = withContext(Dispatchers.IO) {
-            ProjectLessons.change(root(), id, dialog.book, change, LessonApproval(dialog.confirmationId, trace))
+            ProjectLessons.change(root(), id, dialog.book, change, LessonApproval(dialog.confirmationId, trace), lessonStorage)
         }
         if (!saved) return expired
         if (proposal?.sendCorrection == true && valid(dialog)) return ProjectResult.Send(learned = true, lessonTrace = trace)

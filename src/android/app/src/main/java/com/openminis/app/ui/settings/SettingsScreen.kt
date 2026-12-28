@@ -131,6 +131,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val porcelain = LocalPorcelainStyle.current
+    var semanticIntent by remember(context) { mutableStateOf(com.openminis.app.data.SemanticIntentPrefs.enabled(context)) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -221,6 +222,15 @@ fun SettingsScreen(
 
             // -- Agent Runtime --
             SettingsSection(title = stringResource(R.string.settings_section_agent_runtime)) {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_semantic_intent_title),
+                    subtitle = stringResource(R.string.settings_semantic_intent_subtitle),
+                    checked = semanticIntent,
+                    onCheckedChange = {
+                        com.openminis.app.data.SemanticIntentPrefs.setEnabled(context, it)
+                        semanticIntent = it
+                    },
+                )
                 SettingsItem(
                     icon = Icons.Outlined.Extension,
                     iconColor = ChatColors.link,
