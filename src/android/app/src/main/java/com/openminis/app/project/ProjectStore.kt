@@ -137,12 +137,15 @@ class ProjectStore(
             // cancelled UI interrupt cleanup between detaching sessions and deleting the row.
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
                 val root = context.noBackupFilesDir
-                com.openminis.app.conversation.ProjectMemorySpace.retire(root, existing.id, purgeLessons = {
-                    com.openminis.app.data.db.ProjectLessonDatabase.purge(context, existing.id)
-                }, finish = { dao.delete(existing.id) }) {
-                    com.openminis.app.conversation.ProjectReplies.clear(root, existing.id)
-                    dao.unbindAllSessions(existing.id)
-                }
+                com.openminis.app.conversation.ProjectMemorySpace.retire(
+                    root, existing.id,
+                    prepare = {
+                        com.openminis.app.conversation.ProjectReplies.clear(root, existing.id)
+                        dao.unbindAllSessions(existing.id)
+                    },
+                    purgeLessons = { com.openminis.app.data.db.ProjectLessonDatabase.purge(context, existing.id) },
+                    finish = { dao.delete(existing.id) },
+                )
             }
             Result.Ok(bound)
         } catch (e: Exception) {
