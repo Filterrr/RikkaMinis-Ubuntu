@@ -22,7 +22,9 @@ for rev in v8 v9; do
   if [ "$rev" = v8 ]; then
     set -- "$tmp/MemoryRecall.kt"
   else
-    set -- "$S" "${S%/*}/RecallCoverage.kt"
+    git show b2d306ba0fa144bd5ea0b027dcdfe9a1c8f7cb34:"$S" > "$tmp/MemoryRecall.kt"
+    git show b2d306ba0fa144bd5ea0b027dcdfe9a1c8f7cb34:"${S%/*}/RecallCoverage.kt" > "$tmp/RecallCoverage.kt"
+    set -- "$tmp/MemoryRecall.kt" "$tmp/RecallCoverage.kt"
   fi
   sha256sum "$@"
   jar="$tmp/$rev.jar"

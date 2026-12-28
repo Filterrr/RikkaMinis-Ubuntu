@@ -2618,6 +2618,8 @@
     <string name="learn_rank_shadow">影子对照（不改结果）</string>
     <string name="learn_rank_feedback">启用反馈试用</string>
     <string name="learn_rank_confirm">切换到「%1$s」？只调候选顺序，不改权限。</string>
+    <string name="settings_local_recall_title">本地语义记忆检索（实验）</string>
+    <string name="settings_local_recall_subtitle">启用记忆时，在本机为部分中文问题筛选补充资料。入选记录仍随对话发给聊天模型，可能增加内存占用和等待时间。</string>
     <string name="settings_semantic_intent_title">语义意图建议（实验）</string>
     <string name="settings_semantic_intent_subtitle">遇到部分简短、含糊的消息时，额外向当前模型发送本条文字。不额外发送聊天记录或附件，可能增加延迟和用量。</string>
     <string name="trial_title">测量下一条回复</string>

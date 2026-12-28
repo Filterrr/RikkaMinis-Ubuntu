@@ -202,10 +202,11 @@ class MemoryRepository private constructor(
      */
     internal fun loadTaskDailyMemoryFragment(task: String, tieScore: ((String) -> Int)? = null,
                                              applyFeedback: Boolean = false, onComparison: ((Boolean) -> Unit)? = null,
-                                             excludeDaily: ((String) -> Boolean)? = null, canonical: String? = null): String? =
+                                             excludeDaily: ((String) -> Boolean)? = null, canonical: String? = null,
+                                             similarity: RecallSimilarity? = null): String? =
         MemoryRecall.task(memoryDir.listFiles()?.asSequence()?.filter(::isDailyLogFile)
             ?.sortedByDescending { it.name }?.take(7)?.map { it.name to it }?.toList().orEmpty(), task,
-            tieScore, applyFeedback, onComparison, excludeDaily, canonical)
+            tieScore, applyFeedback, onComparison, excludeDaily, canonical, similarity)
 
     fun getMemory(keywords: String, scope: String, excludeDaily: ((String) -> Boolean)? = null): String =
         getMemory(keywords, scope, excludeDaily, canonical = null)

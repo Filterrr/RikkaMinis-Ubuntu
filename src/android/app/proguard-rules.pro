@@ -9,3 +9,6 @@
 -keep class org.bouncycastle.** { *; }
 -dontwarn org.bouncycastle.**
 -dontwarn javax.naming.**
+
+# Native ONNX entry points and JNI callbacks must retain their names.
+-keep class ai.onnxruntime.** { *; }

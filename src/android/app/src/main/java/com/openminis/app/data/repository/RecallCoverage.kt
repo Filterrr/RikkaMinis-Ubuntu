@@ -13,16 +13,18 @@ internal class RecallCoverage private constructor(
     private val asksDuration: Boolean,
 ) {
     companion object {
-        private val enumeration = Regex("分别|各自|各(?!种|类|地|位)|列出|列举|对比|比较|分开列|都说说")
+        private val enumeration = Regex("分别|各自|各(?!种|类|地|位)|列出|列举|对比|比较|分开列|都说说|都报")
         private val conjunction = Regex("[和与跟、]")
         private val negative = Regex("不是|不要|而非|还是|或者|只问|只要|不含|除了|以及|三种|三个|三项")
         private val separator = Regex("[的,。:;?!\\s]|分别|各自|对比|比较|请列出|列出")
-        private val rightBoundary = Regex("[的,。:;?!\\s]|分别|各|都|每|用的|是什么|是几|哪|多少|怎么|如何|有何|要多")
+        private val rightBoundary = Regex("转成|烧成|[的,。:;?!\\s]|分别|各|都|每|用的|是什么|是几|哪|多少|怎么|如何|有何|要多")
         private val leftHan = Regex("\\p{IsHan}{2,}$")
         private val han = Regex("\\p{IsHan}+")
         private val rightHan = Regex("^\\p{IsHan}{2,}")
+        private val compoundLeft = Regex("[a-z][a-z0-9_.+-]*\\s+[a-z0-9][a-z0-9_.+-]*$")
+        private val compoundRight = Regex("^[a-z][a-z0-9_.+-]*\\s+[a-z0-9][a-z0-9_.+-]*")
         private val id = Regex("[a-z0-9][a-z0-9_.+-]*")
-        private val preface = Regex("^(?:请问|请把|帮我|告诉我|能把|麻烦|请|把|列全|给我|查一下|列出|对比|比较|关于)+")
+        private val preface = Regex("^(?:给|想对照一下|比比|问下|请问|请把|帮我|告诉我|能把|麻烦|请|把|列全|给我|查一下|列出|对比|比较|关于)+")
         private val promptWords = Regex("分别|各自|各|都|请问|什么|多少|多久|哪[个种款里儿天]?|几[点号个]?|怎么|如何|两个|两场|两种|[的呀吗是在用]")
         private val attribute = Regex("^的(\\p{IsHan}{2,8}?)(?=分别|各|[,:?]|是|要|多[少久]|几[点天个])")
         private val useNoun = Regex("用(?:什么|哪种|哪款)(\\p{IsHan})(?=来着|[啊呀呢吗?,。!]|$)")
@@ -39,8 +41,13 @@ internal class RecallCoverage private constructor(
             val join = conjunction.findAll(text).singleOrNull() ?: return null
             val left = text.substring(0, join.range.first).trimEnd()
             val right = text.substring(join.range.last + 1).trimStart()
-            val a = id.findAll(left).lastOrNull()?.takeIf { it.range.last == left.lastIndex }
-            val b = id.find(right)?.takeIf { it.range.first == 0 }
+            val leftModel = compoundLeft.find(left)
+            val rightModel = compoundRight.find(right)
+            val compound = leftModel != null && rightModel != null &&
+                (leftModel.value.substringBefore(' ') == rightModel.value.substringBefore(' ') ||
+                    leftModel.value.last().isDigit() && rightModel.value.last().isDigit())
+            val a = if (compound) leftModel else id.findAll(left).lastOrNull()?.takeIf { it.range.last == left.lastIndex }
+            val b = if (compound) rightModel else id.find(right)?.takeIf { it.range.first == 0 }
             if ((a == null) != (b == null)) return null
             val first: String
             val second: String
@@ -77,6 +84,7 @@ internal class RecallCoverage private constructor(
                 suffix.isNotEmpty() -> suffix
                 explicit == "末班车" || explicit == "首班车" -> explicit.dropLast(1)
                 explicit != null -> explicit
+                compound -> null
                 else -> sharedProperty.find(after)?.groupValues?.get(1)?.takeUnless {
                     enumeration.containsMatchIn(it) || it.startsWith("都") || it.startsWith("每")
                 }
@@ -102,11 +110,22 @@ internal class RecallCoverage private constructor(
         if (!ids.containsAll(commonIds)) return null
         val text = if (property == "末班" || property == "首班") body.replace("最后一班", "末班")
             .replace("第一班", "首班") else body
-        if (property != null && property !in text || noun != null && noun !in text) return null
+        val equivalent = when (property) {
+            "押金" -> "保证金" in text
+            "保证金" -> "押金" in text
+            "手工费", "人工费" -> "人工费" in text || "手工费" in text || "工钱" in text
+            else -> false
+        }
+        if (property != null && property !in text && !equivalent || noun != null && noun !in text) return null
         val matches = scopes.map { scope ->
             when {
-                models -> scope in ids
-                scope in text -> true
+                models -> {
+                    val parts = id.findAll(scope).map { it.value }.toList()
+                    if (parts.size == 1) scope in ids else id.findAll(text).windowed(parts.size).any { tokens ->
+                        tokens.map { it.value } == parts && text.substring(tokens.first().range.last + 1, tokens.last().range.first).isBlank()
+                    }
+                }
+                scope in text -> RecallLens.matchesOrdinal(scope, text)
                 scope == "平日" -> "工作日" in text
                 scope == "上山" && property in listOf("末班", "首班") -> "上行" in text
                 scope == "下山" && property in listOf("末班", "首班") -> "下行" in text
@@ -116,7 +135,10 @@ internal class RecallCoverage private constructor(
         if (!matches[0] && !matches[1]) return null
         val hit = shared.filterTo(mutableSetOf()) { it in text }
         if (hit.isEmpty() && commonIds.isEmpty()) return null
-        if (topic.any { part -> part.count { it in hit } < minOf(part.size, maxOf(2, (part.size + 1) / 2)) }) return null
+        if (topic.any { part -> part.count { it in hit } < minOf(part.size, maxOf(2, (part.size + 1) / 2)) }) {
+            // A complete model name plus independent topic evidence may survive filler around the name.
+            if (!models || hit.size < 2 || topic.none { part -> part.first() in hit }) return null
+        }
         val coverage = hit.flatMapTo(mutableSetOf()) { it.toList() }.size
         var rank = 1 + coverage * 8
         if (action != null && action in text) rank++

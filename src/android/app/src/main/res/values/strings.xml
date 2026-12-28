@@ -2720,6 +2720,8 @@
     <string name="learn_rank_shadow">Shadow comparison (unchanged results)</string>
     <string name="learn_rank_feedback">Opt-in feedback trial</string>
     <string name="learn_rank_confirm">Switch to %1$s? This only changes eligible candidate order, not permissions.</string>
+    <string name="settings_local_recall_title">Local semantic recall (experimental)</string>
+    <string name="settings_local_recall_subtitle">When memory is on, rerank short Chinese matches on device. Selected notes still go to the chat model. May use more memory and increase latency.</string>
     <string name="settings_semantic_intent_title">Semantic intent suggestions (experimental)</string>
     <string name="settings_semantic_intent_subtitle">For some short, ambiguous messages, send the current text in an extra request to your active chat model. No history or attachments are sent in that request. This can add latency and usage.</string>
     <string name="trial_title">Measure one reply</string>

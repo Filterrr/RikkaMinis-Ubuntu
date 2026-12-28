@@ -49,6 +49,7 @@ import com.openminis.app.conversation.LessonTrace
 import com.openminis.app.conversation.OptionReference
 import com.openminis.app.conversation.SemanticTurnHint
 import com.openminis.app.data.SemanticIntentPrefs
+import com.openminis.app.data.repository.HybridRecallPrefs
 import com.openminis.app.conversation.ProjectTrial
 import com.openminis.app.conversation.ProjectActions
 import com.openminis.app.conversation.ProjectMemorySpace
@@ -9548,6 +9549,7 @@ class ChatViewModel(
                     val book = hints?.lessons
                     var recallChanged: Boolean? = null
                     var skillsChanged: Boolean? = null
+                    val hybrid = memoryOn && task != null && HybridRecallPrefs.enabled(context)
                     val recall = if (memoryOn && task != null) withContext(Dispatchers.IO) {
                         val scores = book?.let { ProjectRanking.scores(it, task) }.orEmpty()
                         withMemoryRead(requestScope, filterDaily = true) { repo, policy ->
@@ -9556,7 +9558,8 @@ class ChatViewModel(
                                 applyFeedback = book?.ranking == RankingPolicy.FEEDBACK,
                                 onComparison = { recallChanged = it },
                                 excludeDaily = policy?.let { it::excludes },
-                                canonical = policy?.canonical(task))
+                                canonical = policy?.canonical(task),
+                                similarity = if (hybrid) HybridRecallPrefs.scorer(context) else null)
                         }
                     } else null
                     val stablePrompt = if (book != null && book.ranking != RankingPolicy.BASELINE && task != null) {
@@ -9603,6 +9606,7 @@ class ChatViewModel(
                         (memoryOn && !memoryAllowed(requestScope)) || _planMode.value != planMode) continue
                     if (activeRunBudget?.isExpired() == true) continue
                     val semantic = semanticHint?.takeIf { it.first == stamp && SemanticIntentPrefs.enabled(context) }?.second
+                    if (hybrid && !HybridRecallPrefs.enabled(context)) continue
                     val requestSystemPrompt = listOfNotNull(stablePrompt, recall, TurnIntent.HINT.takeIf { readOnly }, semantic)
                         .joinToString("\n\n")
                         .takeIf { it.isNotEmpty() }
