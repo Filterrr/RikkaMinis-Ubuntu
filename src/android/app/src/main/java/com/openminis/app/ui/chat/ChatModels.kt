@@ -209,11 +209,12 @@ data class ChatMessage(
 
 /** A user prompt queued while the agent loop is still running. Mirrors iOS QueuedPrompt. */
 @Immutable
-data class QueuedPrompt(
+internal data class QueuedPrompt(
     val id: String,
     val text: String,
     val attachments: List<InputAttachment> = emptyList(),
     val isSynthetic: Boolean = false,
+    val lessonTrace: com.openminis.app.conversation.LessonTrace? = null,
 )
 
 /**

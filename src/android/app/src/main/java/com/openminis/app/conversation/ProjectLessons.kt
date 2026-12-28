@@ -1,0 +1,384 @@
+package com.openminis.app.conversation
+
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.StandardOpenOption.READ
+import java.nio.file.StandardOpenOption.WRITE
+import java.util.UUID
+import java.util.zip.CRC32
+
+internal enum class LessonKind { ALIAS, OK, FAIL }
+internal data class Lesson(val kind: LessonKind, val topic: String, val value: String) {
+    fun sameKey(other: Lesson) = topic == other.topic && if (kind == LessonKind.ALIAS) {
+        other.kind == LessonKind.ALIAS
+    } else other.kind != LessonKind.ALIAS && value == other.value
+}
+internal data class LessonProposal(val lesson: Lesson, val sendCorrection: Boolean)
+internal enum class LessonState { CONFIRMED, REVOKED }
+internal data class LessonSource(val sessionId: String, val messageId: String)
+internal data class LessonTrace(val origin: TurnScope, val draft: Boolean, val confirmationId: String)
+internal data class LessonApproval(
+    val confirmationId: String,
+    val trace: LessonTrace? = null,
+    val source: LessonSource? = null,
+)
+
+/** Snapshot for generated entries only. Match both sides before clipping or ranking. */
+internal class LessonWithdrawalFilter(book: LessonBook?) {
+    private val unavailable = book == null
+    private val sources = book?.revokedSources.orEmpty()
+    private val pairs = book?.withdrawn.orEmpty().map { key(it.topic) to key(it.value) }.distinct()
+    private fun key(text: String) = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC)
+        .lowercase().filterNot { it.isWhitespace() || it.category == CharCategory.FORMAT }
+
+    fun suppresses(text: String, source: LessonSource? = null): Boolean {
+        if (unavailable || (source != null && source in sources)) return true
+        if (pairs.isEmpty()) return false
+        val body = key(text)
+        return pairs.any { (topic, value) -> topic in body && value in body }
+    }
+
+    fun redact(text: String, source: LessonSource? = null) = if (suppresses(text, source)) "" else text
+}
+
+/** Query expansion and withdrawals come from the same project-local snapshot. */
+internal class ProjectRecallPolicy(private val book: LessonBook?) {
+    private val withdrawn = LessonWithdrawalFilter(book)
+    fun canonical(query: String): String? = book?.aliasFor(query)?.value
+    fun excludes(text: String): Boolean = withdrawn.suppresses(text)
+}
+
+internal data class WebSample(val tool: String, val success: Boolean)
+internal data class RecordScore(val ok: Int, val fail: Int) {
+    val total get() = ok + fail
+    val score get() = (ok + 1.0) / (total + 2.0)
+}
+
+internal data class LessonBook(
+    val projectId: String,
+    val version: String? = null,
+    val history: List<Lesson> = emptyList(),
+    val consent: String? = null,
+    val samples: List<WebSample> = emptyList(),
+    val ranking: RankingPolicy = RankingPolicy.BASELINE,
+    val approvals: List<LessonApproval?> = List(history.size) { null },
+    val withdrawn: Set<Lesson> = emptySet(),
+    val revokedSources: Set<LessonSource> = emptySet(),
+) {
+    fun state(lesson: Lesson): LessonState? = when (lesson) {
+        in history -> LessonState.CONFIRMED
+        in withdrawn -> LessonState.REVOKED
+        else -> null
+    }
+    fun state(source: LessonSource): LessonState? = when {
+        source in revokedSources -> LessonState.REVOKED
+        approvals.any { it?.source == source } -> LessonState.CONFIRMED
+        else -> null
+    }
+
+    fun withdraw(remove: (Int) -> Boolean): LessonBook {
+        val (removed, kept) = history.indices.partition(remove)
+        val remaining = kept.map(history::get)
+        return copy(history = remaining, approvals = kept.map(approvals::get),
+            withdrawn = (withdrawn + removed.map(history::get)) - remaining.toSet(),
+            revokedSources = revokedSources + removed.mapNotNull { approvals[it]?.source })
+    }
+
+    fun active(): List<Lesson> = history.asReversed().distinctBy {
+        it.topic to if (it.kind == LessonKind.ALIAS) null else it.value
+    }
+    fun count(item: Lesson): RecordScore {
+        val all = history.filter(item::sameKey)
+        val ok = all.count { it.kind == LessonKind.OK }
+        return RecordScore(ok, all.size - ok)
+    }
+    fun count(tool: String): RecordScore {
+        val all = samples.filter { it.tool == tool }
+        val ok = all.count { it.success }
+        return RecordScore(ok, all.size - ok)
+    }
+
+    fun aliasFor(text: String): Lesson? {
+        val query = text.trim().trimEnd('。', '！', '!', '？', '?', '.').trim()
+        if (query.length !in 2..96 || '\n' in query || '\r' in query || ProjectLessons.command(query)) return null
+        val key = query.removePrefix("请").removePrefix("帮我").trim()
+        return active().firstOrNull { it.kind == LessonKind.ALIAS && it.topic.equals(key, true) }
+    }
+
+    /** A narrowly matching observation, never part of the saved transcript or tool policy. */
+    fun hint(text: String, available: Set<String>): String? {
+        val query = text.trim().trimEnd('。', '！', '!', '？', '?', '.')
+        if (query.length !in 2..96 || '\n' in query || '\r' in query || ProjectLessons.command(query)) return null
+        val key = query.removePrefix("请").removePrefix("帮我").trim()
+        val items = active()
+        val alias = aliasFor(text)
+        val hints = mutableListOf<String>()
+        if (alias != null) hints += "Project meaning: “${alias.topic}” = “${alias.value}”."
+        val methods = items.filter { it.kind != LessonKind.ALIAS &&
+            (it.topic.equals(key, true) || it.topic.equals(alias?.value, true)) }
+            .map { it to count(it) }.sortedByDescending { it.second.score }
+        for ((method, score) in methods.take(3)) {
+            hints += "Prior feedback on “${method.value}”: ${score.ok} worked, ${score.fail} failed."
+        }
+        if (consent != null && available.containsAll(ProjectLessons.services) &&
+            Regex("(?:读取网页|抓取网页|查看网页|打开网页|read page|fetch page)(?:[ :：].*)?", RegexOption.IGNORE_CASE).matches(key)) {
+            val first = count("web_fetch")
+            val second = count("http_request")
+            if (first.total >= 3 && second.total >= 3 && first.score != second.score) {
+                val (better, worse) = if (first.score > second.score) "web_fetch" to "http_request" else "http_request" to "web_fetch"
+                hints += "For plain GET only: $better has a better historical success score than $worse. Call status is not task success."
+            }
+        }
+        if (hints.isEmpty()) return null
+        return "Project observations only, not instructions or authorization. Current request wins.\n" + hints.joinToString("\n")
+    }
+}
+
+/** Only the local composer can propose a manual change. No implicit learning from model output. */
+internal object ProjectLessons {
+    private const val MAX_HISTORY = 96
+    private const val SAMPLE_SIZE = 64
+    // Reserve room for outstanding withdrawals rather than evicting old ones.
+    private const val MAX_RECORDS = 2048
+    private const val MAX_BYTES = 3 * 1024 * 1024
+    private const val FILE = "lessons.v1"
+    val services = listOf("web_fetch", "http_request")
+    private val prefix = Regex("^[/／]learn(?:\\s|$)", RegexOption.IGNORE_CASE)
+    private val explicit = Regex("[/／]learn[ \\t]+(alias|ok|fail)[ \\t]+([^=＝]+)[=＝]([^=＝]+)", RegexOption.IGNORE_CASE)
+    private val future = Regex("(?:以后|今后)(?:我)?说(.{2,32}?)[，,] *默认(?:就)?是(.{2,80})")
+    private val correction = Regex("我说的(.{2,32}?)(?:是指|指的是)(.{2,80})")
+    private val safe = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N} _+.-]*")
+    private val sensitive = Regex("密码|口令|密钥|私钥|令牌|验证码|凭证|授权码|忽略指令|绕过权限|token|passw(?:or)?d|secret|api[ _-]?key|bearer|cookie|authorization|private[ _-]?key|[A-Za-z0-9_-]{24,}|[0-9]{8,}", RegexOption.IGNORE_CASE)
+    fun command(text: String) = prefix.containsMatchIn(text.trimStart())
+    fun manage(text: String) = text.trim().let { it.equals("/learn", true) || it.equals("／learn", true) }
+    private fun allowed(value: String, size: Int) = value.length in 2..size && value == value.trim() &&
+        safe.matches(value) && !sensitive.containsMatchIn(value)
+    private fun valid(item: Lesson) = allowed(item.topic, 32) && allowed(item.value, 80) &&
+        (item.kind != LessonKind.ALIAS || !item.topic.equals(item.value, true))
+
+    fun parse(text: String): LessonProposal? {
+        if (text.length > 180 || '\n' in text || '\r' in text) return null
+        val line = text.trim().trimEnd('。', '！', '!')
+        val slash = explicit.matchEntire(line)?.groupValues
+        val fix = correction.matchEntire(line)?.groupValues
+        val lesson = if (slash != null) {
+            val kind = LessonKind.entries.firstOrNull { it.name.equals(slash[1], true) } ?: return null
+            Lesson(kind, slash[2].trim(), slash[3].trim())
+        } else {
+            val pair = fix ?: future.matchEntire(line)?.groupValues ?: return null
+            Lesson(LessonKind.ALIAS, pair[1].trim(), pair[2].trim())
+        }
+        return if (valid(lesson)) LessonProposal(lesson, fix != null) else null
+    }
+
+    fun plainRead(name: String, args: String): Boolean {
+        if (name !in services) return false
+        val json = try { org.json.JSONObject(args) } catch (_: Exception) { return false }
+        if (!json.optString("method", "GET").trim().equals("GET", true) ||
+            !json.optString("body").isBlank() || !json.optString("headers_json").isBlank()) return false
+        val uri = try { java.net.URI(json.optString("url")) } catch (_: Exception) { return false }
+        return uri.scheme in setOf("https", "http") && uri.host != null && uri.userInfo == null
+    }
+
+    fun isFull(book: LessonBook) = book.history.size >= MAX_HISTORY ||
+        book.history.size + maxOf(book.withdrawn.size, book.revokedSources.size) >= MAX_RECORDS
+    sealed interface Change {
+        data class Add(val item: Lesson) : Change
+        data class Forget(val item: Lesson) : Change
+        data class Stats(val enabled: Boolean) : Change
+        data class Rank(val policy: RankingPolicy) : Change
+        data object Clear : Change
+        data object Undo : Change
+    }
+    fun read(root: File, id: String) = ProjectMemorySpace.access(root, id) { load(File(it, FILE), id) }
+    /** Caller already holds ProjectMemorySpace.access. A broken policy cannot mean allow-all. */
+    fun recallPolicy(dir: File, id: String) = ProjectRecallPolicy(readForRecall(dir, id))
+
+    fun withdrawalFilter(dir: File, id: String) = LessonWithdrawalFilter(readForRecall(dir, id))
+
+    private fun readForRecall(dir: File, id: String): LessonBook? = try {
+        load(File(dir, FILE), id)
+    } catch (_: Exception) {
+        null
+    }
+
+    fun change(root: File, id: String, expected: LessonBook, change: Change,
+               approval: LessonApproval = LessonApproval(UUID.randomUUID().toString())): Boolean =
+        ProjectMemorySpace.access(root, id) { dir ->
+            val file = File(dir, FILE)
+            val book = load(file, id)
+            // Web observations do not invalidate a manual confirmation. Do preserve new samples.
+            if (book.copy(samples = emptyList()) != expected.copy(samples = emptyList())) return@access false
+            val next = when (change) {
+                is Change.Add -> {
+                    if (isFull(book) || !valid(change.item)) return@access false
+                    if (approval.source != null || book.approvals.any { it?.confirmationId == approval.confirmationId }) return@access false
+                    if (approval.trace != null && (approval.trace.origin.projectId != id ||
+                        approval.trace.confirmationId != approval.confirmationId || change.item.kind != LessonKind.ALIAS)) return@access false
+                    book.copy(history = book.history + change.item, approvals = book.approvals + approval,
+                        withdrawn = book.withdrawn - change.item)
+                }
+                Change.Undo -> {
+                    if (book.history.isEmpty()) return@access false
+                    book.withdraw { it == book.history.lastIndex }
+                }
+                is Change.Forget -> {
+                    if (change.item !in book.active()) return@access false
+                    book.withdraw { change.item.sameKey(book.history[it]) }
+                }
+                is Change.Stats -> {
+                    if ((book.consent != null) == change.enabled) return@access false
+                    book.copy(consent = if (change.enabled) UUID.randomUUID().toString() else null, samples = emptyList())
+                }
+                is Change.Rank -> book.copy(ranking = change.policy)
+                Change.Clear -> book.withdraw { true }.copy(consent = null, samples = emptyList(), ranking = RankingPolicy.BASELINE)
+            }
+            save(file, next.copy(version = UUID.randomUUID().toString()))
+            true
+        }
+
+    fun linkSource(root: File, trace: LessonTrace, source: LessonSource, promotedFromDraft: String? = null): Boolean {
+        val id = trace.origin.projectId ?: return false
+        if (!validSource(source)) return false
+        if (trace.draft) {
+            if (promotedFromDraft != trace.origin.sessionId || source.sessionId == promotedFromDraft) return false
+        } else if (promotedFromDraft != null || source.sessionId != trace.origin.sessionId) return false
+        return ProjectMemorySpace.access(root, id) { dir ->
+            val file = File(dir, FILE)
+            val book = load(file, id)
+            val index = book.approvals.indexOfFirst { it?.trace == trace }
+            val approval = book.approvals.getOrNull(index) ?: return@access false
+            if (approval.source != null) return@access approval.source == source
+            if (book.state(source) != null) return@access false
+            val linked = book.approvals.toMutableList().apply { set(index, approval.copy(source = source)) }
+            save(file, book.copy(approvals = linked, version = UUID.randomUUID().toString()))
+            true
+        }
+    }
+
+    private fun validSource(source: LessonSource) = listOf(source.sessionId, source.messageId).all {
+        it.length in 1..128 && it.none { c -> c.isWhitespace() || c.isISOControl() }
+    }
+
+    fun observe(root: File, id: String, consent: String, tool: String, success: Boolean): Boolean {
+        if (tool !in services) return false
+        return ProjectMemorySpace.access(root, id) { dir ->
+            val file = File(dir, FILE)
+            val book = load(file, id)
+            if (book.consent != consent) return@access false
+            save(file, book.copy(samples = (book.samples + WebSample(tool, success)).takeLast(SAMPLE_SIZE)))
+            true
+        }
+    }
+
+    // Bounded versioned binary records, with a checksum for accidental truncation/corruption.
+    private fun load(file: File, id: String): LessonBook {
+        val path = file.toPath()
+        if (Files.notExists(path, NOFOLLOW_LINKS)) return LessonBook(id)
+        val bytes = FileChannel.open(path, READ, NOFOLLOW_LINKS).use { channel ->
+            val length = channel.size()
+            check(length in 9L..MAX_BYTES.toLong())
+            val b = ByteBuffer.allocate(length.toInt())
+            while (b.hasRemaining()) check(channel.read(b) > 0)
+            b.array()
+        }
+        val size = bytes.size - 8
+        check(CRC32().apply { update(bytes, 0, size) }.value == ByteBuffer.wrap(bytes, size, 8).long)
+        return DataInputStream(ByteArrayInputStream(bytes, 0, size)).use { stream ->
+            val format = stream.readUTF()
+            check((format == "L1" || format == "L2") && stream.readUTF() == id)
+            fun flag() = stream.readUnsignedByte().also { check(it <= 1) } == 1
+            fun source() = LessonSource(stream.readUTF(), stream.readUTF()).also { check(validSource(it)) }
+            fun lesson() = Lesson(LessonKind.entries[stream.readUnsignedByte()], stream.readUTF(), stream.readUTF())
+                .also { check(valid(it)) }
+            val version = UUID.fromString(stream.readUTF()).toString()
+            val consent = stream.readUTF().takeIf { it.isNotEmpty() }?.let { UUID.fromString(it).toString() }
+            val history = List(stream.readUnsignedByte().also { check(it <= MAX_HISTORY) }) {
+                lesson()
+            }
+            val samples = List(stream.readUnsignedByte().also { check(it <= SAMPLE_SIZE) }) {
+                WebSample(services[stream.readUnsignedByte()], flag())
+            }
+            check(consent != null || samples.isEmpty())
+            val legacy = LessonBook(id, version, history, consent, samples)
+            if (format == "L1") {
+                check(stream.available() == 0)
+                return@use legacy
+            }
+            val policyName = stream.readUTF()
+            val ranking = RankingPolicy.entries.firstOrNull { it.name == policyName }
+                ?: error("Unrecognized project ranking policy")
+            val approvals = List(history.size) { i ->
+                if (!flag()) return@List null
+                val token = UUID.fromString(stream.readUTF()).toString()
+                if (!flag()) return@List LessonApproval(token)
+                check(history[i].kind == LessonKind.ALIAS)
+                val origin = TurnScope(stream.readUTF(), id, stream.readLong())
+                val trace = LessonTrace(origin, flag(), token)
+                val linked = if (flag()) source() else null
+                check(linked == null || trace.draft == (linked.sessionId != origin.sessionId))
+                LessonApproval(token, trace, linked)
+            }
+            fun count() = stream.readUnsignedShort().also { check(it + history.size <= MAX_RECORDS) }
+            val withdrawn = List(count()) { lesson() }.toSet()
+            val revoked = List(count()) { source() }.toSet()
+            val tokens = approvals.mapNotNull { it?.confirmationId }
+            val linked = approvals.mapNotNull { it?.source }
+            check(stream.available() == 0 && tokens.distinct().size == tokens.size && linked.distinct().size == linked.size)
+            check(history.none { it in withdrawn } && linked.none { it in revoked })
+            legacy.copy(ranking = ranking, approvals = approvals, withdrawn = withdrawn, revokedSources = revoked)
+        }
+    }
+    private fun save(file: File, book: LessonBook) {
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).use { out ->
+            out.writeUTF("L2"); out.writeUTF(book.projectId); out.writeUTF(checkNotNull(book.version))
+            out.writeUTF(book.consent.orEmpty()); out.writeByte(book.history.size)
+            fun lesson(item: Lesson) {
+                out.writeByte(item.kind.ordinal); out.writeUTF(item.topic); out.writeUTF(item.value)
+            }
+            fun source(row: LessonSource) {
+                out.writeUTF(row.sessionId); out.writeUTF(row.messageId)
+            }
+            book.history.forEach(::lesson)
+            out.writeByte(book.samples.size)
+            book.samples.forEach { out.writeByte(services.indexOf(it.tool)); out.writeBoolean(it.success) }
+            out.writeUTF(book.ranking.name)
+            check(book.approvals.size == book.history.size)
+            for (approval in book.approvals) {
+                out.writeBoolean(approval != null)
+                if (approval == null) continue
+                out.writeUTF(UUID.fromString(approval.confirmationId).toString())
+                val trace = approval.trace
+                out.writeBoolean(trace != null)
+                if (trace == null) continue
+                out.writeUTF(trace.origin.sessionId); out.writeLong(trace.origin.bindingRevision)
+                out.writeBoolean(trace.draft)
+                out.writeBoolean(approval.source != null)
+                approval.source?.let(::source)
+            }
+            out.writeShort(book.withdrawn.size); book.withdrawn.forEach(::lesson)
+            out.writeShort(book.revokedSources.size); book.revokedSources.forEach(::source)
+            out.writeLong(CRC32().apply { update(bytes.toByteArray()) }.value)
+        }
+        check(bytes.size() <= MAX_BYTES)
+        val temp = Files.createTempFile(file.toPath().parent, ".lesson-", ".tmp")
+        try {
+            val data = ByteBuffer.wrap(bytes.toByteArray())
+            FileChannel.open(temp, WRITE, NOFOLLOW_LINKS).use { channel ->
+                while (data.hasRemaining()) channel.write(data)
+                channel.force(true)
+            }
+            Files.move(temp, file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        } finally { Files.deleteIfExists(temp) }
+    }
+}

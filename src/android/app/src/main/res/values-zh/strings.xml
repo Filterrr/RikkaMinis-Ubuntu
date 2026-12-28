@@ -1302,7 +1302,7 @@
     <string name="projects_archive">归档</string>
     <string name="projects_delete">删除项目</string>
     <string name="projects_delete_title">删除这个项目？</string>
-    <string name="projects_delete_body">「%1$s」会被移除，其中的会话将被移出项目。项目目录下的文件不会被删除。</string>
+    <string name="projects_delete_body">删除「%1$s」及其专属记忆日志、摘要、经验和回复偏好？会话将移出项目，工作目录下的文件会保留。</string>
     <string name="projects_field_name">名称</string>
     <string name="projects_field_description">说明（会写进系统提示词）</string>
     <string name="projects_field_memory">启用记忆</string>
@@ -2587,4 +2587,35 @@
     <string name="reply_resume_untitled">未命名会话</string>
     <string name="reply_resume_paused">上次中断 · %1$s</string>
     <string name="reply_resume_recent">最近对话 · %1$s</string>
+    <string name="memory_project_footer">日志仅在本机同项目内共享。GLOBAL.md 和 SOUL.md 仍是全局设置。</string>
+    <string name="memory_scope_unavailable">当前会话或项目的记忆已关闭或不可用。</string>
+    <string name="learn_menu">管理本项目的纠错、成败经验和工具统计</string>
+    <string name="learn_title">项目经验 · %1$s</string>
+    <string name="learn_alias">将「%1$s」理解为「%2$s」</string>
+    <string name="learn_ok">成功经验：%1$s · %2$s</string>
+    <string name="learn_fail">失败经验：%1$s · %2$s</string>
+    <string name="learn_previous">将替换原关联：%1$s</string>
+    <string name="learn_counts">%1$s · 成功 %2$d 次，失败 %3$d 次</string>
+    <string name="learn_privacy">仅保存在本机此项目中。请求匹配时，相关提示会发给模型。勿输入敏感信息。经验不代表操作授权。</string>
+    <string name="learn_local">仅保存，不发送聊天消息。可用 /learn 撤销。</string>
+    <string name="learn_examples">在聊天框输入一行，再确认：\n/learn alias 复盘 = 涨停板复盘\n/learn ok 构建 = 分支构建\n/learn fail 构建 = 本机打包</string>
+    <string name="learn_stats_explain">默认关闭。开启后只记录最近 64 次普通网页 GET 的工具名和成败。web_fetch 和 http_request 各满 3 次才比较，不代表任务成败。关闭即清除样本。</string>
+    <string name="learn_enable">开启网页工具统计</string>
+    <string name="learn_disable">关闭统计并清除样本</string>
+    <string name="learn_undo">撤销最后一条手动经验</string>
+    <string name="learn_undo_ask">撤销这条经验，恢复之前的记录？\n%1$s</string>
+    <string name="learn_forget">忘记此项及其历史</string>
+    <string name="learn_forget_ask">永久清除这一关联的全部版本或这一方法的全部成败记录？\n%1$s</string>
+    <string name="learn_clear">清空本项目经验</string>
+    <string name="learn_clear_ask">清除所有纠错、成败经验和统计，并关闭采集？日志和回复偏好会保留。此操作无法撤销。</string>
+    <string name="learn_confirm">确认</string>
+    <string name="learn_saved">项目经验已更新，可用 /learn 查看。</string>
+    <string name="learn_invalid">格式不符或包含敏感内容。输入 /learn 查看示例。</string>
+    <string name="learn_full">经验记录已满 96 条，请先用 /learn 移除旧记录。</string>
+    <string name="sysmsg_option_reference_clarify">你指的是哪一组、哪个选项？请加上主题或选项名。这条消息没有发送。</string>
+    <string name="learn_rank_title">反馈排序：%1$s</string>
+    <string name="learn_rank_baseline">基线（回滚）</string>
+    <string name="learn_rank_shadow">影子对照（不改结果）</string>
+    <string name="learn_rank_feedback">启用反馈试用</string>
+    <string name="learn_rank_confirm">切换到「%1$s」？只调候选顺序，不改权限。</string>
 </resources>

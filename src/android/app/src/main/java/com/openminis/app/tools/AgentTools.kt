@@ -506,7 +506,7 @@ object AgentTools {
     // Aligned with iOS AIChatViewModel.swift:5059-5067
     private fun memoryWriteDefinition(): AgentToolDefinition = AgentToolDefinition(
         name = "memory_write",
-        description = "Write a memory entry to today's daily log (YYYY-MM-DD.md). Memories persist across all sessions. " +
+        description = "Write a memory entry to today's daily log (YYYY-MM-DD.md). Daily logs persist only within the current project, or among unbound chats when no project is selected. " +
             "Each entry is prepended with a timestamp. " +
             "Save: user preferences, recurring patterns, key facts, project conventions, reusable knowledge. " +
             "Avoid saving passwords, API keys, tokens, or secrets unless the user explicitly confirms after being warned. " +
@@ -526,8 +526,8 @@ object AgentTools {
             "Returns matching lines with surrounding context. Use this to recall previous knowledge, user preferences, or past notes.",
         parameters = mapOf(
             "tool_title" to AgentToolParam("string", "A concise 5-10 word summary of what this tool call does, shown to the user (e.g. 'Recall user preferences', 'Search past notes'). Use the same language as the user."),
-            "scope" to AgentToolParam("string", "Memory scope to search: 'daily' for daily logs only, 'all' for daily logs + GLOBAL.md.", enumValues = listOf("daily", "all")),
-            "keywords" to AgentToolParam("string", "Space-separated keywords for fuzzy matching (e.g. 'python preference' or 'API key setup'). All keywords must appear in a line or its surrounding context for a match. Leave empty to return full memory files."),
+            "scope" to AgentToolParam("string", "Memory scope to search: 'daily' for current-scope logs only, 'all' adds the shared GLOBAL.md, never other projects.", enumValues = listOf("daily", "all")),
+            "keywords" to AgentToolParam("string", "Space-separated keywords for fuzzy matching (e.g. 'python preference' or 'API key setup'). Exact and synonym matches first, then labeled partial matches (also supports Chinese phrases). Max 24 terms / 256 characters. Leave empty for a bounded dump."),
         ),
         required = listOf("tool_title"),
         propertyOrdering = listOf("tool_title", "scope", "keywords"),

@@ -5289,13 +5289,7 @@ fun ChatScreen(
 
     // Memory bottom sheet
     if (showMemorySheet && memoryRepository != null) {
-        SessionMemorySheet(
-            memoryRepository = memoryRepository,
-            toolRecords = memoryToolRecords,
-            onDismiss = { viewModel.dismissMemorySheet() },
-            onRevokeRecord = { record -> viewModel.revokeMemoryRecord(record) },
-            onSaveRecord = { record, newContent -> viewModel.replaceMemoryRecord(record, newContent) },
-        )
+        ScopedMemorySheet(viewModel, memoryToolRecords)
     }
 
     // Session Skills bottom sheet
@@ -5780,7 +5774,8 @@ private fun ChatInputArea(
     val swipeHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
 
 
-    val sendNow: (String) -> Unit = handler@{ rawText ->
+    val sendNow: (String, com.openminis.app.conversation.LessonTrace?) -> Unit = handler@{ rawText, trace ->
+        if (viewModel.clarifyOptionReference(rawText)) return@handler
         if (viewModel.tryExecuteInputAsSlashCommand(rawText)) {
             viewModel.setInputText("")
             keyboardController?.hide()
@@ -5797,7 +5792,7 @@ private fun ChatInputArea(
         viewModel.setInputText("")
         keyboardController?.hide()
         focusManager.clearFocus()
-        viewModel.sendMessage(rawText)
+        viewModel.sendMessage(rawText, trace)
         noteSendForInputModePref()
         // [P2-scroll-user-send] The send re-engages follow ONLY if the user was
         // already at the bottom (wasScrolledIntoHistory==false) — sending does
@@ -5827,7 +5822,7 @@ private fun ChatInputArea(
     val submit = androidx.compose.runtime.key(viewModel) {
         rememberProjectSubmit(viewModel, sendNow, onMoveToSession)
     }
-    val performSendOrEnqueue: (String) -> Unit = { text -> submit(text, false) }
+    val performSendOrEnqueue: (String) -> Unit = { text -> submit(text, null) }
         // ─── Input area (iOS-style: rounded box with text + buttons below) ───
         Column(
             modifier = Modifier
@@ -5968,10 +5963,10 @@ private fun ChatInputArea(
                                                 // [T-android-slash-menu-clears-input] Pass the
                                                 // LIVE input so an action command keeps the
                                                 // user's body text instead of wiping it.
-                                                if (cmd.id == "prefs") {
+                                                if (cmd.id == "prefs" || cmd.id == "learn") {
                                                     val restored = viewModel.dismissSlashMenu(inputText)
                                                     viewModel.setInputText(restored)
-                                                    submit(restored, true)
+                                                    submit(restored, cmd.id)
                                                 } else {
                                                     viewModel.setInputText(viewModel.executeSlashCommand(cmd, inputText))
                                                 }

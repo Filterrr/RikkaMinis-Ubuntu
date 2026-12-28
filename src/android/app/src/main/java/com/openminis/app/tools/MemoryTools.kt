@@ -26,7 +26,7 @@ object MemoryTools {
 
         return JSONObject().apply {
             put("name", "memory_write")
-            put("description", "Write a memory entry to today's daily log (YYYY-MM-DD.md). Memories persist across all sessions. Each entry is prepended with a timestamp. Save: user preferences, recurring patterns, key facts, project conventions, reusable knowledge. Avoid saving passwords, API keys, tokens, or secrets unless the user explicitly confirms after being warned. Keep entries concise and general-purpose. GLOBAL.md is read-only (user-maintained via Settings).")
+            put("description", "Write a memory entry to today's daily log (YYYY-MM-DD.md). Daily logs persist only within the current project, or among unbound chats when no project is selected. Each entry is prepended with a timestamp. Save: user preferences, recurring patterns, key facts, project conventions, reusable knowledge. Avoid saving passwords, API keys, tokens, or secrets unless the user explicitly confirms after being warned. Keep entries concise and general-purpose. GLOBAL.md is read-only (user-maintained via Settings).")
             put("input_schema", JSONObject().apply {
                 put("type", "object")
                 put("properties", properties)
@@ -46,7 +46,7 @@ object MemoryTools {
             })
             put("scope", JSONObject().apply {
                 put("type", "string")
-                put("description", "Memory scope to search: 'daily' for daily logs only, 'all' for daily logs + GLOBAL.md.")
+                put("description", "Memory scope to search: 'daily' for current-scope logs only, 'all' adds the shared GLOBAL.md, never other projects.")
                 put("enum", JSONArray().apply {
                     put("daily")
                     put("all")
@@ -54,7 +54,7 @@ object MemoryTools {
             })
             put("keywords", JSONObject().apply {
                 put("type", "string")
-                put("description", "Space-separated keywords for fuzzy matching (e.g. 'python preference' or 'API key setup'). All keywords must appear in a line or its surrounding context for a match. Leave empty to return full memory files.")
+                put("description", "Space-separated keywords for fuzzy matching (e.g. 'python preference' or 'API key setup'). Exact and synonym matches first, then labeled partial matches (also supports Chinese phrases). Max 24 terms / 256 characters. Leave empty for a bounded dump.")
             })
         }
 
@@ -129,14 +129,19 @@ object MemoryTools {
         }
     }
 
-    fun executeMemoryGet(inputJson: String, repository: MemoryRepository): ToolResult {
+    fun executeMemoryGet(inputJson: String, repository: MemoryRepository,
+                         excludeDaily: ((String) -> Boolean)? = null): ToolResult =
+        executeMemoryGet(inputJson, repository, excludeDaily, resolveAlias = null)
+
+    internal fun executeMemoryGet(inputJson: String, repository: MemoryRepository,
+                                  excludeDaily: ((String) -> Boolean)?, resolveAlias: ((String) -> String?)?): ToolResult {
         return try {
             val obj = JSONObject(inputJson)
             val keywords = obj.optString("keywords", "")
             val scope = obj.optString("scope", "all")
             val toolTitle = obj.optString("tool_title", "memory_get")
 
-            val result = repository.getMemory(keywords, scope)
+            val result = repository.getMemory(keywords, scope, excludeDaily, resolveAlias?.invoke(keywords))
             ToolResult(result, true, toolTitle)
         } catch (e: Exception) {
             ToolResult("Error: ${e.message}", false)

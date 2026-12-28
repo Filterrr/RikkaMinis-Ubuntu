@@ -176,6 +176,7 @@ for f in \
   workspace/MemoryRollupEngine.kt \
   tools/FileTransactions.kt \
   tools/MemoryTools.kt \
+  data/repository/MemoryRecall.kt \
   data/repository/MemoryRepository.kt \
   tools/SubagentModelChoice.kt \
   backup/BackupFormat.kt \

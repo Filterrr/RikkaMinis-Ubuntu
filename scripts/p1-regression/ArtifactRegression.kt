@@ -3,6 +3,7 @@ package audit
 import com.openminis.app.MinisApp
 import com.openminis.app.artifacts.*
 import com.openminis.app.conversation.ProjectReplies
+import com.openminis.app.conversation.ProjectMemorySpace
 import com.openminis.app.conversation.ReplyChoice
 import com.openminis.app.conversation.ReplyKey
 import com.openminis.app.data.db.AppDatabase
@@ -120,16 +121,25 @@ fun main() = runBlocking {
     check(store.bindSession(member, project.id) is ProjectStore.Result.Ok)
     val root = app.noBackupFilesDir
     for (id in listOf(project.id, projectB.id)) {
+        ProjectMemorySpace.access(root, id) { dir ->
+            listOf("2026-12-27.md", "MEMORY-ROLLUP.md", "lessons.v1").forEach { dir.resolve(it).writeText(id) }
+        }
         val before = ProjectReplies.read(root, id)
         check(ProjectReplies.update(root, id, before, ReplyKey.LANGUAGE, ReplyChoice.CHINESE))
     }
+    val privateDir = ProjectMemorySpace.access(root, project.id) { it }
     val otherProfile = ProjectReplies.read(root, projectB.id)
     check(store.delete(project.id) == ProjectStore.Result.Ok(1))
     check(store.get(project.id) == null && db.chatDao().getSession(member)!!.projectId == null)
     check(ProjectReplies.read(root, project.id).values.isEmpty())
     check(ProjectReplies.read(root, projectB.id) == otherProfile)
     check(file.readText() == "project-v1" && collision.readText() == "unrelated-workspace-file")
-    println("PASS project deletion clears only its preferences, unbinds the session and preserves files")
+    check(!privateDir.exists())
+    check(runCatching { ProjectMemorySpace.access(root, project.id) { } }.isFailure)
+    ProjectMemorySpace.access(root, projectB.id) { dir ->
+        check(dir.listFiles()!!.size == 3 && dir.listFiles()!!.all { it.readText() == projectB.id })
+    }
+    println("PASS project deletion clears private logs, rollup, lessons and preferences only; delayed writes blocked")
     db.sql.close()
     dir.deleteRecursively()
     println("Artifact P1 regression scenarios completed. Real files, ViewModels and SQLite SQL; no Android UI.")

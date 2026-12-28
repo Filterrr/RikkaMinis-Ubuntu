@@ -216,7 +216,8 @@ class TaskFocusTest {
         val vm = ProductionSources.read("ui/chat/ChatViewModel.kt")
         assertTrue(vm.contains("CommittedTurn.latest(contextRows, turnScope())"))
         assertTrue(vm.contains("CommittedTurn.latest(rows, turnScope())"))
-        assertTrue(vm.contains("committed?.forRequest(history, requestScope, defaults.takeIf { memoryOn })"))
+        assertTrue(vm.contains("val hints = defaults.takeIf { memoryOn }"))
+        assertTrue(vm.contains("committed?.forRequest(history, requestScope, hints?.replies, hints?.lessons,"))
         assertTrue(vm.contains("maxLength = ChatRepository.MAX_MESSAGE_PARTS_JSON_LENGTH"))
         assertFalse(ProductionSources.read("data/model/LLMMessage.kt").contains("StoredTurnIntent"))
     }

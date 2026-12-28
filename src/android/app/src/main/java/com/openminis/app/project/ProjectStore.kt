@@ -133,12 +133,16 @@ class ProjectStore(
         // 一批 project_id 指向不存在项目的会话 —— 界面找不到、数据还在，
         // 是最难查的那种脏数据。
         return try {
-            // Check local storage before detaching any sessions. Never touch workspace files.
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                com.openminis.app.conversation.ProjectReplies.clear(context.noBackupFilesDir, existing.id)
+            // Retire app-private learned data, never user workspace files. Do not let a
+            // cancelled UI interrupt cleanup between detaching sessions and deleting the row.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                val root = context.noBackupFilesDir
+                com.openminis.app.conversation.ProjectMemorySpace.retire(root, existing.id) {
+                    com.openminis.app.conversation.ProjectReplies.clear(root, existing.id)
+                    dao.unbindAllSessions(existing.id)
+                    dao.delete(existing.id)
+                }
             }
-            dao.unbindAllSessions(existing.id)
-            dao.delete(existing.id)
             Result.Ok(bound)
         } catch (e: Exception) {
             Result.Rejected(e.message ?: "failed to delete project")

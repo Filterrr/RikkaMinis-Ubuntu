@@ -225,7 +225,7 @@ internal fun SavedToast(modifier: Modifier = Modifier) {
  * parent sheet.
  */
 @Composable
-fun MemoryWriteDetailBody(
+internal fun MemoryWriteDetailBody(
     record: MemoryToolRecord,
     isEditing: Boolean,
     editedContent: String,
@@ -291,7 +291,7 @@ fun MemoryWriteDetailBody(
  * Detail body for a memory_get op-log entry. Mirrors iOS `MemoryGetDetailView`.
  */
 @Composable
-fun MemoryGetDetailBody(record: MemoryToolRecord) {
+internal fun MemoryGetDetailBody(record: MemoryToolRecord) {
     Column(
         modifier = Modifier
             .fillMaxSize()

@@ -43,6 +43,9 @@ import com.openminis.app.data.repository.MemoryRepository
 import com.openminis.app.ui.settings.SettingsSection
 import com.openminis.app.ui.settings.SettingsValueRow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.openminis.app.conversation.TurnScope
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -64,16 +67,42 @@ import com.openminis.app.ui.components.MemoryFileEditorContent
  * `NavigationStack` push behavior inside `SessionMemoryView`.
  */
 @Composable
-fun SessionMemorySheet(
-    memoryRepository: MemoryRepository,
+internal fun ScopedMemorySheet(vm: ChatViewModel, records: List<MemoryToolRecord>) {
+    val context = LocalContext.current
+    var snapshot by remember(vm) { mutableStateOf<SheetMemory?>(null) }
+    LaunchedEffect(vm) {
+        val data = vm.memorySheetSnapshot()
+        if (data == null) {
+            android.widget.Toast.makeText(context, R.string.memory_scope_unavailable, android.widget.Toast.LENGTH_SHORT).show()
+            vm.dismissMemorySheet()
+        } else snapshot = data
+    }
+    snapshot?.let { data ->
+        androidx.compose.runtime.key(vm, data.scope) {
+            SessionMemorySheet(vm, data, records.filter { it.scope == data.scope }, vm::dismissMemorySheet)
+        }
+    }
+}
+
+internal data class SheetMemory(val scope: TurnScope, val items: List<AutoItem>)
+
+@Composable
+private fun SessionMemorySheet(
+    vm: ChatViewModel,
+    snapshot: SheetMemory,
     toolRecords: List<MemoryToolRecord>,
     onDismiss: () -> Unit,
-    onRevokeRecord: (MemoryToolRecord) -> MemoryRepository.EntryMutationResult,
-    onSaveRecord: (MemoryToolRecord, String) -> MemoryRepository.EntryMutationResult,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    fun mutate(work: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch { try { work() } finally { busy = false } }
+    }
     var mode by remember { mutableStateOf<MemorySheetMode>(MemorySheetMode.List) }
-    val autoItems = remember(memoryRepository, context) { buildAutoInjectedItems(context, memoryRepository) }
+    var autoItems by remember(snapshot) { mutableStateOf(snapshot.items) }
 
     // Editing state for the active detail screen. Lives at the sheet level so
     // a single Save button in the header can read the latest buffer without
@@ -135,7 +164,7 @@ fun SessionMemorySheet(
     ) {
         when (val m = mode) {
             MemorySheetMode.List -> ListBody(
-                memoryRepository = memoryRepository,
+                project = snapshot.scope.projectId != null,
                 autoItems = autoItems,
                 toolRecords = toolRecords,
                 onAutoItemClick = { item ->
@@ -156,20 +185,21 @@ fun SessionMemorySheet(
                     showRevoke = false,
                     onEdit = { isEditing = true; editedContent = m.content },
                     onSave = {
-                        try {
-                            memoryRepository.saveFile(m.name, editedContent)
-                            // SOUL.md drives [SoulStore.cachedMetadata] which
-                            // backs the chat-bubble header name. The raw
-                            // saveFile() path here bypasses SoulStore.save(),
-                            // so refresh the cache manually to keep readers
-                            // in sync after an in-sheet edit.
-                            if (m.name == "SOUL.md") {
-                                com.openminis.app.agent.SoulStore.refreshCache(context)
+                        val next = editedContent
+                        mutate {
+                            val saved = vm.saveMemoryFile(snapshot, m.name, m.content, next)
+                            if (!saved) {
+                                android.widget.Toast.makeText(context, R.string.reply_expired, android.widget.Toast.LENGTH_SHORT).show()
+                                return@mutate
                             }
-                            mode = MemorySheetMode.AutoFile(m.name, editedContent, m.editable)
-                            isEditing = false
-                            savedToastVisible = true
-                        } catch (_: Exception) { /* fall through; UI toast omitted on failure */ }
+                            if (m.name == "SOUL.md") com.openminis.app.agent.SoulStore.refreshCache(context)
+                            autoItems = autoItems.map { if (it.fileName == m.name) it.copy(content = next) else it }
+                            if (mode == m) {
+                                mode = m.copy(content = next)
+                                isEditing = false
+                                savedToastVisible = true
+                            }
+                        }
                     },
                     onRevoke = {},
                 )
@@ -213,17 +243,15 @@ fun SessionMemorySheet(
                         editedContent = m.record.writtenContent ?: ""
                     },
                     onSave = {
-                        val result = onSaveRecord(m.record, editedContent)
-                        if (result is MemoryRepository.EntryMutationResult.Success) {
-                            // Update the displayed record in-place so a follow-up
-                            // revoke targets the new body.
-                            mode = MemorySheetMode.Write(
-                                m.record.copy(writtenContent = editedContent)
-                            )
-                            isEditing = false
-                            savedToastVisible = true
-                        } else {
-                            mutationResult = result
+                        val next = editedContent
+                        mutate {
+                            val result = vm.changeMemoryRecord(m.record, next)
+                            if (mode != m) return@mutate
+                            if (result is MemoryRepository.EntryMutationResult.Success) {
+                                mode = MemorySheetMode.Write(m.record.edited(next))
+                                isEditing = false
+                                savedToastVisible = true
+                            } else mutationResult = result
                         }
                     },
                     onRevoke = { showRevokeConfirm = true },
@@ -246,13 +274,10 @@ fun SessionMemorySheet(
         RevokeConfirmDialog(
             onConfirm = {
                 showRevokeConfirm = false
-                val result = onRevokeRecord(writeMode.record)
-                mutationResult = result
-                // On success the row is removed from toolRecords by the
-                // ViewModel; pop back to list so the user sees the list
-                // re-render without the row.
-                if (result is MemoryRepository.EntryMutationResult.Success) {
-                    mode = MemorySheetMode.List
+                mutate {
+                    val result = vm.changeMemoryRecord(writeMode.record)
+                    mutationResult = result
+                    if (result is MemoryRepository.EntryMutationResult.Success && mode == writeMode) mode = MemorySheetMode.List
                 }
             },
             onDismiss = { showRevokeConfirm = false },
@@ -318,7 +343,7 @@ private fun DetailToolbar(
 
 @Composable
 private fun ListBody(
-    memoryRepository: MemoryRepository,
+    project: Boolean,
     autoItems: List<AutoItem>,
     toolRecords: List<MemoryToolRecord>,
     onAutoItemClick: (AutoItem) -> Unit,
@@ -330,7 +355,7 @@ private fun ListBody(
         item {
             SettingsSection(
                 header = stringResource(R.string.memory_section_auto_injected),
-                footer = stringResource(R.string.memory_section_auto_injected_footer),
+                footer = stringResource(if (project) R.string.memory_project_footer else R.string.memory_section_auto_injected_footer),
             ) {
                 autoItems.forEachIndexed { index, item ->
                     SettingsValueRow(
@@ -366,7 +391,6 @@ private fun ListBody(
         item { Spacer(modifier = Modifier.height(24.dp)) }
     }
 
-    @Suppress("UNUSED_EXPRESSION") memoryRepository
 }
 
 /**
@@ -443,14 +467,20 @@ private fun MemoryToolRow(
 /**
  * Record of a memory tool call in the current session.
  */
-data class MemoryToolRecord(
+internal data class MemoryToolRecord(
+    val scope: TurnScope,
+    val toolId: String?,
+    val recordId: String = java.util.UUID.randomUUID().toString(),
     val title: String,
     val isWrite: Boolean,
     val preview: String,
     val output: String,
     val writtenContent: String? = null,
     val keywords: String? = null,
-)
+) {
+    fun edited(value: String) = copy(writtenContent = value.trim(),
+        preview = value.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(100))
+}
 
 /**
  * Sheet navigation state. Held by [SessionMemorySheet] so a back arrow in the
@@ -472,7 +502,7 @@ internal data class AutoItem(
     val content: String,
 )
 
-private fun buildAutoInjectedItems(context: Context, memoryRepository: MemoryRepository): List<AutoItem> {
+internal fun buildAutoInjectedItems(context: Context, memoryRepository: MemoryRepository): List<AutoItem> {
     val items = mutableListOf<AutoItem>()
 
     // SOUL.md — persona / identity. Lives in the same memory dir as

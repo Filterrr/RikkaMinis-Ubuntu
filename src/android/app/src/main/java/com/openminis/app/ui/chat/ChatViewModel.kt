@@ -44,7 +44,16 @@ import com.openminis.app.data.ContextPolicy
 import com.openminis.app.conversation.ContextCompactor
 import com.openminis.app.conversation.WorkingMemory
 import com.openminis.app.conversation.CommittedTurn
+import com.openminis.app.conversation.LessonSource
+import com.openminis.app.conversation.LessonTrace
+import com.openminis.app.conversation.OptionReference
 import com.openminis.app.conversation.ProjectActions
+import com.openminis.app.conversation.ProjectMemorySpace
+import com.openminis.app.conversation.ProjectLessons
+import com.openminis.app.conversation.ProjectRecallPolicy
+import com.openminis.app.conversation.ProjectRanking
+import com.openminis.app.conversation.RankingPolicy
+import com.openminis.app.conversation.LessonBook
 import com.openminis.app.conversation.ProjectInput
 import com.openminis.app.conversation.ProjectReplies
 import com.openminis.app.conversation.ReplyProfile
@@ -963,6 +972,9 @@ class ChatViewModel(
     @Volatile
     private var pendingProjectId: String? = null
     private var projectBindingRevision = 0L // guarded by projectRefreshLock
+    // Immediately invalidate completed answers from the old binding. Only a new
+    // committed user turn in the new scope can make later options eligible.
+    private var optionsAfterBindingChange = false // guarded by projectRefreshLock
     private val userQueueRevision = java.util.concurrent.atomic.AtomicLong()
     private val MEMORY_TOOLS = setOf("memory_get", "memory_write", "memory_rollup")
     private val MEMORY_DISABLED = "Memory is disabled for this session or project."
@@ -980,9 +992,10 @@ class ChatViewModel(
 
     private suspend fun appendUserTurn(
         sid: String, text: String, prepared: PreparedAttachments, inputs: List<TurnInput>,
+        expectedScope: TurnScope? = null,
     ): SavedUserTurn {
         val scope = turnScope()
-        check(scope.sessionId == sid) { "Session changed while saving user turn" }
+        check((expectedScope == null || scope == expectedScope) && scope.sessionId == sid) { "Session changed while saving user turn" }
         val intent = TurnIntent.advance(committedTurn?.forScope(scope), inputs, scope.projectId)
         val partsJson = buildUserPartsJson(
             text, prepared.mediaRefPartsJson, prepared.attachedFilesXml, intent,
@@ -992,10 +1005,59 @@ class ChatViewModel(
         return SavedUserTurn(saved, intent?.let { CommittedTurn(saved.id, it, scope) })
     }
 
+    private suspend fun linkLearningSource(trace: LessonTrace?, scope: TurnScope, messageId: String) {
+        if (trace == null || trace.origin.projectId == null || trace.origin.projectId != scope.projectId ||
+            trace.origin.bindingRevision != scope.bindingRevision || !memoryAllowed(scope)) return
+        try {
+            withContext(Dispatchers.IO) {
+                ProjectLessons.linkSource(context.noBackupFilesDir, trace, LessonSource(scope.sessionId, messageId),
+                    promotedFromDraft = trace.origin.sessionId.takeIf { trace.draft && it == sessionId })
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Log.w(TAG, "Could not link learning approval to its saved user message")
+        }
+    }
+
     private suspend fun memoryAllowed(scope: TurnScope): Boolean {
         if (!_memoryEnabled.value || scope != turnScope()) return false
-        val projectEnabled = scope.projectId?.let { resolveProjectRow(it)?.memoryOn }
-        return scope == turnScope() && turnMemoryAllowed(_memoryEnabled.value, scope.projectId, projectEnabled)
+        return try {
+            if (realSessionId.isNotEmpty()) {
+                val session = chatRepository.getSession(scope.sessionId) ?: return false
+                if (session.projectId != scope.projectId || session.memoryEnabled == 0) return false
+            }
+            val projectEnabled = scope.projectId?.let { resolveProjectRow(it)?.let { row -> row.memoryOn && !row.isArchived } }
+            scope == turnScope() && turnMemoryAllowed(_memoryEnabled.value, scope.projectId, projectEnabled)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false // A missing or stale binding never means "read the unbound logs".
+        }
+    }
+
+    // Never hand the scoped repository to the UI, a tool argument or a long-lived cache.
+    private fun <T> withMemory(scope: TurnScope, work: (MemoryRepository) -> T): T? =
+        withMemoryRead(scope, filterDaily = false) { repo, _ -> work(repo) }
+
+    private fun <T> withMemoryRead(scope: TurnScope, filterDaily: Boolean,
+                                   work: (MemoryRepository, ProjectRecallPolicy?) -> T): T? {
+        val base = memoryRepository ?: return null
+        fun active() = _memoryEnabled.value && scope == turnScope()
+        if (!active()) return null
+        return try {
+            val id = scope.projectId
+            val value = if (id == null) work(base, null) else ProjectMemorySpace.access(context.noBackupFilesDir, id) { dir ->
+                if (active()) work(base.inProject(dir), if (filterDaily) ProjectLessons.recallPolicy(dir, id) else null)
+                else null
+            }
+            value.takeIf { active() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Log.w(TAG, "Scoped memory unavailable")
+            null
+        }
     }
 
     internal fun projectInput() = ProjectInput(
@@ -1038,11 +1100,20 @@ class ChatViewModel(
     }
 
     // Re-read at each request, including retries. A broken local setting must not break chat.
-    private suspend fun projectDefaults(scope: TurnScope): ReplyProfile? {
+    private data class ProjectHints(val replies: ReplyProfile?, val lessons: LessonBook?)
+
+    private suspend fun projectDefaults(scope: TurnScope): ProjectHints? {
         val id = scope.projectId ?: return null
         return try {
             if (activeReplyProject(scope, draft = false) == null) return null
-            val result = withContext(Dispatchers.IO) { ProjectReplies.read(context.noBackupFilesDir, id) }
+            val result = withContext(Dispatchers.IO) {
+                val root = context.noBackupFilesDir
+                // Damage to one store must not suppress the other or authorize an overwrite.
+                ProjectHints(
+                    try { ProjectReplies.read(root, id) } catch (_: Exception) { null },
+                    try { ProjectLessons.read(root, id) } catch (_: Exception) { null },
+                )
+            }
             result.takeIf { scope == turnScope() && memoryEnabled.value }
         } catch (e: CancellationException) {
             throw e
@@ -2247,7 +2318,7 @@ class ChatViewModel(
 
     /** Prompts enqueued while the agent loop is running. Drained after the loop finishes. */
     private val turnQueue = PendingTurnQueue<QueuedPrompt> { it.id }
-    val promptQueue: StateFlow<List<QueuedPrompt>> = turnQueue.pending
+    internal val promptQueue: StateFlow<List<QueuedPrompt>> = turnQueue.pending
 
     /**
      * Input-token count reported by the most recent API call, used by
@@ -2633,97 +2704,58 @@ class ChatViewModel(
     }
 
     private val _memoryToolRecords = MutableStateFlow<List<MemoryToolRecord>>(emptyList())
-    val memoryToolRecords: StateFlow<List<MemoryToolRecord>> = _memoryToolRecords.asStateFlow()
+    internal val memoryToolRecords: StateFlow<List<MemoryToolRecord>> = _memoryToolRecords.asStateFlow()
 
-    /**
-     * Revoke a previously recorded memory_write by removing its entry from
-     * today's or yesterday's daily log on disk, and dropping the row from
-     * [memoryToolRecords] so the SessionMemorySheet reflects the removal.
-     *
-     * Returns the repository result so the UI can show a success / not-found
-     * / I/O error dialog. The original ChatMessage tool block stays in the
-     * conversation history untouched — only the on-disk entry and the
-     * op-log row are mutated.
-     */
-    fun revokeMemoryRecord(record: MemoryToolRecord): com.openminis.app.data.repository.MemoryRepository.EntryMutationResult {
-        val repo = memoryRepository
-            ?: return com.openminis.app.data.repository.MemoryRepository.EntryMutationResult.IOError("Memory not available")
-        val written = record.writtenContent
-            ?: return com.openminis.app.data.repository.MemoryRepository.EntryMutationResult.NotFound
-        val result = repo.revokeEntry(written)
-        if (result is com.openminis.app.data.repository.MemoryRepository.EntryMutationResult.Success) {
-            _memoryToolRecords.value = _memoryToolRecords.value - record
+    // Read and edit via a checked snapshot, never the app-global repository from ChatScreen.
+    internal suspend fun memorySheetSnapshot(): SheetMemory? {
+        sessionLoaded.first { it }
+        val scope = turnScope()
+        if (!memoryAllowed(scope)) return null
+        val items = withContext(Dispatchers.IO) {
+            withMemory(scope) { buildAutoInjectedItems(context, it) }
+        } ?: return null
+        return SheetMemory(scope, items).takeIf { memoryAllowed(scope) }
+    }
+
+    internal suspend fun saveMemoryFile(snapshot: SheetMemory, name: String, expected: String, content: String): Boolean {
+        val scope = snapshot.scope
+        if (!memoryAllowed(scope) || snapshot.items.none { it.fileName == name }) return false
+        return withContext(Dispatchers.IO) {
+            withMemory(scope) { repo -> repo.saveIfUnchanged(name, expected, content) }
+        } == true
+    }
+
+    internal suspend fun changeMemoryRecord(
+        record: MemoryToolRecord, replacement: String? = null,
+    ): MemoryRepository.EntryMutationResult {
+        val expired = MemoryRepository.EntryMutationResult.NotFound
+        val old = record.writtenContent ?: return expired
+        if (!memoryAllowed(record.scope)) return expired
+        val result = withContext(Dispatchers.IO) {
+            withMemory(record.scope) { repo ->
+                if (_memoryToolRecords.value.none { it.recordId == record.recordId && it.writtenContent == old }) expired
+                else if (replacement == null) repo.revokeEntry(old) else repo.replaceEntryBody(old, replacement)
+            }
+        } ?: return expired
+        if (result is MemoryRepository.EntryMutationResult.Success) {
+            _memoryToolRecords.update { records -> records.mapNotNull {
+                if (it.recordId != record.recordId) it else replacement?.let { text -> record.edited(text) }
+            } }
         }
         return result
     }
 
-    /**
-     * T149: revoke every `memory_write` tool block embedded in the supplied
-     * messages. Used when a retry path truncates the conversation — the
-     * deleted assistant turns may have written entries to today's daily
-     * memory log, and leaving them on disk after the conversation rewinds
-     * means user-visible history is gone but the side effects remain.
-     *
-     * We match by the `content` field of the tool args against
-     * [MemoryToolRecord.writtenContent] (which is what `revokeMemoryRecord`
-     * keys on). If multiple records share the same content body — possible
-     * if the agent wrote the same note twice — we revoke them in the
-     * reverse insertion order so the most recent disk write is removed
-     * first; the repository's revokeEntry only removes the first match
-     * each call, so subsequent records may end up NotFound on disk but
-     * still get pulled from the in-memory record list.
-     */
-    private fun revokeMemoryWritesInDeletedMessages(deletedMessages: List<ChatMessage>) {
-        if (memoryRepository == null) return
-        val deletedContents = mutableListOf<String>()
-        for (msg in deletedMessages) {
-            for (block in msg.toolBlocks) {
-                if (block.kind != "tool_use") continue
-                if (block.toolName != "memory_write") continue
-                val content = try {
-                    JSONObject(block.toolArgs).optString("content", "")
-                } catch (_: Exception) { "" }
-                if (content.isNotBlank()) deletedContents.add(content)
-            }
-        }
-        if (deletedContents.isEmpty()) return
-        Log.i(TAG, "revokeMemoryWritesInDeletedMessages: ${deletedContents.size} write(s) to revoke")
-        for (content in deletedContents.asReversed()) {
-            // Find the latest matching record so revoke targets the most
-            // recent disk entry first. Snapshot value because revoke mutates
-            // the flow.
+    // Never use body equality to locate an earlier project's write. IDs are only
+    // meaningful within the binding epoch and records actually observed by this VM.
+    private suspend fun revokeMemoryWritesInDeletedMessages(deletedMessages: List<ChatMessage>) {
+        val scope = turnScope()
+        for (msg in deletedMessages.asReversed()) for (block in msg.toolBlocks.asReversed()) {
+            if (block.kind != "tool_use" || block.toolName != "memory_write") continue
             val record = _memoryToolRecords.value.lastOrNull {
-                it.isWrite && it.writtenContent == content
+                it.scope == scope && it.isWrite && it.toolId == block.id
             } ?: continue
-            val result = revokeMemoryRecord(record)
-            Log.i(TAG, "  revoke result: ${result::class.simpleName}")
+            changeMemoryRecord(record)
         }
-    }
-
-    /**
-     * Replace the body of a previously recorded memory_write with
-     * [newContent]. Mirrors iOS `MemoryWriteDetailView.replaceEntryInLog`.
-     * On success, also updates the in-memory [MemoryToolRecord] so a
-     * subsequent revoke or revisit sees the new body.
-     */
-    fun replaceMemoryRecord(
-        record: MemoryToolRecord,
-        newContent: String,
-    ): com.openminis.app.data.repository.MemoryRepository.EntryMutationResult {
-        val repo = memoryRepository
-            ?: return com.openminis.app.data.repository.MemoryRepository.EntryMutationResult.IOError("Memory not available")
-        val old = record.writtenContent
-            ?: return com.openminis.app.data.repository.MemoryRepository.EntryMutationResult.NotFound
-        val result = repo.replaceEntryBody(old, newContent)
-        if (result is com.openminis.app.data.repository.MemoryRepository.EntryMutationResult.Success) {
-            _memoryToolRecords.value = _memoryToolRecords.value.map {
-                if (it === record) it.copy(
-                    writtenContent = newContent,
-                    preview = newContent.lines().firstOrNull { line -> line.isNotBlank() }?.take(100) ?: "",
-                ) else it
-            }
-        }
-        return result
     }
 
     // ── Slash commands (mirrors iOS AIChatViewModel) ────────────────────
@@ -3294,6 +3326,12 @@ class ChatViewModel(
             subtitle = "",
         ),
         SlashCommand(
+            id = "learn",
+            icon = Icons.Default.Psychology,
+            title = "Learn",
+            subtitle = context.getString(R.string.learn_menu),
+        ),
+        SlashCommand(
             id = "prefs",
             icon = Icons.Default.Psychology,
             title = "Prefs",
@@ -3422,6 +3460,7 @@ class ChatViewModel(
     private fun toggleMemoryEnabled() {
         val newValue = !_memoryEnabled.value
         _memoryEnabled.value = newValue
+        if (!newValue) _showMemorySheet.value = false
         viewModelScope.launch {
             // [T-empty-session-residue] Don't materialise a row just to store
             // this toggle. On a draft chat (no message yet) realSessionId is
@@ -6997,7 +7036,7 @@ class ChatViewModel(
             _streamingById.value = _streamingById.value.filterKeys { it in keptIds }
         }
 
-        revokeMemoryWritesInDeletedMessages(deletedMessages)
+        // Revoke in the IO setup below; claim streaming synchronously first.
 
         // T145: claim the streaming flag SYNCHRONOUSLY so a rapid second tap
         // (or any concurrent send/retry attempt) is rejected by the entry
@@ -7017,6 +7056,8 @@ class ChatViewModel(
             var streamLaunched = false
             try {
             val sid = realSessionId.takeIf { it.isNotEmpty() } ?: sessionId
+
+            revokeMemoryWritesInDeletedMessages(deletedMessages)
 
             // [perf/runtime-memory-optimizations] Resolve the cutoff from the
             // tapped bubble's own DB row(s) — no full-session load and no
@@ -7356,7 +7397,7 @@ class ChatViewModel(
      * current agent loop finishes, drainQueuedPrompts() consumes the queue.
      * Mirrors iOS AIChatViewModel.enqueuePrompt().
      */
-    fun enqueuePrompt(text: String) {
+    private fun enqueuePrompt(text: String, lessonTrace: LessonTrace?) {
         val trimmed = text.trim()
         val pendingAttachments = _attachments.value
         if ((trimmed.isBlank() && pendingAttachments.isEmpty()) || !_isStreaming.value) return
@@ -7365,6 +7406,7 @@ class ChatViewModel(
             id = "queued_${System.currentTimeMillis()}_${(Math.random() * 1_000_000).toInt()}",
             text = trimmed,
             attachments = pendingAttachments,
+            lessonTrace = lessonTrace,
         )
         userQueueRevision.incrementAndGet()
 
@@ -7472,11 +7514,13 @@ class ChatViewModel(
 
     private data class PreparedBatch(
         val sid: String,
+        val scope: TurnScope,
         val ids: Set<String>,
         val text: String,
         val attachments: PreparedAttachments,
         val parts: List<AgentContentPart>,
         val inputs: List<TurnInput>,
+        val traces: List<LessonTrace>,
     )
 
     // Mid-loop interruptions and end-of-loop drains must agree on what was saved.
@@ -7484,6 +7528,7 @@ class ChatViewModel(
     private suspend fun consumeQueuedTurn(): SavedUserTurn? = turnQueue.consume(
         prepare = { queued ->
             val sid = ensureSession()
+            val scope = turnScope()
             val attachments = queued.flatMap { it.attachments }
             val prepared = prepareUserAttachments(attachments, sid)
             val captions = queued.map { it.text }.filter { it.isNotEmpty() }
@@ -7501,11 +7546,17 @@ class ChatViewModel(
                 context.getString(R.string.filepreview_file_read_error)
             }
             PreparedBatch(
-                sid, queued.map { it.id }.toSet(), captions.joinToString("\n\n"), prepared, parts,
+                sid, scope, queued.map { it.id }.toSet(), captions.joinToString("\n\n"), prepared, parts,
                 queued.filterNot { it.isSynthetic }.map { TurnInput(it.text, it.attachments.isNotEmpty()) },
+                queued.filterNot { it.isSynthetic }.mapNotNull { it.lessonTrace },
             )
         },
-        persist = { batch -> appendUserTurn(batch.sid, batch.text, batch.attachments, batch.inputs) },
+        persist = { batch ->
+            check(batch.scope == turnScope()) { "Project changed while preparing the queued input" }
+            appendUserTurn(batch.sid, batch.text, batch.attachments, batch.inputs, expectedScope = batch.scope).also { saved ->
+                linkLearningSource(batch.traces.singleOrNull(), batch.scope, saved.row.id)
+            }
+        },
         publish = { batch, saved ->
             saved.turn?.let { committedTurn = it }
             ensureTrailingRoleAlternativeBeforeUserAppend()
@@ -7637,11 +7688,40 @@ class ChatViewModel(
         }
     }
 
-    fun sendMessage(text: String) {
+    internal fun clarifyOptionReference(text: String): Boolean {
+        val blocked = synchronized(projectRefreshLock) {
+            val scope = turnScope()
+            val turn = committedTurn
+            val editing = _editingMessageId.value
+            val history = _messages.value
+            val end = if (editing == null) history.size else history.indexOfFirst {
+                it.id == editing || editing in it.sourceDbIds
+            }.coerceAtLeast(0)
+            val anchor = if (optionsAfterBindingChange || scope.projectId != null) {
+                if (turn == null || turn.scope != scope || turn.intent.projectId != scope.projectId) end else {
+                    val index = history.indexOfLast { it.id == turn.rowId || turn.rowId in it.sourceDbIds }
+                    if (index < 0 || index >= end) end else index + 1
+                }
+            } else 0
+            val candidates = if (!_sessionLoaded.value) emptyList() else history.subList(anchor, end)
+                .asReversed().asSequence().take(24)
+                .filter { it.role == "assistant" && !it.isStreaming && !it.isAwaitingModelResponse &&
+                    !it.isCompactedHistory && !it.isInternalBridge && it.error == null && it.content.isNotBlank() }
+                .take(4).map { it.content }.toList().asReversed()
+            OptionReference.needsClarification(text, candidates)
+        }
+        if (blocked) appendSystemInfo(context.getString(R.string.sysmsg_option_reference_clarify), "info")
+        return blocked
+    }
+
+    fun sendMessage(text: String) = sendMessage(text, null)
+
+    internal fun sendMessage(text: String, lessonTrace: LessonTrace?) {
         val trimmed = text.trim()
+        if (clarifyOptionReference(trimmed)) return
         // While streaming, enqueue instead of silently dropping (iOS: send vs enqueuePrompt).
         if (_isStreaming.value) {
-            enqueuePrompt(text)
+            enqueuePrompt(text, lessonTrace)
             // [T-user-message-preempts-agent] User messages win over the
             // running agent task: immediately cancel the in-flight stream so
             // the queued prompt drains as a fresh turn (cancelStream() ->
@@ -7775,7 +7855,9 @@ class ChatViewModel(
                 }
                 return@launch
             }
+            val submittedScope = turnScope()
             val activeSessionId = ensureSession(route = route)
+            val persistedScope = submittedScope.copy(sessionId = activeSessionId)
 
             if (editingId != null) {
                 truncateBeforeEdit(editingId)
@@ -7788,7 +7870,9 @@ class ChatViewModel(
             // their name (rendered as a file tile) and are not persisted.
             val saved = appendUserTurn(
                 activeSessionId, trimmed, prepared, listOf(TurnInput(trimmed, currentAttachments.isNotEmpty())),
+                expectedScope = persistedScope,
             )
+            linkLearningSource(lessonTrace, persistedScope, saved.row.id)
             saved.turn?.let { committedTurn = it }
             val persistedUser = saved.row
 
@@ -8917,6 +9001,8 @@ class ChatViewModel(
     ) {
         AppLogger.info(TAG_STREAM, "runAgentLoop ENTER provider=${provider.javaClass.simpleName} historySize=${agentHistory.size}")
         val projectPromptCache = ProjectPromptCache()
+        var measuredFirstBody = false
+        val runStartedAt = SystemClock.elapsedRealtime()
         // T9: start a fresh trace for this run. The file is captured once so
         // every event of the run lands in the same JSONL file; the loop's
         // per-turn / per-tool hooks below append to it.
@@ -9416,19 +9502,51 @@ class ChatViewModel(
                     val planMode = _planMode.value
                     val committed = committedTurn
                     val readOnly = committed?.forScope(requestScope)?.readOnly == true
-                    val stamp = TurnDispatchStamp(requestScope, runId, readOnly, planMode, memoryOn, userQueueRevision.get())
+                    val hints = defaults.takeIf { memoryOn }
+                    val stamp = TurnDispatchStamp(requestScope, runId, readOnly, planMode, memoryOn, userQueueRevision.get(),
+                        hints?.lessons?.consent.takeUnless { planMode || readOnly })
                     val tools = buildAgentTools(memoryOn, planMode).filter { TurnIntent.allows(readOnly, it.name) }
-                    val stablePrompt = projectPromptCache.current(projectFragment, memoryOn, planMode) {
-                        buildSystemPrompt(projectFragment, memoryOn, planMode)
+                    val history = applyRequestImageBudget(effectiveAgentHistory())
+                    val task = committed?.taskText(history, requestScope)
+                    val book = hints?.lessons
+                    var recallChanged: Boolean? = null
+                    var skillsChanged: Boolean? = null
+                    val recall = if (memoryOn && task != null) withContext(Dispatchers.IO) {
+                        val scores = book?.let { ProjectRanking.scores(it, task) }.orEmpty()
+                        withMemoryRead(requestScope, filterDaily = true) { repo, policy ->
+                            repo.loadTaskDailyMemoryFragment(task,
+                                tieScore = if (scores.isEmpty()) null else { text -> ProjectRanking.memoryScore(text, scores) },
+                                applyFeedback = book?.ranking == RankingPolicy.FEEDBACK,
+                                onComparison = { recallChanged = it },
+                                excludeDaily = policy?.let { it::excludes },
+                                canonical = policy?.canonical(task))
+                        }
+                    } else null
+                    val stablePrompt = if (book != null && book.ranking != RankingPolicy.BASELINE && task != null) {
+                        withContext(Dispatchers.IO) {
+                            buildSystemPrompt(projectFragment, memoryOn, planMode, requestScope) { selected ->
+                                val result = ProjectRanking.reorder(selected, book, task, label = { it.name },
+                                    fixed = { skillRepository?.isSubagentSkill(it) == true })
+                                if (result.compared) skillsChanged = result.changed
+                                result.visible
+                            }
+                        }
+                    } else withContext(Dispatchers.IO) {
+                        projectPromptCache.current(projectFragment, memoryOn, planMode, requestScope.bindingRevision) {
+                            buildSystemPrompt(projectFragment, memoryOn, planMode, requestScope)
+                        }
                     }
-                    val requestSystemPrompt = listOfNotNull(stablePrompt, TurnIntent.HINT.takeIf { readOnly }).joinToString("\n\n")
+                    currentCoroutineContext().ensureActive()
+                    if ((memoryOn && !memoryAllowed(requestScope)) || turnScope() != requestScope ||
+                        stamp.userQueueRevision != userQueueRevision.get()) continue
+                    val requestSystemPrompt = listOfNotNull(stablePrompt, recall, TurnIntent.HINT.takeIf { readOnly }).joinToString("\n\n")
                         .takeIf { it.isNotEmpty() }
                     sentStamp = stamp
                     sentTools = tools
-                    val history = applyRequestImageBudget(effectiveAgentHistory())
                     streamChatTurnOffloaded(
                         provider = currentProvider,
-                        messages = committed?.forRequest(history, requestScope, defaults.takeIf { memoryOn }) ?: history,
+                        messages = committed?.forRequest(history, requestScope, hints?.replies, hints?.lessons,
+                            tools.mapTo(mutableSetOf()) { it.name }) ?: history,
                         systemPrompt = requestSystemPrompt,
                         maxTokens = dynamicMaxTokens(currentProvider, lastContextTokens),
                         temperature = null,
@@ -9467,6 +9585,12 @@ class ChatViewModel(
                             recentlyEmittedChunks = recentlyEmittedTextChunks,
                         )
                         if (textDelta.isEmpty()) return@collect
+                        if (!measuredFirstBody && textDelta.isNotBlank()) {
+                            measuredFirstBody = true
+                            if (book != null) AppLogger.info(TAG, "Project ranking comparison: mode=${book.ranking}, " +
+                                "recallChanged=$recallChanged, skillsChanged=$skillsChanged, " +
+                                "runFirstBodyMs=${SystemClock.elapsedRealtime() - runStartedAt}")
+                        }
                         if (chunk.text.length >= MINIMUM_REPLAY_CHUNK_LENGTH) {
                             recentlyEmittedTextChunks.add(chunk.text)
                             if (recentlyEmittedTextChunks.size > 64) {
@@ -11777,9 +11901,11 @@ class ChatViewModel(
                 "share_text" -> ShareTextTool.execute(argsJson, context)
                 "read_aloud" -> ReadAloudTool.execute(argsJson, context)
                 "todo_write" -> executeTodoWriteTool(argsJson)
-                "memory_write" -> executeMemoryWriteTool(argsJson)
-                "memory_get" -> executeMemoryGetTool(argsJson)
-                "memory_rollup" -> executeMemoryRollupTool()
+                "memory_write", "memory_get", "memory_rollup" -> {
+                    val scope = sentStamp?.scope ?: return denied(MEMORY_DISABLED)
+                    val memory = runMemoryTool(scope, name, argsJson, toolId)
+                    ToolExecutionResult(memory.output, memory.success, toolTitle = memory.toolTitle)
+                }
                 // [T-agent-status] Read-only self-inspection of this run's
                 // budget + live sub-agents. No budget consumption: it runs
                 // through the normal dispatch (so it does count as one tool
@@ -11863,12 +11989,31 @@ class ChatViewModel(
         // T7-D: 旁路验证 —— 工具结束（resultKnown = 结果已到达）
         t7Reduce(AgentRunEvent.ToolFinished(name, resultKnown = true))
 
+        // Only opted-in plain page reads contribute a binary result. Never store URLs,
+        // arguments or response text. This side channel cannot turn a failed call into success.
+        if (sentStamp?.statsConsent != null && name in setOf("web_fetch", "http_request") &&
+            dispatchDenial() == null && memoryAllowed(sentStamp.scope)) {
+            val id = sentStamp.scope.projectId
+            try {
+                if (id != null && ProjectLessons.plainRead(name, argsJson)) withContext(Dispatchers.IO) {
+                    if (turnScope() == sentStamp.scope && memoryEnabled.value) {
+                        ProjectLessons.observe(context.noBackupFilesDir, id, sentStamp.statsConsent, name, result.success)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Log.w(TAG, "Could not update project tool statistics")
+            }
+        }
+
         // T3: failure-learning automation hook. Side-channel only — the
         // failed result still flows to the LLM exactly as before; this just
         // appends a structured, deduplicated block to the session's
         // `.learnings/ERRORS.md` so later agent turns can learn from it
         // without relying on the agent remembering to check the skill.
-        if (!result.success && sentStamp?.readOnly == false && sentStamp.memoryOn && memoryAllowed(sentStamp.scope)) {
+        if (!result.success && sentStamp?.readOnly == false && sentStamp.memoryOn &&
+            sentStamp.scope.projectId == null && memoryAllowed(sentStamp.scope)) {
             runCatching {
                 // [fix/tool-output-env-redaction] The learning hook writes to
                 // a durable, agent-readable file (`.learnings/ERRORS.md`).
@@ -12854,66 +12999,43 @@ class ChatViewModel(
         return out.toByteArray()
     }
 
-    private fun executeMemoryWriteTool(argsJson: String): ToolExecutionResult {
-        val result = applyMemoryWrite(argsJson)
-        return ToolExecutionResult(result.output, result.success, toolTitle = result.toolTitle)
-    }
-
-    private fun applyMemoryWrite(argsJson: String): MemoryTools.ToolResult {
-        if (!_memoryEnabled.value) return MemoryTools.ToolResult(MEMORY_DISABLED, false)
-        val repo = memoryRepository ?: return MemoryTools.ToolResult("Error: Memory not available", false)
-        val result = MemoryTools.executeMemoryWrite(argsJson, repo)
+    private suspend fun runMemoryTool(
+        scope: TurnScope, name: String, args: String, toolId: String? = null,
+    ): MemoryTools.ToolResult {
+        val denied = MemoryTools.ToolResult(MEMORY_DISABLED, false)
+        if (!memoryAllowed(scope)) return denied
+        val result = withContext(Dispatchers.IO) {
+            withMemoryRead(scope, filterDaily = name == "memory_get") { repo, policy ->
+                when (name) {
+                    "memory_write" -> MemoryTools.executeMemoryWrite(args, repo)
+                    "memory_get" -> MemoryTools.executeMemoryGet(args, repo,
+                        policy?.let { it::excludes }, policy?.let { it::canonical })
+                    "memory_rollup" -> MemoryRollupTool.execute(repo.memoryDirectory()).let {
+                        MemoryTools.ToolResult(it.output, it.success, it.toolTitle)
+                    }
+                    else -> denied
+                }
+            }
+        } ?: return denied
+        if (!memoryAllowed(scope)) return denied
         if (!result.success) return result
-        // Record for SessionMemorySheet
-        val content = try {
-            JSONObject(argsJson).optString("content", "")
-        } catch (_: Exception) { "" }
-        _memoryToolRecords.update { it + MemoryToolRecord(
-            title = result.toolTitle,
-            isWrite = true,
-            preview = content.lines().firstOrNull { it.isNotBlank() }?.take(100) ?: "",
-            output = result.output,
-            writtenContent = content,
-        ) }
+        val input = runCatching { JSONObject(args) }.getOrNull()
+        val content = input?.optString("content")?.takeIf { name == "memory_write" }
+        val keywords = input?.optString("keywords")?.takeIf { name == "memory_get" }
+        val preview = when {
+            content != null -> content.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+            !keywords.isNullOrBlank() -> "Search: $keywords"
+            else -> result.output
+        }
+        synchronized(projectRefreshLock) {
+            if (scope != turnScope() || !_memoryEnabled.value) return denied
+            _memoryToolRecords.update { it + MemoryToolRecord(
+                title = result.toolTitle, isWrite = content != null, preview = preview.take(100),
+                output = result.output, writtenContent = content, keywords = keywords,
+                scope = scope, toolId = toolId,
+            ) }
+        }
         return result
-    }
-
-    private fun executeMemoryGetTool(argsJson: String): ToolExecutionResult {
-        val result = applyMemoryGet(argsJson)
-        return ToolExecutionResult(result.output, result.success, toolTitle = result.toolTitle)
-    }
-
-    private fun applyMemoryGet(argsJson: String): MemoryTools.ToolResult {
-        if (!_memoryEnabled.value) return MemoryTools.ToolResult(MEMORY_DISABLED, false)
-        val repo = memoryRepository ?: return MemoryTools.ToolResult("Error: Memory not available", false)
-        val result = MemoryTools.executeMemoryGet(argsJson, repo)
-        val keywords = try {
-            JSONObject(argsJson).optString("keywords", "")
-        } catch (_: Exception) { "" }
-        _memoryToolRecords.update { it + MemoryToolRecord(
-            title = result.toolTitle,
-            isWrite = false,
-            preview = if (keywords.isNotBlank()) "Search: $keywords" else result.output.take(100),
-            output = result.output,
-            keywords = keywords,
-        ) }
-        return result
-    }
-
-    // [T6-rollup] On-demand memory rollup: distills the previous day's daily
-    // log into MEMORY-ROLLUP.md. Uses the same memory dir as the repository.
-    private fun executeMemoryRollupTool(): ToolExecutionResult {
-        if (!_memoryEnabled.value) return ToolExecutionResult(MEMORY_DISABLED, false)
-        val repo = memoryRepository ?: return ToolExecutionResult("Error: Memory not available", false)
-        val memoryDir = repo.memoryDirectory()
-        val result = MemoryRollupTool.execute(memoryDir)
-        _memoryToolRecords.update { it + MemoryToolRecord(
-            title = result.toolTitle,
-            isWrite = false,
-            preview = result.output.take(100),
-            output = result.output,
-        ) }
-        return ToolExecutionResult(result.output, result.success, toolTitle = result.toolTitle)
     }
 
     // ─── UI Helpers ──────────────────────────────────────────────────────
@@ -13397,7 +13519,21 @@ class ChatViewModel(
     /** Both the UI bridge and project_bind use the same ordered refresh. */
     private fun refreshProjectContext(projectId: String?): Deferred<Unit> = synchronized(projectRefreshLock) {
         // Remember draft ownership immediately, before ensureSession can run.
-        if (pendingProjectId != projectId) projectBindingRevision++
+        if (pendingProjectId != projectId) {
+            projectBindingRevision++
+            optionsAfterBindingChange = true
+            // A pending ordinal must not be replayed under the new binding.
+            val expiredOptions = promptQueue.value.filter { !it.isSynthetic &&
+                OptionReference.needsClarification(it.text, emptyList()) }
+            val expiredIds = expiredOptions.mapNotNull { prompt -> prompt.id.takeIf { turnQueue.withdraw(it) } }.toSet()
+            if (expiredIds.isNotEmpty()) {
+                userQueueRevision.incrementAndGet()
+                _messages.update { rows -> rows.filterNot { it.queuedPromptId in expiredIds } }
+                appendSystemInfo(context.getString(R.string.sysmsg_option_reference_clarify), "info")
+            }
+            _showMemorySheet.value = false
+            _memoryToolRecords.value = emptyList()
+        }
         pendingProjectId = projectId
         val previous = projectRefreshJob
         viewModelScope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
@@ -13555,17 +13691,18 @@ class ChatViewModel(
             emptyMap()
         }
 
-    private fun buildSystemPrompt(projectFragment: String?, memoryOn: Boolean, planMode: Boolean): String? {
+    private fun buildSystemPrompt(projectFragment: String?, memoryOn: Boolean, planMode: Boolean, scope: TurnScope,
+                                  rankSkills: ((List<com.openminis.app.data.repository.SkillRepository.Skill>) -> List<com.openminis.app.data.repository.SkillRepository.Skill>)? = null): String? {
         // Keep repository reads and VM-owned runtime fragments here; the
         // stable prompt layout itself lives in SystemPromptBuilder.
         val modelUseCount = try { providerRepository.resolvedAgentLoopEntries().size } catch (_: Exception) { 0 }
         skillRepository?.reloadFromDisk()
-        val skillFragment = skillRepository?.skillPromptFragment(activeSessionId)
+        val skillFragment = skillRepository?.skillPromptFragment(scope.sessionId, rankSkills)
         mcpRepository?.reloadFromDisk()
         val mcpFragment = mcpRepository?.mcpPromptFragment(activeSessionId)
         val integrationFragment = buildIntegrationStatus()
-        val globalMemoryFragment = if (memoryOn) memoryRepository?.loadGlobalMemoryFragment() else null
-        val dailyMemoryFragment = if (memoryOn) memoryRepository?.loadRecentDailyMemoryFragment() else null
+        // Daily records are request-specific; do not cache them or derived rollups.
+        val globalMemoryFragment = if (memoryOn) withMemory(scope) { it.loadGlobalMemoryFragment() } else null
         // [XSessionDiag] Hypothesis 3: ties the memory-injection sizes to a
         // SESSION id. MemoryRepository itself has no session context, so its
         // own `memory/daily-inject` line (which names the source files) cannot
@@ -13575,13 +13712,11 @@ class ChatViewModel(
             "XSessionDiag",
             "[XSessionDiag] prompt/memory: session=${activeSessionId.take(8)} " +
                 "memoryEnabled=$memoryOn " +
-                "globalChars=${globalMemoryFragment?.length ?: 0} " +
-                "dailyChars=${dailyMemoryFragment?.length ?: 0}",
+                "globalChars=${globalMemoryFragment?.length ?: 0}",
         )
-        val rollupSizeHint = if (memoryOn) memoryRepository?.dailyLogSizeSummary() else null
-        val rollupBytes = if (memoryOn) memoryRepository?.largestDailyLogBytes() ?: 0L else 0L
-        val rollupFragment = if (memoryOn) memoryRepository?.loadRollupFragment() else null
-        val recentErrorsFragment = if (memoryOn) loadRecentErrorsFragment() else null
+        // The legacy session workspace is not a project boundary. Only unbound chats
+        // read or append that error log. Project feedback uses private structured data.
+        val recentErrorsFragment = if (memoryOn && scope.projectId == null) loadRecentErrorsFragment() else null
         // [P2-project-space] 项目上下文。**不挂在 memory 门下**：项目说明是
         // 会话配置，memory 关掉也得告诉模型这属于哪个项目。片段本身已由
         // ProjectPolicy 按 8KB 截断（超出会写明截了多少字节）。
@@ -13597,10 +13732,10 @@ class ChatViewModel(
             integrationFragment = integrationFragment,
             mcpFragment = mcpFragment,
             globalMemoryFragment = globalMemoryFragment,
-            dailyMemoryFragment = dailyMemoryFragment,
-            rollupSizeHint = rollupSizeHint,
-            rollupBytes = rollupBytes,
-            rollupFragment = rollupFragment,
+            dailyMemoryFragment = null,
+            rollupSizeHint = null,
+            rollupBytes = 0,
+            rollupFragment = null,
             recentErrorsFragment = recentErrorsFragment,
             // [feat/main-agent-plan-mode] Read-only directive. Null when off,
             // so the prompt stays byte-identical for every normal session
@@ -13617,10 +13752,10 @@ class ChatViewModel(
     // ─── Legacy tool execution methods (kept for compatibility) ───────────
 
     suspend fun executeMemoryWrite(argsJson: String): MemoryTools.ToolResult =
-        if (memoryAllowed(turnScope())) applyMemoryWrite(argsJson) else MemoryTools.ToolResult(MEMORY_DISABLED, false)
+        runMemoryTool(turnScope(), "memory_write", argsJson)
 
     suspend fun executeMemoryGet(argsJson: String): MemoryTools.ToolResult =
-        if (memoryAllowed(turnScope())) applyMemoryGet(argsJson) else MemoryTools.ToolResult(MEMORY_DISABLED, false)
+        runMemoryTool(turnScope(), "memory_get", argsJson)
 
     suspend fun executeBrowserUse(argsJson: String): BrowserToolResult {
         val input = BrowserActionInput.parse(argsJson)

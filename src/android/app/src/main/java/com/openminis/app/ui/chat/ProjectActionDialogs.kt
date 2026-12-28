@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.openminis.app.R
 import com.openminis.app.conversation.ProjectActions
+import com.openminis.app.conversation.ProjectLessons
 import com.openminis.app.conversation.ProjectDialog
 import com.openminis.app.conversation.ProjectInput
 import com.openminis.app.conversation.ProjectResult
@@ -46,9 +47,9 @@ private fun ReplyChoice.label() = when (this) {
 @Composable
 internal fun rememberProjectSubmit(
     vm: ChatViewModel,
-    send: (String) -> Unit,
+    send: (String, com.openminis.app.conversation.LessonTrace?) -> Unit,
     open: (String) -> Unit,
-): (String, Boolean) -> Unit {
+): (String, String?) -> Unit {
     val context = LocalContext.current
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
@@ -72,7 +73,11 @@ internal fun rememberProjectSubmit(
                 dialog = null
                 if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@launch
                 if (input != vm.projectInput()) {
-                    notice(if (result == ProjectResult.Notice.SAVED) R.string.reply_saved else R.string.reply_expired)
+                    notice(when (result) {
+                        ProjectResult.Notice.SAVED -> R.string.reply_saved
+                        ProjectResult.Notice.LEARNED -> R.string.learn_saved
+                        else -> R.string.reply_expired
+                    })
                     return@launch
                 }
                 when (result) {
@@ -84,17 +89,22 @@ internal fun rememberProjectSubmit(
                     }
                     is ProjectResult.Send -> {
                         if (result.saved) notice(R.string.reply_saved)
-                        sendNow(input.text)
+                        if (result.learned) notice(R.string.learn_saved)
+                        sendNow(input.text, result.lessonTrace)
                     }
                     is ProjectResult.Notice -> {
                         val id = when (result) {
+                            ProjectResult.Notice.LEARNED -> R.string.learn_saved
+                            ProjectResult.Notice.FULL -> R.string.learn_full
+                            ProjectResult.Notice.INVALID_LESSON -> R.string.learn_invalid
                             ProjectResult.Notice.SAVED -> R.string.reply_saved
                             ProjectResult.Notice.REMOVED -> R.string.reply_removed
                             ProjectResult.Notice.UNCHANGED -> R.string.reply_unchanged
                             ProjectResult.Notice.EXPIRED -> R.string.reply_expired
                             ProjectResult.Notice.UNAVAILABLE -> R.string.reply_unavailable
                         }
-                        if (result == ProjectResult.Notice.SAVED || result == ProjectResult.Notice.UNCHANGED ||
+                        if ((result == ProjectResult.Notice.LEARNED && expected is ProjectDialog.Lessons && !expected.fromMenu) ||
+                            result == ProjectResult.Notice.SAVED || result == ProjectResult.Notice.UNCHANGED ||
                             (result == ProjectResult.Notice.REMOVED && ProjectActions.isPrefs(input.text))) {
                             clearIfSame(input)
                         }
@@ -114,6 +124,10 @@ internal fun rememberProjectSubmit(
     val pending = dialog
     fun dismiss() {
         if (busy || dialog !== pending) return
+        if (pending is ProjectDialog.Lessons) actions.dismiss(pending)
+        if (pending is ProjectDialog.Lessons && !pending.fromMenu && ProjectLessons.manage(pending.input.text)) {
+            clearIfSame(pending.input)
+        }
         if (pending is ProjectDialog.Preferences && ProjectActions.isPrefs(pending.input.text)) clearIfSame(pending.input)
         dialog = null
     }
@@ -122,6 +136,11 @@ internal fun rememberProjectSubmit(
             pending, !busy, ::dismiss,
             open = { runAction(pending.input, pending) { actions.resume(pending, here = false) } },
             here = { runAction(pending.input, pending) { actions.resume(pending, here = true) } },
+        )
+        is ProjectDialog.Lessons -> LessonsDialog(
+            pending, !busy, ::dismiss,
+            once = { runAction(pending.input, pending) { actions.once(pending) } },
+            apply = { change -> runAction(pending.input, pending) { actions.learn(pending, change) } },
         )
         is ProjectDialog.Preferences -> PreferenceDialog(
             pending, !busy, ::dismiss,
@@ -132,12 +151,12 @@ internal fun rememberProjectSubmit(
     }
     return submit@{ raw, menu ->
         if (busy || dialog != null) return@submit
-        if (!menu && !ProjectActions.intercept(raw, vm.attachments.value.isNotEmpty())) {
-            sendNow(raw)
+        if (menu == null && !ProjectActions.intercept(raw, vm.attachments.value.isNotEmpty())) {
+            sendNow(raw, null)
         } else {
             val input = vm.projectInput()
             if (input.text != raw) notice(R.string.reply_expired)
-            else runAction(input, null) { actions.prepare(input, menu) }
+            else runAction(input, null) { actions.prepare(input, menu == "prefs", lessonsMenu = menu == "learn") }
         }
     }
 }

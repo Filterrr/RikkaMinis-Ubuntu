@@ -95,21 +95,34 @@ internal data class CommittedTurn(val rowId: String, val intent: StoredTurnInten
         else -> intent
     }
 
+    fun taskText(messages: List<LLMMessage>, current: TurnScope): String? {
+        if (current != scope || current.projectId != intent.projectId) return null
+        val row = messages.lastOrNull { it.dbMessageId == rowId && it.role == LLMMessage.Role.USER } ?: return null
+        if (row.imageParts.isNotEmpty() || row.audioParts.isNotEmpty() ||
+            row.contentParts.any { it !is AgentContentPart.Text }) return null
+        return row.content.takeIf { it.isNotBlank() }
+    }
+
     // A context hint belongs to the exact user row, never to the system prefix,
     // a tool_result, another session, or a synthetic continuation.
     fun forRequest(
         messages: List<LLMMessage>, current: TurnScope, defaults: ReplyProfile? = null,
+        lessons: LessonBook? = null, available: Set<String> = emptySet(),
     ): List<LLMMessage> {
         if (current != scope || current.projectId != intent.projectId) return messages
         val focus = intent.focus
         val profile = defaults?.takeIf { current.projectId != null }
-        if (focus.hint() == null && profile?.values.isNullOrEmpty()) return messages
+        val book = lessons?.takeIf { current.projectId != null && it.projectId == current.projectId }
+        if (focus.hint() == null && profile?.values.isNullOrEmpty() && book == null) return messages
         val index = messages.indexOfLast { it.dbMessageId == rowId && it.role == LLMMessage.Role.USER }
         if (index < 0) return messages
         val row = messages[index]
         if (row.contentParts.any { it is AgentContentPart.ToolResult || it is AgentContentPart.ToolUse }) return messages
         // Explicit overrides and ongoing task format trump the project defaults.
-        val hint = listOfNotNull(profile?.forTurn(row.content, focus)?.hint(), focus.hint())
+        val learned = if (row.imageParts.isEmpty() && row.audioParts.isEmpty() &&
+            row.contentParts.all { it is AgentContentPart.Text } && focus.subject == null
+        ) book?.hint(row.content, available) else null
+        val hint = listOfNotNull(profile?.forTurn(row.content, focus)?.hint(), focus.hint(), learned)
             .joinToString("\n").ifEmpty { return messages }
         val parts = if (row.contentParts.isEmpty()) emptyList() else listOf(AgentContentPart.Text(hint)) + row.contentParts
         val copy = row.copy(content = "$hint\n\n${row.content}", contentParts = parts)
@@ -132,6 +145,7 @@ internal data class TurnDispatchStamp(
     val planMode: Boolean,
     val memoryOn: Boolean,
     val userQueueRevision: Long,
+    val statsConsent: String? = null,
 ) {
     fun denial(
         currentScope: TurnScope,
