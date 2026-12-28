@@ -139,19 +139,46 @@ internal object MemoryRecall {
             } catch (_: java.io.IOException) { /* An unavailable log doesn't hide other results. */ }
         }
         val top = best.maxWithOrNull(relevance)?.score?.tier ?: return utf8Prefix(empty, bytes)
+        val baseline = best.filter { it.score.tier == top }.sortedWith(relevance.reversed())
+        val truncated = droppedTier >= top
+        fun render(order: List<Hit>) = checkNotNull(renderHits(order, lineBudget, bytes, truncated))
+        if (tieScore == null || baseline.size < 2) return render(baseline)
+
+        // Rank only surviving hits with equal lexical relevance. Never rescan withdrawn data.
+        val matches = baseline.associateWith { tieScore(it.text) }
+        val ranked = baseline.sortedWith(compareByDescending<Hit> { it.score.tier }.thenByDescending { it.score.exact }
+            .thenByDescending { it.score.direct }.thenByDescending { it.score.evidence }
+            .thenByDescending { matches.getValue(it) })
+        if (ranked == baseline) {
+            onComparison?.invoke(false)
+            return render(baseline)
+        }
+        if (!applyFeedback && onComparison == null) return render(baseline)
+
+        // An old success (or a negative vote on the newest result) must not crowd out
+        // the strongest baseline hit. If it won't fit intact, pin it and rank the rest.
+        // If the hit alone exceeds the budget, this also keeps its original prefix.
+        val anchor = baseline.first()
+        val trial = if (ranked.first() === anchor) render(ranked) else {
+            renderHits(ranked, lineBudget, bytes, truncated, requireFull = anchor)
+                ?: render(listOf(anchor) + ranked.filterNot { it === anchor })
+        }
+        if (applyFeedback && onComparison == null) return trial
+        val original = render(baseline)
+        onComparison?.invoke(trial != original)
+        return if (applyFeedback) trial else original
+    }
+
+    /** Null means the protected window was missing or partly cut by the actual output budget. */
+    private fun renderHits(order: List<Hit>, lineBudget: Int, bytes: Int, dropped: Boolean,
+                           requireFull: Hit? = null): String? {
         val output = StringBuilder()
         var remaining = bytes - TRUNCATED.toByteArray().size
         var lines = 0
-        var truncated = droppedTier >= top
-        val baseline = best.filter { it.score.tier == top }.sortedWith(relevance.reversed())
-        val trial = if (tieScore == null || baseline.size < 2) baseline else {
-            // Rerank only surviving hits, and only among equal lexical relevance.
-            val matches = baseline.associateWith { tieScore(it.text) }
-            baseline.sortedWith(compareByDescending<Hit> { it.score.tier }.thenByDescending { it.score.exact }
-                .thenByDescending { it.score.direct }.thenByDescending { it.score.evidence }
-                .thenByDescending { matches.getValue(it) }).also { onComparison?.invoke(it != baseline) }
-        }
-        for (hit in if (applyFeedback) trial else baseline) {
+        var truncated = dropped
+        var complete = requireFull == null
+        val top = order.first().score.tier
+        for (hit in order) {
             val body = hit.text.lines()
             if (lines == lineBudget || remaining <= 0) { truncated = true; break }
             val sliced = body.take(lineBudget - lines)
@@ -163,7 +190,9 @@ internal object MemoryRecall {
             lines += sliced.size
             if (hit.lines.any { it.clipped }) truncated = true
             if (sliced.size < body.size || prefix != chunk) { truncated = true; break }
+            if (hit === requireFull) complete = true
         }
+        if (!complete) return null
         if (truncated) output.append(utf8Prefix(TRUNCATED, bytes - output.toString().toByteArray().size))
         return output.toString().trimStart('\n')
     }

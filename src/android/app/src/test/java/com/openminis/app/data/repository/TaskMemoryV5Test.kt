@@ -65,6 +65,71 @@ class TaskMemoryV5Test {
         assertFalse(repo.loadTaskDailyMemoryFragment("构建", tieScore = boostSynonym, applyFeedback = true)!!.contains("远程方案"))
     }
 
+    @Test fun staleFeedbackCannotHideTheBestSurvivingWindowOrFalselyReportAChange() {
+        put(log("13", "构建 withdrawn") + log("12", "构建 current\nkeep this line") +
+            log("11", "构建 previous\nold detail"))
+        val file = listOf("day.md" to dir.resolve("2026-12-28.md"))
+        val exclude: (String) -> Boolean = { "withdrawn" in it }
+        val baseline = MemoryRecall.search(file, "构建", 3, 200, exclude)
+        assertTrue(baseline.contains("keep this line"))
+        for (enabled in listOf(false, true)) {
+            val comparisons = mutableListOf<Boolean>()
+            val output = MemoryRecall.search(file, "构建", 3, 200, exclude,
+                tieScore = { assertFalse("withdrawn" in it); if ("current" in it) -3 else 0 },
+                applyFeedback = enabled, onComparison = { comparisons.add(it) })
+            assertEquals(baseline, output)
+            assertEquals(listOf(false), comparisons)
+        }
+    }
+
+    @Test fun exactUtf8BudgetIncludesSeparatorsLabelsAndTruncationReserve() {
+        val newest = "构建 最新𠀀"
+        val older = "编写构建 旧"
+        put(log("10", older) + log("11", newest))
+        val file = listOf("日志.md" to dir.resolve("2026-12-28.md"))
+        val promoted = "[日志.md]\n$older\n\n[日志.md]\n$newest"
+        val boundary = (promoted + "\n[Truncated search output.]").toByteArray().size
+        val boost: (String) -> Int = { if ("旧" in it) 3 else 0 }
+        for (bytes in 0 until boundary) {
+            val baseline = MemoryRecall.search(file, "构建", 12, bytes)
+            val trial = MemoryRecall.search(file, "构建", 12, bytes, tieScore = boost, applyFeedback = true)
+            assertEquals("byte budget $bytes", baseline, trial)
+            assertTrue(trial.toByteArray().size <= bytes)
+            assertFalse(trial.contains('\uFFFD'))
+        }
+        assertEquals(promoted, MemoryRecall.search(file, "构建", 12, boundary, tieScore = boost, applyFeedback = true))
+    }
+
+    @Test fun pinnedLeaderStillAllowsUsefulFeedbackInRemainingSpace() {
+        put(log("09", "构建 bestOld") + log("10", "构建 otherOld") + log("11", "构建 current"))
+        val file = listOf("day.md" to dir.resolve("2026-12-28.md"))
+        val boost: (String) -> Int = { when {
+            "bestOld" in it -> 4
+            "otherOld" in it -> 3
+            else -> 0
+        } }
+        val baseline = MemoryRecall.search(file, "构建", 2, 400)
+        var changed: Boolean? = null
+        val shadow = MemoryRecall.search(file, "构建", 2, 400, tieScore = boost, onComparison = { changed = it })
+        assertEquals(baseline, shadow)
+        assertEquals(true, changed)
+        val trial = MemoryRecall.search(file, "构建", 2, 400, tieScore = boost, applyFeedback = true)
+        assertTrue(trial.contains("current"))
+        assertTrue(trial.contains("bestOld"))
+        assertFalse(trial.contains("otherOld"))
+        assertTrue(trial.indexOf("current") < trial.indexOf("bestOld"))
+    }
+
+    @Test fun shadowIgnoresInvisibleReordersBelowCutoff() {
+        put(log("09", "构建 tail") + log("10", "构建 middle") + log("11", "构建 current"))
+        val file = listOf("day.md" to dir.resolve("2026-12-28.md"))
+        var changed: Boolean? = null
+        val shadow = MemoryRecall.search(file, "构建", 1, 300, tieScore = { if ("middle" in it) -1 else 0 },
+            onComparison = { changed = it })
+        assertEquals(false, changed)
+        assertEquals(MemoryRecall.search(file, "构建", 1, 300), shadow)
+    }
+
     @Test fun confirmedAliasDrivesBothReadPathsAndWithdrawalBlocksDerivedData() = runBlocking {
         val topic = "设计思路"
         val canonical = "架构蓝图"
