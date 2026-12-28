@@ -16,9 +16,9 @@ internal class RecallLens private constructor(private val query: String) {
         private const val DIGIT = "[零〇一二两三四五六七八九十百千万亿0-9]"
         private val genericCount = Regex("一[组队]|两[组队期档区班]")
         private val namedItem = Regex("(?:叫做|叫|名为)([\\p{IsHan}]{2,8}?)的")
-        private val ordinalBoundary = Regex("(?<!$DIGIT)(?:第)?$DIGIT{1,12}(?:号楼|号线|号机|号车|号门|号仓|号店|号房|号柜|号口|楼|栋|层|单元|车间|期|组|队|版|区|路|班|幕|章|册|档|代|轮车)")
+        private val ordinalBoundary = Regex("(?<!$DIGIT)(?<![a-z])(?:第)?$DIGIT{1,12}(?:号楼|号线|号机|号车|号门|号仓|号店|号房|号柜|号口|楼|栋|层|单元|车间|期|组|队|版|区|路|班|幕|章|册|档|代|轮车)")
         private val weekday = Regex("(?:周|星期|礼拜)([一二三四五六日天])")
-        private val noise = Regex("在用|同样开在|同样|每周|按现在的安排|我要给|我得给|做|租|我那把|我在|我去|比比|帮忙|想对照一下|对照一下|看看|帮我查|请查|查询|参加|我说的是|请问|我报了|我那张|我在用|查一下|问下|帮我|给我|想给|看看|到底|究竟|这届|这轮|当前|这次|现在|这期|本次|去年|今年|那款|那台|那个|那件|那张|那套|那种|那家|这款|这个|这台|上次|下次|什么时候|什么|多少|多久|怎么|哪个|哪里|哪儿|可不可以|可以|最多|最少|分别|各自|请把|[的在我去给把从是了和与跟要请到得有用]")
+        private val noise = Regex("这学期|本学期|[这本]周(?=[一二三四五六日])|在用|同样开在|同样|每周|按现在的安排|我要给|我得给|做|租|我那把|我在|我去|比比|帮忙|想对照一下|对照一下|看看|帮我查|请查|查询|参加|我说的是|请问|我报了|我那张|我在用|查一下|问下|帮我|给我|想给|看看|到底|究竟|这届|这轮|当前|这次|现在|这期|本次|去年|今年|那款|那台|那个|那件|那张|那套|那种|那家|这款|这个|这台|上次|下次|什么时候|什么|多少|多久|怎么|哪个|哪里|哪儿|可不可以|可以|最多|最少|分别|各自|请把|[的在我去给把从是了和与跟要请到得有用]")
         private val qualified = Regex("(?:(?:哪种|什么|哪款)([\\p{IsHan}])(?=[?,。!呀呢啊]|$))")
         // Equivalent names only within one dimension. Different dimensions are conjunctive.
         private val exclusive = listOf(
@@ -43,17 +43,17 @@ internal class RecallLens private constructor(private val query: String) {
             "手工费|人工费|工钱|工时费|劳务费" to "人工费|工时费|手工费|工钱|劳务费",
             "押金|保证金" to "押金|保证金", "材料费|物料费" to "材料费|物料费|配件费",
             "几点|几时" to "(?:$DIGIT|半)[点时:：]|午时|早晨|中午|夜里|凌晨|傍晚|晚上|下午|上午|清晨",
-            "星期几|周几|哪天|几号(?![楼车线门柜口])|几月|日期" to "(?:星期|礼拜|周)[一二三四五六日天]|$DIGIT[号日月]|今天|明天|昨天|前天|明日|下月|[0-9][-/][0-9]",
-            "多少钱|几元|几块钱|票价|单价|多少元" to "元|块钱|免费|免收|[¥￥$]|人民币|usd|rmb",
+            "星期几|周几|哪天|几号(?![楼车线门柜口])|几月|日期(?:是|在|为)?(?:哪|几|多少|[?]|$)" to "(?:星期|礼拜|周)[一二三四五六日天]|$DIGIT[号日月]|今天|明天|昨天|前天|明日|下月|[0-9][-/][0-9]",
+            "多少钱|几元|几块钱|票价|单价|多少元" to "元|块钱|${DIGIT}块|免费|免收|[¥￥$]|人民币|usd|rmb",
             "几天|多少天|多少个?工作日|多少日" to "(?:$DIGIT|半|多)个?(?:工作日|自然日|天|日|周|月|年)|小时|星期|礼拜|不限期|永久",
             "多久|多长时间|几个?钟头|几小时|几分钟|多少分钟|多少小时|多少秒|间隔多长" to "(?:$DIGIT|半|多)(?:个?半|个)?(?:小时|钟头|时|分|秒|天|日|周|星期|工作日|月|年|刻钟|ms|h\\b|s\\b)|不限时|永久|立即|随时",
             "什么格式|哪种格式|文件格式|格式是什么" to "格式|(?<![a-z])(?:csv|jsonl?|xml|xlsx?|pdf|png|jpe?g|svg|webp|gif|txt|docx?|md|mov|mp[34]|wav|zip|tar|aac|flac)(?![a-z])|[a-z]{2,6}文件",
             "多重|重量是多少|多少公斤|几公斤" to "(?:$DIGIT|半)(?:千克|公斤|克|吨|斤|kg|g)",
             "几公里|多少公里|多少米|多宽|多高|多少厘米|米数" to "(?:$DIGIT|半)(?:公里|千米|厘米|毫米|米|尺|寸|km|m|cm|mm)",
             "几本|多少本" to "(?:$DIGIT|半)[本册]|不限量", "多少字|几字" to "$DIGIT[万千百]?字",
-            "几[个名位]?人(?![民工])|几个孩子" to "$DIGIT(?:个?人|名|位|个孩子)|人数|不限人",
+            "几[个名位]?人(?![民工])|几个孩子|多少[个名位]?人(?![民工])" to "$DIGIT(?:个?人|名|位|个孩子)|人数|不限人",
             "几个?袋|多少袋" to "$DIGIT[小大]?袋", "几分(?!钟)" to "(?:$DIGIT|半)分(?!钟)",
-            "多少度|温度" to "(?:$DIGIT|零下)[摄氏华氏]*度|[°℃℉]",
+            "多少度|几度|最高温度|最低温度|温度(?:是|在|为)?(?:几|多少|[?]|$)" to "(?:$DIGIT|零下)[摄氏华氏]*度|[°℃℉]",
         ).map { Regex(it.first) to Regex(it.second) }
         private val enumerates = Regex("分别|各自|各(?!种|类|地|位)|列出|比较|对比|都报|都说|又是|又用")
         private val unpriced = Regex("另计|另算|未定|待定|未公布|未确定|另行通知")
@@ -88,6 +88,7 @@ internal class RecallLens private constructor(private val query: String) {
         private fun days(text: String) = weekday.findAll(text).map { it.groupValues[1].replace('天', '日') }.toSet()
     }
 
+    val frame = RecallEvidence(query)
     private val list = enumerates.containsMatchIn(query)
     private val titles = title.findAll(query).map { it.groupValues[1] }.toSet()
     private val ids = identifiers(query)

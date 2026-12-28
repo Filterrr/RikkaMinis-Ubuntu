@@ -14,17 +14,18 @@ internal class RecallCoverage private constructor(
 ) {
     companion object {
         private val enumeration = Regex("分别|各自|各(?!种|类|地|位)|列出|列举|对比|比较|分开列|都说说|都报")
+        private val aside = Regex("(?:^|,)(?:请|麻烦|帮我|能把|可以把)?(?:分开|分别)?(?:看看|查查|列出|告诉我)?(?=[^,]{2,10}$)")
         private val conjunction = Regex("[和与跟、]")
         private val negative = Regex("不是|不要|而非|还是|或者|只问|只要|不含|除了|以及|三种|三个|三项")
         private val separator = Regex("[的,。:;?!\\s]|分别|各自|对比|比较|请列出|列出")
-        private val rightBoundary = Regex("转成|烧成|[的,。:;?!\\s]|分别|各|都|每|用的|是什么|是几|哪|多少|怎么|如何|有何|要多")
+        private val rightBoundary = Regex("一[节课份条个张]|转成|烧成|[的,。:;?!\\s]|分别|各|都|每|用的|是什么|是几|哪|多少|怎么|如何|有何|要多")
         private val leftHan = Regex("\\p{IsHan}{2,}$")
         private val han = Regex("\\p{IsHan}+")
         private val rightHan = Regex("^\\p{IsHan}{2,}")
         private val compoundLeft = Regex("[a-z][a-z0-9_.+-]*\\s+[a-z0-9][a-z0-9_.+-]*$")
         private val compoundRight = Regex("^[a-z][a-z0-9_.+-]*\\s+[a-z0-9][a-z0-9_.+-]*")
         private val id = Regex("[a-z0-9][a-z0-9_.+-]*")
-        private val preface = Regex("^(?:给|想对照一下|比比|问下|请问|请把|帮我|告诉我|能把|麻烦|请|把|列全|给我|查一下|列出|对比|比较|关于)+")
+        private val preface = Regex("^(?:我们|我要|我想|要住|给|想对照一下|比比|问下|请问|请把|帮我|告诉我|能把|麻烦|请|把|列全|给我|查一下|列出|对比|比较|关于)+")
         private val promptWords = Regex("分别|各自|各|都|请问|什么|多少|多久|哪[个种款里儿天]?|几[点号个]?|怎么|如何|两个|两场|两种|[的呀吗是在用]")
         private val attribute = Regex("^的(\\p{IsHan}{2,8}?)(?=分别|各|[,:?]|是|要|多[少久]|几[点天个])")
         private val useNoun = Regex("用(?:什么|哪种|哪款)(\\p{IsHan})(?=来着|[啊呀呢吗?,。!]|$)")
@@ -40,6 +41,7 @@ internal class RecallCoverage private constructor(
             if (text.length !in 5..72 || !enumeration.containsMatchIn(text) || negative.containsMatchIn(text)) return null
             val join = conjunction.findAll(text).singleOrNull() ?: return null
             val left = text.substring(0, join.range.first).trimEnd()
+                .replace(aside) { if (it.value.startsWith(',')) "," else "" }
             val right = text.substring(join.range.last + 1).trimStart()
             val leftModel = compoundLeft.find(left)
             val rightModel = compoundRight.find(right)
@@ -83,10 +85,11 @@ internal class RecallCoverage private constructor(
             val prop = when {
                 suffix.isNotEmpty() -> suffix
                 explicit == "末班车" || explicit == "首班车" -> explicit.dropLast(1)
+                explicit?.startsWith("头班") == true -> "首班"
                 explicit != null -> explicit
                 compound -> null
-                else -> sharedProperty.find(after)?.groupValues?.get(1)?.takeUnless {
-                    enumeration.containsMatchIn(it) || it.startsWith("都") || it.startsWith("每")
+                else -> sharedProperty.find(after.removePrefix("用的"))?.groupValues?.get(1)?.takeUnless {
+                    enumeration.containsMatchIn(it) || it.startsWith("都") || it.startsWith("每") || it.startsWith("能")
                 }
             }
             val action = if (useMaterial.containsMatchIn(text)) "用" else actionWord.find(text)?.groupValues?.get(1)
@@ -109,7 +112,7 @@ internal class RecallCoverage private constructor(
         val ids = if (models || commonIds.isNotEmpty()) id.findAll(body).map { it.value.trimEnd('.') }.toSet() else emptySet()
         if (!ids.containsAll(commonIds)) return null
         val text = if (property == "末班" || property == "首班") body.replace("最后一班", "末班")
-            .replace("第一班", "首班") else body
+            .replace("第一班", "首班").replace("头班", "首班") else body
         val equivalent = when (property) {
             "押金" -> "保证金" in text
             "保证金" -> "押金" in text
@@ -126,6 +129,7 @@ internal class RecallCoverage private constructor(
                     }
                 }
                 scope in text -> RecallLens.matchesOrdinal(scope, text)
+                scope.length >= 3 && scope.endsWith("件") && scopes.all { it.endsWith("件") } -> scope.dropLast(1) in text
                 scope == "平日" -> "工作日" in text
                 scope == "上山" && property in listOf("末班", "首班") -> "上行" in text
                 scope == "下山" && property in listOf("末班", "首班") -> "下行" in text

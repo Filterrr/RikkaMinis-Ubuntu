@@ -22,9 +22,14 @@ check 749dbcb35393f780848d2d37f425433df48be2d7aafbbaaca35cd98f22bd7319 "$tmp/Rec
 # Same driver, no scoring argument on V9. Never put labels in a prompt or a logfile.
 sed 's/MemoryRecall.task(files, q, similarity = scorer)/MemoryRecall.task(files, q)/' "$F/HybridBench.kt" > "$tmp/HybridBench.kt"
 cp=$JARS/json-20231013.jar:$ORT_JAR:$KOTLIN_HOME/lib/kotlin-stdlib.jar
+# Never compare V9 with a later checkout mislabeled as V10.
+mkdir "$tmp/frozen"
+for name in MemoryRecall RecallCoverage RecallLens LocalBge; do
+    git show "ce6be61143e43169b88c1f3bdb3f9b833dc1fa05:$S/$name.kt" > "$tmp/frozen/$name.kt"
+done
 for revision in v9 v10; do
-    if test "$revision" = v9; then set -- "$tmp"/*.kt; else set -- "$S/MemoryRecall.kt" "$S/RecallCoverage.kt" "$F/HybridBench.kt"; fi
-    "$KOTLIN_HOME/bin/kotlinc" -jvm-target 17 -cp "$cp" -d "$tmp/$revision.jar" "$@" "$S/RecallLens.kt" "$S/LocalBge.kt"
+    if test "$revision" = v9; then set -- "$tmp"/*.kt; else set -- "$tmp/frozen/MemoryRecall.kt" "$tmp/frozen/RecallCoverage.kt" "$F/HybridBench.kt"; fi
+    "$KOTLIN_HOME/bin/kotlinc" -jvm-target 17 -cp "$cp" -d "$tmp/$revision.jar" "$@" "$tmp/frozen/RecallLens.kt" "$tmp/frozen/LocalBge.kt"
 done
 for seed in 784 1019; do
     for arm in v9 v10 hybrid; do

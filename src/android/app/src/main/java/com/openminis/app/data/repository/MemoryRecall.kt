@@ -32,7 +32,8 @@ internal object MemoryRecall {
     private data class Term(val text: String, val alternatives: Set<String>, val grams: Set<String>)
     private data class Line(val text: String, val clipped: Boolean)
     private data class Score(val tier: Int, val exact: Int, val direct: Int, val evidence: Int, val overlap: Int = 0)
-    private data class Hit(val file: String, val time: String, val row: Long, val lines: List<Line>, val score: Score, val side: Int = 0) {
+    private data class Hit(val file: String, val time: String, val row: Long, val lines: List<Line>, val score: Score, val side: Int = 0,
+                           val proof: RecallEvidence.Proof? = null) {
         val text = lines.joinToString("\n") { it.text }.trimEnd()
     }
     private val relevance = compareBy<Hit>({ it.score.tier }, { it.score.exact }, { it.score.direct }, { it.score.evidence }, { it.score.overlap })
@@ -191,9 +192,12 @@ internal object MemoryRecall {
                 ?: return null
             return "$guide\n${RecallCoverage.warning(result.mask)}$HEADING\n${result.body}"
         }
-        val result = search(recent, query, 12, bodyBudget, excludeDaily, taskOnly = true, tieScore, applyFeedback,
-            onComparison, originalQuestion = raw, lens = lens, similarity = similarity)
-        return result.takeIf { it.isNotEmpty() }?.let { header + it }
+        val budget = minOf(bodyBudget, 4096 - header.toByteArray().size - (lens?.frame?.reserve ?: 0))
+        var hint = ""
+        val result = search(recent, query, 12, budget, excludeDaily, taskOnly = true, tieScore, applyFeedback,
+            onComparison, originalQuestion = raw, lens = lens, similarity = similarity,
+            onHint = { hint = it })
+        return result.takeIf { it.isNotEmpty() }?.let { "$guide\n$hint$HEADING\n$it" }
     }
 
     /** Keep only the strongest evidence per side, not the global top N across both. */
@@ -231,7 +235,7 @@ internal object MemoryRecall {
         for ((name, file) in files) {
             try {
                 forEachDailySection(file, 80 * 1024) { section ->
-                    if (exclude?.invoke(section) != true) {
+                    if (exclude?.invoke(section) != true && lens?.frame?.usable(section) != false) {
                         scan(section.reader(), name, emptyList(), null, plan, lens) { pools[it.side].accept(it) }
                     }
                 }
@@ -269,7 +273,7 @@ internal object MemoryRecall {
                tieScore: ((String) -> Int)? = null, applyFeedback: Boolean = false,
                onComparison: ((Boolean) -> Unit)? = null, literal: Boolean = false,
                originalQuestion: String? = null, lens: RecallLens? = null,
-               similarity: RecallSimilarity? = null): String {
+               similarity: RecallSimilarity? = null, onHint: ((String) -> Unit)? = null): String {
         val bytes = maxBytes.coerceIn(0, 30 * 1024)
         val lineBudget = maxLines.coerceIn(0, 60)
         val empty = if (taskOnly) "" else "No matching memory entries."
@@ -321,16 +325,26 @@ internal object MemoryRecall {
                     file.reader(Charsets.UTF_8).buffered().use { scan(it, name, terms, anchors, emit = onHit) }
                 } else {
                     forEachDailySection(file, if (taskOnly) 80 * 1024 else null) { section ->
-                        if (filter?.invoke(section) != true) scan(section.reader(), name, terms, anchors,
-                            lens = lens, expand = similarity != null, emit = onHit)
+                        if (filter?.invoke(section) != true && lens?.frame?.usable(section) != false) scan(section.reader(), name, terms, anchors,
+                            lens = lens, emit = onHit)
                     }
                 }
             } catch (_: java.io.IOException) { /* An unavailable log doesn't hide other results. */ }
         }
+        val frame = lens?.frame
+        if (frame != null) best.removeAll { it.proof != null && !frame.consistent(it.proof) }
         val top = best.maxWithOrNull(relevance)?.score ?: return utf8Prefix(empty, bytes)
         // Only the strongest fallback matches survive. Never mix them with regular hits.
-        val lexical = best.filter { it.score.tier >= 0 && it.score.tier == top.tier && it.score.overlap == top.overlap }
+        val leaders = best.filter { it.score.tier >= 0 && it.score.tier == top.tier && it.score.overlap == top.overlap }
             .sortedWith(relevance.reversed())
+        val lead = leaders.firstOrNull()
+        val lexical = if (frame == null || lead?.proof == null || top.tier != 0 || frame.listing || leaders.size > 1) leaders else {
+            val related = best.filter { candidate ->
+                candidate.score.tier == 0 && candidate.score.overlap < top.overlap && candidate.proof != null &&
+                    frame.companion(lead.text, candidate.text, lead.proof, candidate.proof)
+            }.sortedWith(relevance.reversed())
+            leaders + related
+        }
         val baseline = if (lens == null || similarity == null || top.tier > 0 || lexical.size > 1) lexical else {
             val pool = best.filter { it.text.length <= 124 && it.lines.none(Line::clipped) && lens.support(clean(it.text)) > 0 }
                 .sortedWith(relevance.reversed()).take(RecallLens.LIMIT)
@@ -338,9 +352,13 @@ internal object MemoryRecall {
             lexical + selected.map { pool[it] }
         }
         if (baseline.isEmpty()) return utf8Prefix(empty, bytes)
+        if (frame != null && baseline.size == 2 && baseline.none { hit -> hit.lines.any(Line::clipped) } &&
+            renderHits(baseline, lineBudget, bytes, false, requireFull = baseline.last()) != null) {
+            onHint?.invoke(frame.hint(baseline.map { it.text }))
+        }
         val truncated = droppedTier >= 0 && droppedTier >= top.tier && droppedOverlap >= top.overlap
         fun render(order: List<Hit>) = checkNotNull(renderHits(order, lineBudget, bytes, truncated))
-        if (tieScore == null || baseline.size < 2 || lexical.size != baseline.size) return render(baseline)
+        if (tieScore == null || baseline.size < 2 || leaders.size != baseline.size) return render(baseline)
 
         // Rank only surviving hits with equal lexical relevance. Never rescan withdrawn data.
         val matches = baseline.associateWith { tieScore(it.text) }
@@ -447,7 +465,7 @@ internal object MemoryRecall {
 
     private fun scan(reader: java.io.Reader, name: String, terms: List<Term>, anchors: Question?,
                      plan: RecallCoverage? = null, lens: RecallLens? = null,
-                     expand: Boolean = false, emit: (Hit) -> Unit) {
+                     emit: (Hit) -> Unit) {
         var time = ""
         var row = 0L
         val entries = arrayOfNulls<Hit>(if (plan == null) 1 else 2)
@@ -463,9 +481,11 @@ internal object MemoryRecall {
             if (stamp != null) { flush(); time = stamp.groupValues[1]; return }
             if (window.size >= WINDOW) window.removeFirst()
             window.addLast(line)
-            val list = window.toList()
-            fun consider(rank: Score, side: Int) {
-                val hit = Hit(name, time, row, list, rank, side)
+            // Natural-language claims need a witness in a single line, including
+            // identifiers and units. Keep keyword and literal search windows as-is.
+            val list = if (lens == null) window.toList() else listOf(line)
+            fun consider(rank: Score, side: Int, proof: RecallEvidence.Proof? = null) {
+                val hit = Hit(name, time, row, list, rank, side, proof)
                 val previous = entries[side]
                 // At equal relevance prefer the earliest complete context, so the entry heading survives.
                 if (previous == null || previous.score != hit.score && relevance.compare(hit, previous) > 0 ||
@@ -477,25 +497,25 @@ internal object MemoryRecall {
                 val rank = score(list, terms, anchors)
                 if (lens == null) {
                     rank?.let { consider(it, 0) }
-                } else if (rank != null || expand && list.sumOf { it.text.length } <= 124) {
-                    val body = clean(list.joinToString("\n") { it.text })
-                    val support = if (rank == null) lens.support(body) else 0
-                    if ((rank != null || support > 0) && lens.accepts(body)) {
+                } else if (rank != null || line.text.length <= 180) {
+                    val body = clean(line.text)
+                    val proof = lens.frame.inspect(body, paired = false, lexical = rank != null)
+                    if (proof != null && lens.accepts(body)) {
                         val detail = lens.specificity(body)
-                        when {
-                            rank == null -> consider(Score(-1, 0, 0, 0, support * 8 + detail), 0)
-                            rank.tier == 0 -> consider(rank.copy(overlap = rank.overlap + detail * 4), 0)
-                            else -> consider(rank, 0)
-                        }
+                        val lexical = rank?.takeIf { it.tier >= 2 }
+                        val strength = proof.strength + detail * 3 + (rank?.overlap ?: 0)
+                        val adjusted = lexical ?: Score(0, 0, 0, 0, strength)
+                        consider(adjusted, 0, proof)
                     }
                 }
             } else {
                 val body = clean(list.joinToString("\n") { it.text })
                 plan.evidence(body)?.let { scores ->
-                    if (lens == null || lens.accepts(body, paired = true)) {
+                    val proof = lens?.frame?.inspect(body, paired = true, lexical = true)
+                    if (lens == null || proof != null && lens.accepts(body, paired = true)) {
                         val detail = lens?.specificity(body) ?: 0
                         scores.forEachIndexed { side, strength ->
-                            if (strength > 0) consider(Score(0, 0, 0, 0, strength + detail * 4), side)
+                            if (strength > 0) consider(Score(0, 0, 0, 0, strength + detail * 4 + (proof?.strength ?: 0)), side, proof)
                         }
                     }
                 }
