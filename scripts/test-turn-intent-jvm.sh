@@ -56,6 +56,7 @@ EOF
   "$P/data/repository/MemoryRecall.kt" "$P/data/repository/MemoryRepository.kt" \
   "$T/data/repository/MemoryRepositoryTest.kt" "$T/data/repository/MemoryRecallTest.kt" "$T/data/repository/TaskMemoryV5Test.kt" "$T/data/repository/ProjectMemoryTest.kt" \
   "$T/workspace/MemoryRollupEngineTest.kt" "$T/workspace/MemoryRollupRunnerTest.kt" "$T/tools/MemoryUpstreamGuardTest.kt" \
+  "$P/conversation/ProjectTrial.kt" "$T/conversation/ProjectTrialTest.kt" \
   "$T/conversation/ProjectLessonsTest.kt" "$T/conversation/OptionReferenceTest.kt" "$T/conversation/ProjectRankingRollbackTest.kt" \
   "$BUILD/Context.kt" scripts/test-stubs/RStub.kt "$P/tools/SubagentNameKey.kt" \
   "$BUILD/OAuth.kt" "$BUILD/Subagent.kt" "$P/backup/BackupFormat.kt" "$P/data/model/SubAgentDefinition.kt" \
@@ -86,6 +87,7 @@ java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.
   com.openminis.app.data.repository.MemoryRepositoryTest com.openminis.app.data.repository.MemoryRecallTest com.openminis.app.data.repository.TaskMemoryV5Test \
   com.openminis.app.data.repository.ProjectMemoryTest com.openminis.app.tools.MemoryUpstreamGuardTest \
   com.openminis.app.workspace.MemoryRollupEngineTest com.openminis.app.workspace.MemoryRollupRunnerTest \
+  com.openminis.app.conversation.ProjectTrialTest \
   com.openminis.app.conversation.ProjectLessonsTest com.openminis.app.conversation.OptionReferenceTest com.openminis.app.conversation.ProjectRankingRollbackTest \
   com.openminis.app.tools.SubagentMasterSwitchTest \
   com.openminis.app.conversation.TurnIntentTest \

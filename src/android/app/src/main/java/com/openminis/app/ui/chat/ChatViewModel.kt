@@ -49,6 +49,7 @@ import com.openminis.app.conversation.LessonTrace
 import com.openminis.app.conversation.OptionReference
 import com.openminis.app.conversation.SemanticTurnHint
 import com.openminis.app.data.SemanticIntentPrefs
+import com.openminis.app.conversation.ProjectTrial
 import com.openminis.app.conversation.ProjectActions
 import com.openminis.app.conversation.ProjectMemorySpace
 import com.openminis.app.conversation.ProjectLessons
@@ -1071,6 +1072,19 @@ class ChatViewModel(
         empty = messages.value.isEmpty() && promptQueue.value.isEmpty() && !hasActiveWriters(),
         draft = realSessionId.isEmpty(),
     )
+
+    internal val projectTrial = ProjectTrial { SystemClock.elapsedRealtime() }
+
+    internal suspend fun trialAllowed(dialog: com.openminis.app.conversation.ProjectDialog.Lessons): Boolean {
+        val input = dialog.input
+        if (dialog.proposal != null || !input.memoryOn || projectInput() != input || _isStreaming.value) return false
+        return try {
+            val id = input.scope.projectId ?: return false
+            val book = withContext(Dispatchers.IO) { ProjectLessons.read(context.noBackupFilesDir, id, lessonStorage) }
+            book.ranking == dialog.book.ranking && activeReplyProject(input.scope, input.draft) == dialog.project &&
+                input == projectInput() && !_isStreaming.value
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+    }
 
     internal fun newProjectActions() = ProjectActions(
         root = { context.noBackupFilesDir }, current = ::projectInput, lessonStorage = lessonStorage,
@@ -3465,7 +3479,7 @@ class ChatViewModel(
     private fun toggleMemoryEnabled() {
         val newValue = !_memoryEnabled.value
         _memoryEnabled.value = newValue
-        if (!newValue) _showMemorySheet.value = false
+        if (!newValue) { projectTrial.clear(); _showMemorySheet.value = false }
         viewModelScope.launch {
             // [T-empty-session-residue] Don't materialise a row just to store
             // this toggle. On a draft chat (no message yet) realSessionId is
@@ -7721,11 +7735,12 @@ class ChatViewModel(
 
     fun sendMessage(text: String) = sendMessage(text, null)
 
-    internal fun sendMessage(text: String, lessonTrace: LessonTrace?) {
+    internal fun sendMessage(text: String, lessonTrace: LessonTrace?, submittedAt: Long? = null) {
         val trimmed = text.trim()
         if (clarifyOptionReference(trimmed)) return
         // While streaming, enqueue instead of silently dropping (iOS: send vs enqueuePrompt).
         if (_isStreaming.value) {
+            projectTrial.clear()
             enqueuePrompt(text, lessonTrace)
             // [T-user-message-preempts-agent] User messages win over the
             // running agent task: immediately cancel the in-flight stream so
@@ -7797,6 +7812,11 @@ class ChatViewModel(
         _error.value = null
 
         val currentAttachments = _attachments.value
+        val trialDraft = realSessionId.isEmpty()
+        val trial = projectTrial.submit(turnScope(), submittedAt?.takeIf {
+            _memoryEnabled.value && currentAttachments.isEmpty() && _editingMessageId.value == null &&
+                promptQueue.value.isEmpty() && !trimmed.startsWith('/')
+        }, userQueueRevision.get())
         clearAttachments()
 
         // T145: claim _isStreaming synchronously so a rapid second tap can't
@@ -7877,6 +7897,7 @@ class ChatViewModel(
                 activeSessionId, trimmed, prepared, listOf(TurnInput(trimmed, currentAttachments.isNotEmpty())),
                 expectedScope = persistedScope,
             )
+            trial?.let { projectTrial.bind(it, submittedScope, persistedScope, trialDraft, saved.row.id) }
             linkLearningSource(lessonTrace, persistedScope, saved.row.id)
             saved.turn?.let { committedTurn = it }
             val persistedUser = saved.row
@@ -7950,6 +7971,7 @@ class ChatViewModel(
                     try {
                         AppLogger.info(TAG_STREAM, "send runAgentLoop CALL")
                         runAgentLoop(
+                            trial = trial,
                             provider = provider,
                             fallbackProviders = fallbackProviders,
                             fallbackStrategy = activeFallbackStrategy,
@@ -7990,6 +8012,7 @@ class ChatViewModel(
                     AppLogger.info(TAG_STREAM, "send streamJob CANCELLED waiting for slot")
                     Log.d(TAG, "Cancelled while waiting for concurrency slot")
                 }
+                trial?.let { projectTrial.finish(it, turnScope(), userQueueRevision.get(), false) }
                 // [T-android-stale-streamjob-clears-isstreaming] guard — see
                 // `var streamJob` KDoc; identical pattern as runRerunStreamTail.
                 if (streamJob === coroutineContext[Job]) {
@@ -8002,6 +8025,7 @@ class ChatViewModel(
             }
             } finally {
                 if (!streamLaunched) {
+                    trial?.let { projectTrial.clear(it) }
                     AppLogger.info(TAG_STREAM, "send _isStreaming=false (setup aborted)")
                     _isStreaming.value = false
                 }
@@ -9004,6 +9028,7 @@ class ChatViewModel(
 
     private suspend fun runAgentLoop(
         provider: LLMProvider,
+        trial: ProjectTrial.Ticket? = null,
         fallbackProviders: List<FallbackCandidate> = emptyList(),
         fallbackStrategy: com.openminis.app.data.model.FallbackStrategy = com.openminis.app.data.model.FallbackStrategy.default,
     ) {
@@ -9223,6 +9248,7 @@ class ChatViewModel(
         // which previously slapped a fake "200 turns hit" error on every
         // ordinary completion.
         var loopExitedNormally = false
+        var trialCleanAnswer = false
         // [T-android-empty-after-toolresult-reminder] One-shot guard for the
         // "<system-reminder> + retry one round" recovery when the server returns
         // an empty response right after a tool result. Fires at most once per
@@ -9404,6 +9430,7 @@ class ChatViewModel(
             // log it at turn-end alongside the empty-turn warning.
             var turnFinishReason: String? = null
             var turnTruncated = false
+            var trialFirstBody: Long? = null
             var lastUsage: LLMUsage? = null
             val maxTokens = dynamicMaxTokens(provider, lastContextTokens)
             val toolCalls = mutableListOf<ToolCallRecord>() // id, name, args, thoughtSignature
@@ -9581,6 +9608,11 @@ class ChatViewModel(
                         .takeIf { it.isNotEmpty() }
                     sentStamp = stamp
                     sentTools = tools
+                    if (trial != null) {
+                        trialFirstBody = null
+                        projectTrial.request(trial, requestScope, committed?.rowId, stamp.userQueueRevision,
+                            book?.ranking, recall)
+                    }
                     streamChatTurnOffloaded(
                         provider = currentProvider,
                         messages = committed?.forRequest(history, requestScope, hints?.replies, hints?.lessons,
@@ -9623,6 +9655,9 @@ class ChatViewModel(
                             recentlyEmittedChunks = recentlyEmittedTextChunks,
                         )
                         if (textDelta.isEmpty()) return@collect
+                        if (trial != null && trialFirstBody == null && textDelta.isNotBlank()) {
+                            trialFirstBody = SystemClock.elapsedRealtime()
+                        }
                         if (!measuredFirstBody && textDelta.isNotBlank()) {
                             measuredFirstBody = true
                             if (book != null) AppLogger.info(TAG, "Project ranking comparison: mode=${book.ranking}, " +
@@ -10758,6 +10793,9 @@ class ChatViewModel(
             } else {
                 accumulatedText += turnTextRaw
             }
+            if (trial != null && turnText.isNotBlank() && !turnTruncated) {
+                trialFirstBody?.let { projectTrial.acceptedBody(trial, it) }
+            }
             lastTurnWasLengthWall = turnFinishReason == "length" && turnTextRaw.isNotEmpty()
 
             // Build assistant contentParts for history
@@ -11020,6 +11058,7 @@ class ChatViewModel(
                     durationMs = System.currentTimeMillis() - turnStartMs,
                 )
                 loopExitedNormally = true
+                trialCleanAnswer = finishedCleanly && turnText.isNotBlank()
                 // T7-D: 旁路验证 —— 工具序列完成，进入收尾
                 t7Reduce(AgentRunEvent.WorkCompleted)
                 break
@@ -11332,7 +11371,7 @@ class ChatViewModel(
             ) { call ->
                 val p = pending.first { it.id == call.id }
                 executeTool(p.name, p.argsStr, p.id, allToolBlocks, assistantId, accumulatedText,
-                    spawnGroupIds[p.id].orEmpty(), sentStamp)
+                    spawnGroupIds[p.id].orEmpty(), sentStamp, trial)
             }
             for ((p, result) in pending.zip(batchResults)) {
                 resultsById[p.id] = result
@@ -11638,6 +11677,7 @@ class ChatViewModel(
         )
         traceRunFile = null
         t7BudgetStopReason = null
+        trial?.let { projectTrial.finish(it, turnScope(), userQueueRevision.get(), trialCleanAnswer && budgetStop == null) }
         } catch (e: CancellationException) {
             // T9: cancel is intentional — trace the interruption
             runCatching {
@@ -11782,6 +11822,7 @@ class ChatViewModel(
         currentText: String,
         spawnGroupId: String,
         sentStamp: TurnDispatchStamp?,
+        trial: ProjectTrial.Ticket?,
     ): ToolExecutionResult {
         // T330: tri-state permission gating moved into the offload IPC
         // handler (OffloadGate). The CLIs land there whether the LLM
@@ -11962,7 +12003,7 @@ class ChatViewModel(
                 // [T-ask-user-tail] Hand the tool_use id to the queue so a
                 // later loadSession can tell "still waiting on a question" from
                 // "the loop died" (see AskUserTail).
-                "ask_user" -> executeAskUserTool(argsJson, toolId)
+                "ask_user" -> executeAskUserTool(argsJson, toolId, trial = trial)
                 // [T-scheduled-tasks] 设备级提醒：走系统闹钟，App 关掉也能响。
                 "schedule_task" -> executeScheduleTaskTool(argsJson)
                 // [T7-subagent] spawn_agent: delegate to an independent sub-agent
@@ -13559,6 +13600,7 @@ class ChatViewModel(
         // Remember draft ownership immediately, before ensureSession can run.
         if (pendingProjectId != projectId) {
             projectBindingRevision++
+            projectTrial.clear()
             optionsAfterBindingChange = true
             // A pending ordinal must not be replayed under the new binding.
             val expiredOptions = promptQueue.value.filter { !it.isSynthetic &&
@@ -14974,6 +15016,7 @@ class ChatViewModel(
     }
 
     override fun onCleared() {
+        projectTrial.clear()
         super.onCleared()
         ChatViewModelStore.unregisterActiveWorkCheck(sessionId)
         // [T-subagent-ui] VM is going away — drop the sub-agent run history
@@ -15755,6 +15798,7 @@ class ChatViewModel(
          * the question also goes to the tray with a deep link back here.
          */
         askingAgentLabel: String? = null,
+        trial: ProjectTrial.Ticket? = null,
     ): ToolExecutionResult {
         val args = try { JSONObject(argsJson) } catch (_: Exception) { JSONObject() }
         val question = args.optString("question", "").trim()
@@ -15769,6 +15813,7 @@ class ChatViewModel(
         val row = withContext(Dispatchers.IO) {
             assistantQuestionRepository.create(activeSessionId, id, title, steps)
         }
+        trial?.let { projectTrial.question(it) }
         val first = steps.first()
         runCatching {
             AssistantQuestionNotifier.show(context, row.id, row.sessionId, row.title,

@@ -38,6 +38,7 @@ private fun RankingPolicy.label() = when (this) {
 
 @Composable
 internal fun LessonsDialog(
+    vm: ChatViewModel,
     state: ProjectDialog.Lessons, enabled: Boolean, dismiss: () -> Unit,
     once: () -> Unit, apply: (Change) -> Unit,
 ) {
@@ -71,6 +72,7 @@ internal fun LessonsDialog(
                         Text(stringResource(R.string.learn_stats_explain))
                     }
                     else -> {
+                        TrialPanel(vm, state, enabled, dismiss)
                         Text(stringResource(R.string.learn_examples))
                         if (book.history.isNotEmpty()) TextButton(onClick = { pending = Change.Undo }, enabled = enabled) { Text(stringResource(R.string.learn_undo)) }
                         for (item in book.active()) {
