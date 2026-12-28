@@ -22,16 +22,16 @@ def evaluate(path, dataset, arm, size):
         noise = any(v in records for v in case['noise'])
         yield dict(dataset=dataset, arm=arm, pair=i, kind=case['type'], a=int(a), b=int(b),
                    required=int(need), noise=int(noise), clean=int(need and not noise and not (explicit and b)),
-                   empty=int(not records), order_stable=int(case['orderStable']) if dataset == 'blind' else None)
+                   empty=int(not records), order_stable=int(case['orderStable']) if dataset in ('blind', 'holdout') else None)
 
 
 def score(folder):
     summary, rows = {}, []
-    for name, n in [('dev', 16), ('former', 16), ('blind', 24)]:
+    for name, n in [('dev', 16), ('former', 16), ('blind', 24), ('holdout', 32)]:
         summary[name] = {}
-        for arm in ('v7', 'v8'):
+        for arm in ('v8', 'v9'):
             results = list(evaluate(folder / f'{name}-{arm}.jsonl', name, arm, n))
-            fields = ['required', 'noise', 'clean', 'empty'] + (['order_stable'] if name == 'blind' else [])
+            fields = ['required', 'noise', 'clean', 'empty'] + (['order_stable'] if name in ('blind', 'holdout') else [])
             counts = {key: sum(r[key] for r in results) for key in fields}
             summary[name][arm] = dict(n=n, **counts)
             rows.extend(results)

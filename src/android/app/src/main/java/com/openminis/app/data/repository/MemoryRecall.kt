@@ -32,7 +32,7 @@ internal object MemoryRecall {
     private data class Term(val text: String, val alternatives: Set<String>, val grams: Set<String>)
     private data class Line(val text: String, val clipped: Boolean)
     private data class Score(val tier: Int, val exact: Int, val direct: Int, val evidence: Int, val overlap: Int = 0)
-    private data class Hit(val file: String, val time: String, val row: Long, val lines: List<Line>, val score: Score) {
+    private data class Hit(val file: String, val time: String, val row: Long, val lines: List<Line>, val score: Score, val side: Int = 0) {
         val text = lines.joinToString("\n") { it.text }.trimEnd()
     }
     private val relevance = compareBy<Hit>({ it.score.tier }, { it.score.exact }, { it.score.direct }, { it.score.evidence }, { it.score.overlap })
@@ -46,6 +46,11 @@ internal object MemoryRecall {
     private val loanDuration = Regex("(?:借回家|借走|借阅|外借|借出|借)(?:能|可以|最多|保留|留){0,3}(?:多久|几天|多少天|多长时间)")
     private val shortAttribute = Regex("用(?:什么|哪种|哪款)(?![啊呀呢吗吧的])(\\p{IsHan})(?=来着|[啊呀呢吗？?，。！]|$)")
     private val placeVerb = Regex("([放存投寄送交搬运发转挂摆贴])到哪(?:个|里|儿|边|处)")
+    private val countedVerb = Regex("([取领借带交发换还买租寄])(?:多少|几)[个本份件张次封套台支枚只斤箱桶条袋辆册]")
+    private val timeVerb = Regex("(?:哪天|几点|何时|什么时候)(?:能|会|可以)?([送寄交发取还领借退开关])")
+    private val collect = Regex("领([纸票卡章表券书证])(?=[啊呀呢吗?。!]|$)")
+    private val location = Regex("定在(?=哪|什)")
+    private val edition = Regex("纸版(?=的|[,。?]|$)")
     private val code = Regex("[a-z0-9][a-z0-9_.+-]*")
     private val modifier = Regex("(?:什么|哪种|哪个)(颜色|形状|大小|规格)的(?=\\p{IsHan}{2})")
     private class Question(
@@ -57,9 +62,12 @@ internal object MemoryRecall {
         if (source.length !in 5..72 || !question.containsMatchIn(source)) return null
         val text = clean(source)
         if (text.any { it.isLetterOrDigit() && it !in '\u3400'..'\u9fff' && it !in 'a'..'z' && it !in '0'..'9' }) return null
-        val attribute = shortAttribute.find(text)?.groupValues?.get(1)
-        val verb = placeVerb.find(text)?.groupValues?.get(1)
-        val normalized = text.replace(completedVerb, "$1").replace(headCount, " 人数 ")
+        val material = collect.find(text)?.groupValues?.get(1)
+        val attribute = shortAttribute.find(text)?.groupValues?.get(1) ?: material
+        val verb = if (material != null) "领" else (placeVerb.find(text) ?: countedVerb.find(text) ?: timeVerb.find(text))
+            ?.groupValues?.get(1)
+        val normalized = text.replace(edition, "纸质版").replace(location, " ").replace(collect, " ")
+            .replace(completedVerb, "$1").replace(headCount, " 人数 ")
             .replace(loanDuration, " 外借 期限 ").replace(shortAttribute, " ").replace(filler, " ")
         val parts = hanRun.findAll(normalized).map { it.value.windowed(2).toSet() }
             .filter { it.isNotEmpty() }.distinct().toList()
@@ -68,6 +76,7 @@ internal object MemoryRecall {
         // A generic property on its own is weaker than the item it qualifies.
         // Don't let an optional descriptor suppress a second valid scope.
         val secondary = modifier.findAll(text).mapTo(mutableSetOf()) { it.groupValues[1] }
+        if (material != null) secondary += setOf("体验", "参加", "活动")
         // A repeated stem with a more specific part (桌子，桌腿) is stronger
         // than a bare match on the whole object.
         for (part in parts) {
@@ -80,7 +89,7 @@ internal object MemoryRecall {
 
     // A single noun in "用什么 X" may corroborate nearby matching phrases,
     // but must never retrieve an entry on its own or bridge separate lines.
-    private fun attributeBonus(body: String, hits: Set<String>, noun: String): Int {
+    internal fun attributeBonus(body: String, hits: Set<String>, noun: String): Int {
         var bonus = 0
         var i = body.indexOf(noun)
         while (i >= 0) {
@@ -139,8 +148,11 @@ internal object MemoryRecall {
         val hits = anchors.pairs.filterTo(mutableSetOf()) { it in body }
         if (hits.size < 2 || hits.size * 3 < anchors.pairs.size) return null
         if (anchors.attribute != null && anchors.attribute !in body) return null
-        val bonus = anchors.attribute?.let { attributeBonus(body, hits, it) } ?: 0
-        if (anchors.parts.size > 1 && bonus == 0 && anchors.parts.count { part -> part.any { it in hits } } < 2) return null
+        // In 领X the verb and object may surround the subject (领取...用X). Do not
+        // promote an unrelated contiguous 领X over the requested activity.
+        val bonus = if (anchors.verb == "领") 0 else anchors.attribute?.let { attributeBonus(body, hits, it) } ?: 0
+        if (anchors.parts.size > 1 && bonus == 0 && !(anchors.verb == "领" && "领" in body) &&
+            anchors.parts.count { part -> part.any { it in hits } } < 2) return null
         val covered = hits.flatMapTo(mutableSetOf()) { it.toList() }
         if (covered.size < 4) return null
         val strong = if (anchors.secondary.isEmpty()) covered else
@@ -169,11 +181,85 @@ internal object MemoryRecall {
         val learned = canonical?.let {
             search(recent, it, 12, bodyBudget, excludeDaily, taskOnly = true, tieScore, applyFeedback, onComparison, literal = true)
         }.orEmpty()
-        val result = learned.ifEmpty {
-            search(recent, query, 12, bodyBudget, excludeDaily, taskOnly = true, tieScore, applyFeedback, onComparison,
-                originalQuestion = raw)
+        if (learned.isNotEmpty()) return header + learned
+        val plan = RecallCoverage.plan(clean(raw))
+        if (plan != null) {
+            val budget = minOf(bodyBudget, 4096 - header.toByteArray().size - RecallCoverage.reserve)
+            val result = paired(recent, plan, budget, excludeDaily, tieScore, applyFeedback, onComparison)
+                ?: return null
+            return "$guide\n${RecallCoverage.warning(result.mask)}$HEADING\n${result.body}"
         }
+        val result = search(recent, query, 12, bodyBudget, excludeDaily, taskOnly = true, tieScore, applyFeedback,
+            onComparison, originalQuestion = raw)
         return result.takeIf { it.isNotEmpty() }?.let { header + it }
+    }
+
+    /** Keep only the strongest evidence per side, not the global top N across both. */
+    private class Winners {
+        private val best = mutableMapOf<String, Hit>()
+        private var overlap = 0
+        var dropped = false
+            private set
+
+        fun accept(hit: Hit) {
+            if (hit.score.overlap < overlap) return
+            if (hit.score.overlap > overlap) {
+                best.clear()
+                dropped = false
+                overlap = hit.score.overlap
+            }
+            val previous = best[hit.text]
+            if (previous != null && relevance.compare(previous, hit) >= 0) return
+            best[hit.text] = hit
+            if (best.size > MAX_CANDIDATES / 2) {
+                best.remove(best.values.minWith(relevance).text)
+                dropped = true
+            }
+        }
+
+        fun ordered() = best.values.sortedWith(compareBy<Hit> { it.lines.any(Line::clipped) }.then(relevance.reversed()))
+    }
+
+    private data class Delivered(val body: String, val mask: Int)
+
+    private fun paired(files: List<Pair<String, File>>, plan: RecallCoverage, bytes: Int,
+                       exclude: ((String) -> Boolean)?, tieScore: ((String) -> Int)?, applyFeedback: Boolean,
+                       onComparison: ((Boolean) -> Unit)?): Delivered? {
+        val pools = List(2) { Winners() }
+        for ((name, file) in files) {
+            try {
+                forEachDailySection(file, 80 * 1024) { section ->
+                    if (exclude?.invoke(section) != true) {
+                        scan(section.reader(), name, emptyList(), null, plan) { pools[it.side].accept(it) }
+                    }
+                }
+            } catch (_: java.io.IOException) { /* Other logs can still supply one or both sides. */ }
+        }
+        val groups = pools.map { it.ordered() }
+        val leaders = groups.mapNotNull { it.firstOrNull() }.distinctBy { it.text }
+        if (leaders.isEmpty()) return null
+        // Pin both leaders. If only one can fit, prefer one whole record over two prefixes.
+        val pinned = leaders.sortedBy { hit ->
+            hit.lines.any(Line::clipped) || renderHits(listOf(hit), 12, bytes, false, requireFull = hit) == null
+        }
+        val masks = mutableMapOf<String, Int>()
+        for ((side, hits) in groups.withIndex()) for (hit in hits) {
+            masks[hit.text] = (masks[hit.text] ?: 0) or (1 shl side)
+        }
+        fun deliver(tails: List<List<Hit>>): Delivered {
+            val order = (pinned + tails.flatten()).distinctBy { it.text }
+            var mask = 0
+            val text = checkNotNull(renderHits(order, 12, bytes, pools.any { it.dropped }) {
+                mask = mask or masks.getValue(it.text)
+            })
+            return Delivered(text, mask)
+        }
+        val baseline = deliver(groups)
+        if (tieScore == null || masks.size < 2) return baseline
+        val scores = masks.keys.associateWith(tieScore)
+        val trial = deliver(groups.map { group -> group.sortedByDescending { scores.getValue(it.text) } })
+        onComparison?.invoke(trial != baseline)
+        return if (applyFeedback) trial else baseline
     }
 
     fun search(files: List<Pair<String, File>>, keywords: String, maxLines: Int, maxBytes: Int,
@@ -271,7 +357,7 @@ internal object MemoryRecall {
 
     /** Null means the protected window was missing or partly cut by the actual output budget. */
     private fun renderHits(order: List<Hit>, lineBudget: Int, bytes: Int, dropped: Boolean,
-                           requireFull: Hit? = null): String? {
+                           requireFull: Hit? = null, onWhole: ((Hit) -> Unit)? = null): String? {
         val output = StringBuilder()
         var remaining = bytes - TRUNCATED.toByteArray().size
         var lines = 0
@@ -290,6 +376,7 @@ internal object MemoryRecall {
             lines += sliced.size
             if (hit.lines.any { it.clipped }) truncated = true
             if (sliced.size < body.size || prefix != chunk) { truncated = true; break }
+            if (hit.lines.none(Line::clipped)) onWhole?.invoke(hit)
             if (hit === requireFull) complete = true
         }
         if (!complete) return null
@@ -346,12 +433,17 @@ internal object MemoryRecall {
         }
     }
 
-    private fun scan(reader: java.io.Reader, name: String, terms: List<Term>, anchors: Question?, emit: (Hit) -> Unit) {
+    private fun scan(reader: java.io.Reader, name: String, terms: List<Term>, anchors: Question?,
+                     plan: RecallCoverage? = null, emit: (Hit) -> Unit) {
         var time = ""
         var row = 0L
-        var entry: Hit? = null
+        val entries = arrayOfNulls<Hit>(if (plan == null) 1 else 2)
         val window = ArrayDeque<Line>(WINDOW)
-        fun flush() { entry?.let(emit); entry = null; window.clear() }
+        fun emitEntries() {
+            for (entry in entries) entry?.let(emit)
+            entries.fill(null)
+        }
+        fun flush() { emitEntries(); window.clear() }
         fun accept(line: Line) {
             row++
             val stamp = if (!line.clipped) timestamp.matchEntire(line.text) else null
@@ -359,20 +451,23 @@ internal object MemoryRecall {
             if (window.size >= WINDOW) window.removeFirst()
             window.addLast(line)
             val list = window.toList()
-            val rank = score(list, terms, anchors)
-            if (rank != null) {
-                val hit = Hit(name, time, row, list, rank)
-                val previous = entry
+            fun consider(rank: Score, side: Int) {
+                val hit = Hit(name, time, row, list, rank, side)
+                val previous = entries[side]
                 // At equal relevance prefer the earliest complete context, so the entry heading survives.
                 if (previous == null || previous.score != hit.score && relevance.compare(hit, previous) > 0 ||
                     previous.score == hit.score && hit.text.startsWith(previous.text) && hit.text.length > previous.text.length) {
-                    entry = hit
+                    entries[side] = hit
                 }
             }
-            if (time.isEmpty() && row % WINDOW == 0L) {
-                entry?.let(emit)
-                entry = null
+            if (plan == null) {
+                score(list, terms, anchors)?.let { consider(it, 0) }
+            } else {
+                plan.evidence(clean(list.joinToString("\n") { it.text }))?.forEachIndexed { side, strength ->
+                    if (strength > 0) consider(Score(0, 0, 0, 0, strength), side)
+                }
             }
+            if (time.isEmpty() && row % WINDOW == 0L) emitEntries()
         }
         reader.use { input ->
             val buf = CharArray(4096)
