@@ -50,6 +50,13 @@ internal class LessonWithdrawalFilter(book: LessonBook?) {
     fun redact(text: String, source: LessonSource? = null) = if (suppresses(text, source)) "" else text
 }
 
+/** Query expansion and withdrawals come from the same project-local snapshot. */
+internal class ProjectRecallPolicy(private val book: LessonBook?) {
+    private val withdrawn = LessonWithdrawalFilter(book)
+    fun canonical(query: String): String? = book?.aliasFor(query)?.value
+    fun excludes(text: String): Boolean = withdrawn.suppresses(text)
+}
+
 internal data class WebSample(val tool: String, val success: Boolean)
 internal data class RecordScore(val ok: Int, val fail: Int) {
     val total get() = ok + fail
@@ -100,13 +107,20 @@ internal data class LessonBook(
         return RecordScore(ok, all.size - ok)
     }
 
+    fun aliasFor(text: String): Lesson? {
+        val query = text.trim().trimEnd('。', '！', '!', '？', '?', '.').trim()
+        if (query.length !in 2..96 || '\n' in query || '\r' in query || ProjectLessons.command(query)) return null
+        val key = query.removePrefix("请").removePrefix("帮我").trim()
+        return active().firstOrNull { it.kind == LessonKind.ALIAS && it.topic.equals(key, true) }
+    }
+
     /** A narrowly matching observation, never part of the saved transcript or tool policy. */
     fun hint(text: String, available: Set<String>): String? {
         val query = text.trim().trimEnd('。', '！', '!', '？', '?', '.')
         if (query.length !in 2..96 || '\n' in query || '\r' in query || ProjectLessons.command(query)) return null
         val key = query.removePrefix("请").removePrefix("帮我").trim()
         val items = active()
-        val alias = items.firstOrNull { it.kind == LessonKind.ALIAS && it.topic.equals(key, true) }
+        val alias = aliasFor(text)
         val hints = mutableListOf<String>()
         if (alias != null) hints += "Project meaning: “${alias.topic}” = “${alias.value}”."
         val methods = items.filter { it.kind != LessonKind.ALIAS &&
@@ -187,10 +201,14 @@ internal object ProjectLessons {
     }
     fun read(root: File, id: String) = ProjectMemorySpace.access(root, id) { load(File(it, FILE), id) }
     /** Caller already holds ProjectMemorySpace.access. A broken policy cannot mean allow-all. */
-    fun withdrawalFilter(dir: File, id: String): LessonWithdrawalFilter = try {
-        LessonWithdrawalFilter(load(File(dir, FILE), id))
+    fun recallPolicy(dir: File, id: String) = ProjectRecallPolicy(readForRecall(dir, id))
+
+    fun withdrawalFilter(dir: File, id: String) = LessonWithdrawalFilter(readForRecall(dir, id))
+
+    private fun readForRecall(dir: File, id: String): LessonBook? = try {
+        load(File(dir, FILE), id)
     } catch (_: Exception) {
-        LessonWithdrawalFilter(null)
+        null
     }
 
     fun change(root: File, id: String, expected: LessonBook, change: Change,
@@ -296,7 +314,9 @@ internal object ProjectLessons {
                 check(stream.available() == 0)
                 return@use legacy
             }
-            val ranking = RankingPolicy.valueOf(stream.readUTF())
+            val policyName = stream.readUTF()
+            val ranking = RankingPolicy.entries.firstOrNull { it.name == policyName }
+                ?: error("Unrecognized project ranking policy")
             val approvals = List(history.size) { i ->
                 if (!flag()) return@List null
                 val token = UUID.fromString(stream.readUTF()).toString()

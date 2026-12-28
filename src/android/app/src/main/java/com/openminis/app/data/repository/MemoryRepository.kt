@@ -202,12 +202,15 @@ class MemoryRepository private constructor(
      */
     internal fun loadTaskDailyMemoryFragment(task: String, tieScore: ((String) -> Int)? = null,
                                              applyFeedback: Boolean = false, onComparison: ((Boolean) -> Unit)? = null,
-                                             excludeDaily: ((String) -> Boolean)? = null): String? =
+                                             excludeDaily: ((String) -> Boolean)? = null, canonical: String? = null): String? =
         MemoryRecall.task(memoryDir.listFiles()?.asSequence()?.filter(::isDailyLogFile)
             ?.sortedByDescending { it.name }?.take(7)?.map { it.name to it }?.toList().orEmpty(), task,
-            tieScore, applyFeedback, onComparison, excludeDaily)
+            tieScore, applyFeedback, onComparison, excludeDaily, canonical)
 
-    fun getMemory(keywords: String, scope: String, excludeDaily: ((String) -> Boolean)? = null): String {
+    fun getMemory(keywords: String, scope: String, excludeDaily: ((String) -> Boolean)? = null): String =
+        getMemory(keywords, scope, excludeDaily, canonical = null)
+
+    internal fun getMemory(keywords: String, scope: String, excludeDaily: ((String) -> Boolean)?, canonical: String?): String {
         val filesToSearch = mutableListOf<Pair<String, File>>() // label to file
 
         if (scope == "all") {
@@ -234,6 +237,12 @@ class MemoryRepository private constructor(
         }
 
         if (keywords.isNotBlank()) {
+            // Never expand a project alias against GLOBAL.md or another partition.
+            if (canonical != null) {
+                val learned = MemoryRecall.search(dailyFiles.map { it.name to it }, canonical,
+                    MAX_SEARCH_LINES, MAX_OUTPUT_BYTES, excludeDaily, taskOnly = true, literal = true)
+                if (learned.isNotEmpty()) return learned
+            }
             return MemoryRecall.search(filesToSearch, keywords, MAX_SEARCH_LINES, MAX_OUTPUT_BYTES, excludeDaily)
         }
 

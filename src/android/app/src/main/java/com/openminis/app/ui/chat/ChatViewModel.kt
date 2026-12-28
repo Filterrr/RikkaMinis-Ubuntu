@@ -50,7 +50,7 @@ import com.openminis.app.conversation.OptionReference
 import com.openminis.app.conversation.ProjectActions
 import com.openminis.app.conversation.ProjectMemorySpace
 import com.openminis.app.conversation.ProjectLessons
-import com.openminis.app.conversation.LessonWithdrawalFilter
+import com.openminis.app.conversation.ProjectRecallPolicy
 import com.openminis.app.conversation.ProjectRanking
 import com.openminis.app.conversation.RankingPolicy
 import com.openminis.app.conversation.LessonBook
@@ -1041,14 +1041,14 @@ class ChatViewModel(
         withMemoryRead(scope, filterDaily = false) { repo, _ -> work(repo) }
 
     private fun <T> withMemoryRead(scope: TurnScope, filterDaily: Boolean,
-                                   work: (MemoryRepository, LessonWithdrawalFilter?) -> T): T? {
+                                   work: (MemoryRepository, ProjectRecallPolicy?) -> T): T? {
         val base = memoryRepository ?: return null
         fun active() = _memoryEnabled.value && scope == turnScope()
         if (!active()) return null
         return try {
             val id = scope.projectId
             val value = if (id == null) work(base, null) else ProjectMemorySpace.access(context.noBackupFilesDir, id) { dir ->
-                if (active()) work(base.inProject(dir), if (filterDaily) ProjectLessons.withdrawalFilter(dir, id) else null)
+                if (active()) work(base.inProject(dir), if (filterDaily) ProjectLessons.recallPolicy(dir, id) else null)
                 else null
             }
             value.takeIf { active() }
@@ -9513,12 +9513,13 @@ class ChatViewModel(
                     var skillsChanged: Boolean? = null
                     val recall = if (memoryOn && task != null) withContext(Dispatchers.IO) {
                         val scores = book?.let { ProjectRanking.scores(it, task) }.orEmpty()
-                        withMemoryRead(requestScope, filterDaily = true) { repo, withdrawal ->
+                        withMemoryRead(requestScope, filterDaily = true) { repo, policy ->
                             repo.loadTaskDailyMemoryFragment(task,
                                 tieScore = if (scores.isEmpty()) null else { text -> ProjectRanking.memoryScore(text, scores) },
                                 applyFeedback = book?.ranking == RankingPolicy.FEEDBACK,
                                 onComparison = { recallChanged = it },
-                                excludeDaily = withdrawal?.let { filter -> { text -> filter.suppresses(text) } })
+                                excludeDaily = policy?.let { it::excludes },
+                                canonical = policy?.canonical(task))
                         }
                     } else null
                     val stablePrompt = if (book != null && book.ranking != RankingPolicy.BASELINE && task != null) {
@@ -13004,10 +13005,11 @@ class ChatViewModel(
         val denied = MemoryTools.ToolResult(MEMORY_DISABLED, false)
         if (!memoryAllowed(scope)) return denied
         val result = withContext(Dispatchers.IO) {
-            withMemoryRead(scope, filterDaily = name == "memory_get") { repo, withdrawal ->
+            withMemoryRead(scope, filterDaily = name == "memory_get") { repo, policy ->
                 when (name) {
                     "memory_write" -> MemoryTools.executeMemoryWrite(args, repo)
-                    "memory_get" -> MemoryTools.executeMemoryGet(args, repo, withdrawal?.let { filter -> { text -> filter.suppresses(text) } })
+                    "memory_get" -> MemoryTools.executeMemoryGet(args, repo,
+                        policy?.let { it::excludes }, policy?.let { it::canonical })
                     "memory_rollup" -> MemoryRollupTool.execute(repo.memoryDirectory()).let {
                         MemoryTools.ToolResult(it.output, it.success, it.toolTitle)
                     }

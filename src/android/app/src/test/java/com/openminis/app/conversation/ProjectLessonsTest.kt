@@ -107,6 +107,21 @@ class ProjectLessonsTest {
         file.writeBytes(file.readBytes().dropLast(1).toByteArray())
         assertTrue(filter().suppresses("anything"))
     }
+    @Test fun checksumValidUnknownRankingStillFailsClosed() {
+        val file = ProjectMemorySpace.access(root, "A") { it.resolve("lessons.v1") }
+        val bytes = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(bytes).use { out ->
+            out.writeUTF("L2"); out.writeUTF("A"); out.writeUTF(java.util.UUID.randomUUID().toString())
+            out.writeUTF(""); out.writeByte(0); out.writeByte(0)
+            out.writeUTF("UNKNOWN"); out.writeShort(0); out.writeShort(0)
+            out.writeLong(java.util.zip.CRC32().apply { update(bytes.toByteArray()) }.value)
+        }
+        file.writeBytes(bytes.toByteArray())
+        assertThrows(IllegalStateException::class.java) { read() }
+        assertTrue(filter().suppresses("hidden"))
+        assertArrayEquals(bytes.toByteArray(), file.readBytes())
+    }
+
     @Test fun naturalFutureRuleRemainsLocal() {
         val rule = ProjectLessons.parse("以后说复盘，默认就是按照之前那套交易策略复盘。")!!
         assertEquals("复盘", rule.lesson.topic)

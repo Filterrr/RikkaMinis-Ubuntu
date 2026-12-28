@@ -3,6 +3,9 @@ package com.openminis.app.conversation
 /** Narrow, local guard for bare ordinal choices, not a general intent classifier. */
 internal object OptionReference {
     private val chinese = Regex("(?:请)?(?:那就|就)?(?:选|选择|用|采用|执行|按|走)(?:用)?\\s*(?:第\\s*)?(10|[1-9]|[一二两三四五六七八九十])(?:个|项|号)?(?:方案|选项|做法)?(?:来|做|执行)?")
+    // Accept a complete bare choice or a whole correction, not arbitrary mentions of a number.
+    private val ordinal = Regex("第\\s*(10|[1-9]|[一二两三四五六七八九十])\\s*(?:个|项|号)(?:方案|选项|做法)?")
+    private val correction = Regex("(?:我说的是|(?:不是第\\s*(?:10|[1-9]|[一二两三四五六七八九十])\\s*(?:个|项|号)(?:方案|选项|做法)?\\s*[,，]\\s*)而?是)\\s*(.+)")
     private val english = Regex("(?:please\\s+)?(?:use|pick|choose|go with|run)\\s+(?:the\\s+)?(?:option\\s+|plan\\s+)?(10|[1-9]|first|second|third|fourth|fifth)(?:\\s+(?:option|plan|one))?", RegexOption.IGNORE_CASE)
     private val line = Regex("^\\s*(?:[-*]\\s+)?(?:\\*\\*)?(?:(?:方案|选项|option|plan)\\s*)?(10|[1-9]|[一二三四五六七八九十])\\s*[.、:：)）]\\s*\\S.*$", RegexOption.IGNORE_CASE)
     private val named = Regex("^\\s*(?:[-*]\\s+)?(?:\\*\\*)?(?:方案|选项|option|plan)\\s*(10|[1-9]|[一二三四五六七八九十])(?:\\s+|\\*\\*).+$", RegexOption.IGNORE_CASE)
@@ -27,7 +30,9 @@ internal object OptionReference {
         val colon = phrase.indexOfAny(charArrayOf(':', '：'))
         val qualifier = if (colon > 0) phrase.substring(0, colon).trim().takeIf(topic::matches) ?: return false else null
         val choice = if (qualifier != null) phrase.substring(colon + 1).trim() else phrase
-        val index = (chinese.matchEntire(choice) ?: english.matchEntire(choice))?.groupValues?.get(1)?.let(::number) ?: return false
+        val corrected = correction.matchEntire(choice)?.groupValues?.get(1) ?: choice
+        val index = (chinese.matchEntire(corrected) ?: ordinal.matchEntire(corrected) ?: english.matchEntire(corrected))
+            ?.groupValues?.get(1)?.let(::number) ?: return false
         // Unknown evidence is never treated as proof of a unique group.
         if (assistantAnswers.takeLast(4).any { it.length > 10_000 }) return true
         val groups = assistantAnswers.takeLast(4).flatMap(::groups)

@@ -16,6 +16,16 @@ class OptionReferenceTest {
         assertTrue(OptionReference.needsClarification("选第二个", listOf("$a\n\n$b")))
         assertTrue(OptionReference.needsClarification("用第三个", listOf(a)))
     }
+    @Test fun bareOrdinalsAndCorrectionsNeedADistinctGroup() {
+        for (request in listOf("第二个。", "第二项方案", "不是第一个，是第二个", "我说的是第2个")) {
+            assertTrue(request, OptionReference.needsClarification(request, listOf(a, b)))
+            assertTrue(request, OptionReference.needsClarification(request, emptyList()))
+            assertFalse(request, OptionReference.needsClarification(request, listOf(a)))
+        }
+        assertFalse(OptionReference.needsClarification("不是第一个，是第二个文件", listOf(a, b)))
+        assertFalse(OptionReference.needsClarification("打包：不是第一个，而是第二个", listOf(a, b)))
+    }
+
     @Test fun exactQualifierResolvesOnlyAnActualOption() {
         assertFalse(OptionReference.needsClarification("打包：用第二个", listOf(a, b)))
         assertTrue(OptionReference.needsClarification("打包：用第三个", listOf(a, b)))
