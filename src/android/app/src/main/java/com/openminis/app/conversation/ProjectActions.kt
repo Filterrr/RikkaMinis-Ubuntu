@@ -32,6 +32,7 @@ internal sealed interface ProjectDialog {
         val book: LessonBook,
         val proposal: LessonProposal?,
         val fromMenu: Boolean,
+        val confirmationId: String = java.util.UUID.randomUUID().toString(),
     ) : ProjectDialog
 
     data class Preferences(
@@ -45,7 +46,7 @@ internal sealed interface ProjectDialog {
 internal sealed interface ProjectResult {
     data class Show(val dialog: ProjectDialog) : ProjectResult
     data class Open(val sessionId: String) : ProjectResult
-    data class Send(val saved: Boolean = false, val learned: Boolean = false) : ProjectResult
+    data class Send(val saved: Boolean = false, val learned: Boolean = false, val lessonTrace: LessonTrace? = null) : ProjectResult
     enum class Notice : ProjectResult { SAVED, REMOVED, UNCHANGED, EXPIRED, UNAVAILABLE, LEARNED, INVALID_LESSON, FULL }
 }
 
@@ -58,6 +59,13 @@ internal class ProjectActions(
 ) {
     private val expired = ProjectResult.Notice.EXPIRED
 
+    // Reject copies, repeated callbacks and older dialogs, including identical composer text.
+    private val pending = java.util.concurrent.atomic.AtomicReference<ProjectDialog.Lessons?>()
+
+    fun dismiss(dialog: ProjectDialog.Lessons) {
+        pending.compareAndSet(dialog, null)
+    }
+
     companion object {
         fun isPrefs(text: String) = text.trim().let { it.equals("/prefs", true) || it.equals("／prefs", true) }
 
@@ -68,6 +76,7 @@ internal class ProjectActions(
 
     suspend fun prepare(input: ProjectInput, menu: Boolean, lessonsMenu: Boolean = false): ProjectResult {
         if (input != current()) return expired
+        pending.set(null)
         if (lessonsMenu) return prepareLessons(input, null, fromMenu = true)
         if (!menu) {
             val proposal = if (!input.hasAttachments) ProjectLessons.parse(input.text) else null
@@ -114,11 +123,12 @@ internal class ProjectActions(
         val book = withContext(Dispatchers.IO) { ProjectLessons.read(root(), id) }
         val dialog = ProjectDialog.Lessons(input, project, book, proposal, fromMenu)
         if (!valid(dialog)) return expired
+        pending.set(dialog)
         return ProjectResult.Show(dialog)
     }
 
     suspend fun once(dialog: ProjectDialog.Lessons): ProjectResult {
-        if (dialog.proposal?.sendCorrection != true || !valid(dialog)) return expired
+        if (dialog.proposal?.sendCorrection != true || !valid(dialog) || !pending.compareAndSet(dialog, null)) return expired
         return ProjectResult.Send()
     }
 
@@ -126,13 +136,24 @@ internal class ProjectActions(
         val proposal = dialog.proposal
         if (change is ProjectLessons.Change.Add) {
             if (proposal == null || change.item != proposal.lesson || ProjectLessons.parse(dialog.input.text) != proposal) return expired
-            if (ProjectLessons.isFull(dialog.book)) return ProjectResult.Notice.FULL
         } else if (proposal != null) return expired
         val id = dialog.input.scope.projectId ?: return expired
-        if (!valid(dialog)) return expired
-        val saved = withContext(Dispatchers.IO) { ProjectLessons.change(root(), id, dialog.book, change) }
+        if (!valid(dialog) || !pending.compareAndSet(dialog, null)) return expired
+        if (change is ProjectLessons.Change.Add) {
+            // Feedback is a sample per independent approval. Reconfirming an active alias is a no-op.
+            if (change.item.kind == LessonKind.ALIAS && change.item in dialog.book.active()) {
+                return if (proposal?.sendCorrection == true) ProjectResult.Send() else ProjectResult.Notice.UNCHANGED
+            }
+            if (ProjectLessons.isFull(dialog.book)) return ProjectResult.Notice.FULL
+        }
+        val trace = if (proposal?.sendCorrection == true) {
+            LessonTrace(dialog.input.scope, dialog.input.draft, dialog.confirmationId)
+        } else null
+        val saved = withContext(Dispatchers.IO) {
+            ProjectLessons.change(root(), id, dialog.book, change, LessonApproval(dialog.confirmationId, trace))
+        }
         if (!saved) return expired
-        if (proposal?.sendCorrection == true && valid(dialog)) return ProjectResult.Send(learned = true)
+        if (proposal?.sendCorrection == true && valid(dialog)) return ProjectResult.Send(learned = true, lessonTrace = trace)
         return ProjectResult.Notice.LEARNED
     }
 

@@ -2714,4 +2714,10 @@
     <string name="learn_saved">Project learning updated. Review with /learn.</string>
     <string name="learn_invalid">Invalid or sensitive entry. Try /learn for examples.</string>
     <string name="learn_full">History full (96). Forget old items via /learn first.</string>
+    <string name="sysmsg_option_reference_clarify">Which set and option do you mean? Include its topic or name. Nothing was sent.</string>
+    <string name="learn_rank_title">Feedback ranking: %1$s</string>
+    <string name="learn_rank_baseline">Baseline (rollback)</string>
+    <string name="learn_rank_shadow">Shadow comparison (unchanged results)</string>
+    <string name="learn_rank_feedback">Opt-in feedback trial</string>
+    <string name="learn_rank_confirm">Switch to %1$s? This only changes eligible candidate order, not permissions.</string>
 </resources>

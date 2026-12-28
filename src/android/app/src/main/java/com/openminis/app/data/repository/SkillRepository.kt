@@ -405,7 +405,9 @@ class SkillRepository(private val context: Context) {
      * (bundled > 7-day recent > most-used), matching iOS SkillStore.
      * Returns null when the session has no enabled skills.
      */
-    fun skillPromptFragment(sessionId: String): String? {
+    fun skillPromptFragment(sessionId: String): String? = skillPromptFragment(sessionId, null)
+
+    internal fun skillPromptFragment(sessionId: String, rank: ((List<Skill>) -> List<Skill>)?): String? {
         val enabled = _skills.value.filter { isEnabledForSession(it.id, sessionId) }
         if (enabled.isEmpty()) return null
 
@@ -458,7 +460,7 @@ class SkillRepository(private val context: Context) {
 
         val xml = buildString {
             append("<available_skills>\n")
-            for (skill in selected) {
+            for (skill in rank?.invoke(selected) ?: selected) {
                 var desc = skill.description
                 if (desc.length > MAX_SKILL_DESC_LENGTH) {
                     desc = desc.substring(0, MAX_SKILL_DESC_LENGTH) + "…"

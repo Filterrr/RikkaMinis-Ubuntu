@@ -31,7 +31,81 @@ class ProjectLessonsTest {
         val d = dialog()
         assertEquals(ProjectResult.Send(), actions.once(d))
         assertTrue(read().history.isEmpty())
-        assertEquals(ProjectResult.Send(learned = true), actions.learn(d, Change.Add(alias)))
+        assertEquals(ProjectResult.Notice.EXPIRED, actions.learn(d, Change.Add(alias)))
+        val fresh = dialog()
+        val send = actions.learn(fresh, Change.Add(alias)) as ProjectResult.Send
+        assertTrue(send.learned)
+        val trace = send.lessonTrace!!
+        assertEquals(fresh.confirmationId, trace.confirmationId)
+        val source = LessonSource("saved", "message")
+        assertFalse(ProjectLessons.linkSource(root, trace, source))
+        assertTrue(ProjectLessons.linkSource(root, trace, source, scope.sessionId))
+        assertTrue(ProjectLessons.linkSource(root, trace, source, scope.sessionId))
+        assertEquals(LessonState.CONFIRMED, read().state(source))
+        assertEquals(ProjectResult.Send(), actions.learn(dialog(), Change.Add(alias)))
+        update(Change.Clear)
+        assertEquals(LessonState.REVOKED, read().state(source))
+        assertFalse(ProjectLessons.linkSource(root, trace, source, scope.sessionId))
+        assertTrue(filter().suppresses("unrelated", source))
+    }
+
+    private fun filter(id: String = "A") = ProjectMemorySpace.access(root, id) { ProjectLessons.withdrawalFilter(it, id) }
+
+    @Test fun latestApprovalOnlyAndIndependentSamples() = runBlocking {
+        input = input.copy(text = "/learn ok 构建 = 分支构建")
+        val item = Lesson(LessonKind.OK, "构建", "分支构建")
+        val old = dialog()
+        val current = dialog()
+        assertEquals(ProjectResult.Notice.EXPIRED, actions.learn(old, Change.Add(item)))
+        actions.dismiss(current)
+        assertEquals(ProjectResult.Notice.EXPIRED, actions.learn(current, Change.Add(item)))
+        repeat(4) {
+            input = input.copy(revision = input.revision + 1)
+            val d = dialog()
+            assertEquals(ProjectResult.Notice.LEARNED, actions.learn(d, Change.Add(item)))
+            assertEquals(ProjectResult.Notice.EXPIRED, actions.learn(d, Change.Add(item)))
+        }
+        assertEquals(4, read().approvals.map { it!!.confirmationId }.distinct().size)
+        assertEquals(RecordScore(4, 0), read().count(item))
+        update(Change.Undo)
+        assertEquals(LessonState.CONFIRMED, read().state(item))
+    }
+
+    @Test fun withdrawalCoversWholeEntryNotRawDataOrOtherProjects() {
+        val item = alias.copy(topic = "Alpha", value = "Beta")
+        val text = "Alpha\n${"Other ".repeat(900)}ＢＥＴＡ"
+        update(Change.Add(item)); update(Change.Forget(item))
+        assertEquals(LessonState.REVOKED, read().state(item))
+        assertEquals("", filter().redact(text))
+        assertFalse(filter().suppresses("Alpha only"))
+        assertFalse(filter("B").suppresses(text))
+        update(Change.Rank(RankingPolicy.FEEDBACK)); update(Change.Clear)
+        assertEquals(RankingPolicy.BASELINE, read().ranking)
+        assertTrue(filter().suppresses(text))
+        update(Change.Add(item))
+        assertFalse(filter().suppresses(text))
+    }
+
+    @Test fun legacyReadOnlyUntilMutationAndCorruptionFailsClosed() {
+        val file = ProjectMemorySpace.access(root, "A") { it.resolve("lessons.v1") }
+        val bytes = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(bytes).use { out ->
+            out.writeUTF("L1"); out.writeUTF("A"); out.writeUTF(java.util.UUID.randomUUID().toString())
+            out.writeUTF(""); out.writeByte(1); out.writeByte(alias.kind.ordinal)
+            out.writeUTF(alias.topic); out.writeUTF(alias.value); out.writeByte(0)
+            out.writeLong(java.util.zip.CRC32().apply { update(bytes.toByteArray()) }.value)
+        }
+        file.writeBytes(bytes.toByteArray())
+        assertNull(read().approvals.single())
+        assertEquals(RankingPolicy.BASELINE, read().ranking)
+        assertArrayEquals(bytes.toByteArray(), file.readBytes())
+        update(Change.Rank(RankingPolicy.SHADOW))
+        assertEquals(RankingPolicy.SHADOW, read().ranking)
+        assertNull(read().approvals.single())
+        update(Change.Undo)
+        assertEquals(LessonState.REVOKED, read().state(alias))
+        file.writeBytes(file.readBytes().dropLast(1).toByteArray())
+        assertTrue(filter().suppresses("anything"))
     }
     @Test fun naturalFutureRuleRemainsLocal() {
         val rule = ProjectLessons.parse("以后说复盘，默认就是按照之前那套交易策略复盘。")!!

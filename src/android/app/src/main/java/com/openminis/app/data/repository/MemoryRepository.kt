@@ -200,7 +200,14 @@ class MemoryRepository private constructor(
      * @param scope "daily" (logs only) or "all" (include GLOBAL.md)
      * @return search results with context lines
      */
-    fun getMemory(keywords: String, scope: String): String {
+    internal fun loadTaskDailyMemoryFragment(task: String, tieScore: ((String) -> Int)? = null,
+                                             applyFeedback: Boolean = false, onComparison: ((Boolean) -> Unit)? = null,
+                                             excludeDaily: ((String) -> Boolean)? = null): String? =
+        MemoryRecall.task(memoryDir.listFiles()?.asSequence()?.filter(::isDailyLogFile)
+            ?.sortedByDescending { it.name }?.take(7)?.map { it.name to it }?.toList().orEmpty(), task,
+            tieScore, applyFeedback, onComparison, excludeDaily)
+
+    fun getMemory(keywords: String, scope: String, excludeDaily: ((String) -> Boolean)? = null): String {
         val filesToSearch = mutableListOf<Pair<String, File>>() // label to file
 
         if (scope == "all") {
@@ -227,7 +234,7 @@ class MemoryRepository private constructor(
         }
 
         if (keywords.isNotBlank()) {
-            return MemoryRecall.search(filesToSearch, keywords, MAX_SEARCH_LINES, MAX_OUTPUT_BYTES)
+            return MemoryRecall.search(filesToSearch, keywords, MAX_SEARCH_LINES, MAX_OUTPUT_BYTES, excludeDaily)
         }
 
         // Empty query is deliberately distinct from a rejected, nonempty keyword search.
@@ -237,7 +244,20 @@ class MemoryRepository private constructor(
         var byteCapHit = false
         for ((label, file) in filesToSearch) {
             if (totalLines >= MAX_DUMP_LINES) break
-            val content = try { file.readText() } catch (_: Exception) { continue }
+            val content = try {
+                if (excludeDaily == null || label == GLOBAL_FILE) file.readText() else {
+                    val recent = ArrayDeque<String>()
+                    var size = 0
+                    MemoryRecall.forEachDailySection(file) { section ->
+                        if (!excludeDaily(section)) {
+                            recent.addLast(section); size += section.length
+                            // Keep whole recent entries; filtering already took place.
+                            while (size > 2 * MAX_OUTPUT_BYTES && recent.size > 1) size -= recent.removeFirst().length
+                        }
+                    }
+                    recent.joinToString("")
+                }
+            } catch (_: Exception) { continue }
             if (content.isEmpty()) continue
             val preview = newestFirstLines(content, MAX_DUMP_LINES - totalLines)
             val count = content.lineSequence().count()

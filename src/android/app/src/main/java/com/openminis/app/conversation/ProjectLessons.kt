@@ -23,6 +23,33 @@ internal data class Lesson(val kind: LessonKind, val topic: String, val value: S
     } else other.kind != LessonKind.ALIAS && value == other.value
 }
 internal data class LessonProposal(val lesson: Lesson, val sendCorrection: Boolean)
+internal enum class LessonState { CONFIRMED, REVOKED }
+internal data class LessonSource(val sessionId: String, val messageId: String)
+internal data class LessonTrace(val origin: TurnScope, val draft: Boolean, val confirmationId: String)
+internal data class LessonApproval(
+    val confirmationId: String,
+    val trace: LessonTrace? = null,
+    val source: LessonSource? = null,
+)
+
+/** Snapshot for generated entries only. Match both sides before clipping or ranking. */
+internal class LessonWithdrawalFilter(book: LessonBook?) {
+    private val unavailable = book == null
+    private val sources = book?.revokedSources.orEmpty()
+    private val pairs = book?.withdrawn.orEmpty().map { key(it.topic) to key(it.value) }.distinct()
+    private fun key(text: String) = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC)
+        .lowercase().filterNot { it.isWhitespace() || it.category == CharCategory.FORMAT }
+
+    fun suppresses(text: String, source: LessonSource? = null): Boolean {
+        if (unavailable || (source != null && source in sources)) return true
+        if (pairs.isEmpty()) return false
+        val body = key(text)
+        return pairs.any { (topic, value) -> topic in body && value in body }
+    }
+
+    fun redact(text: String, source: LessonSource? = null) = if (suppresses(text, source)) "" else text
+}
+
 internal data class WebSample(val tool: String, val success: Boolean)
 internal data class RecordScore(val ok: Int, val fail: Int) {
     val total get() = ok + fail
@@ -35,7 +62,30 @@ internal data class LessonBook(
     val history: List<Lesson> = emptyList(),
     val consent: String? = null,
     val samples: List<WebSample> = emptyList(),
+    val ranking: RankingPolicy = RankingPolicy.BASELINE,
+    val approvals: List<LessonApproval?> = List(history.size) { null },
+    val withdrawn: Set<Lesson> = emptySet(),
+    val revokedSources: Set<LessonSource> = emptySet(),
 ) {
+    fun state(lesson: Lesson): LessonState? = when (lesson) {
+        in history -> LessonState.CONFIRMED
+        in withdrawn -> LessonState.REVOKED
+        else -> null
+    }
+    fun state(source: LessonSource): LessonState? = when {
+        source in revokedSources -> LessonState.REVOKED
+        approvals.any { it?.source == source } -> LessonState.CONFIRMED
+        else -> null
+    }
+
+    fun withdraw(remove: (Int) -> Boolean): LessonBook {
+        val (removed, kept) = history.indices.partition(remove)
+        val remaining = kept.map(history::get)
+        return copy(history = remaining, approvals = kept.map(approvals::get),
+            withdrawn = (withdrawn + removed.map(history::get)) - remaining.toSet(),
+            revokedSources = revokedSources + removed.mapNotNull { approvals[it]?.source })
+    }
+
     fun active(): List<Lesson> = history.asReversed().distinctBy {
         it.topic to if (it.kind == LessonKind.ALIAS) null else it.value
     }
@@ -83,7 +133,9 @@ internal data class LessonBook(
 internal object ProjectLessons {
     private const val MAX_HISTORY = 96
     private const val SAMPLE_SIZE = 64
-    private const val MAX_BYTES = 64 * 1024
+    // Reserve room for outstanding withdrawals rather than evicting old ones.
+    private const val MAX_RECORDS = 2048
+    private const val MAX_BYTES = 3 * 1024 * 1024
     private const val FILE = "lessons.v1"
     val services = listOf("web_fetch", "http_request")
     private val prefix = Regex("^[/／]learn(?:\\s|$)", RegexOption.IGNORE_CASE)
@@ -123,16 +175,26 @@ internal object ProjectLessons {
         return uri.scheme in setOf("https", "http") && uri.host != null && uri.userInfo == null
     }
 
-    fun isFull(book: LessonBook) = book.history.size >= MAX_HISTORY
+    fun isFull(book: LessonBook) = book.history.size >= MAX_HISTORY ||
+        book.history.size + maxOf(book.withdrawn.size, book.revokedSources.size) >= MAX_RECORDS
     sealed interface Change {
         data class Add(val item: Lesson) : Change
         data class Forget(val item: Lesson) : Change
         data class Stats(val enabled: Boolean) : Change
+        data class Rank(val policy: RankingPolicy) : Change
         data object Clear : Change
         data object Undo : Change
     }
     fun read(root: File, id: String) = ProjectMemorySpace.access(root, id) { load(File(it, FILE), id) }
-    fun change(root: File, id: String, expected: LessonBook, change: Change): Boolean =
+    /** Caller already holds ProjectMemorySpace.access. A broken policy cannot mean allow-all. */
+    fun withdrawalFilter(dir: File, id: String): LessonWithdrawalFilter = try {
+        LessonWithdrawalFilter(load(File(dir, FILE), id))
+    } catch (_: Exception) {
+        LessonWithdrawalFilter(null)
+    }
+
+    fun change(root: File, id: String, expected: LessonBook, change: Change,
+               approval: LessonApproval = LessonApproval(UUID.randomUUID().toString())): Boolean =
         ProjectMemorySpace.access(root, id) { dir ->
             val file = File(dir, FILE)
             val book = load(file, id)
@@ -141,25 +203,53 @@ internal object ProjectLessons {
             val next = when (change) {
                 is Change.Add -> {
                     if (isFull(book) || !valid(change.item)) return@access false
-                    book.copy(history = book.history + change.item)
+                    if (approval.source != null || book.approvals.any { it?.confirmationId == approval.confirmationId }) return@access false
+                    if (approval.trace != null && (approval.trace.origin.projectId != id ||
+                        approval.trace.confirmationId != approval.confirmationId || change.item.kind != LessonKind.ALIAS)) return@access false
+                    book.copy(history = book.history + change.item, approvals = book.approvals + approval,
+                        withdrawn = book.withdrawn - change.item)
                 }
                 Change.Undo -> {
                     if (book.history.isEmpty()) return@access false
-                    book.copy(history = book.history.dropLast(1))
+                    book.withdraw { it == book.history.lastIndex }
                 }
                 is Change.Forget -> {
                     if (change.item !in book.active()) return@access false
-                    book.copy(history = book.history.filterNot(change.item::sameKey))
+                    book.withdraw { change.item.sameKey(book.history[it]) }
                 }
                 is Change.Stats -> {
                     if ((book.consent != null) == change.enabled) return@access false
                     book.copy(consent = if (change.enabled) UUID.randomUUID().toString() else null, samples = emptyList())
                 }
-                Change.Clear -> LessonBook(id)
+                is Change.Rank -> book.copy(ranking = change.policy)
+                Change.Clear -> book.withdraw { true }.copy(consent = null, samples = emptyList(), ranking = RankingPolicy.BASELINE)
             }
             save(file, next.copy(version = UUID.randomUUID().toString()))
             true
         }
+
+    fun linkSource(root: File, trace: LessonTrace, source: LessonSource, promotedFromDraft: String? = null): Boolean {
+        val id = trace.origin.projectId ?: return false
+        if (!validSource(source)) return false
+        if (trace.draft) {
+            if (promotedFromDraft != trace.origin.sessionId || source.sessionId == promotedFromDraft) return false
+        } else if (promotedFromDraft != null || source.sessionId != trace.origin.sessionId) return false
+        return ProjectMemorySpace.access(root, id) { dir ->
+            val file = File(dir, FILE)
+            val book = load(file, id)
+            val index = book.approvals.indexOfFirst { it?.trace == trace }
+            val approval = book.approvals.getOrNull(index) ?: return@access false
+            if (approval.source != null) return@access approval.source == source
+            if (book.state(source) != null) return@access false
+            val linked = book.approvals.toMutableList().apply { set(index, approval.copy(source = source)) }
+            save(file, book.copy(approvals = linked, version = UUID.randomUUID().toString()))
+            true
+        }
+    }
+
+    private fun validSource(source: LessonSource) = listOf(source.sessionId, source.messageId).all {
+        it.length in 1..128 && it.none { c -> c.isWhitespace() || c.isISOControl() }
+    }
 
     fun observe(root: File, id: String, consent: String, tool: String, success: Boolean): Boolean {
         if (tool !in services) return false
@@ -186,28 +276,78 @@ internal object ProjectLessons {
         val size = bytes.size - 8
         check(CRC32().apply { update(bytes, 0, size) }.value == ByteBuffer.wrap(bytes, size, 8).long)
         return DataInputStream(ByteArrayInputStream(bytes, 0, size)).use { stream ->
-            check(stream.readUTF() == "L1" && stream.readUTF() == id)
+            val format = stream.readUTF()
+            check((format == "L1" || format == "L2") && stream.readUTF() == id)
+            fun flag() = stream.readUnsignedByte().also { check(it <= 1) } == 1
+            fun source() = LessonSource(stream.readUTF(), stream.readUTF()).also { check(validSource(it)) }
+            fun lesson() = Lesson(LessonKind.entries[stream.readUnsignedByte()], stream.readUTF(), stream.readUTF())
+                .also { check(valid(it)) }
             val version = UUID.fromString(stream.readUTF()).toString()
             val consent = stream.readUTF().takeIf { it.isNotEmpty() }?.let { UUID.fromString(it).toString() }
             val history = List(stream.readUnsignedByte().also { check(it <= MAX_HISTORY) }) {
-                val kind = LessonKind.entries[stream.readUnsignedByte()]
-                Lesson(kind, stream.readUTF(), stream.readUTF()).also { check(valid(it)) }
+                lesson()
             }
             val samples = List(stream.readUnsignedByte().also { check(it <= SAMPLE_SIZE) }) {
-                WebSample(services[stream.readUnsignedByte()], stream.readBoolean())
+                WebSample(services[stream.readUnsignedByte()], flag())
             }
-            check(stream.available() == 0 && (consent != null || samples.isEmpty()))
-            LessonBook(id, version, history, consent, samples)
+            check(consent != null || samples.isEmpty())
+            val legacy = LessonBook(id, version, history, consent, samples)
+            if (format == "L1") {
+                check(stream.available() == 0)
+                return@use legacy
+            }
+            val ranking = RankingPolicy.valueOf(stream.readUTF())
+            val approvals = List(history.size) { i ->
+                if (!flag()) return@List null
+                val token = UUID.fromString(stream.readUTF()).toString()
+                if (!flag()) return@List LessonApproval(token)
+                check(history[i].kind == LessonKind.ALIAS)
+                val origin = TurnScope(stream.readUTF(), id, stream.readLong())
+                val trace = LessonTrace(origin, flag(), token)
+                val linked = if (flag()) source() else null
+                check(linked == null || trace.draft == (linked.sessionId != origin.sessionId))
+                LessonApproval(token, trace, linked)
+            }
+            fun count() = stream.readUnsignedShort().also { check(it + history.size <= MAX_RECORDS) }
+            val withdrawn = List(count()) { lesson() }.toSet()
+            val revoked = List(count()) { source() }.toSet()
+            val tokens = approvals.mapNotNull { it?.confirmationId }
+            val linked = approvals.mapNotNull { it?.source }
+            check(stream.available() == 0 && tokens.distinct().size == tokens.size && linked.distinct().size == linked.size)
+            check(history.none { it in withdrawn } && linked.none { it in revoked })
+            legacy.copy(ranking = ranking, approvals = approvals, withdrawn = withdrawn, revokedSources = revoked)
         }
     }
     private fun save(file: File, book: LessonBook) {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
-            out.writeUTF("L1"); out.writeUTF(book.projectId); out.writeUTF(checkNotNull(book.version))
+            out.writeUTF("L2"); out.writeUTF(book.projectId); out.writeUTF(checkNotNull(book.version))
             out.writeUTF(book.consent.orEmpty()); out.writeByte(book.history.size)
-            book.history.forEach { out.writeByte(it.kind.ordinal); out.writeUTF(it.topic); out.writeUTF(it.value) }
+            fun lesson(item: Lesson) {
+                out.writeByte(item.kind.ordinal); out.writeUTF(item.topic); out.writeUTF(item.value)
+            }
+            fun source(row: LessonSource) {
+                out.writeUTF(row.sessionId); out.writeUTF(row.messageId)
+            }
+            book.history.forEach(::lesson)
             out.writeByte(book.samples.size)
             book.samples.forEach { out.writeByte(services.indexOf(it.tool)); out.writeBoolean(it.success) }
+            out.writeUTF(book.ranking.name)
+            check(book.approvals.size == book.history.size)
+            for (approval in book.approvals) {
+                out.writeBoolean(approval != null)
+                if (approval == null) continue
+                out.writeUTF(UUID.fromString(approval.confirmationId).toString())
+                val trace = approval.trace
+                out.writeBoolean(trace != null)
+                if (trace == null) continue
+                out.writeUTF(trace.origin.sessionId); out.writeLong(trace.origin.bindingRevision)
+                out.writeBoolean(trace.draft)
+                out.writeBoolean(approval.source != null)
+                approval.source?.let(::source)
+            }
+            out.writeShort(book.withdrawn.size); book.withdrawn.forEach(::lesson)
+            out.writeShort(book.revokedSources.size); book.revokedSources.forEach(::source)
             out.writeLong(CRC32().apply { update(bytes.toByteArray()) }.value)
         }
         check(bytes.size() <= MAX_BYTES)

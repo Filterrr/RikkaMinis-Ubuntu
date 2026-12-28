@@ -129,14 +129,15 @@ object MemoryTools {
         }
     }
 
-    fun executeMemoryGet(inputJson: String, repository: MemoryRepository): ToolResult {
+    fun executeMemoryGet(inputJson: String, repository: MemoryRepository,
+                         excludeDaily: ((String) -> Boolean)? = null): ToolResult {
         return try {
             val obj = JSONObject(inputJson)
             val keywords = obj.optString("keywords", "")
             val scope = obj.optString("scope", "all")
             val toolTitle = obj.optString("tool_title", "memory_get")
 
-            val result = repository.getMemory(keywords, scope)
+            val result = repository.getMemory(keywords, scope, excludeDaily)
             ToolResult(result, true, toolTitle)
         } catch (e: Exception) {
             ToolResult("Error: ${e.message}", false)

@@ -2612,4 +2612,10 @@
     <string name="learn_saved">项目经验已更新，可用 /learn 查看。</string>
     <string name="learn_invalid">格式不符或包含敏感内容。输入 /learn 查看示例。</string>
     <string name="learn_full">经验记录已满 96 条，请先用 /learn 移除旧记录。</string>
+    <string name="sysmsg_option_reference_clarify">你指的是哪一组、哪个选项？请加上主题或选项名。这条消息没有发送。</string>
+    <string name="learn_rank_title">反馈排序：%1$s</string>
+    <string name="learn_rank_baseline">基线（回滚）</string>
+    <string name="learn_rank_shadow">影子对照（不改结果）</string>
+    <string name="learn_rank_feedback">启用反馈试用</string>
+    <string name="learn_rank_confirm">切换到「%1$s」？只调候选顺序，不改权限。</string>
 </resources>

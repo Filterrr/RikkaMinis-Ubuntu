@@ -47,7 +47,7 @@ private fun ReplyChoice.label() = when (this) {
 @Composable
 internal fun rememberProjectSubmit(
     vm: ChatViewModel,
-    send: (String) -> Unit,
+    send: (String, com.openminis.app.conversation.LessonTrace?) -> Unit,
     open: (String) -> Unit,
 ): (String, String?) -> Unit {
     val context = LocalContext.current
@@ -90,7 +90,7 @@ internal fun rememberProjectSubmit(
                     is ProjectResult.Send -> {
                         if (result.saved) notice(R.string.reply_saved)
                         if (result.learned) notice(R.string.learn_saved)
-                        sendNow(input.text)
+                        sendNow(input.text, result.lessonTrace)
                     }
                     is ProjectResult.Notice -> {
                         val id = when (result) {
@@ -124,6 +124,7 @@ internal fun rememberProjectSubmit(
     val pending = dialog
     fun dismiss() {
         if (busy || dialog !== pending) return
+        if (pending is ProjectDialog.Lessons) actions.dismiss(pending)
         if (pending is ProjectDialog.Lessons && !pending.fromMenu && ProjectLessons.manage(pending.input.text)) {
             clearIfSame(pending.input)
         }
@@ -151,7 +152,7 @@ internal fun rememberProjectSubmit(
     return submit@{ raw, menu ->
         if (busy || dialog != null) return@submit
         if (menu == null && !ProjectActions.intercept(raw, vm.attachments.value.isNotEmpty())) {
-            sendNow(raw)
+            sendNow(raw, null)
         } else {
             val input = vm.projectInput()
             if (input.text != raw) notice(R.string.reply_expired)

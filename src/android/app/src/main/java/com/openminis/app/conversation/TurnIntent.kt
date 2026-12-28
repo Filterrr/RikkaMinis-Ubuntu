@@ -95,6 +95,14 @@ internal data class CommittedTurn(val rowId: String, val intent: StoredTurnInten
         else -> intent
     }
 
+    fun taskText(messages: List<LLMMessage>, current: TurnScope): String? {
+        if (current != scope || current.projectId != intent.projectId) return null
+        val row = messages.lastOrNull { it.dbMessageId == rowId && it.role == LLMMessage.Role.USER } ?: return null
+        if (row.imageParts.isNotEmpty() || row.audioParts.isNotEmpty() ||
+            row.contentParts.any { it !is AgentContentPart.Text }) return null
+        return row.content.takeIf { it.isNotBlank() }
+    }
+
     // A context hint belongs to the exact user row, never to the system prefix,
     // a tool_result, another session, or a synthetic continuation.
     fun forRequest(

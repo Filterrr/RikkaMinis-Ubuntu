@@ -20,6 +20,7 @@ import com.openminis.app.conversation.Lesson
 import com.openminis.app.conversation.LessonKind
 import com.openminis.app.conversation.ProjectDialog
 import com.openminis.app.conversation.ProjectLessons
+import com.openminis.app.conversation.RankingPolicy
 import com.openminis.app.conversation.ProjectLessons.Change
 
 @Composable
@@ -28,6 +29,12 @@ private fun describeLesson(item: Lesson): String = stringResource(when (item.kin
     LessonKind.OK -> R.string.learn_ok
     LessonKind.FAIL -> R.string.learn_fail
 }, item.topic, item.value)
+
+private fun RankingPolicy.label() = when (this) {
+    RankingPolicy.BASELINE -> R.string.learn_rank_baseline
+    RankingPolicy.SHADOW -> R.string.learn_rank_shadow
+    RankingPolicy.FEEDBACK -> R.string.learn_rank_feedback
+}
 
 @Composable
 internal fun LessonsDialog(
@@ -58,6 +65,7 @@ internal fun LessonsDialog(
                     choice == Change.Clear -> Text(stringResource(R.string.learn_clear_ask))
                     choice == Change.Undo -> Text(stringResource(R.string.learn_undo_ask, describeLesson(book.history.last())))
                     choice is Change.Forget -> Text(stringResource(R.string.learn_forget_ask, describeLesson(choice.item)))
+                    choice is Change.Rank -> Text(stringResource(R.string.learn_rank_confirm, stringResource(choice.policy.label())))
                     choice is Change.Stats -> {
                         Text(stringResource(if (choice.enabled) R.string.learn_enable else R.string.learn_disable))
                         Text(stringResource(R.string.learn_stats_explain))
@@ -80,7 +88,13 @@ internal fun LessonsDialog(
                         TextButton(onClick = { pending = Change.Stats(book.consent == null) }, enabled = enabled) {
                             Text(stringResource(if (book.consent == null) R.string.learn_enable else R.string.learn_disable))
                         }
-                        if (book.history.isNotEmpty() || book.consent != null) {
+                        Text(stringResource(R.string.learn_rank_title, stringResource(book.ranking.label())))
+                        RankingPolicy.entries.filterNot { it == book.ranking }.forEach { policy ->
+                            TextButton(onClick = { pending = Change.Rank(policy) }, enabled = enabled) {
+                                Text(stringResource(policy.label()))
+                            }
+                        }
+                        if (book.history.isNotEmpty() || book.consent != null || book.ranking != RankingPolicy.BASELINE) {
                             TextButton(onClick = { pending = Change.Clear }, enabled = enabled) { Text(stringResource(R.string.learn_clear)) }
                         }
                     }
