@@ -336,12 +336,17 @@ internal class MemoryLifecycle(private val directory: File) {
         return entries.map { e -> updates[e.record.id]?.let { e.copy(record = it) } ?: e }
     }
 
+    /** Portable export validates UTF-8 instead of silently rewriting malformed source bytes. */
+    private fun strictText(bytes: ByteArray): String = Charsets.UTF_8.newDecoder()
+        .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+        .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+
     /** A consistent portable snapshot, including inferred legacy rows and detached tombstones. */
     internal fun exportBackup(): Map<String, String> = locked {
         val snapshot = readSnapshot()
         val records = snapshot.preservingHistory(snapshot.sidecarBytes?.let(::decode).orEmpty(), snapshot.entries.map { it.record })
         val result = linkedMapOf<String, String>()
-        for (file in files()) result[file.name] = requireNotNull(readBounded(file, MAX_DAILY_BYTES)).toString(Charsets.UTF_8)
+        for (file in files()) result[file.name] = strictText(requireNotNull(readBounded(file, MAX_DAILY_BYTES)))
         result[SIDECAR] = encode(records).toString(Charsets.UTF_8)
         result
     }
@@ -354,7 +359,7 @@ internal class MemoryLifecycle(private val directory: File) {
      * Metadata is committed first: interrupted fresh restores retain inactive tombstones.
      * FileTransactions supplies cooperative isolation and rollback, not a crash journal.
      */
-    internal fun restoreBackup(payload: Map<String, String>) {
+    internal fun restoreBackup(payload: Map<String, String>, mover: FileTransactions.Mover? = null) {
         require(payload.size <= MAX_FILES + 1) { "Lifecycle backup file limit" }
         require(payload.keys.all { it == SIDECAR || daily.matches(it) }) { "Invalid lifecycle backup file" }
         val incoming = payload.filterKeys { it != SIDECAR }.mapValues { (_, text) ->
@@ -387,6 +392,9 @@ internal class MemoryLifecycle(private val directory: File) {
             encode(records.map { it.copy(scope = scope) })
         }
         locked(incoming.keys.map { File(directory, it) }) {
+            require((listOf(sidecar) + incoming.keys.map { File(directory, it) }).all {
+                !java.nio.file.Files.isSymbolicLink(it.toPath()) && it.canonicalFile.parentFile == directory.canonicalFile
+            }) { "Lifecycle backup skipped: symlink or escaped destination" }
             val snapshot = readSnapshot() // Invalid/wrong-scope target metadata is never overwritten.
             val before = incoming.keys.associateWith { readBounded(File(directory, it), MAX_DAILY_BYTES) }
             val existing = files()
@@ -407,14 +415,14 @@ internal class MemoryLifecycle(private val directory: File) {
                 }
             }
             // Even legacy backups must satisfy the same section/record bounds as normal reads.
-            var total = 0
+            var total = snapshot.entries.count { it.record.file !in incoming }
             for ((_, raw) in incoming) for (section in sections(raw.toString(Charsets.UTF_8))) {
                 require(++total <= MAX_RECORDS && section.toByteArray().size <= MAX_ORIGINAL_BYTES)
             }
             val changes = mutableListOf<FileTransactions.Change>()
             if (metadata != null) changes += FileTransactions.Change(sidecar, null, metadata)
             incoming.forEach { (name, bytes) -> changes += FileTransactions.Change(File(directory, name), before[name], bytes) }
-            FileTransactions.commit(changes)
+            if (mover == null) FileTransactions.commit(changes) else FileTransactions.commit(changes, mover)
         }
     }
 

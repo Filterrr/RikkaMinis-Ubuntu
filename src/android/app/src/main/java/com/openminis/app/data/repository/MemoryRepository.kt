@@ -626,7 +626,9 @@ class MemoryRepository private constructor(
     /** [PAR-261116-02] Raw editor, not a lifecycle approval or restore authority. */
     fun saveFileRaw(name: String, content: String) {
         if (DAILY_LOG_NAME.matches(name)) { saveFile(name, content); return }
-        namedFile(name).writeText(content)
+        val file = namedFile(name)
+        require(!java.nio.file.Files.isSymbolicLink(file.toPath())) { "Symlink memory destination" }
+        file.writeText(content)
     }
 
     fun deleteFile(name: String): Boolean {

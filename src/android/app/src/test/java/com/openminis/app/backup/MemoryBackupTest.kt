@@ -162,6 +162,96 @@ class MemoryBackupTest {
         assertTrue(MemoryBackup.restoreTree(target, tree) { true }.skipped.isNotEmpty())
         assertTrue(target.listMemoryRecords().isEmpty())
     }
+    @Test fun failedSecondSwapRollsBackMetadataAndExistingDailyThenAllowsRetry() {
+        val source = repo("source"); fixture(source)
+        val payload = source.exportLifecycleBackup()
+        val target = repo("target")
+        val daily = payload.keys.first { it.endsWith(".md") }
+        File(target.memoryDirectory(), daily).writeText(payload.getValue(daily))
+        val lifecycle = MemoryLifecycle(target.memoryDirectory())
+        var moves = 0
+        val mover = com.openminis.app.tools.FileTransactions.Mover { from, to, _ ->
+            if (++moves == 2) throw java.io.IOException("injected second swap failure")
+            Files.move(from.toPath(), to.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            Unit
+        }
+        try { lifecycle.restoreBackup(payload, mover); fail("expected transaction failure") }
+        catch (e: java.io.IOException) { assertTrue(e.message.orEmpty().contains("rollback completed")) }
+        assertFalse(File(target.memoryDirectory(), MemoryLifecycle.SIDECAR).exists())
+        assertEquals(payload.getValue(daily), File(target.memoryDirectory(), daily).readText())
+        lifecycle.restoreBackup(payload)
+        assertEquals(1, target.listMemoryRecords().count { it.effective })
+    }
+    @Test fun concurrentRestoresSerializeWithoutLosingRevocations() {
+        val source = repo("source"); fixture(source); val payload = MemoryBackup.export(source)
+        val target = repo("target")
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val errors = java.util.Collections.synchronizedList(mutableListOf<Throwable>())
+        val threads = (0 until 4).map {
+            kotlin.concurrent.thread {
+                try {
+                    gate.await()
+                    repeat(3) { MemoryBackup.restore(target, payload) }
+                } catch (t: Throwable) { errors += t }
+            }
+        }
+        gate.countDown(); threads.forEach { it.join(10_000); assertFalse(it.isAlive) }
+        assertTrue(errors.toString(), errors.isEmpty())
+        assertEquals(6, target.listMemoryRecords().size)
+        assertEquals(1, target.listMemoryRecords().count { it.effective })
+    }
+    @Test fun genericFileToolsCannotWriteLifecycleMetadataIncludingCanonicalAliases() {
+        val guard = com.openminis.app.tools.MemoryMetadataWriteGuard
+        for (path in listOf("/var/minis/memory/.memory-lifecycle.json", "/private/project/.memory-lifecycle.json", "/a\\b\\.memory-lifecycle.json")) {
+            try { guard.requireWritable(path); fail("metadata path accepted") } catch (_: IllegalArgumentException) { }
+        }
+        guard.requireWritable("/var/minis/memory/2026-12-30.md")
+        for (source in listOf("tools/FileWriteTool.kt", "tools/FileEditTool.kt", "tools/ApplyPatchTool.kt")) {
+            assertTrue(source, com.openminis.app.ProductionSources.read(source).contains("MemoryMetadataWriteGuard.requireWritable"))
+        }
+    }
+    @Test fun rawSoulAndGlobalStillRoundTripWithoutProfileMerge() {
+        val source = repo("source")
+        val soul = "---\nuser_name: Mia\n---\nprofile stays raw"
+        source.saveFileRaw("SOUL.md", soul); source.saveFileRaw("GLOBAL.md", "global")
+        val target = repo("target"); target.saveFileRaw("SOUL.md", "---\nuser_name: Old\n---\nold")
+        assertTrue(MemoryBackup.restore(target, MemoryBackup.export(source)).skipped.isEmpty())
+        assertEquals(soul, target.readFileRaw("SOUL.md")); assertEquals("global", target.readFileRaw("GLOBAL.md"))
+    }
+    @Test fun symlinkDestinationAndSourceNeverEscapeRoot() {
+        val source = repo("source"); fixture(source)
+        val payload = MemoryBackup.export(source)
+        val target = repo("target"); val external = File(root, "external").apply { writeText("untouched") }
+        val daily = source.listMemoryRecords().first().record.file
+        Files.createSymbolicLink(File(target.memoryDirectory(), daily).toPath(), external.toPath())
+        assertTrue(MemoryBackup.restore(target, payload).skipped.isNotEmpty())
+        assertEquals("untouched", external.readText())
+        val tree = File(root, "tree"); MemoryBackup.exportTree(source, tree)
+        File(tree, daily).delete(); Files.createSymbolicLink(File(tree, daily).toPath(), external.toPath())
+        assertTrue(MemoryBackup.restoreTree(repo("tree-target"), tree) { true }.skipped.isNotEmpty())
+        val configTarget = repo("config-target")
+        Files.createSymbolicLink(File(configTarget.memoryDirectory(), "GLOBAL.md").toPath(), external.toPath())
+        val config = JSONArray().put(JSONObject().put("name", "GLOBAL.md").put("content", "changed"))
+        assertTrue(MemoryBackup.restore(configTarget, config).skipped.isNotEmpty())
+        assertEquals("untouched", external.readText())
+    }
+    @Test fun invalidUtf8AndInvalidSourceSidecarAbortExportInsteadOfDroppingHistory() {
+        val source = repo("source")
+        val file = File(source.memoryDirectory(), "2026-12-30.md")
+        file.writeBytes(byteArrayOf(0xc3.toByte(), 0x28))
+        try { MemoryBackup.export(source); fail("invalid UTF8 accepted") } catch (_: Exception) { }
+        file.writeText("valid")
+        File(source.memoryDirectory(), MemoryLifecycle.SIDECAR).writeText("{}")
+        try { MemoryBackup.export(source); fail("corrupt metadata silently dropped") } catch (_: Exception) { }
+    }
+    @Test fun aggregateLegacyRecordLimitIncludesExistingUnchangedFiles() {
+        val target = repo("target")
+        fun sections(count: Int) = (0 until count).joinToString("") { "<!-- 2026-12-30 00:00:00 -->\nentry$it\n\n" }
+        File(target.memoryDirectory(), "2026-12-29.md").writeText(sections(3000))
+        val incoming = JSONArray().put(JSONObject().put("name", "2026-12-30.md").put("content", sections(2001)))
+        assertTrue(MemoryBackup.restore(target, incoming).skipped.isNotEmpty())
+        assertFalse(File(target.memoryDirectory(), "2026-12-30.md").exists())
+    }
     @Test fun metadataOnlyBackupPreservesDetachedTombstoneOnNewDevice() {
         val source = repo("source"); val row = write(source, "harbor detached")
         apply(source, MemoryChange.Revoke(row.record.id)); source.deleteFile(row.record.file)

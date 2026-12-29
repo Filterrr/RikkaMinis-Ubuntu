@@ -51,6 +51,7 @@ object FileEditTool {
                 }
 
             FileTransactions.requireAbsolute(path)
+            MemoryMetadataWriteGuard.requireWritable(path)
 
             // T219: read-only mount guard — see FileWriteTool for rationale.
             if (PRootKernel.isLinuxPathUnderReadOnlyMount(path)) {
@@ -67,6 +68,7 @@ object FileEditTool {
 
             FileTransactions.withLocks(listOf(file)) { locked ->
                 val target = locked.single()
+                MemoryMetadataWriteGuard.requireWritable(target.path)
                 val original = FileTransactions.readExisting(target) ?: throw IllegalArgumentException("File not found: $path")
                 FileTransactions.checkHash(target, original, FileHashArgument.parseOptional(args))
                 val content = original.toString(Charsets.UTF_8)

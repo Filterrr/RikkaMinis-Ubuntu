@@ -46,6 +46,7 @@ object FileWriteTool {
                 }
 
             FileTransactions.requireAbsolute(path)
+            MemoryMetadataWriteGuard.requireWritable(path)
 
             // T219: read-only mount guard. Reject before opening so we don't
             // half-create files inside a Locked external mount and surface a
@@ -70,6 +71,7 @@ object FileWriteTool {
 
             FileTransactions.withLocks(listOf(file)) { locked ->
                 val target = locked.single()
+                MemoryMetadataWriteGuard.requireWritable(target.path)
                 // All reads, hash checks, guard checks and append construction share this lock.
                 val original = FileTransactions.readExisting(target)
                 FileTransactions.checkHash(target, original, FileHashArgument.parseOptional(args))

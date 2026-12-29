@@ -11,7 +11,7 @@ internal object MemoryBackup {
     private val daily = Regex("\\d{4}-\\d{2}-\\d{2}\\.md")
     private const val MAX_FILES = 370
     private const val MAX_BYTES = 16 * 1024 * 1024
-    data class Result(val imported: Int, val skipped: List<String>)
+    data class Result(val imported: Int, val skipped: List<String>, val filesWritten: Int = 0, val bytesWritten: Long = 0)
 
     fun export(repo: MemoryRepository, names: Set<String>? = null): JSONArray {
         val files = linkedMapOf<String, String>()
@@ -46,6 +46,8 @@ internal object MemoryBackup {
             }
         } catch (e: Exception) { return Result(0, listOf("memory backup skipped: ${e.message}")) }
         var imported = 0
+        var filesWritten = 0
+        var bytesWritten = 0L
         val skipped = mutableListOf<String>()
         val lifecycle = files.filterKeys { daily.matches(it) || it == MemoryLifecycle.SIDECAR }
         if (lifecycle.isNotEmpty()) {
@@ -53,6 +55,8 @@ internal object MemoryBackup {
             else try {
                 repo.restoreLifecycleBackup(lifecycle)
                 imported += lifecycle.keys.count { daily.matches(it) }
+                filesWritten += lifecycle.size
+                bytesWritten += lifecycle.values.sumOf { it.toByteArray().size.toLong() }
             } catch (e: Exception) { skipped += "daily/lifecycle memory skipped: ${e.message}" }
         }
         for ((name, text) in files.filterKeys { it !in lifecycle }) {
@@ -60,10 +64,12 @@ internal object MemoryBackup {
                 skipped += "memory file $name skipped: outside automatic sync scope"
                 continue
             }
-            try { repo.saveFileRaw(name, text); imported++ }
-            catch (e: Exception) { skipped += "memory file $name skipped: ${e.message}" }
+            try {
+                repo.saveFileRaw(name, text); imported++
+                filesWritten++; bytesWritten += text.toByteArray().size
+            } catch (e: Exception) { skipped += "memory file $name skipped: ${e.message}" }
         }
-        return Result(imported, skipped)
+        return Result(imported, skipped, filesWritten, bytesWritten)
     }
 
     fun exportTree(repo: MemoryRepository, destination: File): Int {
@@ -84,12 +90,25 @@ internal object MemoryBackup {
             for (file in source.walkTopDown().filter { it.isFile }) {
                 val name = file.relativeTo(source).invariantSeparatorsPath
                 if (!covered(name)) return Result(0, listOf("memory package skipped: uncovered member $name"))
-                require(file.parentFile.canonicalFile == source.canonicalFile) { "Nested memory paths unsupported" }
+                require(!java.nio.file.Files.isSymbolicLink(file.toPath()) &&
+                    file.parentFile.canonicalFile == source.canonicalFile && file.canonicalFile.parentFile == source.canonicalFile) {
+                    "Nested or symlink memory paths unsupported"
+                }
                 require(file.length() <= MAX_BYTES && array.length() < MAX_FILES)
-                bytes += file.length()
-                require(bytes <= MAX_BYTES)
-                val raw = file.inputStream().use { it.readNBytes(MAX_BYTES + 1) }
-                require(raw.size <= MAX_BYTES)
+                val remaining = MAX_BYTES - bytes.toInt()
+                require(file.length() <= remaining)
+                val raw = file.inputStream().use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buffer, 0, minOf(buffer.size, remaining + 1 - output.size()))
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        require(output.size() <= remaining) { "Memory package byte limit" }
+                    }
+                    output.toByteArray()
+                }
+                bytes += raw.size
                 val decoder = Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
                 val text = decoder.decode(java.nio.ByteBuffer.wrap(raw)).toString()
                 array.put(JSONObject().put("name", name).put("content", text))

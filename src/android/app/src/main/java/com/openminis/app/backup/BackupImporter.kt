@@ -803,7 +803,8 @@ class BackupImporter(
         val restored = MemoryBackup.restoreTree(
             com.openminis.app.data.repository.MemoryRepository(dest), src,
         ) { name -> memoryCovered(name, manifest) }
-        report.filesWritten = restored.imported
+        report.filesWritten = restored.filesWritten
+        report.bytesWritten = restored.bytesWritten
         report.imported = restored.imported
         report.unreadable += restored.skipped.size
         if (restored.skipped.isNotEmpty()) {
