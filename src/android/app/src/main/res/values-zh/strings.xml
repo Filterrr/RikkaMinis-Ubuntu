@@ -2560,7 +2560,7 @@
     <string name="assistant_question_other_chats_action">去看看</string>
     <string name="assistant_question_row_badge">%1$d 待答</string>
     <string name="assistant_question_group_badge">%1$d 待答</string>
-    <string name="reply_prefs_menu">查看或撤销本项目的回复和工作流偏好</string>
+    <string name="reply_prefs_menu">查看或撤销本项目的回复、业务和工作流偏好</string>
     <string name="reply_table">表格</string>
     <string name="reply_list">列表</string>
     <string name="reply_short">简洁</string>
@@ -2570,6 +2570,10 @@
     <string name="reply_own_branch">修改项目时单独建分支，不改动 main</string>
     <string name="reply_verify_apk">构建成功后下载 APK 并验签</string>
     <string name="reply_source_first">查问题先看源码</string>
+    <string name="reply_yesterday_review">仅分析股票时：优先读取本项目昨天的复盘报告（仅已有授权；缺失时询问）</string>
+    <string name="reply_latest_review">仅分析股票时：优先读取本项目最近的复盘报告（仅已有授权；缺失时询问）</string>
+    <string name="reply_primary_sources">仅调研时：优先核对一手来源（仅已有授权来源）</string>
+    <string name="reply_requirements_first">仅制定方案或计划时：先澄清需求与约束，再提出方案</string>
     <string name="reply_saved">已留在本项目，可用 /prefs 撤销。</string>
     <string name="reply_unchanged">本项目已使用该偏好。</string>
     <string name="reply_removed">已撤销该偏好。</string>
@@ -2578,11 +2582,11 @@
     <string name="reply_unavailable">请在未归档的项目中开启项目和会话记忆。</string>
     <string name="reply_title">项目偏好 · %1$s</string>
     <string name="reply_empty">暂未设置。试试发送“以后用中文回答”或“改用表格回答”。</string>
-    <string name="reply_explain">仅对本项目生效，当次要求优先。工作流仅提示匹配任务，不授予操作权限。</string>
+    <string name="reply_explain">仅对本项目生效，当次要求优先。业务及工作流仅提示匹配任务，不授予操作权限，不自动执行工具。</string>
     <string name="reply_remove">撤销</string>
     <string name="reply_ask">要把“%1$s”设为这个项目的默认偏好吗？</string>
     <string name="reply_replace">将替换：%1$s</string>
-    <string name="reply_local">仅保存本地设置，不发送消息。工作流仅提示匹配任务，不授予操作权限。可用 /prefs 撤销。</string>
+    <string name="reply_local">仅保存本地设置，不发送消息。业务及工作流仅提示匹配任务，不授予操作权限，不自动执行工具。可用 /prefs 撤销。</string>
     <string name="reply_send">本条会发送。可保存为同项目后续对话的默认偏好，也可以仅本次使用。</string>
     <string name="reply_close">关闭</string>
     <string name="reply_save">保存</string>

@@ -2662,7 +2662,7 @@
     <string name="assistant_question_other_chats_action">View</string>
     <string name="assistant_question_row_badge">%1$d waiting</string>
     <string name="assistant_question_group_badge">%1$d waiting</string>
-    <string name="reply_prefs_menu">Review or remove reply and workflow preferences for this project</string>
+    <string name="reply_prefs_menu">Review or remove reply, business and workflow preferences for this project</string>
     <string name="reply_table">Table</string>
     <string name="reply_list">List</string>
     <string name="reply_short">Concise</string>
@@ -2672,6 +2672,10 @@
     <string name="reply_own_branch">Edit on a separate branch, leaving main untouched</string>
     <string name="reply_verify_apk">Download the APK and verify its signature after a successful build</string>
     <string name="reply_source_first">Inspect source code first when troubleshooting</string>
+    <string name="reply_yesterday_review">Stock analysis only: consult yesterday’s project review report first (authorized access only; ask if missing)</string>
+    <string name="reply_latest_review">Stock analysis only: consult the latest project review report first (authorized access only; ask if missing)</string>
+    <string name="reply_primary_sources">Research only: check primary sources first (authorized sources only)</string>
+    <string name="reply_requirements_first">Planning only: clarify requirements and constraints before proposing a plan</string>
     <string name="reply_saved">Default saved for this project. Manage it with /prefs.</string>
     <string name="reply_unchanged">Already set for this project.</string>
     <string name="reply_removed">Preference removed.</string>
@@ -2680,11 +2684,11 @@
     <string name="reply_unavailable">Open an active project with both chat and project memory enabled.</string>
     <string name="reply_title">Project preferences · %1$s</string>
     <string name="reply_empty">No preferences yet. Try sending “以后用中文回答” to set Chinese as the default.</string>
-    <string name="reply_explain">This project only. Current requests take priority. Workflow hints apply only to matching tasks and grant no permissions.</string>
+    <string name="reply_explain">This project only. Current requests take priority. Business and workflow hints apply only to matching tasks, grant no permissions and never run tools automatically.</string>
     <string name="reply_remove">Remove</string>
     <string name="reply_ask">Use “%1$s” as the default in this project?</string>
     <string name="reply_replace">Replaces: %1$s</string>
-    <string name="reply_local">Local setting only. No message is sent. Workflow hints apply only to matching tasks and grant no permissions. Undo with /prefs.</string>
+    <string name="reply_local">Local setting only. No message is sent. Business and workflow hints apply only to matching tasks, grant no permissions and never run tools automatically. Undo with /prefs.</string>
     <string name="reply_send">This message will be sent. Save the preference for future chats in this project or apply it just this time.</string>
     <string name="reply_close">Close</string>
     <string name="reply_save">Save</string>

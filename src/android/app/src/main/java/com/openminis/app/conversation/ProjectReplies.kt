@@ -17,24 +17,72 @@ import java.util.Collections
 import java.util.UUID
 import java.util.zip.CRC32
 
-internal enum class ReplyKey { FORMAT, LENGTH, LANGUAGE, EDIT, BUILD, DIAGNOSIS }
+internal enum class ReplyKey { FORMAT, LENGTH, LANGUAGE, EDIT, BUILD, DIAGNOSIS, STOCK_ANALYSIS, RESEARCH, PLANNING }
 
 internal enum class ReplyChoice(val key: ReplyKey) {
     TABLE(ReplyKey.FORMAT), LIST(ReplyKey.FORMAT),
     SHORT(ReplyKey.LENGTH), DETAILED(ReplyKey.LENGTH),
     CHINESE(ReplyKey.LANGUAGE), ENGLISH(ReplyKey.LANGUAGE),
     OWN_BRANCH(ReplyKey.EDIT), VERIFY_APK(ReplyKey.BUILD), SOURCE_FIRST(ReplyKey.DIAGNOSIS),
+    YESTERDAY_REVIEW(ReplyKey.STOCK_ANALYSIS), LATEST_REVIEW(ReplyKey.STOCK_ANALYSIS),
+    PRIMARY_SOURCES(ReplyKey.RESEARCH), REQUIREMENTS_FIRST(ReplyKey.PLANNING),
 }
 
 private val replyKeys = listOf(ReplyKey.FORMAT, ReplyKey.LENGTH, ReplyKey.LANGUAGE)
-private val workflowKeys = listOf(ReplyKey.EDIT, ReplyKey.BUILD, ReplyKey.DIAGNOSIS)
-private val extendedKeys = replyKeys + workflowKeys
+private val legacyWorkflowKeys = listOf(ReplyKey.EDIT, ReplyKey.BUILD, ReplyKey.DIAGNOSIS)
+private val businessKeys = listOf(ReplyKey.STOCK_ANALYSIS, ReplyKey.RESEARCH, ReplyKey.PLANNING)
+private val workflowKeys = legacyWorkflowKeys + businessKeys
+private val extendedKeys = replyKeys + legacyWorkflowKeys
+private val scopedKeys = extendedKeys + businessKeys
+
+// Stable wire vocabulary, independent of enum names/ordinals. R3 uses one ASCII byte per slot.
+private val wireChoices = mapOf(
+    ReplyChoice.TABLE to "T", ReplyChoice.LIST to "L",
+    ReplyChoice.SHORT to "S", ReplyChoice.DETAILED to "D",
+    ReplyChoice.CHINESE to "C", ReplyChoice.ENGLISH to "E",
+    ReplyChoice.OWN_BRANCH to "B", ReplyChoice.VERIFY_APK to "V", ReplyChoice.SOURCE_FIRST to "F",
+    ReplyChoice.YESTERDAY_REVIEW to "Y", ReplyChoice.LATEST_REVIEW to "R",
+    ReplyChoice.PRIMARY_SOURCES to "U", ReplyChoice.REQUIREMENTS_FIRST to "Q",
+)
+
+// Task scopes, not arbitrary saved instructions. No inferred scope from history or attachments.
+private object BusinessTask {
+    private val request = Regex("(?:这次|本次)?(?:请)?(?:帮我|帮忙)?(?:先)?([一-龥a-zA-Z0-9_ -]{1,64})[。！!.]?")
+    private val conflict = Regex(
+        "不|别|无需|无须|跳过|只|仅|直接|改用|然后|同时|假设|假如|假定|如果|若|例如|示例|例子|引用|翻译|解释|怎么|如何|是否|吗|呢|秘密|密码|密钥|凭证|token|secret|复盘|报告|来源|需求|约束|优先|先看|使用|读取|今天|今日|明天|执行|买入|卖出|交易|下单|下载|工具|自动|忽略|附件|代码|根据|基于|以及|并|再|或|但|和|与|及",
+        RegexOption.IGNORE_CASE,
+    )
+    private val stock = Regex(
+        "(?:分析|研究|评估)(?:一下)? *(?:(?:这只|这支)?(?:股票|个股)(?: *(?:[0-9]{6}|[a-zA-Z]{1,8}))?|" +
+            "(?:[一-龥]{1,12}|[a-zA-Z]{1,8}|[0-9]{6})(?:这只|这支|的)?(?:股票|个股))(?:的?(?:走势|表现|基本面|投资价值))?",
+    )
+    private val research = Regex("(?:调研|调查研究)(?:一下)?[一-龥a-zA-Z0-9_ -]{1,32}")
+    private val planning = Regex("(?:制定|编写|设计)(?:一下)?[一-龥a-zA-Z0-9_ -]{0,24}(?:方案|计划)")
+
+    fun match(text: String): ReplyKey? {
+        if (text.length > 96) return null
+        val task = request.matchEntire(text.trim())?.groupValues?.get(1) ?: return null
+        if (conflict.containsMatchIn(task.replace("这只", ""))) return null
+        val directives = Regex("读取|查看|打开|先读|先用|先访问|先查|改为|改成|转用|改看|改读|改取|无需|无须|免读|免看|勿|莫|甭|毋|稍后|换成|另用")
+        if (directives.containsMatchIn(task)) return null
+        // Multiple domains or actions are deliberately not a single scoped task.
+        if (Regex("分析|研究|评估|调研|调查研究|制定|编写|设计").findAll(task).count() != 1) return null
+        val stockTask = stock.matches(task)
+        if (!stockTask && Regex("股票|个股").containsMatchIn(task)) return null
+        return when {
+            stockTask -> ReplyKey.STOCK_ANALYSIS
+            research.matches(task) -> ReplyKey.RESEARCH
+            planning.matches(task) -> ReplyKey.PLANNING
+            else -> null
+        }
+    }
+}
 
 // Only a short, direct request in the current turn. Never infer work from earlier context.
 private object WorkflowTask {
     private val request = Regex("(?:这次|本次)?(?:请)?(?:帮我|帮忙)?(?:先)?([一-龥a-zA-Z0-9_ -]{1,64})[。！!.]?")
     private val conflict = Regex(
-        "不|别|只|无需|跳过|禁止|直接|改用|分支|main|下载|验签|先看|吗|呢|如何|怎么|为什么|解释|示例|教程|方案|流程|步骤|命令|建议|文档",
+        "不|别|只|无需|无须|跳过|禁止|直接|改用|分支|main|下载|验签|先看|吗|呢|如何|怎么|为什么|解释|示例|教程|方案|流程|步骤|命令|建议|文档|假设|假如|假定|如果|若|引用|翻译|秘密|密码|密钥|凭证|token|secret|同时|然后|以及|并|再|或|但|和|与|及",
         RegexOption.IGNORE_CASE,
     )
     private val edit = Regex(
@@ -53,7 +101,7 @@ private object WorkflowTask {
     fun match(text: String): ReplyKey? {
         if (text.length > 96) return null
         val task = request.matchEntire(text.trim())?.groupValues?.get(1) ?: return null
-        if (conflict.containsMatchIn(task)) return null
+        if (conflict.containsMatchIn(task.replace("这只", ""))) return null
         return when {
             edit.matches(task) -> ReplyKey.EDIT
             build.matches(task) -> ReplyKey.BUILD
@@ -67,13 +115,13 @@ internal data class ReplyProfile(
     val values: Map<ReplyKey, ReplyChoice> = emptyMap(),
     val version: String? = null,
 ) {
-    fun forTurn(text: String, focus: TaskFocus): ReplyProfile {
+    fun forTurn(text: String, focus: TaskFocus, plainText: Boolean = true): ReplyProfile {
         val omit = mutableSetOf<ReplyKey>()
         if (focus.format != null || "表格" in text || "列表" in text) omit += ReplyKey.FORMAT
         if ("中文" in text || "英文" in text || "英语" in text) omit += ReplyKey.LANGUAGE
         if ("简洁" in text || "简短" in text || "详细" in text) omit += ReplyKey.LENGTH
         if (workflowKeys.any { it in values }) {
-            val task = WorkflowTask.match(text)
+            val task = if (plainText) WorkflowTask.match(text) ?: BusinessTask.match(text) else null
             for (key in workflowKeys) if (key != task && key in values) omit += key
         }
         return if (omit.isEmpty()) this else copy(values = values - omit)
@@ -98,6 +146,10 @@ internal data class ReplyProfile(
                     ReplyChoice.OWN_BRANCH -> append(" For project edits, prefer a separate branch and keep main untouched.")
                     ReplyChoice.VERIFY_APK -> append(" Only after a successful APK build, prefer downloading the APK and verifying its signature.")
                     ReplyChoice.SOURCE_FIRST -> append(" For diagnosis, prefer inspecting source code first.")
+                    ReplyChoice.YESTERDAY_REVIEW -> append(" For stock analysis only, prefer consulting yesterday’s review report from this project before analysis, if available through already authorized access. Do not invent a report or obtain new access; ask if unavailable. No trades or automatic tool execution.")
+                    ReplyChoice.LATEST_REVIEW -> append(" For stock analysis only, prefer consulting the latest review report from this project before analysis, if available through already authorized access. Do not invent a report or obtain new access; ask if unavailable. No trades or automatic tool execution.")
+                    ReplyChoice.PRIMARY_SOURCES -> append(" For research only, prefer checking primary sources before drawing conclusions. Use only already authorized sources; ask if unavailable. No automatic tool execution.")
+                    ReplyChoice.REQUIREMENTS_FIRST -> append(" For planning only, prefer clarifying requirements and constraints before proposing a plan. Do not assume approval or execute the plan.")
                     null -> Unit
                 }
             }
@@ -109,15 +161,39 @@ internal data class ReplyProposal(val choice: ReplyChoice, val localOnly: Boolea
 
 internal object ProjectReplies {
     // Whole utterances only; never extract instructions from quoted text or examples.
-    private val future = Regex("(?:以后|今后)都?请?(.+)")
+    private val projectScope = "(?:(?:在)?(?:本|当前|这个)项目(?:中|里)?[，,]? *)?"
+    private val future = Regex("$projectScope(?:以后|今后)都?请?$projectScope(.+)")
+    private val stockReview = Regex("(?:分析|研究|评估)(?:股票|个股)(?:(?:时|的时候)[，,]? *)?都?请?(?:先|优先)(?:读|读取|看|查看|阅读)(昨天|昨日|最近|最新)的?(?:复盘报告|复盘)")
+    private val researchSources = Regex("(?:做)?(?:调研|调查研究)(?:(?:时|的时候)[，,]? *)?都?请?(?:先|优先)(?:核对|核实|查看|检查)(?:一手来源|原始来源|原始资料)")
+    private val planningNeeds = Regex("(?:制定|编写|设计)(?:方案|计划)(?:(?:时|的时候)[，,]? *)?都?请?(?:先|优先)(?:确认|澄清)(?:需求|需求与约束|目标和约束)")
+    private val editBranch = Regex("(?:修改|更新|重构)(?:本|当前|这个)?(?:项目|代码)(?:时)?都?(?:先|优先)?(?:单独建分支|新建独立分支|使用独立分支)(?:[，,] *不要污染 *main)?")
+    private val diagnosisSource = Regex("(?:排查|调查|定位|查)(?:问题|故障|异常)(?:时)?都?(?:先|优先)(?:看|查看|检查|阅读)(?:项目)?(?:源码|源代码)")
+    private val buildVerify = Regex("(?:构建|编译|打包)(?:APK)?成功(?:之后|后)[，,]? *(?:把 *)?(?:APK *)?(?:下载回来并验签|下载并验签|下载并验证签名)")
+
+    private fun workflow(body: String): ReplyChoice? {
+        val review = stockReview.matchEntire(body)?.groupValues?.get(1)
+        return when {
+            review == "昨天" || review == "昨日" -> ReplyChoice.YESTERDAY_REVIEW
+            review == "最近" || review == "最新" -> ReplyChoice.LATEST_REVIEW
+            researchSources.matches(body) -> ReplyChoice.PRIMARY_SOURCES
+            planningNeeds.matches(body) -> ReplyChoice.REQUIREMENTS_FIRST
+            editBranch.matches(body) -> ReplyChoice.OWN_BRANCH
+            diagnosisSource.matches(body) -> ReplyChoice.SOURCE_FIRST
+            buildVerify.matches(body) -> ReplyChoice.VERIFY_APK
+            else -> null
+        }
+    }
     private val correction = Regex("请?改用(表格|列表|中文|英文)(?:回答|回复)?")
     private val switch = Regex("不要用(表格|列表)[，,] *改用(表格|列表)(?:回答|回复)?")
 
     fun parse(text: String): ReplyProposal? {
         val trimmed = text.trim()
-        if (trimmed.length !in 3..32) return null
+        if (trimmed.length !in 3..96) return null
         val line = if (trimmed.last() in "。！!.") trimmed.dropLast(1) else trimmed
         val body = future.matchEntire(line)?.groupValues?.get(1)
+            ?: Regex("^$projectScope").replaceFirst(line, "").takeIf {
+                ("时" in it || "的时候" in it) && workflow(it)?.key in businessKeys
+            }
         if (body != null) {
             val choice = when (body) {
                 "用中文回答", "用中文回复", "用中文" -> ReplyChoice.CHINESE
@@ -129,7 +205,7 @@ internal object ProjectReplies {
                 "修改项目都单独建分支，不要污染 main", "修改项目都单独建分支，不要污染main" -> ReplyChoice.OWN_BRANCH
                 "构建成功之后，把 APK 下载回来并验签", "构建成功之后，把APK下载回来并验签" -> ReplyChoice.VERIFY_APK
                 "查问题先看源码" -> ReplyChoice.SOURCE_FIRST
-                else -> return null
+                else -> workflow(body) ?: return null
             }
             return ReplyProposal(choice, localOnly = true)
         }
@@ -190,15 +266,24 @@ internal object ProjectReplies {
         }
     }
 
-    // Keep R1 for reply-only profiles and tombstones. CRC detects accidental corruption, not tampering.
+    // R1/R2 retain their exact encoding. R3 is bounded even with every slot populated.
+    private fun schema(values: Map<ReplyKey, ReplyChoice>): String = when {
+        businessKeys.any { it in values } -> "R3"
+        legacyWorkflowKeys.any { it in values } -> "R2"
+        else -> "R1"
+    }
+
     private fun encode(version: String, values: Map<ReplyKey, ReplyChoice>): ByteArray {
-        val extended = workflowKeys.any { it in values }
-        val schema = if (extended) "R2" else "R1"
-        val keys = if (extended) extendedKeys else replyKeys
-        val slots = keys.joinToString("|") { values[it]?.name ?: "-" }
+        val schema = schema(values)
+        val keys = when (schema) { "R3" -> scopedKeys; "R2" -> extendedKeys; else -> replyKeys }
+        val slots = keys.joinToString("|") { key ->
+            values[key]?.let { if (schema == "R3") wireChoices.getValue(it) else it.name } ?: "-"
+        }
         val body = "$schema|$version|$slots"
-        val checksum = CRC32().apply { update(body.toByteArray()) }.value
-        return "$body|$checksum\n".toByteArray()
+        val checksum = CRC32().apply { update(body.toByteArray(Charsets.US_ASCII)) }.value
+        return "$body|$checksum\n".toByteArray(Charsets.US_ASCII).also {
+            check(it.size < 128) { "Oversized reply profile" }
+        }
     }
 
     private fun load(path: Path): ReplyProfile {
@@ -217,6 +302,7 @@ internal object ProjectReplies {
         val keys = when (fields.first()) {
             "R1" -> replyKeys
             "R2" -> extendedKeys
+            "R3" -> scopedKeys
             else -> throw IOException("Unknown reply profile schema")
         }
         if (fields.size != keys.size + 3) throw IOException("Malformed reply profile")
@@ -225,7 +311,9 @@ internal object ProjectReplies {
         for ((index, key) in keys.withIndex()) {
             val token = fields[index + 2]
             if (token == "-") continue
-            val choice = ReplyChoice.entries.firstOrNull { it.name == token && it.key == key }
+            val choice = ReplyChoice.entries.firstOrNull {
+                it.key == key && (if (fields.first() == "R3") wireChoices[it] == token else it.name == token)
+            }
                 ?: throw IOException("Unknown reply preference or wrong slot")
             values[key] = choice
         }
