@@ -12,6 +12,7 @@ internal class RecallCoverage private constructor(
     private val action: String?,
     val questions: List<String>,
     private val asksDuration: Boolean,
+    val explicitClauses: Boolean = false,
 ) {
     companion object {
         private val enumeration = Regex("对照(?:一下|下)|分别|各自|各(?!种|类|地|位)|列出|列举|对比|比较|分开列|都说说|都给我说|都报")
@@ -39,8 +40,23 @@ internal class RecallCoverage private constructor(
         private fun pairs(text: String) = han.findAll(text.replace(promptWords, " "))
             .flatMap { it.value.windowed(2).asSequence() }.toSet()
 
+        private val clauseBreak = Regex("[，,；;？?。]|以及|并且|还有|和")
+        private val interrogative = Regex("什么|多少|多久|哪|几[点天个人本份号]|谁|何时|怎么|如何|是否|能不能")
+
+        private fun clauses(text: String): RecallCoverage? {
+            // Split only complete interrogative clauses. Bare coordinated nouns
+            // still use the scope planner; do not invent an omitted subject.
+            val parts = clauseBreak.split(text).map(String::trim).filter(String::isNotEmpty)
+            if (parts.size != 2 || parts.any { it.length < 5 || !interrogative.containsMatchIn(it) }) return null
+            if (parts.any { RecallLens.forQuery(it) == null }) return null
+            return RecallCoverage(emptyList(), false, emptySet(), emptyList(), emptySet(),
+                null, null, null, parts, false, explicitClauses = true)
+        }
+
         fun plan(text: String): RecallCoverage? {
-            if (text.length !in 5..72 || !enumeration.containsMatchIn(text) || negative.containsMatchIn(text)) return null
+            if (text.length !in 5..192) return null
+            clauses(text)?.let { return it }
+            if (text.length > 72 || !enumeration.containsMatchIn(text) || negative.containsMatchIn(text)) return null
             val join = conjunction.findAll(text).singleOrNull() ?: return null
             val left = text.substring(0, join.range.first).trimEnd()
                 .replace(aside) { if (it.value.startsWith(',')) "," else "" }
@@ -120,6 +136,7 @@ internal class RecallCoverage private constructor(
 
     /** Normalize only the local scoring copy. A code is never matched as a prefix. */
     fun evidence(body: String): IntArray? {
+        if (explicitClauses) return intArrayOf(1, 1)
         val ids = if (models || commonIds.isNotEmpty()) id.findAll(body).map { it.value.trimEnd('.') }.toSet() else emptySet()
         if (!ids.containsAll(commonIds)) return null
         val text = if (property == "末班" || property == "首班") body.replace("最后一班", "末班")

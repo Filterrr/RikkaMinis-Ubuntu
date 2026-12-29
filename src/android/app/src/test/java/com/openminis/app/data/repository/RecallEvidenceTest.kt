@@ -181,6 +181,48 @@ class RecallEvidenceTest {
         assertFalse(result, "白色" in result)
     }
 
+    @Test fun independentClausesHaveIndependentObjectsAndAnswerTypes() {
+        val q = "松汀书屋的借书期限是多久，白鹭影院的放映机分辨率是多少？"
+        val a = "松汀书屋借书期限为二十天。"
+        val b = "白鹭影院放映机分辨率为3840×2160。"
+        write(a, b, "松汀书屋办卡耗时五分钟。", "白鹭影院放映机亮度为六千流明。")
+        val result = recall(q)
+        assertTrue(result, a in result && b in result)
+        assertFalse(result, "五分钟" in result || "六千流明" in result)
+        write(a, "白鹭影院放映机亮度为六千流明。")
+        val partial = recall(q)
+        assertTrue(partial, a in partial && "第二项缺少" in partial && "六千流明" !in partial)
+    }
+
+    @Test fun explicitClauseMissingObjectCannotUseAnotherObjectsAttribute() {
+        val q = "松汀书屋的借书期限是多久；白鹭影院的放映机分辨率是多少？"
+        write("松汀书屋借书期限为二十天。", "白鹭影院放映机采用激光光源。", "白鹭影院监视器分辨率为1920×1080。")
+        val result = recall(q)
+        assertTrue(result, "二十天" in result && "第二项缺少" in result)
+        assertFalse(result, "1920" in result || "激光" in result)
+        write("松汀书屋借书期限为二十天。", "白鹭影院监视器分辨率为1920×1080。")
+        val alone = recall(q)
+        assertTrue(alone, "第二项缺少" in alone && "1920" !in alone)
+    }
+
+    @Test fun pastAndCurrentClausesDoNotShareTheWholeQuestionsState() {
+        val q = "松汀书屋原先的借书期限是多久；松汀书屋现在的借书期限是多久？"
+        val a = "松汀书屋原先借书期限为十天。"
+        val b = "松汀书屋现在借书期限为二十天。"
+        write(a, b)
+        val result = recall(q)
+        assertTrue(result, a in result && b in result)
+    }
+
+    @Test fun standaloneRetirementStillFiltersTheEntireEnumeratedRecord() {
+        val q = "榆舟营地东区和西区的帐篷租金分别是多少钱？"
+        val a = "榆舟营地东区帐篷租金为四十元。"
+        write(a, "榆舟营地西区帐篷租金为八十元。\n已作废")
+        val result = recall(q)
+        assertTrue(result, a in result && "第二项缺少" in result)
+        assertFalse(result, "八十元" in result)
+    }
+
     @Test fun historicalPhrasingDoesNotDeclareRevocation() {
         val q = "青山工作室的画框定金是多少钱？"
         val valid = "青山工作室画框定金为二十元。"

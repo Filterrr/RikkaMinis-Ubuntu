@@ -306,13 +306,21 @@ internal object MemoryRecall {
         for ((name, file) in files) {
             try {
                 forEachDailySection(file, 80 * 1024) { section ->
-                    if (usable(section, exclude, lens, asOf)) {
-                        scan(section.reader(), name, emptyList(), null, plan, lens, witnesses) { pools[it.side].accept(it) }
+                    if (usable(section, exclude, null, asOf)) {
+                        val activeSides = witnesses.map { it?.frame?.usable(section) == true }
+                        scan(section.reader(), name, emptyList(), null, plan, lens, witnesses) {
+                            if (activeSides[it.side]) pools[it.side].accept(it)
+                        }
                     }
                 }
             } catch (_: java.io.IOException) { /* Other logs can still supply one or both sides. */ }
         }
-        val groups = pools.map { it.ordered() }
+        val groups = pools.mapIndexed { side, pool ->
+            val witness = witnesses[side]
+            pool.ordered().filter { hit ->
+                hit.proof == null || witness?.frame?.consistent(hit.proof) != false
+            }
+        }
         val leaders = groups.mapNotNull { it.firstOrNull() }.distinctBy { it.text }
         if (leaders.isEmpty()) return null
         // Pin both leaders. If only one can fit, prefer one whole record over two prefixes.
@@ -561,12 +569,12 @@ internal object MemoryRecall {
             window.addLast(line)
             // Natural-language claims need a witness in a single line, including
             // identifiers and units. Keep keyword and literal search windows as-is.
-            val list = if (lens == null) window.toList() else listOf(line)
+            val list = if (lens == null && plan == null) window.toList() else listOf(line)
             fun consider(rank: Score, side: Int, proof: RecallEvidence.Proof? = null) {
                 val hit = Hit(name, time, row, list, rank, side, proof)
                 // Each line is already an independent witness. A section may
                 // contain several; the bounded downstream pools still deduplicate.
-                if (lens != null) { emit(hit); return }
+                if (lens != null || plan != null) { emit(hit); return }
                 val previous = entries[side]
                 // At equal relevance prefer the earliest complete context, so the entry heading survives.
                 if (previous == null || previous.score != hit.score && relevance.compare(hit, previous) > 0 ||
@@ -597,10 +605,12 @@ internal object MemoryRecall {
                         // Each side must attest its own object, relation and identifiers.
                         // A neighbouring subquestion cannot lend it a predicate.
                         val witness = witnesses.getOrNull(side) ?: lens
-                        val proof = witness?.frame?.inspect(body, paired = false, lexical = true)
-                        if (witness == null || proof != null && witness.accepts(body)) {
-                            val detail = witness?.specificity(body) ?: 0
-                            consider(Score(0, 0, 0, 0, strength + detail * 4 + (proof?.strength ?: 0)), side, proof)
+                        if (witness == null || !witness.frame.usable(body)) return@forEachIndexed
+                        val proof = witness.frame.inspect(body, paired = false, lexical = !plan.explicitClauses)
+                        if (proof != null && witness.accepts(body) &&
+                            (!plan.explicitClauses || proof.support.complete)) {
+                            val detail = witness.specificity(body)
+                            consider(Score(0, 0, 0, 0, strength + detail * 4 + proof.strength), side, proof)
                         }
                     }
                 }
