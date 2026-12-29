@@ -9,7 +9,7 @@ internal fun interface RecallSimilarity {
 internal class RecallLens private constructor(private val query: String) {
     companion object {
         const val LIMIT = 8
-        private val asks = Regex("[?？]|什么|多少|多久|哪里|哪儿|几点|几天|何时|是谁|分别|各自|列出|对比|比较")
+        private val asks = Regex("[?？]|什么|多少|多久|哪里|哪儿|几点|几天|何时|谁|哪[款家天位个种项]|多[长厚高深重宽]|分别|各(?!种|类|地|位)|列出|对比|对照|比较|都给我说|都报")
         private val han = Regex("\\p{IsHan}+")
         private val title = Regex("《([^《》]{1,32})》")
         private val serial = Regex("[a-z0-9][a-z0-9_.+-]*")
@@ -30,7 +30,9 @@ internal class RecallLens private constructor(private val query: String) {
             listOf("成人|成年", "儿童|孩子|少儿|小孩", "少年"),
             listOf("离线|脱机|断网", "联网|在线"), listOf("正式环境|生产环境", "预发环境", "测试环境", "开发环境"),
             listOf("入场|进场|入场口|入口", "散场|出场|出口|离场"),
-            listOf("入门|初级|初阶", "进阶|高级"), listOf("上午", "下午", "晚上|夜间"),
+            listOf("入门|初级|初阶", "进阶|高级"), listOf("上午|早市|早间", "下午", "晚上|夜间|晚市|夜里", "中午|午市|午间"),
+            listOf("夜间|晚上|夜里", "白天|日间"), listOf("纸质|纸本", "电子稿|电子版|电子件"),
+            listOf("首播", "重播"), listOf("宅配|送到家", "自提"), listOf("看台", "内场"),
             listOf("上限|至多|最多", "下限|至少|最少"), listOf("上行", "下行"),
             listOf("春季", "秋季", "冬季", "夏季"), listOf("上册", "下册"),
             listOf("长柄", "短柄"), listOf("前端", "后端"), listOf("导入", "导出"),
@@ -49,13 +51,13 @@ internal class RecallLens private constructor(private val query: String) {
             "多久|多长时间|几个?钟头|几小时|几分钟|多少分钟|多少小时|多少秒|间隔多长" to "(?:$DIGIT|半|多)(?:个?半|个)?(?:小时|钟头|时|分|秒|天|日|周|星期|工作日|月|年|刻钟|ms|h\\b|s\\b)|不限时|永久|立即|随时",
             "什么格式|哪种格式|文件格式|格式是什么" to "格式|(?<![a-z])(?:csv|jsonl?|xml|xlsx?|pdf|png|jpe?g|svg|webp|gif|txt|docx?|md|mov|mp[34]|wav|zip|tar|aac|flac)(?![a-z])|[a-z]{2,6}文件",
             "多重|重量是多少|多少公斤|几公斤" to "(?:$DIGIT|半)(?:千克|公斤|克|吨|斤|kg|g)",
-            "几公里|多少公里|多少米|多宽|多高|多少厘米|米数" to "(?:$DIGIT|半)(?:公里|千米|厘米|毫米|米|尺|寸|km|m|cm|mm)",
+            "几公里|多少公里|多少米|多宽(?!.*像素)|多高(?!.*(?:率|频|分辨))|多少厘米|米数" to "(?:$DIGIT|半)(?:公里|千米|厘米|毫米|米|尺|寸|km|m|cm|mm)",
             "几本|多少本" to "(?:$DIGIT|半)[本册]|不限量", "多少字|几字" to "$DIGIT[万千百]?字",
             "几[个名位]?人(?![民工])|几个孩子|多少[个名位]?人(?![民工])" to "$DIGIT(?:个?人|名|位|个孩子)|人数|不限人",
             "几个?袋|多少袋" to "$DIGIT[小大]?袋", "几分(?!钟)" to "(?:$DIGIT|半)分(?!钟)",
             "多少度|几度|最高温度|最低温度|温度(?:是|在|为)?(?:几|多少|[?]|$)" to "(?:$DIGIT|零下)[摄氏华氏]*度|[°℃℉]",
         ).map { Regex(it.first) to Regex(it.second) }
-        private val enumerates = Regex("分别|各自|各(?!种|类|地|位)|列出|比较|对比|都报|都说|又是|又用")
+        private val enumerates = Regex("对照|分别|各自|各(?!种|类|地|位)|列出|比较|对比|都报|都说|又是|又用")
         private val unpriced = Regex("另计|另算|未定|待定|未公布|未确定|另行通知")
         private val durationWords = Regex("时间|多久|几天|多少天|什么时候|几点|多长|多少分钟")
         private val instances = Regex("(?:$DIGIT|半)(?:个?半|个)?(?:天|小时|分钟|分半|秒|周|工作日|月|年)")
@@ -64,7 +66,7 @@ internal class RecallLens private constructor(private val query: String) {
         private val person = Regex("谁|哪位")
         private val interval = Regex("隔多久|多久.{0,5}一次|间隔")
         private val length = Regex("多长(?!时间)")
-        private val measure = Regex("(?:$DIGIT|半)(?:[毫厘千公]?米|尺|寸|英寸|[kcm]?m)")
+        private val measure = Regex("(?:$DIGIT|半)(?:公里|[毫厘千公]?米|尺|寸|英寸|[kcm]?m)")
         private val route = Regex("从([\\p{IsHan}]{2,6}?)(?:坐|乘|到|去|发往|开往|前往)[^,。?]{0,10}?(?:去|到|前往|开往)([\\p{IsHan}]{2,6})(?=[,。?]|$)")
         private val action = listOf(
             "多少个?孩子|几个孩子" to "(?:$DIGIT[个名位]?(?:小孩|儿童|孩子)|(?:小孩|儿童|孩子).{0,9}$DIGIT[个位名])",
@@ -92,7 +94,7 @@ internal class RecallLens private constructor(private val query: String) {
     private val list = enumerates.containsMatchIn(query)
     private val titles = title.findAll(query).map { it.groupValues[1] }.toSet()
     private val ids = identifiers(query)
-    private val numbers = tags(query.replace("这一期", "本期"))
+    private val numbers = tags(query.replace("这一期", "本期").replace("停一期", "暂停"))
     private val dates = days(query)
     private val attribute = qualified.find(query)?.groupValues?.get(1)?.takeUnless { list || it == "字" }
     private val expected = (fields + action).filter { it.first.containsMatchIn(query) }.map { it.second }
@@ -129,7 +131,7 @@ internal class RecallLens private constructor(private val query: String) {
         if (attribute != null && attribute !in body) return false
         if (!list && countable && words.any { it.length in 2..4 && it in requiredNouns && it !in body }) return false
         if (dimensions.any { (want, other) -> !want.containsMatchIn(body) && other.any { it.containsMatchIn(body) } }) return false
-        return !nearMiss(body)
+        return named != null && named in body || !nearMiss(body)
     }
 
     private fun supports(want: Set<String>, found: Set<String>) = if (list && want.size > 1) want.any { it in found } else found.containsAll(want)

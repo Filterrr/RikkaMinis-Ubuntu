@@ -4,6 +4,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import java.nio.file.Files
+import java.time.LocalDate
 
 class RecallEvidenceTest {
     private val root = Files.createTempDirectory("evidence").toFile()
@@ -108,5 +109,33 @@ class RecallEvidenceTest {
         write("石湖面点铺桃酥每个三块五。", "石湖面点铺花卷每个两块五。", "石湖面点铺花卷整盒售价二十元。")
         val s = recall("石湖面点铺的桃酥和花卷各多少钱一个？")
         assertTrue(s, "三块五" in s && "两块五" in s && "整盒" !in s)
+    }
+
+
+    @Test fun expiredAndWithdrawnRecordsNeverReachVectorOrSupplement() {
+        val q = "山石公寓三号楼搬家用货梯，得提前几天预约？"
+        val valid = "山石公寓三号楼搬家用货梯需提前两天预约。"
+        val companion = "山石公寓三号楼搬家用货梯至少提前四天预订。"
+        val dates = { LocalDate.of(2028, 3, 1) }
+        val score = RecallSimilarity { _, batch -> FloatArray(batch.size) { .99f } }
+        write(valid, companion)
+        val baseline = MemoryRecall.task(sources, q, today = dates, similarity = score)!!
+        assertTrue(valid in baseline && companion in baseline)
+        write(valid, companion, "山石公寓三号楼搬家用货梯提前七天预约。\n有效期截止：2028-02-29",
+            "山石公寓三号楼搬家用货梯提前八天预约，已过期。", "山石公寓三号楼搬家用货梯提前九天预约。")
+        var actual = emptyList<String>()
+        val result = MemoryRecall.task(sources, q, today = dates, excludeDaily = { "九天" in it },
+            similarity = RecallSimilarity { _, batch -> actual = batch.toList(); FloatArray(batch.size) { .99f } })
+        assertEquals(setOf(valid, companion), actual.toSet())
+        assertTrue(result, valid in result.orEmpty() && companion in result.orEmpty() &&
+            listOf("七天", "八天", "九天").none { it in result.orEmpty() })
+        assertTrue("七天" in MemoryRecall.search(sources, "七天", 12, 3780))
+    }
+
+    @Test fun historicalPhrasingDoesNotDeclareRevocation() {
+        val q = "青山工作室的画框定金是多少钱？"
+        val valid = "青山工作室画框定金为二十元。"
+        write("去年也使用这张表，未登记到期日。\n旧版已撤回，本条仍有效。\n$valid")
+        assertTrue(valid in recall(q))
     }
 }

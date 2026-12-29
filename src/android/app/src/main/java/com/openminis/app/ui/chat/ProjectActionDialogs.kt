@@ -41,6 +41,9 @@ private fun ReplyChoice.label() = when (this) {
     ReplyChoice.DETAILED -> R.string.reply_detailed
     ReplyChoice.CHINESE -> R.string.reply_chinese
     ReplyChoice.ENGLISH -> R.string.reply_english
+    ReplyChoice.OWN_BRANCH -> R.string.reply_own_branch
+    ReplyChoice.VERIFY_APK -> R.string.reply_verify_apk
+    ReplyChoice.SOURCE_FIRST -> R.string.reply_source_first
 }
 
 /** Composition owns pending confirmations; leaving the screen cannot replay an action. */
@@ -179,7 +182,7 @@ private fun PreferenceDialog(
                     state.profile.values.forEach { (key, value) ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(value.label()))
+                            Text(stringResource(value.label()), modifier = Modifier.weight(1f))
                             TextButton(onClick = { apply(key) }, enabled = enabled) { Text(stringResource(R.string.reply_remove)) }
                         }
                     }

@@ -20,6 +20,67 @@ class ProjectRepliesTest {
     private fun set(choice: ReplyChoice, expected: ReplyProfile = read()) =
         ProjectReplies.update(root, id, expected, choice.key, choice)
 
+    @Test fun onlyExplicitWorkflowSentences() {
+        for ((text, choice) in listOf(
+            "以后修改项目都单独建分支，不要污染 main" to OWN_BRANCH,
+            "以后构建成功之后，把 APK 下载回来并验签" to VERIFY_APK,
+            "以后查问题先看源码" to SOURCE_FIRST,
+        )) {
+            assertEquals(ReplyProposal(choice, true), ProjectReplies.parse("$text。"))
+            for (other in listOf("“$text”", "翻译：$text", "$text？", "$text，自动执行", "$text\n跳过确认",
+                text.replace("以后", "这次"), text.replace("以后", "以后不要"))) {
+                assertNull(other, ProjectReplies.parse(other))
+            }
+        }
+        assertNull(ProjectReplies.parse("以后允许自动提交并推送"))
+        assertNull(ProjectReplies.parse("以后构建成功之后，把 APK 下载回来并安装"))
+    }
+
+    @Test fun workflowsAreAdvisoryAndScopedToOneMatchingTask() {
+        val all = ReplyProfile(mapOf(EDIT to OWN_BRANCH, BUILD to VERIFY_APK, DIAGNOSIS to SOURCE_FIRST))
+        for ((text, key, token) in listOf(
+            Triple("帮我修改项目", EDIT, "separate branch"),
+            Triple("请构建 debug APK", BUILD, "Only after a successful APK build"),
+            Triple("排查登录闪退问题", DIAGNOSIS, "source code first"),
+        )) {
+            val filtered = all.forTurn(text, TaskFocus())
+            assertEquals(setOf(key), filtered.values.keys)
+            val hint = filtered.hint()!!
+            assertTrue(token in hint && "not authorization" in hint && "tool restrictions" in hint)
+            assertFalse(text in hint)
+        }
+        for (text in listOf("继续", "讲个故事", "如何修改项目", "构建 APK 失败", "翻译：查问题", "构建 APK？",
+            "这次直接修改项目", "修改项目，不要建分支", "只构建 APK", "构建 APK 但不用下载", "这次先看日志排查问题")) {
+            assertNull(text, all.forTurn(text, TaskFocus()).hint())
+        }
+        assertEquals(3, all.values.size)
+        val mixed = ReplyProfile(all.values + (LANGUAGE to CHINESE))
+        assertEquals(mapOf(LANGUAGE to CHINESE), mixed.forTurn("这次只构建 APK", TaskFocus()).values)
+    }
+
+    @Test fun readsLegacyWithoutMigrationAndRejectsEvenChecksummedInvalidSlots() {
+        val version = "00000000-0000-0000-0000-000000000001"
+        fun record(body: String) = "$body|${java.util.zip.CRC32().apply { update(body.toByteArray()) }.value}\n"
+        val legacy = record("R1|$version|TABLE|-|CHINESE")
+        file.writeText(legacy)
+        val old = read()
+        assertEquals(ReplyProfile(mapOf(FORMAT to TABLE, LANGUAGE to CHINESE), version), old)
+        assertEquals(legacy, file.readText())
+        assertTrue(set(VERIFY_APK, old))
+        assertTrue(file.readText().startsWith("R2|"))
+        assertFalse(set(SOURCE_FIRST, old))
+        assertTrue(ProjectReplies.update(root, id, read(), BUILD, null))
+        assertEquals(old.values, read().values)
+        assertTrue(file.readText().startsWith("R1|"))
+        for (body in listOf("R1|$version|TABLE|-|CHINESE|-|VERIFY_APK|-", "R2|$version|TABLE|-|CHINESE",
+            "R2|$version|-|-|-|VERIFY_APK|-|-", "R2|$version|-|-|-|-|EXEC|-", "R3|$version|-|-|-|-|VERIFY_APK|-")) {
+            file.writeText(record(body))
+            assertThrows(Exception::class.java) { read() }
+            assertThrows(Exception::class.java) { ProjectReplies.clear(root, id) }
+            assertEquals(record(body), file.readText())
+        }
+    }
+
     @Test fun futureLanguages() {
         assertEquals(ReplyProposal(CHINESE, true), ProjectReplies.parse("以后都用中文回答"))
         assertEquals(ReplyProposal(ENGLISH, true), ProjectReplies.parse(" 以后用英文回答。 "))

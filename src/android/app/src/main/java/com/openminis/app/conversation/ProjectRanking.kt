@@ -15,10 +15,38 @@ internal object ProjectRanking {
         .let { if (it.length !in 2..96 || it.any { c -> c == '\n' || c == '\r' } || ProjectLessons.command(it)) null
             else key(it.removePrefix("请").removePrefix("帮我").trim()) }
 
+    // Generalize only fully specified local APK build failures. Unknown words, another
+    // target, mixed architectures, remote builds and negation must never be discarded.
+    private val localFailure = Regex("(arm64(?:-v8a)?|aarch64|x86_64|amd64)(?:本机|本地)(?:(?:构建|编译|打包)apk|apk(?:构建|编译|打包))(?:失败|报错)")
+    private fun family(topic: String): String? {
+        val arch = localFailure.matchEntire(topic.replace(" ", ""))?.groupValues?.get(1) ?: return null
+        return if (arch == "x86_64" || arch == "amd64") "x86_64" else "arm64"
+    }
+
+    /** One vote per confirmed action. Do not overwrite even weak exact evidence. */
+    internal fun analogous(book: LessonBook, task: String): Map<String, Int> {
+        if (book.ranking == RankingPolicy.BASELINE) return emptyMap()
+        val topic = cue(task) ?: return emptyMap()
+        if (book.history.any { key(it.topic) == topic }) return emptyMap()
+        val arch = family(topic) ?: return emptyMap()
+        val used = mutableSetOf<String>()
+        val samples = book.history.filterIndexed { i, lesson ->
+            val approval = book.approvals.getOrNull(i) ?: return@filterIndexed false
+            lesson.kind != LessonKind.ALIAS && approval.confirmationId.isNotBlank() &&
+                approval.confirmationId !in book.revokedIds && used.add(approval.confirmationId) &&
+                family(key(lesson.topic)) == arch
+        }
+        return samples.groupBy { key(it.value) }.mapNotNull { (label, group) ->
+            if (group.size < MIN_SAMPLES || group.any { it.kind != group.first().kind }) null
+            else label to if (group.first().kind == LessonKind.OK) group.size else -group.size
+        }.toMap()
+    }
+
     internal fun scores(book: LessonBook, task: String): Map<String, Int> {
         if (book.ranking == RankingPolicy.BASELINE) return emptyMap()
         val topic = cue(task) ?: return emptyMap()
         val alias = book.active().firstOrNull { it.kind == LessonKind.ALIAS && key(it.topic) == topic }?.let { key(it.value) }
+        if (alias == null && book.history.none { key(it.topic) == topic }) return analogous(book, task)
         return book.history.asSequence().filter { it.kind != LessonKind.ALIAS && key(it.topic) in listOf(topic, alias) }
             .groupBy { key(it.value) }.mapNotNull { (label, samples) ->
                 val balance = samples.count { it.kind == LessonKind.OK } * 2 - samples.size

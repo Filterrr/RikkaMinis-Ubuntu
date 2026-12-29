@@ -1,6 +1,7 @@
 package com.openminis.app.data.repository
 
 import java.nio.file.Files
+import java.time.LocalDate
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -247,5 +248,29 @@ class MemoryRecallTest {
 
     @Test fun matchesFullwidthAndNormalizesCase() {
         assertTrue(search("ＢＵＩＬＤ", file("27.md", "build ran")).contains("build ran"))
+    }
+
+    @Test fun lifecycleAppliesToLiteralAndComparisonBeforeRanking() {
+        val today = LocalDate.of(2028, 2, 29)
+        var reads = 0
+        val facts = entries(east, west + "\n" + "备注\n".repeat(12) + "有效期截止：2028-02-28")
+        val result = MemoryRecall.task(facts, comparison, canonical = west, today = { reads++; today })!!
+        assertEquals(1, reads)
+        assertTrue(result, east in result && "第二项缺少" in result && west !in result)
+        assertTrue(west in MemoryRecall.search(facts, west, 12, 3780, excludeDaily = { false }))
+        assertNull(MemoryRecall.task(entries("状态：已撤销\n$east", "$west，尚未生效。"), comparison))
+    }
+
+    @Test fun datesAreAbsoluteStrictAndInclusive() {
+        val day = LocalDate.of(2028, 2, 29)
+        fun visible(marker: String): Boolean = MemoryRecall.task(entries("quartzflag\n$marker"),
+            "quartzflag", today = { day }) != null
+        for (marker in listOf("有效至2028年2月28日", "自2028-03-01起生效", "Valid from: 2028-03-01",
+            "Status: expired", "已撤回", "本条记录已作废")) assertFalse(marker, visible(marker))
+        for (marker in listOf("生效日期：2028-02-29；有效期至2028年2月29日", "有效期至2027-02-29",
+            "有效至0000-01-01", "有效至2026-2-01", "有效至2026-02-01 15:00", "有效至明天",
+            "有效至2025-01-01\n有效至2029-01-01", "自2030-03-01起生效\n有效至2026-01-01",
+            "旧版已撤销，当前仍有效", "状态：已过期？", "> 已撤销", "```text\n已撤销\n```"))
+            assertTrue(marker, visible(marker))
     }
 }

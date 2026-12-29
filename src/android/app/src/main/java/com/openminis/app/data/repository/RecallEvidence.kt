@@ -14,7 +14,7 @@ internal class RecallEvidence(private val raw: String) {
         private val historic = Regex("旧版|旧规|原规定|已停用|往年|上一[届期]|上期|去年")
         private val authority = Regex("现行|生效|当[前下]|本[次轮届期]|现用|正式|在用|执行中|正在[执使用]|有效[的规文版]|最新版")
         private val serial = Regex("[a-z0-9][a-z0-9_.+-]*")
-        private val enumeration = Regex("分别|各自|各(?!种|类|地|位)|比较|对比|列[出举]|分开|又是|又用|都[报说]")
+        private val enumeration = Regex("对照|分别|各自|各(?!种|类|地|位)|比较|对比|列[出举]|分开|又是|又用|都[报说]")
         private val route = Regex("从([\\p{IsHan}]{2,6}?)(?:开往|前往|发往|到|至|去)([\\p{IsHan}]{2,6}?)(?=的|是|[?,。]|$)")
         private val measured = Regex("(?:几|多少)(?:个)?(工作日|毫升|千克|公斤|厘米|毫米|公里|千米|小时|分钟|毫秒|秒钟|兆字节|千瓦|千赫|摄氏度|[折页份轮间盆位趟台层片行张桶岁斤升兆瓦票盏支辆颗套袋盒箱米节根张枚章字批])")
         private val value = Regex("百分之$NUM|(?:零下|负)?$NUM(?:[.:点]$NUM)?(?:个半|个)?(?:工作日|自然日|小时|分钟|毫秒|秒钟|厘米|毫米|公里|千克|公斤|毫升|万元|[年月日号周天晚时分秒元块折度米升吨克斤页张人本行件次名份位条个轮盏组台%])|免费|不限量|允许|禁止|不得|严禁|可以")
@@ -26,6 +26,12 @@ internal class RecallEvidence(private val raw: String) {
         // Concept aliases operate once, on both sides. Do not turn an answer value
         // into a request for a specific value, or apply aliases to identifiers.
         private val families = listOf(
+            "转写|转成文字|转为文字|转录|转写成文字", "看台|看台票", "沿湖|湖岸", "清点|统计", "编号|代号", "夜间|晚上|夜里|晚市", "上午|早上|早市", "日出|太阳升起", "日落|太阳落下",
+            "纸质|纸本", "送到家|宅配", "寄到|寄往|发往",
+            "续租|续约", "院子里|院内", "改品种|品种调整", "集合|碰头|汇合", "登船|上船", "上山|登山", "公用|集体", "烧成|烧好", "按月|月租",
+            "冬季|冬天|越冬", "夏季|夏天", "春季|春天", "秋季|秋天", "净重|净含量", "内衬|里子|衬里|里料",
+            "自动翻页|自动翻一页", "胶卷|胶片", "主裁|主裁判", "保管人|保管员", "规定|明确规定", "最后|最终",
+            "每集|一集", "看牙|牙科", "喷雾|喷一次雾", "每隔|隔了", "单袋|每袋", "上门|到场", "寄到外地|外寄", "时限|用时", "稿件|稿子", "终审|最终审核", "地点|位置", "管控|控制",
             "上限|最多|至多|最高限额|不得超过|不能超过|不超过", "下限|最少|至少|不得少于|不少于",
             "最晚|截止|最迟|截至", "首班|头班|第一班", "末班|最后一班", "首次|头一次|第一次",
             "入场|进场", "离场|出场", "出发|起跑|发车|发船|开航", "到达|到站|抵达",
@@ -35,7 +41,7 @@ internal class RecallEvidence(private val raw: String) {
             "单次|每次|一次", "单笔|每笔|一笔", "本届|这届", "本次|这次", "本期|这期", "本周|这周", "本轮|这轮", "本月|这个月",
             "住宿|住酒店", "工作日|平日", "周末|双休日", "周日|星期天|星期日|周天",
             "孩子|小孩|儿童", "保养|维护", "校准|校验|标定", "替换|更换", "发送|发出|分发",
-            "间隔|每隔|相隔", "长度|多长", "宽度|多宽", "高度|多高", "续航|供电|能撑|能用多久",
+            "间隔|每隔|相隔", "长度|多长", "宽度|多宽", "高度|多高", "续航|供电|能撑",
             "暂停|停用|停卡", "夜课|夜班", "日课|日班", "退票|能退|可退", "单买|单独购买|单独买", "每晚|一晚|每夜|过夜", "租用|出租|租赁",
         )
         private val aliases = families.flatMap { group -> group.split('|').map { it to group.substringBefore('|') } }.toMap()
@@ -53,7 +59,7 @@ internal class RecallEvidence(private val raw: String) {
             "给.{1,6}充电|充电的地方" to "充电|补电", "租.{1,10}码" to "租|租用",
             "多久.{0,8}一次|隔多久|采样间隔" to "每|间隔|周期|频率|单次|定期|首次|等待|间距",
             "(?:电池|断电|最亮).{0,14}(?:撑|续航|用多久)" to "续航|维持|可用|工作|运行|照明|支撑|可亮|持续供",
-            "宽度" to "宽|幅面", "孩子多高|身高" to "身高|个子|身长",
+            "多宽|宽度" to "宽|幅面|留白|白边", "孩子多高|身高" to "身高|个子|身长",
             "单程" to "单程|单向", "返程" to "返程|回程|返回", "进[入到]?展区" to "进入|进展区|推入|入内|带入",
             "从哪.{0,4}出发|几点.{0,4}出发|何时.{0,4}出发" to "出发|发车|发船|起跑|起点|始发",
             "哪次|哪一[次份]" to "首次|首份|第一次|最后|最早|最晚|最新|最近|第[一二三四五]|排序",
@@ -82,12 +88,12 @@ internal class RecallEvidence(private val raw: String) {
         private val unitCost = Regex("(?:多少钱|几块|售价|单价|费用|怎么收|票价|价格|几元|多少元).{0,3}一([个张件台本份斤杯盒瓶袋包])")
         // These generic terms may increase rank but are not reliable identity constraints.
         private val soft = setOf(
-            "短片", "保留", "绕回", "体验", "参加", "定在", "比例", "例定", "录音", "每周", "当周",
+            "寄到", "规则", "统一", "指定", "送到", "时认", "合时", "接走", "基本", "短片", "保留", "绕回", "体验", "参加", "定在", "比例", "例定", "录音", "每周", "当周",
             "那种", "上门", "暂停", "每晚", "正式", "最多", "最大", "最小", "下限", "上限",
             "最早", "当前", "单次", "开放", "允许", "使用", "每次", "默认", "每人", "现场", "开始",
             "时间", "日期", "现在", "自带", "要求", "本周", "今年", "本月", "规定", "有效", "单个",
             "名字", "名称", "多少", "方式", "最后", "这次", "提前", "本次", "位置", "期限", "上次",
-            "开课", "负责", "时候", "学员", "本届", "上课", "最长", "费用", "收费", "最短", "次数",
+            "开课", "负责", "时候", "学员", "本届", "上课", "安排", "担任", "唯一", "院子", "子里", "目标", "井深", "最终", "以往", "最长", "费用", "收费", "最短", "次数",
             "长度", "那台", "那张", "那条", "这轮", "格式", "多久", "顺序", "那款", "文件", "间隔",
         )
         private val ignored = setOf("时候", "一下", "今天", "每次", "一个", "那种", "单次", "现在", "当天", "这周", "时间", "颜色", "形状", "大小", "方式", "要求", "最后", "上限", "下限", "最晚", "本次", "本期", "需要", "人员")
@@ -101,6 +107,8 @@ internal class RecallEvidence(private val raw: String) {
 
     val listing = enumeration.containsMatchIn(raw)
     private val text = fold(raw)
+    private val claim = RecallClaim(raw, text, listing)
+    private val grounding = RecallGrounding(text, listing)
     private val subject = prefix.replace(text, "").takeWhile { it in '\u3400'..'\u9fff' }.take(4)
     private val terms = han.findAll(text.replace(filler, " ")).map { it.value }.filter { it.length >= 2 }.toList()
     private val secondary = terms.filter { word -> word.length == 2 && word.endsWith('子') &&
@@ -115,7 +123,7 @@ internal class RecallEvidence(private val raw: String) {
     private val targets = bindings.filter { it.first.containsMatchIn(raw) }.map { it.second }
     private val contrast = opposites.mapNotNull { group -> group.singleOrNull { it in text }?.let { it to group.minus(it) } }
     private val version = form.findAll(raw).map { it.value }.toSet()
-    private val trip = route.find(raw)?.groupValues
+    private val trip = route.find(raw)?.groupValues?.takeUnless { it[2].startsWith("哪") || it[1].startsWith("哪") }
     private val units = measured.findAll(raw).map { it.groupValues[1] }.toSet().map { unit ->
         val tag = when (unit) {
             "毫升" -> "毫升|ml|升|l"; "千克", "公斤", "斤" -> "公斤|千克|斤|克|kg"
@@ -128,33 +136,60 @@ internal class RecallEvidence(private val raw: String) {
     }
     private val pricePer = unitCost.find(raw)?.groupValues?.get(1)
     private val scopes = scope.findAll(raw).map { it.value }.toSet()
-    private val contextual = !past.containsMatchIn(raw)
+    private val contextual = !past.containsMatchIn(raw) && !claim.wantsPast
     private val predicate = action.findAll(text).map { it.value }.toSet()
     private val polar = !listing && permission.containsMatchIn(raw)
     private val endFocus = if (!polar || loose.containsMatchIn(raw)) null else end.find(raw)?.groupValues?.get(1)?.trimEnd('吗', '呢', '呀', '啊')?.takeLast(2)
     private val fragment = detail.findAll(raw).lastOrNull()?.groupValues?.get(1)?.takeUnless { it in ignored }
     private val precise = targets.isNotEmpty() || units.isNotEmpty() || raw.contains("多少钱") || oneSide.containsMatchIn(raw)
 
-    data class Proof(val covered: Set<String>, val strength: Int, val official: Boolean, val qualified: Boolean)
+    data class Proof(val covered: Set<String>, val strength: Int, val official: Boolean, val qualified: Boolean,
+                     val row: RecallClaim.Row, val support: RecallGrounding.Support)
 
-    fun usable(section: String) = !superseded.containsMatchIn(section) && (!contextual || !historic.containsMatchIn(section))
+    // Status-only clauses can refer to a predecessor rather than this record. Neither
+    // an amount nor an adjacent, explicitly retired fact may be hidden as metadata.
+    private val previousStatus = Regex("(?:旧版|旧规|原规定|前版|旧版本)(?:已(?:经)?(?:撤回|作废|失效|撤销|废止|停用))")
+    private val currentStatus = Regex("(?:本条记录|本条|本记录|当前版本|新版)(?:仍然|仍|继续)?有效")
+    private val separators = Regex("[，,；;。]")
+    private fun statusOnly(line: String): Boolean {
+        if (line.length > 96) return false
+        val fields = line.trim().trimEnd('。', '.').split(separators).map(String::trim)
+        return fields.size == 2 && fields.any(previousStatus::matches) && fields.any(currentStatus::matches)
+    }
+    fun usable(section: String): Boolean {
+        if (!superseded.containsMatchIn(section) && (!contextual || !historic.containsMatchIn(section))) return true
+        var distinguishesVersions = false
+        var pastMention = false
+        for (line in section.lineSequence()) {
+            if (statusOnly(line)) { distinguishesVersions = true; continue }
+            if (superseded.containsMatchIn(line)) return false
+            if (contextual && historic.containsMatchIn(line)) {
+                if (value.containsMatchIn(line)) return false
+                pastMention = true
+            }
+        }
+        return !pastMention || distinguishesVersions
+    }
 
     /** Require an independent attribute, not just the shared organization name. */
     fun consistent(proof: Proof): Boolean {
         if (listing || witnessed.size < 2) return true
-        val missing = witnessed - proof.covered
+        val missing = (witnessed - proof.covered).filterNot { claim.implied(it) || it in soft }
         val matched = proof.covered.flatMapTo(mutableSetOf()) { it.toList() }
         // A one-character gap is often a classifier, suffix or paraphrase. Two
         // uncovered letters inside an attested word are a much stronger constraint.
-        if (missing.any { it in terms && it !in soft && it !in subject && it.length == 2 && it.last() !in "子里时前后上下来" }) return false
-        return missing.none { pair -> pair.none { it in matched } && pair !in soft &&
-            !pair.any { it in "这那几哪要里次每第上用个单双本起每能将今日可得" } }
+        if (grounding.contradicted(missing, proof.support)) return false
+        if (missing.any { it in terms && it !in subject && it.length == 2 && it.last() !in "子里时前后上下来" }) return false
+        return missing.none { pair -> pair.none { it in matched } &&
+            !(pair.last() == '子' && pair.first() in proof.row.stems) &&
+            !pair.any { it in "这那几哪要里次每第上用个单双本起每能将今日可得做在由向" } }
     }
 
     /** Only cheap overlap on unrelated records. No comparison across newlines. */
     fun inspect(body: String, paired: Boolean, lexical: Boolean): Proof? {
         if (!lexical && (body.length > 180 || pairs.size < 2 || pairs.none { it in body })) return null
         val fact = fold(body)
+        if (!claim.active(body)) return null
         val hits = pairs.filterTo(mutableSetOf()) { it in fact }
         // A classifier is not a delivery verb. Permit 领票 → 领取…票 but
         // never supply the noun from an adjacent entry.
@@ -170,6 +205,8 @@ internal class RecallEvidence(private val raw: String) {
         if (!lexical && !id && first.length == 2 && first !in fact && cover < 6) return null
         if (!listing && (cover >= 4 || id) && (first.length == 2 && first in fact || id || cover >= 6 && subject.length < 2))
             witnessed.addAll(hits)
+        val row = claim.read(body, fact, paired) ?: return null
+        val support = grounding.inspect(fact) ?: return null
         if (targets.any { !it.containsMatchIn(fact) } || units.any { !it.containsMatchIn(fact) }) return null
         if (pricePer != null && "每$pricePer" !in fact && "一$pricePer" !in fact && "单$pricePer" !in fact &&
             ("整" in fact || "套装" in fact || "批发" in fact || "打包" in fact)) return null
@@ -179,7 +216,7 @@ internal class RecallEvidence(private val raw: String) {
         }
         if (subject.length >= 3 && first !in fact && !lexical && cover < 7 && !id) return null
         // Do not rescue a near name on the strength of the category alone.
-        if (!lexical && !paired && hits.all { it in subject } && !id &&
+        if (!lexical && !paired && hits.all { it in subject } && !id && !support.focus &&
             (subject.length >= 4 || cover <= 4)) return null
         if (trip != null && (trip[1] !in body || body.indexOf(trip[2]) < body.indexOf(trip[1]))) return null
         if (contrast.any { (expected, others) -> expected !in fact && others.any { it in fact } }) return null
@@ -189,7 +226,7 @@ internal class RecallEvidence(private val raw: String) {
         if (polar && endFocus != null && endFocus.length == 2 && endFocus !in fact && acted == 0 &&
             !("允许" in fact || "禁止" in fact || "不得" in fact || "可以" in fact)) return null
         if (cover < 6 && !lexical && id && hits.all { it in subject }) return null
-        val qualified = precise || acted > 0 || adjunct
+        val qualified = precise || support.focus || acted > 0 || adjunct || row.typed && row.terms.size >= 4
         val supported = cover >= 6 && hits.size >= 3 && (qualified || hits.any { it !in subject })
         if (!lexical && !paired && !supported && !(qualified && cover >= 4 || id && cover >= 3)) return null
         // A matched topic followed by a different sub-item, a different action, or a
@@ -205,12 +242,46 @@ internal class RecallEvidence(private val raw: String) {
             (if (first.length == 2 && first in fact) 5 else 0) - sideIssue +
             (if ("上限" in text && "上限" in fact || "下限" in text && "下限" in fact) 8 else 0) +
             (if ("最早" in text && "最早" in fact || "最晚" in text && "最晚" in fact) 10 else 0)
-        return Proof(hits, strength, authority.containsMatchIn(body), qualified)
+        return Proof(hits, strength, authority.containsMatchIn(body), qualified, row, support)
     }
 
     /** In a local cohort, protect under-specified scopes or current conflicting values
      * even if their wording is not identical. Never infer a missing subject by voting. */
+    fun additional(left: Proof, right: Proof): Boolean =
+        left.row.current && right.row.current &&
+            (right.row.values.isNotEmpty() || right.covered.containsAll(left.covered)) &&
+            claim.related(left.row, right.row)
+
+    // Equivalent content after dropping syntax and answer-shape terms can
+    // survive a different word order. Do not collapse an actual lower/upper
+    // bound into a point measurement, nor promote a missing topical noun.
+    private fun peer(a: Proof, b: Proof): Boolean {
+        if (a.row.bounded != b.row.bounded || b.strength * 5 < a.strength * 3 ||
+            !b.row.heads.containsAll(a.row.heads)) return false
+        val shared = a.covered.intersect(b.covered)
+        val lost = a.covered - b.covered
+        val current = a.row.current && b.row.current
+        val measured = a.support.measured && b.support.measured
+        if (shared.size >= 4) {
+            val viaUnit = measured && lost.any(claim::implied)
+            if ((current || viaUnit) && lost.all { pair ->
+                pair in soft || claim.implied(pair) || viaUnit &&
+                    pair.any { it in b.support.letters } && pair.all { it in b.support.letters || claim.impliedChar(it) }
+            }) return true
+            if (a.row.scopes.isNotEmpty() && b.row.scopes.isNotEmpty() && a.row.scopes != b.row.scopes &&
+                lost.all { it in soft || it.all { c -> c in b.support.letters } }) return true
+        }
+        if (!a.support.complete || !b.support.complete || a.support.letters != b.support.letters) return false
+        if (lost.any { it !in soft && it.none { c -> c in b.support.letters } }) return false
+        if (shared.size < 3 || shared.size * 2 < maxOf(a.covered.size, b.covered.size)) return false
+        return current || measured || a.covered.size >= 4 && lost.all { pair ->
+            pair in soft || pair.any { it in "的在从用" } || pair.all { it in b.support.letters }
+        }
+    }
+
     fun companion(a: String, b: String, left: Proof, right: Proof): Boolean {
+        if (claim.related(left.row, right.row)) return true
+        if (peer(left, right)) return true
         if (right.strength < left.strength * .68 || left.covered.count { it in right.covered } < 2 ||
             (left.covered - right.covered).any { it in predicate || it == "最早" || it == "最晚" }) return false
         if (left.official && right.official && right.strength >= left.strength * .88 &&
@@ -239,7 +310,16 @@ internal class RecallEvidence(private val raw: String) {
 
     val reserve: Int get() = maxOf(SCOPE.toByteArray().size, CLASH.toByteArray().size)
 
-    fun hint(records: List<String>): String = if (listing || records.size != 2) "" else kind(records[0], records[1])
+    fun hint(records: List<String>, proofs: List<Proof>): String {
+        if (listing || records.size != 2 || proofs.size != 2) return ""
+        val a = proofs[0].row
+        val b = proofs[1].row
+        return when (claim.relation(a, b)) {
+            RecallClaim.Relation.SCOPE -> SCOPE
+            RecallClaim.Relation.CONFLICT -> CLASH
+            null -> kind(records[0], records[1])
+        }
+    }
 }
 
 private const val SCOPE = "记录可能对应不同范围；仅在用户没有指定适用范围时，先问清范围。\n"

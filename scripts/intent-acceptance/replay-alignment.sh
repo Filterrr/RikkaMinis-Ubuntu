@@ -23,7 +23,7 @@ for revision in v10 v102; do
     if test "$revision" = v10; then
         set -- "$tmp"/*.kt
     else
-        set -- "$S/MemoryRecall.kt" "$S/RecallCoverage.kt" "$S/RecallLens.kt" "$S/RecallEvidence.kt" "$S/LocalBge.kt"
+        set -- "$S/MemoryRecall.kt" "$S/RecallCoverage.kt" "$S/RecallLens.kt" "$S/RecallEvidence.kt" "$S/RecallClaim.kt" "$S/RecallGrounding.kt" "$S/LocalBge.kt"
     fi
     "$KOTLIN_HOME/bin/kotlinc" -jvm-target 17 -cp "$cp" -d "$tmp/$revision.jar" "$@" "$F/HybridBench.kt"
 done

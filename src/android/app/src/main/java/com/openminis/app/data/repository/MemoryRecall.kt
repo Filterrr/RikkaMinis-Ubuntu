@@ -2,6 +2,8 @@ package com.openminis.app.data.repository
 
 import java.io.File
 import java.text.Normalizer
+import java.time.DateTimeException
+import java.time.LocalDate
 import java.util.Locale
 import java.util.PriorityQueue
 
@@ -167,28 +169,103 @@ internal object MemoryRecall {
     private val taskFillers = Regex("请|帮我|回顾一下|查一下|找一下|看一下|跟我说说|接着|继续|[，。！？：、]+")
     private val englishFillers = Regex("\\b(?:please|the|can|you|help|with|show|find|review|what|was|about|for|this|our|me|and)\\b", RegexOption.IGNORE_CASE)
 
+    /** Lifecycle markers describe the stamped entry as a whole, not a search window. */
+    private object Lifecycle {
+        private const val INACTIVE = "已(?:经)?(?:撤回|撤销|过期|失效|作废|废止|废弃|停用|取消执行|被替代)|不再(?:适用|执行|有效)|(?:尚|还|暂)?未生效|revoked|withdrawn|expired|void|cancelled|canceled|not yet effective"
+        private const val END = "有效期\\s*(?:截止(?:日期|到)?|截至|至|到)|有效至|到期日期|valid (?:until|through)|expires(?: on)?|expir(?:y|ation) date"
+        private const val START = "生效日期|有效期\\s*(?:起始|开始)(?:日期)?|effective (?:from|date)|valid from"
+        private const val DATE = "([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{4}年[0-9]{1,2}月[0-9]{1,2}日)"
+        private val cue = Regex("$INACTIVE|$END|$START|起生效", RegexOption.IGNORE_CASE)
+        private val state = Regex("(?:$INACTIVE)", RegexOption.IGNORE_CASE)
+        private val explicitState = Regex("(?:(?:状态|status)\\s*[:：]\\s*|(?:本|该|此)(?:条记录|记录|条目|条)\\s*[:：]?\\s*)(?:$INACTIVE)", RegexOption.IGNORE_CASE)
+        private val end = Regex("(?:$END)\\s*(?:[:：]|为)?\\s*$DATE", RegexOption.IGNORE_CASE)
+        private val start = Regex("(?:$START)\\s*(?:[:：]|为)?\\s*$DATE|(?:自|从)?\\s*$DATE\\s*起生效", RegexOption.IGNORE_CASE)
+        private val bullet = Regex("^(?:[-*+]\\s+)")
+        private val separator = charArrayOf('，', ',', '；', ';', '。')
+
+        private fun date(text: String): LocalDate? = try {
+            if (text.startsWith("0000")) null else if ('年' !in text) LocalDate.parse(text) else LocalDate.of(
+                text.substring(0, 4).toInt(), text.substringAfter('年').substringBefore('月').toInt(),
+                text.substringAfter('月').substringBefore('日').toInt(),
+            )
+        } catch (_: DateTimeException) { null }
+
+        fun inactive(section: String, today: LocalDate): Boolean {
+            // Legacy free text has no reliable boundary for record-level declarations.
+            if (!cue.containsMatchIn(section) || !timestamp.matches(section.substringBefore('\n'))) return false
+            var first: LocalDate? = null
+            var last: LocalDate? = null
+            var conflict = false
+            var fence = '\u0000'
+            var fenceSize = 0
+            for (raw in section.lineSequence()) {
+                val line = raw.trim()
+                val marker = line.firstOrNull() ?: continue
+                if (raw.startsWith("    ") || raw.startsWith('\t')) continue
+                if (marker == '`' || marker == '~') {
+                    val size = line.indexOfFirst { it != marker }.let { if (it < 0) line.length else it }
+                    if (fenceSize == 0 && size >= 3) { fence = marker; fenceSize = size; continue }
+                    if (marker == fence && size >= fenceSize && line.substring(size).isBlank()) {
+                        fenceSize = 0; continue
+                    }
+                }
+                if (fenceSize != 0 || marker == '>') continue
+                val fields = line.replaceFirst(bullet, "").trimEnd('。', '.', '!', '！')
+                var from = 0
+                while (from < fields.length) {
+                    val split = fields.indexOfAny(separator, from)
+                    val until = if (split < 0) fields.length else split
+                    if (until - from <= 128) {
+                        val field = fields.substring(from, until).trim()
+                        // Bare status words are evidence only on their own line or at the end of a clause sequence.
+                        if (explicitState.matches(field) || split < 0 && state.matches(field)) return true
+                        val startMatch = start.matchEntire(field)
+                        val earliest = startMatch?.let { date(it.groupValues[1].ifEmpty { it.groupValues[2] }) }
+                        val latest = end.matchEntire(field)?.let { date(it.groupValues[1]) }
+                        if (earliest != null) {
+                            conflict = conflict || first != null && first != earliest
+                            first = earliest
+                        }
+                        if (latest != null) {
+                            conflict = conflict || last != null && last != latest
+                            last = latest
+                        }
+                    }
+                    from = until + 1
+                }
+            }
+            if (conflict || first != null && last != null && first > last) return false
+            return first != null && today < first || last != null && today > last
+        }
+    }
+
+    private fun usable(section: String, exclude: ((String) -> Boolean)?, lens: RecallLens?, asOf: LocalDate?) =
+        exclude?.invoke(section) != true && (asOf == null || !Lifecycle.inactive(section, asOf)) &&
+            lens?.frame?.usable(section) != false
+
     fun task(files: List<Pair<String, File>>, text: String, tieScore: ((String) -> Int)? = null,
              applyFeedback: Boolean = false, onComparison: ((Boolean) -> Unit)? = null,
              excludeDaily: ((String) -> Boolean)? = null, canonical: String? = null,
-             similarity: RecallSimilarity? = null): String? {
+             similarity: RecallSimilarity? = null, today: () -> LocalDate = LocalDate::now): String? {
         val raw = text.trim()
         if (raw.length !in 2..240 || raw.any { it == '\n' || it == '\r' } || raw.startsWith('/') || genericTask.matches(raw)) return null
         val query = clean(raw).replace(taskFillers, " ").replace(englishFillers, " ").trim()
         if (query.length < 2 || genericTask.matches(query)) return null
+        val asOf = today()
         val recent = files.take(7)
         val guide = if (hanRun.containsMatchIn(raw)) GUIDE_ZH else GUIDE
         val header = "$guide\n$HEADING\n"
         val bodyBudget = minOf(3780, 4096 - header.toByteArray().size)
         // A confirmed mapping can nominate a literal label, not a broader fuzzy query.
         val learned = canonical?.let {
-            search(recent, it, 12, bodyBudget, excludeDaily, taskOnly = true, tieScore, applyFeedback, onComparison, literal = true)
+            search(recent, it, 12, bodyBudget, excludeDaily, taskOnly = true, tieScore, applyFeedback, onComparison, literal = true, asOf = asOf)
         }.orEmpty()
         if (learned.isNotEmpty()) return header + learned
         val lens = RecallLens.forQuery(clean(raw))
         val plan = RecallCoverage.plan(clean(raw))
         if (plan != null) {
             val budget = minOf(bodyBudget, 4096 - header.toByteArray().size - RecallCoverage.reserve)
-            val result = paired(recent, plan, budget, excludeDaily, tieScore, applyFeedback, onComparison, lens)
+            val result = paired(recent, plan, budget, excludeDaily, tieScore, applyFeedback, onComparison, lens, asOf)
                 ?: return null
             return "$guide\n${RecallCoverage.warning(result.mask)}$HEADING\n${result.body}"
         }
@@ -196,7 +273,7 @@ internal object MemoryRecall {
         var hint = ""
         val result = search(recent, query, 12, budget, excludeDaily, taskOnly = true, tieScore, applyFeedback,
             onComparison, originalQuestion = raw, lens = lens, similarity = similarity,
-            onHint = { hint = it })
+            onHint = { hint = it }, asOf = asOf)
         return result.takeIf { it.isNotEmpty() }?.let { "$guide\n$hint$HEADING\n$it" }
     }
 
@@ -230,12 +307,12 @@ internal object MemoryRecall {
 
     private fun paired(files: List<Pair<String, File>>, plan: RecallCoverage, bytes: Int,
                        exclude: ((String) -> Boolean)?, tieScore: ((String) -> Int)?, applyFeedback: Boolean,
-                       onComparison: ((Boolean) -> Unit)?, lens: RecallLens?): Delivered? {
+                       onComparison: ((Boolean) -> Unit)?, lens: RecallLens?, asOf: LocalDate): Delivered? {
         val pools = List(2) { Winners() }
         for ((name, file) in files) {
             try {
                 forEachDailySection(file, 80 * 1024) { section ->
-                    if (exclude?.invoke(section) != true && lens?.frame?.usable(section) != false) {
+                    if (usable(section, exclude, lens, asOf)) {
                         scan(section.reader(), name, emptyList(), null, plan, lens) { pools[it.side].accept(it) }
                     }
                 }
@@ -273,7 +350,7 @@ internal object MemoryRecall {
                tieScore: ((String) -> Int)? = null, applyFeedback: Boolean = false,
                onComparison: ((Boolean) -> Unit)? = null, literal: Boolean = false,
                originalQuestion: String? = null, lens: RecallLens? = null,
-               similarity: RecallSimilarity? = null, onHint: ((String) -> Unit)? = null): String {
+               similarity: RecallSimilarity? = null, onHint: ((String) -> Unit)? = null, asOf: LocalDate? = null): String {
         val bytes = maxBytes.coerceIn(0, 30 * 1024)
         val lineBudget = maxLines.coerceIn(0, 60)
         val empty = if (taskOnly) "" else "No matching memory entries."
@@ -325,7 +402,7 @@ internal object MemoryRecall {
                     file.reader(Charsets.UTF_8).buffered().use { scan(it, name, terms, anchors, emit = onHit) }
                 } else {
                     forEachDailySection(file, if (taskOnly) 80 * 1024 else null) { section ->
-                        if (filter?.invoke(section) != true && lens?.frame?.usable(section) != false) scan(section.reader(), name, terms, anchors,
+                        if (usable(section, filter, lens, asOf.takeIf { taskOnly })) scan(section.reader(), name, terms, anchors,
                             lens = lens, emit = onHit)
                     }
                 }
@@ -338,10 +415,16 @@ internal object MemoryRecall {
         val leaders = best.filter { it.score.tier >= 0 && it.score.tier == top.tier && it.score.overlap == top.overlap }
             .sortedWith(relevance.reversed())
         val lead = leaders.firstOrNull()
-        val lexical = if (frame == null || lead?.proof == null || top.tier != 0 || frame.listing || leaders.size > 1) leaders else {
+        val lexical = if (frame == null || lead?.proof == null || top.tier != 0 || frame.listing) leaders else {
             val related = best.filter { candidate ->
                 candidate.score.tier == 0 && candidate.score.overlap < top.overlap && candidate.proof != null &&
-                    frame.companion(lead.text, candidate.text, lead.proof, candidate.proof)
+                    leaders.any { anchor ->
+                        val proof = anchor.proof ?: return@any false
+                        // Do not widen a tied group with a weaker topical hit.
+                        // Require an independent current assertion for another peer.
+                        if (leaders.size > 1) frame.additional(proof, candidate.proof)
+                        else frame.companion(anchor.text, candidate.text, proof, candidate.proof)
+                    }
             }.sortedWith(relevance.reversed())
             leaders + related
         }
@@ -354,7 +437,7 @@ internal object MemoryRecall {
         if (baseline.isEmpty()) return utf8Prefix(empty, bytes)
         if (frame != null && baseline.size == 2 && baseline.none { hit -> hit.lines.any(Line::clipped) } &&
             renderHits(baseline, lineBudget, bytes, false, requireFull = baseline.last()) != null) {
-            onHint?.invoke(frame.hint(baseline.map { it.text }))
+            onHint?.invoke(frame.hint(baseline.map { it.text }, baseline.mapNotNull { it.proof }))
         }
         val truncated = droppedTier >= 0 && droppedTier >= top.tier && droppedOverlap >= top.overlap
         fun render(order: List<Hit>) = checkNotNull(renderHits(order, lineBudget, bytes, truncated))
@@ -486,6 +569,9 @@ internal object MemoryRecall {
             val list = if (lens == null) window.toList() else listOf(line)
             fun consider(rank: Score, side: Int, proof: RecallEvidence.Proof? = null) {
                 val hit = Hit(name, time, row, list, rank, side, proof)
+                // Each line is already an independent witness. A section may
+                // contain several; the bounded downstream pools still deduplicate.
+                if (lens != null) { emit(hit); return }
                 val previous = entries[side]
                 // At equal relevance prefer the earliest complete context, so the entry heading survives.
                 if (previous == null || previous.score != hit.score && relevance.compare(hit, previous) > 0 ||
