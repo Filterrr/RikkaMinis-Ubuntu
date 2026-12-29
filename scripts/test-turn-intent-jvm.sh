@@ -53,16 +53,17 @@ EOF
   "$BUILD/Log.kt" "$P/agent/SoulRawEdit.kt" "$P/agent/SoulStore.kt" "$P/data/ContextOffload.kt" \
   "$P/tools/FileTransactions.kt" "$P/tools/MemoryTools.kt" \
   "$P/workspace/MemoryRollupEngine.kt" "$P/workspace/MemoryRollupRunner.kt" \
-  "$P/data/repository/MemoryRecall.kt" "$P/data/repository/MemoryRepository.kt" \
-  "$T/data/repository/MemoryRepositoryTest.kt" "$T/data/repository/MemoryRecallTest.kt" "$T/data/repository/TaskMemoryV5Test.kt" "$T/data/repository/ProjectMemoryTest.kt" \
+  "$P/data/repository/MemoryRecall.kt" "$P/data/repository/RecallCoverage.kt" "$P/data/repository/RecallLens.kt" "$P/data/repository/RecallEvidence.kt" "$P/data/repository/MemoryRepository.kt" \
+  "$T/data/repository/MemoryRepositoryTest.kt" "$T/data/repository/MemoryRecallTest.kt" "$T/data/repository/HybridRecallTest.kt" "$T/data/repository/RecallEvidenceTest.kt" "$T/data/repository/TaskMemoryV5Test.kt" "$T/data/repository/ProjectMemoryTest.kt" \
   "$T/workspace/MemoryRollupEngineTest.kt" "$T/workspace/MemoryRollupRunnerTest.kt" "$T/tools/MemoryUpstreamGuardTest.kt" \
+  "$P/conversation/ProjectTrial.kt" "$T/conversation/ProjectTrialTest.kt" \
   "$T/conversation/ProjectLessonsTest.kt" "$T/conversation/OptionReferenceTest.kt" "$T/conversation/ProjectRankingRollbackTest.kt" \
   "$BUILD/Context.kt" scripts/test-stubs/RStub.kt "$P/tools/SubagentNameKey.kt" \
   "$BUILD/OAuth.kt" "$BUILD/Subagent.kt" "$P/backup/BackupFormat.kt" "$P/data/model/SubAgentDefinition.kt" \
   "$BUILD/Compose.kt" scripts/test-stubs/AppLoggerStub.kt "$P/agent/ToolLoopDetector.kt" "$P/tools/SubagentOrchestrationTools.kt" \
   "$P/data/model/AgentToolDefinition.kt" "$P/data/model/LLMUsage.kt" "$P/data/model/LLMModel.kt" "$P/data/model/ThinkingLevel.kt" \
   "$P/data/model/ModelContextWindowHeuristic.kt" "$P/data/model/ProviderCredentialMeta.kt" "$P/data/model/ProviderConfig.kt" "$P/provider/workbuddy/WorkBuddyConstants.kt" \
-  "$BUILD/Room.kt" "$P/data/db/MessageEntity.kt" "$P/data/db/ChatSessionEntity.kt" \
+  "$BUILD/Room.kt" scripts/p1-regression/LessonRoomStub.kt "$P/data/db/MessageEntity.kt" "$P/data/db/ChatSessionEntity.kt" \
   "$P/data/model/ContentPart.kt" "$P/data/model/AgentContentPart.kt" "$P/data/model/LLMMessage.kt" \
   "$P/data/SessionTitleSanitizer.kt" "$P/tools/SubagentModelResolver.kt" \
   "$P/ui/chat/ChatViewModelUtils.kt" "$P/ui/chat/ChatMessageJson.kt" "$P/ui/chat/ChatViewModelMessageParser.kt" \
@@ -76,21 +77,23 @@ EOF
   "$T/ProductionSources.kt" "$T/conversation/TurnIntentTest.kt" "$T/ui/chat/ProjectPromptCacheTest.kt" \
   "$T/conversation/ProjectRepliesTest.kt" "$T/conversation/ProjectActionsTest.kt" \
   "$T/conversation/TaskFocusTest.kt" "$T/conversation/PendingTurnQueueTest.kt" \
+  "$P/conversation/SemanticTurnHint.kt" "$P/data/model/LLMStreamChunk.kt" "$T/conversation/SemanticTurnHintTest.kt" \
   "$T/ui/chat/ChatMessageJsonTest.kt" "$T/ui/chat/ChatViewModelMessageParserTest.kt" \
   "$T/agent/SystemPromptAssemblerTest.kt" "$T/agent/SystemPromptAssemblerWiringTest.kt" \
   "$T/agent/PlanModeGateTest.kt" "$T/agent/PlanModeWiringTest.kt" "$T/project/ProjectStoreTest.kt" \
   "$T/tools/SubagentMasterSwitchTest.kt"
 # Match Gradle's test JVM, including coroutine stack-trace recovery.
 java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.runner.JUnitCore \
-  com.openminis.app.data.repository.MemoryRepositoryTest com.openminis.app.data.repository.MemoryRecallTest com.openminis.app.data.repository.TaskMemoryV5Test \
+  com.openminis.app.data.repository.MemoryRepositoryTest com.openminis.app.data.repository.MemoryRecallTest com.openminis.app.data.repository.HybridRecallTest com.openminis.app.data.repository.RecallEvidenceTest com.openminis.app.data.repository.TaskMemoryV5Test \
   com.openminis.app.data.repository.ProjectMemoryTest com.openminis.app.tools.MemoryUpstreamGuardTest \
   com.openminis.app.workspace.MemoryRollupEngineTest com.openminis.app.workspace.MemoryRollupRunnerTest \
+  com.openminis.app.conversation.ProjectTrialTest \
   com.openminis.app.conversation.ProjectLessonsTest com.openminis.app.conversation.OptionReferenceTest com.openminis.app.conversation.ProjectRankingRollbackTest \
   com.openminis.app.tools.SubagentMasterSwitchTest \
   com.openminis.app.conversation.TurnIntentTest \
   com.openminis.app.conversation.ProjectResumeTest com.openminis.app.conversation.ProjectResumeSqlTest \
   com.openminis.app.conversation.ProjectRepliesTest com.openminis.app.conversation.ProjectActionsTest \
-  com.openminis.app.conversation.TaskFocusTest \
+  com.openminis.app.conversation.TaskFocusTest com.openminis.app.conversation.SemanticTurnHintTest \
   com.openminis.app.conversation.PendingTurnQueueTest \
   com.openminis.app.ui.chat.ProjectPromptCacheTest \
   com.openminis.app.ui.chat.ChatMessageJsonTest \

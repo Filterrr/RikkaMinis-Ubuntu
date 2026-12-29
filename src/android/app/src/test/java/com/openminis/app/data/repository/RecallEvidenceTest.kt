@@ -1,0 +1,112 @@
+package com.openminis.app.data.repository
+
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import java.nio.file.Files
+
+class RecallEvidenceTest {
+    private val root = Files.createTempDirectory("evidence").toFile()
+    private val file = root.resolve("2026-02-15.md")
+    private val sources = listOf(file.name to file)
+    private fun write(vararg lines: String) {
+        file.writeText(lines.mapIndexed { i, line -> "<!-- 2026-02-15 10:00:${(i + 10)} -->\n$line\n" }.joinToString(""))
+    }
+    private fun recall(q: String) = MemoryRecall.task(sources, q).orEmpty()
+    private val high = RecallSimilarity { _, batch -> FloatArray(batch.size) { .99f } }
+    private fun absent(q: String, vararg lines: String) {
+        write(*lines)
+        assertNull(q, MemoryRecall.task(sources, q))
+        assertNull(q, MemoryRecall.task(sources, q, similarity = high))
+    }
+    @After fun close() { root.deleteRecursively() }
+
+    @Test fun pendingOrRetiredClaimsDoNotReachTheScorer() {
+        val q = "青山工作室的画框定金是多少钱？"
+        val valid = "青山工作室画框定金为二十元。"
+        write(valid, "青山工作室画框定金为三十元。\n已作废", "青山工作室画框定金为十五元，待确认。")
+        val s = MemoryRecall.task(sources, q, similarity = RecallSimilarity { _, candidates ->
+            assertTrue(candidates.all { it == valid }); FloatArray(candidates.size) { .95f }
+        })!!
+        assertTrue(s, valid in s && "三十元" !in s && "十五元" !in s)
+        assertTrue("三十元" in MemoryRecall.search(sources, "三十元", 12, 3780))
+    }
+
+    @Test fun numeralSuffixIsNotAnIdentifier() {
+        val q = "原桥实验室黑鹭五型校准周期是多久？"
+        absent(q, "原桥实验室黑鹭十五型校准周期是三周。")
+        write("原桥实验室黑鹭五型校准周期是两周。")
+        assertTrue("两周" in recall(q))
+    }
+
+    @Test fun durationCannotBeBorrowedFromTheNextLine() {
+        absent("紫鹿物业服务中心换卡要等多久？", "紫鹿物业服务中心换卡需要填写登记表。\n洗车服务耗时三十分钟。")
+    }
+
+    @Test fun moneyNeedsTheCorrectObjectAndUnit() {
+        val q = "红榆公寓 E8 房间的窗帘要多少钱？"
+        absent(q, "红榆公寓 E8 房间的窗帘长两米。", "红榆公寓 E8 房间的地毯售价一百元。", "红榆公寓 E80 房间的窗帘售价五十元。")
+    }
+
+    @Test fun nameOfASensorIsNotAskingForAReading() {
+        write("岚野仪器 Q18 温度传感器的接口为圆口。", "岚野仪器 Q18 湿度传感器的接口为方口。")
+        val s = recall("岚野仪器 Q18 温度传感器用什么接口？")
+        assertTrue(s, "圆口" in s && "方口" !in s)
+    }
+
+    @Test fun usableBatteryTimeIsNotChargeTime() {
+        absent("芒果车灯断电后备用电池能撑多久？", "芒果车灯断电后备用电池重新充满需要三小时。")
+    }
+
+    @Test fun submitterAndApproverDoNotAnswerDistributionQuestion() {
+        val q = "花桥事务所谁负责把简报发出去？"
+        val valid = "花桥事务所简报由王老师分发。"
+        val other = "花桥事务所简报由张老师审批。"
+        absent(q, other)
+        write(other, valid)
+        assertTrue(recall(q).let { valid in it && other !in it })
+    }
+
+    @Test fun twoCurrentValuesDoNotSilentlyPickNewest() {
+        val a = "灯塔画廊现行收费表规定海报定金为十元。"
+        val b = "灯塔画廊现行收费表规定海报定金为三十元。"
+        for (order in listOf(listOf(a,b), listOf(b,a))) {
+            write(*order.toTypedArray())
+            val s = recall("灯塔画廊的海报定金是多少钱？")
+            assertTrue(s, a in s && b in s && "记录的值可能冲突" in s)
+        }
+    }
+
+    @Test fun separateScopesDoNotAnnounceAConflictOrReaskAList() {
+        val a = "林下营地东区帐篷租金为四十元。"
+        val b = "林下营地西区帐篷租金为六十元。"
+        write(a, b)
+        val s = recall("林下营地的帐篷租金是多少钱？")
+        assertTrue(s, a in s && b in s && "记录可能对应不同范围" in s && "记录的值可能冲突" !in s)
+        val listed = recall("林下营地东区和西区的帐篷租金分别是多少？")
+        assertTrue(listed, a in listed && b in listed && "记录可能对应" !in listed)
+    }
+
+    @Test fun withdrawnRecordsCannotContributeEvenNegativeEvidence() {
+        val q = "青山活动室的会议座椅租金是多少钱？"
+        val valid = "青山活动室会议座椅租金为六元。"
+        write(valid)
+        val single = recall(q)
+        assertTrue(valid in single)
+        write(valid, "青山活动室会议座椅租金为七元。")
+        assertEquals(single, MemoryRecall.task(sources, q, excludeDaily = { "七元" in it }, similarity = high))
+    }
+
+    @Test fun reversingTheRouteDoesNotCount() {
+        val q = "星沙客运从北港开往南港的末班车几点出发？"
+        absent(q, "星沙客运南港至北港末班车出发时间为七点。")
+        write("星沙客运北港至南港末班车出发时间为八点。")
+        assertTrue("八点" in recall(q))
+    }
+
+    @Test fun listPriceDoesNotUseAnotherPackageSize() {
+        write("石湖面点铺桃酥每个三块五。", "石湖面点铺花卷每个两块五。", "石湖面点铺花卷整盒售价二十元。")
+        val s = recall("石湖面点铺的桃酥和花卷各多少钱一个？")
+        assertTrue(s, "三块五" in s && "两块五" in s && "整盒" !in s)
+    }
+}

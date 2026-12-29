@@ -69,3 +69,8 @@ sandbox.
 ## Removed / historical
 
 - **swift-markdown-ui** (MIT) — formerly vendored under `deps/swift-markdown-ui`; no longer referenced by the Xcode project or imported by any source file, and is not part of the open-source tree.
+
+## Android · local semantic recall (optional, offline)
+
+- [BGE-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) (MIT), [ONNX INT8 conversion and tokenizer](https://huggingface.co/Xenova/bge-small-zh-v1.5/tree/75c43b069aac4d136ba6bc1122f995fedcfd2781). `onnx/model_int8.onnx` renamed `model.onnx`; `vocab.txt` is `tokenizer.json` model.vocab sorted by numeric id, one UTF-8 token per line. No fine-tuning.
+- [ONNX Runtime Android 1.22.0](https://github.com/microsoft/onnxruntime/tree/v1.22.0) (MIT). The license texts and third-party notices accompany the weights in `src/android/app/src/main/assets/recall/`.

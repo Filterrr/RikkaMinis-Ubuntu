@@ -47,7 +47,7 @@ private fun ReplyChoice.label() = when (this) {
 @Composable
 internal fun rememberProjectSubmit(
     vm: ChatViewModel,
-    send: (String, com.openminis.app.conversation.LessonTrace?) -> Unit,
+    send: (String, com.openminis.app.conversation.LessonTrace?, Long) -> Unit,
     open: (String) -> Unit,
 ): (String, String?) -> Unit {
     val context = LocalContext.current
@@ -64,6 +64,7 @@ internal fun rememberProjectSubmit(
     }
     fun runAction(input: ProjectInput, expected: ProjectDialog?, operation: suspend () -> ProjectResult) {
         if (busy || dialog !== expected) return
+        val submittedAt = android.os.SystemClock.elapsedRealtime()
         busy = true
         scope.launch {
             try {
@@ -90,7 +91,7 @@ internal fun rememberProjectSubmit(
                     is ProjectResult.Send -> {
                         if (result.saved) notice(R.string.reply_saved)
                         if (result.learned) notice(R.string.learn_saved)
-                        sendNow(input.text, result.lessonTrace)
+                        sendNow(input.text, result.lessonTrace, submittedAt)
                     }
                     is ProjectResult.Notice -> {
                         val id = when (result) {
@@ -138,7 +139,7 @@ internal fun rememberProjectSubmit(
             here = { runAction(pending.input, pending) { actions.resume(pending, here = true) } },
         )
         is ProjectDialog.Lessons -> LessonsDialog(
-            pending, !busy, ::dismiss,
+            vm, pending, !busy, ::dismiss,
             once = { runAction(pending.input, pending) { actions.once(pending) } },
             apply = { change -> runAction(pending.input, pending) { actions.learn(pending, change) } },
         )
@@ -150,9 +151,10 @@ internal fun rememberProjectSubmit(
         null -> Unit
     }
     return submit@{ raw, menu ->
+        val submittedAt = android.os.SystemClock.elapsedRealtime()
         if (busy || dialog != null) return@submit
         if (menu == null && !ProjectActions.intercept(raw, vm.attachments.value.isNotEmpty())) {
-            sendNow(raw, null)
+            sendNow(raw, null, submittedAt)
         } else {
             val input = vm.projectInput()
             if (input.text != raw) notice(R.string.reply_expired)

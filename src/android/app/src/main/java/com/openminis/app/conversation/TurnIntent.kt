@@ -88,7 +88,11 @@ internal data class StoredTurnIntent(
 }
 
 /** Keep policy out of the provider model and independent of its retention window. */
-internal data class CommittedTurn(val rowId: String, val intent: StoredTurnIntent, val scope: TurnScope) {
+internal data class CommittedTurn(
+    val rowId: String, val intent: StoredTurnIntent, val scope: TurnScope,
+    // Ephemeral: restored/synthetic turns must not initiate another provider request.
+    val semanticSource: String? = null,
+) {
     fun forScope(current: TurnScope): StoredTurnIntent? = when {
         current.sessionId != scope.sessionId -> null
         current != scope || current.projectId != intent.projectId -> StoredTurnIntent(intent.readOnly)

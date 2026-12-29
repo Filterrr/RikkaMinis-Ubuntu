@@ -310,6 +310,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     // Workflow templates are user data. Avoid a backtracking regex engine.
     implementation("com.google.re2j:re2j:1.8")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
 
     // [T-agent-file-tools] pdf_extract: pdfbox-android (Apache 2.0). Stock
     // PdfRenderer only rasterizes pages — it has no text extraction API.

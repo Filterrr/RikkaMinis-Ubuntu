@@ -1,5 +1,6 @@
 package com.openminis.app.ui.settings
 
+import com.openminis.app.data.repository.HybridRecallPrefs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -131,6 +132,8 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val porcelain = LocalPorcelainStyle.current
+    var localRecall by remember(context) { mutableStateOf(HybridRecallPrefs.enabled(context)) }
+    var semanticIntent by remember(context) { mutableStateOf(com.openminis.app.data.SemanticIntentPrefs.enabled(context)) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -221,6 +224,24 @@ fun SettingsScreen(
 
             // -- Agent Runtime --
             SettingsSection(title = stringResource(R.string.settings_section_agent_runtime)) {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_local_recall_title),
+                    subtitle = stringResource(R.string.settings_local_recall_subtitle),
+                    checked = localRecall,
+                    onCheckedChange = {
+                        HybridRecallPrefs.setEnabled(context, it)
+                        localRecall = it
+                    },
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_semantic_intent_title),
+                    subtitle = stringResource(R.string.settings_semantic_intent_subtitle),
+                    checked = semanticIntent,
+                    onCheckedChange = {
+                        com.openminis.app.data.SemanticIntentPrefs.setEnabled(context, it)
+                        semanticIntent = it
+                    },
+                )
                 SettingsItem(
                     icon = Icons.Outlined.Extension,
                     iconColor = ChatColors.link,

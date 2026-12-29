@@ -55,6 +55,22 @@ class ProjectMemoryTest {
         assertTrue(runCatching { project("A") { } }.isFailure)
         assertEquals("safe", project("B") { it.readFile(day) })
     }
+    @Test fun failedCleanupCanRetryWithoutReopeningThePartition() = runBlocking {
+        val dir = project("A") { it.saveFile(day, "kept"); it.memoryDirectory() }
+        var finishCalls = 0
+        val result = runCatching {
+            ProjectMemorySpace.retire(root, "A", purgeLessons = { error("Room temporarily unavailable") },
+                finish = { finishCalls++ }) { }
+        }
+        assertTrue(result.isFailure)
+        assertEquals(0, finishCalls)
+        assertTrue(dir.exists())
+        assertTrue(runCatching { project("A") { } }.isFailure)
+        ProjectMemorySpace.retire(root, "A", finish = { finishCalls++ }) { }
+        assertEquals(1, finishCalls)
+        assertFalse(dir.exists())
+        assertTrue(runCatching { project("A") { } }.isFailure)
+    }
     @Test fun invalidIdsAndRelativeNamesAreNotPaths() {
         for (id in listOf("", "..", "../A", " A", "a".repeat(65))) {
             assertThrows(IllegalArgumentException::class.java) { project(id) { } }

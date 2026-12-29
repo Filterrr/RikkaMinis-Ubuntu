@@ -1,0 +1,156 @@
+package com.openminis.app.data.repository
+
+/** Conservative two-way split for automatic recall, never a rewrite of stored text or literal lookups. */
+internal class RecallCoverage private constructor(
+    private val scopes: List<String>,
+    private val models: Boolean,
+    private val commonIds: Set<String>,
+    private val topic: List<Set<String>>,
+    private val shared: Set<String>,
+    private val property: String?,
+    private val noun: String?,
+    private val action: String?,
+    private val asksDuration: Boolean,
+) {
+    companion object {
+        private val enumeration = Regex("分别|各自|各(?!种|类|地|位)|列出|列举|对比|比较|分开列|都说说|都报")
+        private val aside = Regex("(?:^|,)(?:请|麻烦|帮我|能把|可以把)?(?:分开|分别)?(?:看看|查查|列出|告诉我)?(?=[^,]{2,10}$)")
+        private val conjunction = Regex("[和与跟、]")
+        private val negative = Regex("不是|不要|而非|还是|或者|只问|只要|不含|除了|以及|三种|三个|三项")
+        private val separator = Regex("[的,。:;?!\\s]|分别|各自|对比|比较|请列出|列出")
+        private val rightBoundary = Regex("一[节课份条个张]|转成|烧成|[的,。:;?!\\s]|分别|各|都|每|用的|是什么|是几|哪|多少|怎么|如何|有何|要多")
+        private val leftHan = Regex("\\p{IsHan}{2,}$")
+        private val han = Regex("\\p{IsHan}+")
+        private val rightHan = Regex("^\\p{IsHan}{2,}")
+        private val compoundLeft = Regex("[a-z][a-z0-9_.+-]*\\s+[a-z0-9][a-z0-9_.+-]*$")
+        private val compoundRight = Regex("^[a-z][a-z0-9_.+-]*\\s+[a-z0-9][a-z0-9_.+-]*")
+        private val id = Regex("[a-z0-9][a-z0-9_.+-]*")
+        private val preface = Regex("^(?:我们|我要|我想|要住|给|想对照一下|比比|问下|请问|请把|帮我|告诉我|能把|麻烦|请|把|列全|给我|查一下|列出|对比|比较|关于)+")
+        private val promptWords = Regex("分别|各自|各|都|请问|什么|多少|多久|哪[个种款里儿天]?|几[点号个]?|怎么|如何|两个|两场|两种|[的呀吗是在用]")
+        private val attribute = Regex("^的(\\p{IsHan}{2,8}?)(?=分别|各|[,:?]|是|要|多[少久]|几[点天个])")
+        private val useNoun = Regex("用(?:什么|哪种|哪款)(\\p{IsHan})(?=来着|[啊呀呢吗?,。!]|$)")
+        private val actionWord = Regex("(?:分别|各自|各)(?:要|得|该)?([发放交送寄贴挂存借还])(?:到|在|给|往|哪|多|几)")
+        private val duration = Regex("多长时间|总时长|全长|总长|多久")
+        private val useMaterial = Regex("(?:各自|各|分别)用(?:什么|哪种|哪款)(?:材料|材质|面料|原料)")
+        private val request = Regex("^(?:给我|帮我|请|先|麻烦).{0,12}(?:单|吧|一下|看看|说说|列出)[,。]")
+        private val sharedProperty = Regex("^([\\p{IsHan}]{2,6}?)(?=分别|各自|各[是有为]|[,:])")
+        private fun pairs(text: String) = han.findAll(text.replace(promptWords, " "))
+            .flatMap { it.value.windowed(2).asSequence() }.toSet()
+
+        fun plan(text: String): RecallCoverage? {
+            if (text.length !in 5..72 || !enumeration.containsMatchIn(text) || negative.containsMatchIn(text)) return null
+            val join = conjunction.findAll(text).singleOrNull() ?: return null
+            val left = text.substring(0, join.range.first).trimEnd()
+                .replace(aside) { if (it.value.startsWith(',')) "," else "" }
+            val right = text.substring(join.range.last + 1).trimStart()
+            val leftModel = compoundLeft.find(left)
+            val rightModel = compoundRight.find(right)
+            val compound = leftModel != null && rightModel != null &&
+                (leftModel.value.substringBefore(' ') == rightModel.value.substringBefore(' ') ||
+                    leftModel.value.last().isDigit() && rightModel.value.last().isDigit())
+            val a = if (compound) leftModel else id.findAll(left).lastOrNull()?.takeIf { it.range.last == left.lastIndex }
+            val b = if (compound) rightModel else id.find(right)?.takeIf { it.range.first == 0 }
+            if ((a == null) != (b == null)) return null
+            val first: String
+            val second: String
+            if (a != null && b != null) {
+                first = a.value
+                second = b.value
+            } else {
+                val lhs = leftHan.find(separator.split(left).last())?.value ?: return null
+                val rhs = rightHan.find(rightBoundary.split(right, limit = 2).first())?.value ?: return null
+                // With no left boundary, infer a short parallel suffix, not the entire subject.
+                val separate = lhs != left && separator.containsMatchIn(left)
+                val size = minOf(lhs.length, rhs.length)
+                if (size > 8) return null
+                first = if (separate && lhs.length <= 8) lhs else lhs.takeLast(size)
+                second = if (rhs.length - first.length >= 2 && first.last() == rhs[first.lastIndex] &&
+                    first.last() != rhs.last()) rhs.take(first.length) else rhs
+            }
+            if (first == second || first.length > 24 || second.length > 24) return null
+            val before = left.dropLast(first.length).trimEnd().trimEnd('的').replace(request, "").replace(preface, "")
+            val after = right.drop(second.length).trimStart()
+            // E.g. 春季训练/冬季训练. Require the common activity, but allow intervening particles.
+            val suffix = if (a == null) first.commonSuffixWith(second).takeIf {
+                it.length >= 2 && minOf(first.length, second.length) - it.length >= 2
+            }.orEmpty() else ""
+            val scopes = listOf(first, second).map { it.removeSuffix(suffix) }
+            if (a == null && (scopes[0] in scopes[1] || scopes[1] in scopes[0])) return null
+            val shared = pairs("$before $suffix $after")
+            val ids = id.findAll("$before $after").map { it.value.trimEnd('.') }.toSet()
+            if (shared.isEmpty() && ids.isEmpty()) return null
+            val topic = separator.split(before.trimEnd(',', ':', '?', '。')).filter { it.length >= 2 }
+                .takeWhile { !enumeration.containsMatchIn(it) }.map { pairs(it) }.filter { it.isNotEmpty() }.take(2)
+            val explicit = attribute.find(after)?.groupValues?.get(1)
+            val prop = when {
+                suffix.isNotEmpty() -> suffix
+                explicit == "末班车" || explicit == "首班车" -> explicit.dropLast(1)
+                explicit?.startsWith("头班") == true -> "首班"
+                explicit != null -> explicit
+                compound -> null
+                else -> sharedProperty.find(after.removePrefix("用的"))?.groupValues?.get(1)?.takeUnless {
+                    enumeration.containsMatchIn(it) || it.startsWith("都") || it.startsWith("每") || it.startsWith("能")
+                }
+            }
+            val action = if (useMaterial.containsMatchIn(text)) "用" else actionWord.find(text)?.groupValues?.get(1)
+            return RecallCoverage(scopes, a != null, ids, topic, shared, prop,
+                useNoun.find(text)?.groupValues?.get(1), action, duration.containsMatchIn(text))
+        }
+
+        // Fixed messages only: user input and memory content never become prompt instructions.
+        fun warning(mask: Int): String = when (mask) {
+            3 -> ""
+            1 -> "第二项缺少完整记录。只答有据的项，明确标出缺项，不得套用另一项的值。\n"
+            2 -> "第一项缺少完整记录。只答有据的项，明确标出缺项，不得套用另一项的值。\n"
+            else -> "两项均缺少完整记录。说明证据不足，不要推断或套用。\n"
+        }
+        val reserve = (0..2).maxOf { warning(it).toByteArray().size }
+    }
+
+    /** Normalize only the local scoring copy. A code is never matched as a prefix. */
+    fun evidence(body: String): IntArray? {
+        val ids = if (models || commonIds.isNotEmpty()) id.findAll(body).map { it.value.trimEnd('.') }.toSet() else emptySet()
+        if (!ids.containsAll(commonIds)) return null
+        val text = if (property == "末班" || property == "首班") body.replace("最后一班", "末班")
+            .replace("第一班", "首班").replace("头班", "首班") else body
+        val equivalent = when (property) {
+            "押金" -> "保证金" in text
+            "保证金" -> "押金" in text
+            "手工费", "人工费" -> "人工费" in text || "手工费" in text || "工钱" in text
+            else -> false
+        }
+        if (property != null && property !in text && !equivalent || noun != null && noun !in text) return null
+        val matches = scopes.map { scope ->
+            when {
+                models -> {
+                    val parts = id.findAll(scope).map { it.value }.toList()
+                    if (parts.size == 1) scope in ids else id.findAll(text).windowed(parts.size).any { tokens ->
+                        tokens.map { it.value } == parts && text.substring(tokens.first().range.last + 1, tokens.last().range.first).isBlank()
+                    }
+                }
+                scope in text -> RecallLens.matchesOrdinal(scope, text)
+                scope.length >= 3 && scope.endsWith("件") && scopes.all { it.endsWith("件") } -> scope.dropLast(1) in text
+                scope == "平日" -> "工作日" in text
+                scope == "上山" && property in listOf("末班", "首班") -> "上行" in text
+                scope == "下山" && property in listOf("末班", "首班") -> "下行" in text
+                else -> false
+            }
+        }
+        if (!matches[0] && !matches[1]) return null
+        val hit = shared.filterTo(mutableSetOf()) { it in text }
+        if (hit.isEmpty() && commonIds.isEmpty()) return null
+        if (topic.any { part -> part.count { it in hit } < minOf(part.size, maxOf(2, (part.size + 1) / 2)) }) {
+            // A complete model name plus independent topic evidence may survive filler around the name.
+            if (!models || hit.size < 2 || topic.none { part -> part.first() in hit }) return null
+        }
+        val coverage = hit.flatMapTo(mutableSetOf()) { it.toList() }.size
+        var rank = 1 + coverage * 8
+        if (action != null && action in text) rank++
+        if (asksDuration && ("全长" in text || "总时长" in text || "全程" in text)) rank++
+        return IntArray(2) { side ->
+            if (!matches[side]) 0 else rank + (noun?.let {
+                MemoryRecall.attributeBonus(text, setOf(scopes[side].takeLast(2)), it)
+            } ?: 0)
+        }
+    }
+}
