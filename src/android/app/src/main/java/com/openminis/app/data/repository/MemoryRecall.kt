@@ -280,17 +280,10 @@ internal object MemoryRecall {
     /** Keep only the strongest evidence per side, not the global top N across both. */
     private class Winners {
         private val best = mutableMapOf<String, Hit>()
-        private var overlap = 0
         var dropped = false
             private set
 
         fun accept(hit: Hit) {
-            if (hit.score.overlap < overlap) return
-            if (hit.score.overlap > overlap) {
-                best.clear()
-                dropped = false
-                overlap = hit.score.overlap
-            }
             val previous = best[hit.text]
             if (previous != null && relevance.compare(previous, hit) >= 0) return
             best[hit.text] = hit
@@ -309,11 +302,12 @@ internal object MemoryRecall {
                        exclude: ((String) -> Boolean)?, tieScore: ((String) -> Int)?, applyFeedback: Boolean,
                        onComparison: ((Boolean) -> Unit)?, lens: RecallLens?, asOf: LocalDate): Delivered? {
         val pools = List(2) { Winners() }
+        val witnesses = plan.questions.map { RecallLens.forQuery(it) }
         for ((name, file) in files) {
             try {
                 forEachDailySection(file, 80 * 1024) { section ->
                     if (usable(section, exclude, lens, asOf)) {
-                        scan(section.reader(), name, emptyList(), null, plan, lens) { pools[it.side].accept(it) }
+                        scan(section.reader(), name, emptyList(), null, plan, lens, witnesses) { pools[it.side].accept(it) }
                     }
                 }
             } catch (_: java.io.IOException) { /* Other logs can still supply one or both sides. */ }
@@ -548,6 +542,7 @@ internal object MemoryRecall {
 
     private fun scan(reader: java.io.Reader, name: String, terms: List<Term>, anchors: Question?,
                      plan: RecallCoverage? = null, lens: RecallLens? = null,
+                     witnesses: List<RecallLens?> = emptyList(),
                      emit: (Hit) -> Unit) {
         var time = ""
         var row = 0L
@@ -597,11 +592,15 @@ internal object MemoryRecall {
             } else {
                 val body = clean(list.joinToString("\n") { it.text })
                 plan.evidence(body)?.let { scores ->
-                    val proof = lens?.frame?.inspect(body, paired = true, lexical = true)
-                    if (lens == null || proof != null && lens.accepts(body, paired = true)) {
-                        val detail = lens?.specificity(body) ?: 0
-                        scores.forEachIndexed { side, strength ->
-                            if (strength > 0) consider(Score(0, 0, 0, 0, strength + detail * 4 + (proof?.strength ?: 0)), side, proof)
+                    scores.forEachIndexed { side, strength ->
+                        if (strength <= 0) return@forEachIndexed
+                        // Each side must attest its own object, relation and identifiers.
+                        // A neighbouring subquestion cannot lend it a predicate.
+                        val witness = witnesses.getOrNull(side) ?: lens
+                        val proof = witness?.frame?.inspect(body, paired = false, lexical = true)
+                        if (witness == null || proof != null && witness.accepts(body)) {
+                            val detail = witness?.specificity(body) ?: 0
+                            consider(Score(0, 0, 0, 0, strength + detail * 4 + (proof?.strength ?: 0)), side, proof)
                         }
                     }
                 }

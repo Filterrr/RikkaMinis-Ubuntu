@@ -132,6 +132,55 @@ class RecallEvidenceTest {
         assertTrue("七天" in MemoryRecall.search(sources, "七天", 12, 3780))
     }
 
+    @Test fun pairedModelsOwnTheirIdentifiersAndAttribute() {
+        val q = "青湾工坊 A7 和 B9 的电池容量分别是多少？"
+        val a = "青湾工坊 A7 电池容量为两千毫安时。"
+        val b = "青湾工坊 B9 电池容量为三千毫安时。"
+        write(a, b, "青湾工坊 B90 电池容量为九千毫安时。", "青湾工坊 B9 电池售价为五十元。")
+        val result = recall(q)
+        assertTrue(result, a in result && b in result)
+        assertFalse(result, "九千" in result || "五十元" in result)
+    }
+
+    @Test fun pairedMissingAttributeCannotBorrowTheOtherObjectsValue() {
+        val q = "青湾工坊 A7 和 B9 的电池容量分别是多少？"
+        val a = "青湾工坊 A7 电池容量为两千毫安时。"
+        write(a, "青湾工坊 B9 电池采用黑色外壳。", "青湾工坊 B9 电池售价为五十元。")
+        val result = recall(q)
+        assertTrue(result, a in result && "第二项缺少" in result)
+        assertFalse(result, "黑色" in result || "五十元" in result)
+    }
+
+    @Test fun eachEnumeratedSideRetainsMoreThanItsLexicalLeader() {
+        val q = "榆舟营地东区和西区的帐篷租金分别是多少钱？"
+        val a = "榆舟营地东区帐篷租金为四十元。"
+        val b = "榆舟营地东区帐篷每晚租金为六十元。"
+        val c = "榆舟营地西区帐篷租金为八十元。"
+        for (order in listOf(listOf(a,b,c), listOf(c,b,a))) {
+            write(*order.toTypedArray())
+            val result = recall(q)
+            assertTrue(result, order.all { it in result })
+        }
+    }
+
+    @Test fun pairedValidityAndStatusRemainLocalToTheSource() {
+        val q = "青湾工坊 A7 和 B9 的电池容量分别是多少？"
+        val a = "青湾工坊 A7 电池容量为两千毫安时。"
+        val b = "青湾工坊 B9 电池容量为三千毫安时。"
+        write(a, "$b\n有效期截止：2020-01-01", "青湾工坊 B9 电池容量为九千毫安时。\n状态：已撤销")
+        val result = MemoryRecall.task(sources, q, today = { LocalDate.of(2028, 1, 1) }).orEmpty()
+        assertTrue(result, a in result && "第二项缺少" in result)
+        assertFalse(result, "三千" in result || "九千" in result)
+    }
+
+    @Test fun pairedEvidenceDoesNotJoinLinesUnderOneTimestamp() {
+        val q = "青湾工坊 A7 和 B9 的电池容量分别是多少？"
+        write("青湾工坊 A7 电池采用白色外壳。\n青湾工坊 B9 电池容量为三千毫安时。")
+        val result = recall(q)
+        assertTrue(result, "三千" in result && "第一项缺少" in result)
+        assertFalse(result, "白色" in result)
+    }
+
     @Test fun historicalPhrasingDoesNotDeclareRevocation() {
         val q = "青山工作室的画框定金是多少钱？"
         val valid = "青山工作室画框定金为二十元。"

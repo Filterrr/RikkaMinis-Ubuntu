@@ -10,6 +10,7 @@ internal class RecallCoverage private constructor(
     private val property: String?,
     private val noun: String?,
     private val action: String?,
+    val questions: List<String>,
     private val asksDuration: Boolean,
 ) {
     companion object {
@@ -100,8 +101,11 @@ internal class RecallCoverage private constructor(
                 }
             }
             val action = if (useMaterial.containsMatchIn(text)) "用" else actionWord.find(text)?.groupValues?.get(1)
+            val questions = listOf(first, second).map { item ->
+                "$before $item $after".replace(enumeration, "").trim()
+            }
             return RecallCoverage(scopes, a != null, ids, topic, shared, prop,
-                useNoun.find(text)?.groupValues?.get(1), action, duration.containsMatchIn(text))
+                useNoun.find(text)?.groupValues?.get(1), action, questions, duration.containsMatchIn(text))
         }
 
         // Fixed messages only: user input and memory content never become prompt instructions.
@@ -130,7 +134,9 @@ internal class RecallCoverage private constructor(
             "手工费", "人工费" -> "人工费" in text || "手工费" in text || "工钱" in text
             else -> false
         }
-        if (property != null && property !in text && !equivalent || noun != null && noun !in text) return null
+        val propertyPresent = property == null || property in text || equivalent ||
+            property.length >= 4 && property.all { it in text } && pairs(property).count { it in text } >= 2
+        if (!propertyPresent || noun != null && noun !in text) return null
         // With a shared subject before the comma, do not allow a different
         // product sharing only the organisation or a two-character prefix.
         if (!models && topic.any { part -> part.size >= 3 && part.last() !in text &&
@@ -172,9 +178,12 @@ internal class RecallCoverage private constructor(
         if (action != null && action in text) rank++
         if (asksDuration && ("全长" in text || "总时长" in text || "全程" in text)) rank++
         return IntArray(2) { side ->
-            if (!matches[side]) 0 else rank + (noun?.let {
+            val proximity = noun?.let {
                 MemoryRecall.attributeBonus(text, setOf(scopes[side].takeLast(2)), it)
-            } ?: 0)
+            } ?: 0
+            // A noun attached to an intervening component is not a property
+            // of the named item. Only particles / the use verb may intervene.
+            if (!matches[side] || noun != null && proximity < 3) 0 else rank + proximity
         }
     }
 }
