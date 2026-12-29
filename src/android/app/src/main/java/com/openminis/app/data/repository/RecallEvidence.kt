@@ -143,7 +143,20 @@ internal class RecallEvidence(private val raw: String) {
     data class Proof(val covered: Set<String>, val strength: Int, val official: Boolean, val qualified: Boolean,
                      val row: RecallClaim.Row)
 
-    fun usable(section: String) = !superseded.containsMatchIn(section) && (!contextual || !historic.containsMatchIn(section))
+    // An explicit distinction between an old version and the still-current entry is not
+    // a withdrawal of this entry. Drop only that metadata line when checking status;
+    // never opt an entire section out of the old withdrawal / history guard.
+    private val oldVersionNote = Regex("(?:旧版|旧规)(?:已撤回|已作废|已失效)[，,](?:本条|本记录)仍有效[。.]?")
+    fun usable(section: String): Boolean {
+        if (!superseded.containsMatchIn(section) && (!contextual || !historic.containsMatchIn(section))) return true
+        if (section.lineSequence().none { oldVersionNote.matches(it.trim()) }) return false
+        // Mixed-version entry: reject pending or retired facts, but don't treat a date in a
+        // narrative line as a date on every fact. inspect() still checks each fact below.
+        return section.lineSequence().none { line ->
+            !oldVersionNote.matches(line.trim()) && (superseded.containsMatchIn(line) ||
+                (contextual && historic.containsMatchIn(line) && value.containsMatchIn(line)))
+        }
+    }
 
     /** Require an independent attribute, not just the shared organization name. */
     fun consistent(proof: Proof): Boolean {
