@@ -56,8 +56,21 @@ def file_hash(path):
 
 def verify_manifest(path, labels_path, pairs):
     path, labels_path = Path(path), Path(labels_path)
-    require(path.stat().st_size <= MAX_BYTES, 'manifest exceeds bound')
-    data = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique_object)
+    # Dispatch must not read through an escaping symlink before schema2 checks it.
+    # A no-follow reader is used even before the schema is known.
+    from verify_project_trial_records import LocalReader
+    reader = LocalReader(path.absolute().parent.resolve(strict=True))
+    try:
+        content = reader.read(path.name, MAX_BYTES)
+    finally:
+        reader.close()
+    try:
+        data = json.loads(content.decode('utf-8'), object_pairs_hook=unique_object)
+    except RecursionError:
+        raise ValueError('manifest nesting exceeds bound') from None
+    if isinstance(data, dict) and type(data.get('schema')) is int and data['schema'] == 2:
+        from verify_project_trial_records import verify_records
+        return verify_records(path, labels_path, pairs)
     exact(data, {'schema', 'study_id', 'data_kind', 'registered_at', 'labels_sha256',
                  'outcome_definition_sha256', 'builds', 'observations'}, 'manifest')
     require(type(data['schema']) is int and data['schema'] == 1, 'unsupported manifest schema')
