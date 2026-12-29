@@ -435,6 +435,43 @@ class TaskCheckpointTest {
         assertFalse(restore.contains("effectiveAgentHistory"))
     }
 
+    @Test fun replacingTheBoardOnAContinuationKeepsTheOriginalTasksEvidence() {
+        val artifact = "/var/minis/projects/p/out/report.pdf"
+        val previous = history + receipt("shell_execute", "git rev-parse HEAD", "c".repeat(40)) +
+            receipt("file_write", artifact, "Wrote to $artifact (9 bytes)") + passing
+        val continued = user.copy(content = "继续", dbMessageId = "board-follow")
+        val follow = CommittedTurn("board-follow", step("继续", original).copy(receipt = "receipt"), scope)
+        val newCall = call().copy(dbMessageId = "new-board-call", contentParts = listOf(
+            AgentContentPart.ToolUse("new-board", "todo_write", JSONObject().put("todos", todos))))
+        val newResult = response(ack.copy(id = "new-board")).copy(dbMessageId = "new-board-result")
+        val rows = previous + continued + newCall + newResult
+        val checkpoint = TaskCheckpoint.current(rows, follow, scope, true)!!
+        assertEquals("new-board-result", checkpoint.receipt)
+        assertEquals("c".repeat(12), checkpoint.local!!.head)
+        assertEquals(listOf("project/out/report.pdf"), checkpoint.local.artifacts)
+        assertEquals(TodoStore.TestResult.EXIT_OK, checkpoint.local.test)
+        val source = "/var/minis/projects/p/src/After.kt"
+        val changed = rows + receipt("file_write", source, "Wrote to $source (12 bytes)")
+        assertEquals(TodoStore.TestResult.STALE, TaskCheckpoint.current(changed, follow, scope, true)!!.local!!.test)
+        assertFalse(checkpoint.hint().contains("report.pdf"))
+    }
+
+    @Test fun severalReplacementBoardsDoNotBridgeANewTaskOrReviveAmbiguousEvidence() {
+        val continued = user.copy(content = "继续", dbMessageId = "board-follow")
+        val follow = CommittedTurn("board-follow", step("继续", original).copy(receipt = "receipt"), scope)
+        val newCall = call().copy(dbMessageId = "new-board-call", contentParts = listOf(
+            AgentContentPart.ToolUse("new-board", "todo_write", JSONObject().put("todos", todos))))
+        val newResult = response(ack.copy(id = "new-board")).copy(dbMessageId = "new-board-result")
+        val duplicate = passing.mapIndexed { i, row -> row.copy(dbMessageId = "duplicate-$i") }
+        val rows = history + passing + duplicate + continued + newCall + newResult
+        assertNull(TaskCheckpoint.current(rows, follow, scope, true)!!.local!!.test)
+        val different = history + passing + user.copy(content = "分析全新的库存问题", dbMessageId = "new-task") +
+            continued + newCall + newResult
+        val checkpoint = TaskCheckpoint.current(different, follow, scope, true)!!
+        assertNull(checkpoint.local!!.test)
+        assertTrue(checkpoint.local.paths.isEmpty())
+    }
+
     @Test fun restoringAChatDoesNotOverwriteAnotherChat() {
         val board = TaskCheckpoint.current(history, owner, scope)!!
         try {

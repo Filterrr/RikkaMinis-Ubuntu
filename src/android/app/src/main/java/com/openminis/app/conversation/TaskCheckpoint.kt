@@ -73,7 +73,9 @@ internal data class TaskCheckpoint(val receipt: String, val items: List<TodoStor
                 // Walk only across explicit continuation prompts; the index is
                 // globally bounded, so this is at most one linear pass.
                 var root = start
+                val verifiedContinuations = continuations.toMutableSet()
                 while (TaskFrame.follows(history[root].content)) {
+                    verifiedContinuations += root
                     root = (root - 1 downTo 0).firstOrNull { index ->
                         val message = history[index]
                         message.role == LLMMessage.Role.USER && (message.content.isNotEmpty() ||
@@ -82,7 +84,10 @@ internal data class TaskCheckpoint(val receipt: String, val items: List<TodoStor
                     if (!originalUser(root)) return null
                 }
                 if (!forDisplay) return board
-                val local = TaskReceipts.read(history, start + 1, end, scope.projectId, continuations, window)
+                // A new todo acknowledgement on a continuation changes the board,
+                // not the original task. Keep prior proven evidence and invalidate
+                // tests using every later observed write across that same task.
+                val local = TaskReceipts.read(history, root + 1, end, scope.projectId, verifiedContinuations, window)
                 return board.copy(local = local)
             }
             // The last real prompt is the task boundary. Only a pinned receipt may cross it.
