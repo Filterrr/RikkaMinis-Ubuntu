@@ -53,7 +53,7 @@ EOF
   "$BUILD/Log.kt" "$P/agent/SoulRawEdit.kt" "$P/agent/SoulStore.kt" "$P/data/ContextOffload.kt" \
   "$P/tools/FileTransactions.kt" "$P/tools/MemoryTools.kt" \
   "$P/workspace/MemoryRollupEngine.kt" "$P/workspace/MemoryRollupRunner.kt" \
-  "$P/data/repository/MemoryRecall.kt" "$P/data/repository/RecallCoverage.kt" "$P/data/repository/RecallLens.kt" "$P/data/repository/RecallEvidence.kt" "$P/data/repository/RecallClaim.kt" "$P/data/repository/MemoryRepository.kt" \
+  "$P/data/repository/MemoryRecall.kt" "$P/data/repository/RecallCoverage.kt" "$P/data/repository/RecallLens.kt" "$P/data/repository/RecallEvidence.kt" "$P/data/repository/RecallClaim.kt" "$P/data/repository/RecallGrounding.kt" "$P/data/repository/MemoryRepository.kt" \
   "$T/data/repository/MemoryRepositoryTest.kt" "$T/data/repository/MemoryRecallTest.kt" "$T/data/repository/HybridRecallTest.kt" "$T/data/repository/RecallEvidenceTest.kt" "$T/data/repository/RecallClaimTest.kt" "$T/data/repository/TaskMemoryV5Test.kt" "$T/data/repository/ProjectMemoryTest.kt" \
   "$T/workspace/MemoryRollupEngineTest.kt" "$T/workspace/MemoryRollupRunnerTest.kt" "$T/tools/MemoryUpstreamGuardTest.kt" \
   "$P/conversation/ProjectTrial.kt" "$T/conversation/ProjectTrialTest.kt" \

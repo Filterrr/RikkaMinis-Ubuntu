@@ -7,15 +7,15 @@ internal class RecallClaim(private val query: String, foldedQuery: String, priva
         private const val N = "[0-9零〇一二两三四五六七八九十百千万亿半]+"
         private val day = Regex("(?:$N[年/-])?$N[月/-]$N[日号]?|$N[日号]|(?:星期|周|礼拜)[一二三四五六日天]")
         private val quantity = Regex("(?:零下|负)?$N(?:[.:点]$N)?(?:个半|个)?(?:工作日|自然日|星期|小时|分钟|毫秒|秒钟|刻钟|厘米|毫米|公里|千克|公斤|毫升|千瓦|摄氏度|万元|毫安时|课时|像素|[年月日号周天晚时点分秒元角块折度米升吨克斤页张人本行件次名份位条个轮盏组台%]|[kmg]b)")
-        private val previous = Regex("原先|原来|最初|此前|曾经|旧(?:规|版|合同|标准|价格|政策|方案|通知|电池|型号)|以前|去年|往年|上(?:次|回|学期|季度|一?[期届轮])|(?:改版|调整|更新|翻新|变更|搬迁)前|换下来的")
+        private val previous = Regex("原先|原来|最初|此前|曾经|旧(?:规|版|合同|标准|价格|政策|方案|通知|电池|型号)|以前|去年|往年|上(?:次|回|学期|季度|季|一?[期届轮])|(?:改版|调整|更新|翻新|变更|搬迁)前|换下来的")
         private val tentative = Regex("拟(?:定为|将|于|调整|改为)|计划(?:把|将|调整|改为)|提议|备选方案|暂定|尚未|未(?:公开|发布|敲定|核准)|有待|仅为建议|征求意见|未生效|试行前")
         private val live = Regex("当前|现行|现在|目前|现(?:用|售|有|登记|执行|为)|在用|正在|有效|生效|正式|最新|本(?:学期|月|季|轮|期|届|周|次)|今(?:年|晚)|此次|这(?:学期|次|届|回|轮|期)")
         private val default = Regex("默认|出厂|初始|预设")
         private val latest = Regex("最终|最后换|最后改|后来|现在|目前|当前|新配|最新|改成|换成")
-        private val deadline = Regex("最晚|最迟|截止|截至|截稿|末班|最后一班|停止受理|不得晚于|最后期限|开放到|受理到|可改到")
+        private val deadline = Regex("最后时限|最晚|最迟|截止|截至|截稿|末班|最后一班|停止受理|不得晚于|最后期限|开放到|受理到|可改到")
         private val bound = Regex("(?:最多|至多|上限|不少于|不得少于|至少|不早于|不晚于|不超过|下限|最少)")
         private val named = Regex("(?:的|这款|那款|这台|那台|那件|叫|名为)([\\p{IsHan}]{3,8}?)(?=的|每|一[袋张份斤桶]|用|有|在|能|要|多[少重长高]|几|[,。?])")
-        private val weak = setOf("标准", "安排", "最终", "目标", "今年", "最后", "本届", "现在", "唯一", "每个", "每次", "这次", "那个", "这个", "原来", "位置", "地点", "最多", "截止", "最晚", "统一", "单个", "一次", "采一", "寄存", "子里", "院子")
+        private val weak = setOf("标准", "安排", "最终", "目标", "今年", "最后", "本届", "现在", "唯一", "每个", "每次", "这次", "那个", "这个", "原来", "位置", "地点", "最多", "截止", "最晚", "统一", "规则", "统一", "指定", "送到", "接走", "单个", "一次", "采一", "寄存", "子里", "院子")
         private val product = Regex("[a-z0-9][a-z0-9+._-]*(?:\\s+[a-z0-9][a-z0-9+._-]*)+")
         private val token = Regex("[a-z0-9][a-z0-9+._-]*")
         private val nameNoise = Regex("多少|什么|哪|怎么|提前|时间|颜色|多久|每|一个|几|次|台|套|[是了我吗]")
@@ -28,6 +28,11 @@ internal class RecallClaim(private val query: String, foldedQuery: String, priva
         // Relation-specific gates. Only activate on an explicit cue in the query.
         // An answer about a neighbouring attribute must also fail when it is alone.
         private val fields = listOf(
+            "默认" to "默认|出厂|预设|初始|缺省|系统设置",
+            "字号" to "字号|[初一二三四五六七八九]号|[0-9](?:磅|pt|px)",
+            "原档" to "原档|原件|原始档案",
+            "各填|分别填" to "填|内芯|内馅",
+            "克重" to "克重|克每平方|g/m|克/平方",
             "分辨率" to "分辨率|[0-9]{3,5}\\s*[x×*]\\s*[0-9]{3,5}|[248]k\\b|[0-9]{3,4}p\\b",
             "像素" to "像素|px", "采样率" to "采样率|[千兆]?赫|[km]?hz",
             "(?:电池|电源).{0,5}容量" to "毫安时|安时|瓦时|mah|wh|ah|容量.{0,5}$N",
@@ -61,13 +66,14 @@ internal class RecallClaim(private val query: String, foldedQuery: String, priva
         ).map { Regex(it.first) to Regex(it.second) }
         // Members of a dimension are alternatives, not substrings to vote on.
         private val axes = listOf(
+            "实体|电子", "去程|回程", "纸质|电子版", "浅层|深层", "会员|访客", "本季|上季", "白天|夜间",
             "工作日|休息日|周末|节假日", "月租|日租|年租", "第一次|第二次|最后一次",
             "标准|加厚|轻薄", "单面|双面", "短篇|长篇", "春天|冬天|夏天|秋天", "春季|暑期|寒假", "初级|进阶|入门|高级", "外寄|自提", "广播剧|舞台剧|电视剧|电影版", "单袋|整箱", "付费|免费", "出发|返程",
             "单人|双人|三人|四人", "小班|大班|中班", "短款|长款", "内层|外层", "内圈|外圈", "牙科|眼科|外科|内科", "普通舱|贵宾舱|商务舱", "白天|夜里|夜间", "前轮|后轮", "常规|紧急",
             "主墙|侧墙", "开幕|闭幕|收官", "东线|西线|北线|南线", "春季|夏季|秋季|冬季",
             "初诊|复诊", "线上|线下", "桌面版|移动版|网页版", "个人|家庭|团体", "普通|加急|紧急|特快",
             "东区|西区|南区|北区|中区", "单程|往返", "上限|下限", "晨跑|夜跑", "签到|签退",
-            "最高|最低", "正式|试用", "成片|预告", "本周|上周|下周", "入场|散场", "有线|无线",
+            "最高|最低", "正式|试用", "成片|预告", "本地预览|网络预览", "本周|上周|下周", "入场|散场", "有线|无线",
         ).map { it.split('|') }
         private val secondary = Regex("押金|保证金|人工费|手工费|材料费|手续费|违约金|登记费|运费|配送费|安装费|保养费|维修费|工本费|加价|加收|另收|服务费|订金|定金|补贴|配件|遥控器|缩略图|预览图|备用机|试听|预告|赠品|附加费")
         private val replacement = Regex("(?:换|更换|换掉|修理|维修|安装|更换了)(?:一[个只对双套片条块次])?([\\p{IsHan}]{2,4}?)(?=要|得|需要|多少钱|收多少|怎么收|花多少|的费用)")
@@ -85,7 +91,8 @@ internal class RecallClaim(private val query: String, foldedQuery: String, priva
                    val current: Boolean, val typed: Boolean, val bounded: Boolean,
                    val stems: Set<Char>, val heads: Set<String>)
 
-    private val expected = fields.filter { it.first.containsMatchIn(query) }.map { it.second }
+    private val activeFields = fields.filter { it.first.containsMatchIn(query) }
+    private val expected = activeFields.map { it.second }
     val wantsPast = previous.containsMatchIn(query)
     private val wantsLatest = latest.containsMatchIn(query) && !default.containsMatchIn(query)
     private val wantsDay = requiresDate.containsMatchIn(query)
@@ -108,11 +115,20 @@ internal class RecallClaim(private val query: String, foldedQuery: String, priva
     private val heads = productTail.findAll(query).map { it.value.takeLast(2) }.toSet()
     private val variants = sideWord.findAll(query).map { it.value }.toSet()
     private val diminutive = stems.findAll(query).map { it.value.first() }.toSet()
-    private val extra = secondary.containsMatchIn(query) || "押多少" in query || "押几" in query || "工钱" in query
+    private val extra = ("另加" in query || "加收" in query) || secondary.containsMatchIn(query) || "押多少" in query || "押几" in query || "工钱" in query
     // Canonical relations count once; grams that merely touch the answer value
     // or link two concepts must not penalize a different word order.
     private val topic = han.findAll((if (wantsDeadline) query.replace(deadline, " ") else query)
         .replace(filler, " ")).flatMap { it.value.windowed(2).asSequence() }.toSet()
+
+    private val impliedTerms = activeFields.flatMap { (rule, _) ->
+        // Only the actual attribute, not an arbitrary wildcard between cues,
+        // is implied by an alternate expression of the answer unit.
+        if (rule.pattern.all { it in '\u3400'..'\u9fff' }) rule.pattern.windowed(2) else emptyList()
+    }.toSet()
+
+    fun implied(pair: String): Boolean = pair in impliedTerms
+    fun impliedChar(c: Char): Boolean = impliedTerms.any { c in it }
 
     private fun nearVariant(text: String): Boolean {
         for (word in names) {
@@ -135,8 +151,9 @@ internal class RecallClaim(private val query: String, foldedQuery: String, priva
     }
 
     fun read(text: String, folded: String, paired: Boolean): Row? {
-        if (wantsPerson && !roles.containsMatchIn(text) && (quantity.containsMatchIn(text) || day.containsMatchIn(text))) return null
+        if (wantsPerson && !roles.containsMatchIn(text) && "指定" !in text && "排班" !in text && (quantity.containsMatchIn(text) || day.containsMatchIn(text))) return null
         if ("开始" in query && "入场" !in query && "入场" in text && "开始" !in text) return null
+        if ("包装纸" in text && "包装" !in query && "纸" in query) return null
         if ("课间" in text && "课间" !in query || "替补" in text && "替补" !in query) return null
         if ("最早" in query && ("不晚于" in text || "结束" in text) && "最早" !in text) return null
         if ("最多" in query && "满" in text && "开班" in text && !bound.containsMatchIn(text)) return null
@@ -145,7 +162,7 @@ internal class RecallClaim(private val query: String, foldedQuery: String, priva
         if (component != null && !listing && component !in text && component.takeLast(2) !in text &&
             !(component == "屏幕" && "换屏" in text)) return null
         if (crop != null && "园" in text && crop !in text) return null
-        if (!listing && variants.any { it !in text && it.last() in text && it.first() !in text }) return null
+        if (!listing && variants.any { v -> v !in text && sideWord.findAll(text).any { it.value.last() == v.last() } }) return null
         if ("隔多久" in query && "持续" in text && "间隔" !in text && "每隔" !in text) return null
         if (wantsTime && "冷藏" !in query && "冷藏" in text && "浸泡" !in text) return null
         if ("多大" in query && "纸" in query && "纸" !in text && "开" !in text) return null

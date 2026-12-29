@@ -111,6 +111,114 @@ class RecallClaimTest {
         checkSet(q, first, wording)
         assertFalse("记录的值可能冲突" in MemoryRecall.task(files, q)!!)
     }
+    @Test fun translationReviewMustBelongToTheRequestedEdition() {
+        val question = "苍苔出版社的《南巷》日语版由谁终审？"
+        val wrongEdition = "苍苔出版社的《南巷》英语版由简安终审。"
+        val wrongRole = "苍苔出版社的《南巷》日语版初审由孟琴负责。"
+        val valid = "苍苔出版社的《南巷》日语版终审是常宁。"
+        for (bad in listOf(wrongEdition, wrongRole)) {
+            store(bad); checkSet(question)
+        }
+        store(wrongEdition, valid, wrongRole)
+        checkSet(question, valid)
+        assertTrue(wrongEdition in MemoryRecall.search(files, "英语版", 12, 3780))
+    }
+
+    @Test fun quotedNamesStayAtomicWithNoQuestionMark() {
+        val question = "秋灯设计组的“山岚”标志是谁设计的"
+        store("秋灯设计组的“山岚谷”标志由石岑设计。")
+        checkSet(question)
+        val valid = "秋灯设计组的“山岚”标志由纪兰设计。"
+        store(valid); checkSet(question, valid)
+    }
+
+    @Test fun sameActionForDifferentSpecialtiesIsNotInterchangeable() {
+        val question = "野原剧院，谁负责音效设计？"
+        val wrong = "野原剧院舞台设计由郁江负责。"
+        store(wrong); checkSet(question)
+        val valid = "野原剧院安排闻静负责音效设计。"
+        store(valid, wrong); checkSet(question, valid)
+    }
+
+    @Test fun differentObjectsAndOperationsCannotSupplyEachOthersEvidence() {
+        val question = "窑山资料室的访谈录音是谁转成文字的？"
+        val wrong = "窑山资料室的访谈录音由舟平负责剪辑。"
+        val unrelated = "窑山资料室的讲座录音由张君转成文字。"
+        val valid = "窑山资料室的访谈录音由叶亭转写。"
+        store(wrong); checkSet(question)
+        store(wrong, unrelated); checkSet(question)
+        store(wrong, unrelated, valid); checkSet(question, valid)
+    }
+
+    @Test fun subordinateRecordIsNotAStorageLocationForItsSubject() {
+        val question = "柏舟博物馆的石碑存放在哪儿？"
+        val report = "柏舟博物馆的石碑检测报告存放在西厅。"
+        val valid = "柏舟博物馆的石碑存放在东厅。"
+        store(report); checkSet(question)
+        checkSet("柏舟博物馆的石碑检测报告存放在哪儿？", report)
+        store(report, valid); checkSet(question, valid)
+    }
+
+    @Test fun sameTimeOfDayIsRequiredEvenForAHighScoringRecord() {
+        val question = "翠浪餐厅晚上几点停止接单？"
+        val valid = "翠浪餐厅晚市在20:30停止接单。"
+        val other = "翠浪餐厅午市在13:30停止接单。"
+        val opening = "翠浪餐厅晚市17:00开始接单。"
+        store(other, opening); checkSet(question)
+        store(valid, other, opening); checkSet(question, valid)
+    }
+
+    @Test fun supportMustBeEstablishedBeforeAnyVectorCall() {
+        val question = "兰谷画报的封面照片是谁拍的？"
+        store("兰谷画报的封面照片由刘山修图。", "兰谷画报的封底照片由刘航拍摄。")
+        val never = RecallSimilarity { _, _ -> throw AssertionError("rejected records reached the model") }
+        assertNull(MemoryRecall.task(files, question, similarity = never))
+    }
+
+    @Test fun measuredAnswerCanExpressTheFieldViaItsUnit() {
+        val question = "月霜录音室的音乐采样率是多少？"
+        val a = "月霜录音室的音乐录制使用48千赫。"
+        val b = "月霜录音室的音乐采样率为96千赫。"
+        for (order in listOf(listOf(a,b), listOf(b,a))) {
+            store(*order.toTypedArray()); checkSet(question, a, b)
+            assertTrue(a in MemoryRecall.task(files, question, excludeDaily = { b in it }).orEmpty())
+        }
+    }
+
+    @Test fun bothConditionsOfAnEnumeratedQuestionMustStillBePresent() {
+        val question = "芒草营地的帐篷，双人款和四人款收起来各有多重？"
+        val a = "芒草营地双人帐篷打包重3公斤。"
+        val b = "芒草营地四人帐篷收纳重5公斤。"
+        val other = "芒草营地四人帐篷的外帐重2公斤。"
+        store(a, other); checkSet(question, a)
+        assertTrue("第二项缺少" in MemoryRecall.task(files, question)!!)
+        store(other, b, a); checkSet(question, a, b)
+    }
+
+    @Test fun boundedAndUnboundedValuesDoNotBecomePeersViaUnitAlone() {
+        val question = "烟山录音笔的默认采样率是多少？"
+        val valid = "烟山录音笔默认采样率为48千赫。"
+        store("烟山录音笔采样率上限是192千赫。", valid)
+        checkSet(question, valid)
+    }
+
+    @Test fun environmentIsNotInferredFromAProjectName() {
+        val question = "银榆服务生产环境的任务超时时间是多少？"
+        val test = "银榆服务测试环境的任务超时时间是三十秒。"
+        val unspecified = "银榆服务的任务超时时间是四十秒。"
+        val valid = "银榆服务正式环境的任务超时时间是六十秒。"
+        store(test, unspecified); checkSet(question)
+        store(test, unspecified, valid); checkSet(question, valid)
+    }
+
+    @Test fun releaseStageIsNotAnInterchangeableDetail() {
+        val question = "木禾组件合并前跑哪套回归测试？"
+        val wrong = "木禾组件合并后跑长程回归测试。"
+        val valid = "木禾组件合并前跑基础回归测试。"
+        store(wrong); checkSet(question)
+        store(valid, wrong); checkSet(question, valid)
+    }
+
     @Test fun currentClaimIsNotADefaultOrDraft() {
         val valid = "图册编辑器目前的自动保存间隔设为十二秒。"
         store(valid, "图册编辑器自动保存的出厂间隔为五秒。", "图册编辑器计划把自动保存间隔缩短到三秒。")
