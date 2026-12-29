@@ -45,6 +45,47 @@ class ProjectRankingRollbackTest {
         assertEquals(ProjectResult.Notice.EXPIRED, actions.learn(shadow, ProjectLessons.Change.Rank(RankingPolicy.SHADOW)))
     }
 
+    @Test fun analogousFeedbackIsScopedReversibleAndShadowDoesNotChangeThePrompt() {
+        val problem = "ARM64 本地构建 APK 失败"
+        val query = "aarch64 本机编译 APK 报错"
+        val lesson = Lesson(LessonKind.OK, problem, "分支构建")
+        repeat(3) { assertTrue(ProjectLessons.change(root, "A", read(), ProjectLessons.Change.Add(lesson))) }
+        val shadow = read().copy(ranking = RankingPolicy.SHADOW)
+        val trial = shadow.copy(ranking = RankingPolicy.FEEDBACK)
+        val candidates = listOf("本机打包", "分支构建")
+        fun rank(book: LessonBook, text: String = query) = ProjectRanking.reorder(candidates, book, text, { it })
+        assertFalse(rank(read()).compared)
+        assertTrue(rank(shadow).changed)
+        assertEquals(candidates, rank(shadow).visible)
+        assertNull(shadow.hint(query, emptySet()))
+        assertTrue(trial.hint(query, emptySet())!!.contains("3 confirmations"))
+        assertEquals(candidates.reversed(), rank(trial).visible)
+        assertFalse(rank(read("B").copy(ranking = RankingPolicy.FEEDBACK)).compared)
+        for (other in listOf("x86_64 本地构建 APK 失败", "ARM64 本地安装 APK 失败", "ARM64 本机打包 APK", "ARM64 远程构建 APK 失败", "ARM64 本机编译 APK 没有失败", "不要 ARM64 本机编译 APK 报错")) {
+            assertFalse(other, rank(trial, other).compared)
+            assertNull(other, trial.hint(other, emptySet()))
+        }
+        assertFalse(rank(trial.copy(approvals = List(3) { trial.approvals[0] })).compared)
+        assertFalse(rank(trial.withdraw { it == 0 }).compared)
+        val conflict = lesson.copy(kind = LessonKind.FAIL)
+        assertTrue(ProjectLessons.change(root, "A", read(), ProjectLessons.Change.Add(conflict)))
+        assertFalse(rank(read().copy(ranking = RankingPolicy.FEEDBACK)).compared)
+        assertTrue(ProjectLessons.change(root, "A", read(), ProjectLessons.Change.Undo))
+        assertTrue(rank(read().copy(ranking = RankingPolicy.FEEDBACK)).changed)
+        assertTrue(ProjectLessons.change(root, "A", read(), ProjectLessons.Change.Add(conflict.copy(topic = query))))
+        assertFalse(rank(read().copy(ranking = RankingPolicy.FEEDBACK)).compared)
+    }
+
+    @Test fun negativeAnalogyDoesNotPromoteFailedMethodOrInventAlternatives() {
+        val avoid = Lesson(LessonKind.FAIL, "x86_64 本机打包 APK 失败", "本地重试")
+        repeat(3) { assertTrue(ProjectLessons.change(root, "A", read(), ProjectLessons.Change.Add(avoid))) }
+        val book = read().copy(ranking = RankingPolicy.FEEDBACK)
+        val query = "amd64 本地编译 APK 报错"
+        assertEquals(mapOf("本地重试" to -3), ProjectRanking.scores(book, query))
+        assertTrue(book.hint(query, emptySet())!!.contains("failed"))
+        assertEquals(listOf("原有方案", "本地重试"), ProjectRanking.reorder(listOf("本地重试", "原有方案"), book, query, { it }).visible)
+    }
+
     @Test fun rejectsOldProjectOrMemoryToggleDuringTrialConsent() = runBlocking {
         val dialog = show()
         input = input.copy(scope = input.scope.copy(projectId = "B", bindingRevision = 2))

@@ -143,19 +143,29 @@ internal class RecallEvidence(private val raw: String) {
     data class Proof(val covered: Set<String>, val strength: Int, val official: Boolean, val qualified: Boolean,
                      val row: RecallClaim.Row)
 
-    // An explicit distinction between an old version and the still-current entry is not
-    // a withdrawal of this entry. Drop only that metadata line when checking status;
-    // never opt an entire section out of the old withdrawal / history guard.
-    private val oldVersionNote = Regex("(?:旧版|旧规)(?:已撤回|已作废|已失效)[，,](?:本条|本记录)仍有效[。.]?")
+    // Status-only clauses can refer to a predecessor rather than this record. Neither
+    // an amount nor an adjacent, explicitly retired fact may be hidden as metadata.
+    private val previousStatus = Regex("(?:旧版|旧规|原规定|前版|旧版本)(?:已(?:经)?(?:撤回|作废|失效|撤销|废止|停用))")
+    private val currentStatus = Regex("(?:本条记录|本条|本记录|当前版本|新版)(?:仍然|仍|继续)?有效")
+    private val separators = Regex("[，,；;。]")
+    private fun statusOnly(line: String): Boolean {
+        if (line.length > 96) return false
+        val fields = line.trim().trimEnd('。', '.').split(separators).map(String::trim)
+        return fields.size == 2 && fields.any(previousStatus::matches) && fields.any(currentStatus::matches)
+    }
     fun usable(section: String): Boolean {
         if (!superseded.containsMatchIn(section) && (!contextual || !historic.containsMatchIn(section))) return true
-        if (section.lineSequence().none { oldVersionNote.matches(it.trim()) }) return false
-        // Mixed-version entry: reject pending or retired facts, but don't treat a date in a
-        // narrative line as a date on every fact. inspect() still checks each fact below.
-        return section.lineSequence().none { line ->
-            !oldVersionNote.matches(line.trim()) && (superseded.containsMatchIn(line) ||
-                (contextual && historic.containsMatchIn(line) && value.containsMatchIn(line)))
+        var distinguishesVersions = false
+        var pastMention = false
+        for (line in section.lineSequence()) {
+            if (statusOnly(line)) { distinguishesVersions = true; continue }
+            if (superseded.containsMatchIn(line)) return false
+            if (contextual && historic.containsMatchIn(line)) {
+                if (value.containsMatchIn(line)) return false
+                pastMention = true
+            }
         }
+        return !pastMention || distinguishesVersions
     }
 
     /** Require an independent attribute, not just the shared organization name. */

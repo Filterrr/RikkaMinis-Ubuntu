@@ -131,6 +131,12 @@ internal data class LessonBook(
         for ((method, score) in methods.take(3)) {
             hints += "Prior feedback on “${method.value}”: ${score.ok} worked, ${score.fail} failed."
         }
+        if (ranking == RankingPolicy.FEEDBACK && methods.isEmpty() && alias == null) {
+            for ((method, balance) in ProjectRanking.analogous(this, text).entries.sortedByDescending { it.value }.take(3)) {
+                val result = if (balance > 0) "worked" else "failed"
+                hints += "Similar local APK build failures on the same architecture: “$method” $result (${kotlin.math.abs(balance)} confirmations)."
+            }
+        }
         if (consent != null && available.containsAll(ProjectLessons.services) &&
             Regex("(?:读取网页|抓取网页|查看网页|打开网页|read page|fetch page)(?:[ :：].*)?", RegexOption.IGNORE_CASE).matches(key)) {
             val first = count("web_fetch")
