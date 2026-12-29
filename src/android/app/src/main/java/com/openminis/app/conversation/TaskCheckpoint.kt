@@ -40,29 +40,49 @@ internal data class TaskCheckpoint(val receipt: String, val items: List<TodoStor
                     forDisplay: Boolean = false): TaskCheckpoint? {
             if (turn == null || scope != turn.scope || scope.projectId.isNullOrBlank() ||
                 turn.intent.projectId != scope.projectId) return null
-            // Deliberately fail closed when the owner or pinned pair has left this window.
-            // A receipt id alone does not prove the original task/session boundary.
-            val floor = (history.size - TaskReceipts.MAX_ROWS).coerceAtLeast(0)
-            val window = TaskReceipts.Window(history, floor, history.size)
-            if (!window.uniqueRow(turn.rowId)) return null
-            val row = (history.lastIndex downTo floor).firstOrNull { history[it].dbMessageId == turn.rowId } ?: return null
+            // Bound the whole original session, never a suffix. Overflow cannot
+            // authenticate a boundary or rule out distant duplicate ids.
+            val window = TaskReceipts.HistoryIndex(history)
+            val row = window.position(turn.rowId) ?: return null
+            fun originalUser(index: Int): Boolean {
+                val message = history[index]
+                val key = message.dbMessageId ?: return false
+                val text = message.content.trimStart()
+                return window.uniqueRow(key) && message.role == LLMMessage.Role.USER &&
+                    text.isNotBlank() && message.imageParts.isEmpty() && message.audioParts.isEmpty() &&
+                    message.contentParts.all { it is AgentContentPart.Text } &&
+                    !text.startsWith("<context-summary>") && !text.startsWith("[working memory") &&
+                    !text.startsWith("# Working Memory") && !text.startsWith("[Tool result:")
+            }
             val owner = history[row]
-            if (owner.role != LLMMessage.Role.USER || owner.imageParts.isNotEmpty() || owner.audioParts.isNotEmpty() ||
-                owner.contentParts.any { it !is AgentContentPart.Text }) return null
+            if (!originalUser(row)) return null
             val prior = turn.intent.receipt?.takeIf { TaskFrame.follows(owner.content) }
             fun restore(pos: Int, end: Int, continuations: Set<Int> = emptySet()): TaskCheckpoint? {
-                if (pos <= floor) return null
+                if (pos <= 0) return null
                 val board = pair(history[pos - 1], history[pos]) ?: return null
                 val ack = history[pos].contentParts.filterIsInstance<AgentContentPart.ToolResult>()
                     .lastOrNull { it.name == TOOL && !it.isError } ?: return null
                 if (window.match(pos, ack) == null) return null
-                if (!forDisplay) return board
-                val start = (pos - 2 downTo floor).firstOrNull { index ->
+                val start = (pos - 2 downTo 0).firstOrNull { index ->
                     val message = history[index]
                     message.role == LLMMessage.Role.USER && (message.content.isNotEmpty() ||
                         message.contentParts.isEmpty() || message.contentParts.any { it !is AgentContentPart.ToolResult })
-                } ?: return board
-                val local = TaskReceipts.read(history, start + 1, end, scope.projectId, continuations)
+                } ?: return null
+                if (!originalUser(start)) return null
+                // A continuation without its real task root proves no ownership.
+                // Walk only across explicit continuation prompts; the index is
+                // globally bounded, so this is at most one linear pass.
+                var root = start
+                while (TaskFrame.follows(history[root].content)) {
+                    root = (root - 1 downTo 0).firstOrNull { index ->
+                        val message = history[index]
+                        message.role == LLMMessage.Role.USER && (message.content.isNotEmpty() ||
+                            message.contentParts.isEmpty() || message.contentParts.any { it !is AgentContentPart.ToolResult })
+                    } ?: return null
+                    if (!originalUser(root)) return null
+                }
+                if (!forDisplay) return board
+                val local = TaskReceipts.read(history, start + 1, end, scope.projectId, continuations, window)
                 return board.copy(local = local)
             }
             // The last real prompt is the task boundary. Only a pinned receipt may cross it.
@@ -74,7 +94,7 @@ internal data class TaskCheckpoint(val receipt: String, val items: List<TodoStor
                 return if (i > row + 1) restore(i, history.size) else null
             }
             if (prior == null) return null
-            val pos = (row - 1 downTo floor + 1).firstOrNull { history[it].dbMessageId == prior } ?: return null
+            val pos = window.position(prior)?.takeIf { it in 1 until row } ?: return null
             // A pinned board may cross explicit continuations, never a different task.
             // Include later receipts too: a source edit on the resumed turn makes old tests stale.
             val continuations = linkedSetOf<Int>()
@@ -83,8 +103,7 @@ internal data class TaskCheckpoint(val receipt: String, val items: List<TodoStor
                 if (message.role != LLMMessage.Role.USER) continue
                 if (message.content.isEmpty() && message.contentParts.isNotEmpty() &&
                     message.contentParts.all { it is AgentContentPart.ToolResult }) continue
-                if (!TaskFrame.follows(message.content) || message.imageParts.isNotEmpty() ||
-                    message.audioParts.isNotEmpty() || message.contentParts.any { it !is AgentContentPart.Text }) return null
+                if (!originalUser(i) || !TaskFrame.follows(message.content)) return null
                 continuations += i
             }
             return restore(pos, history.size, continuations)

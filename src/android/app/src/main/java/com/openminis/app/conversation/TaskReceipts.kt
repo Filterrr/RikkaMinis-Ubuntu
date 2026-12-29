@@ -9,7 +9,9 @@ import com.openminis.app.tools.TodoStore
 /** Local historical display only. Never execute history, read disk, or send these fields to a model.
  * Paths denote a past successful write, NOT existence, current content, or a safe-to-open link. */
 internal object TaskReceipts {
-    const val MAX_ROWS = 192
+    // Bound the whole original session, not a tail: distant id reuse matters.
+    const val MAX_HISTORY_ROWS = 4096
+    const val MAX_HISTORY_PARTS = 16384
     private val revision = Regex("git +(rev-parse +(?:--short +)?HEAD|log +-1 +--format=%H)")
     private val commit = Regex("[0-9a-f]{7,12}|[0-9a-f]{40}|[0-9a-f]{64}")
     private val tests = Regex("(?:sh +scripts/test-turn-intent-jvm[.]sh|(?:[.]/)?gradlew +(?::app:)?test(?:DebugUnitTest|ReleaseUnitTest)?|python3 +-m +(?:unittest(?: +discover)?|pytest(?: +-q)?))")
@@ -21,20 +23,27 @@ internal object TaskReceipts {
     private val editReceipt = Regex("Edited ([^\\r\\n]+) \\([0-9]{1,8} replacement\\(s\\), [0-9]{1,12} bytes\\)")
     private val writers = setOf("file_write", "file_edit", "apply_patch", "shell_job")
 
-    /** Index only the bounded original session slice. Reused ids are ambiguous, even in
-     * separate adjacent pairs. Ignore their evidence rather than guessing which call won. */
-    class Window(private val rows: List<LLMMessage>, val start: Int, val end: Int) {
+    /** One whole-session index shared by board lookup and receipt extraction.
+     * Never index a suffix: distant reused ids would falsely appear unique. */
+    class HistoryIndex(private val rows: List<LLMMessage>) {
         private val calls = HashMap<String, Int>()
         private val results = HashMap<String, Int>()
         private val messageIds = HashMap<String, Int>()
-        private var valid = start >= 0 && end <= rows.size && start <= end && end - start <= MAX_ROWS
+        private val positions = HashMap<String, Int>()
+        private var valid = rows.size <= MAX_HISTORY_ROWS
         init {
-            if (valid) for (i in start until end) {
+            var parts = 0
+            if (valid) for (i in rows.indices) {
                 val row = rows[i]
-                if (row.contentParts.size > 64 || row.dbMessageId?.let { !TaskCheckpoint.validId(it) } == true) {
+                parts += row.contentParts.size
+                if (row.contentParts.size > 64 || parts > MAX_HISTORY_PARTS ||
+                    row.dbMessageId?.let { !TaskCheckpoint.validId(it) } == true) {
                     valid = false; break
                 }
-                row.dbMessageId?.let { messageIds[it] = (messageIds[it] ?: 0) + 1 }
+                row.dbMessageId?.let {
+                    messageIds[it] = (messageIds[it] ?: 0) + 1
+                    positions[it] = i
+                }
                 for (part in row.contentParts) when (part) {
                     is ToolUse -> {
                         if (!TaskCheckpoint.validId(part.id)) { valid = false; break }
@@ -49,8 +58,9 @@ internal object TaskReceipts {
             }
         }
         fun uniqueRow(id: String): Boolean = valid && messageIds[id] == 1
+        fun position(id: String): Int? = positions[id].takeIf { uniqueRow(id) }
         fun match(pos: Int, result: ToolResult): ToolUse? {
-            if (!valid || pos <= start || pos >= end || !TaskCheckpoint.validId(result.id) ||
+            if (!valid || pos <= 0 || pos >= rows.size || !TaskCheckpoint.validId(result.id) ||
                 calls[result.id] != 1 || results[result.id] != 1) return null
             val a = rows[pos - 1]
             val r = rows[pos]
@@ -80,10 +90,10 @@ internal object TaskReceipts {
      * edited sources, so it invalidates earlier tests; it never contributes a passing test.
      * Test+write in the same batch has no trusted execution order: mark it stale. */
     fun read(rows: List<LLMMessage>, receipt: Int, end: Int, project: String,
-             continuations: Set<Int> = emptySet()): TodoStore.Receipts {
+             continuations: Set<Int> = emptySet(),
+             index: HistoryIndex = HistoryIndex(rows)): TodoStore.Receipts {
         val empty = TodoStore.Receipts(null, emptyList(), null)
-        if (receipt < 0 || end > rows.size || receipt > end || end - receipt > MAX_ROWS) return empty
-        val window = Window(rows, (end - MAX_ROWS).coerceAtLeast(0), end)
+        if (receipt < 0 || end > rows.size || receipt > end || rows.size > MAX_HISTORY_ROWS) return empty
         var head: String? = null
         var test: TodoStore.TestResult? = null
         val paths = linkedSetOf<String>()
@@ -105,7 +115,7 @@ internal object TaskReceipts {
             if (row.contentParts.size > 64) return empty
             var mayWrite = false
             for (r in row.contentParts.filterIsInstance<ToolResult>()) {
-                val call = window.match(i, r)
+                val call = index.match(i, r)
                 // Even an ambiguous result for a writer cannot leave an earlier pass current.
                 if (r.name in writers) mayWrite = true
                 if (call == null) {

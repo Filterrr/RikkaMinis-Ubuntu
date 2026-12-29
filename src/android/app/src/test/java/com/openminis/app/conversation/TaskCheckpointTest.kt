@@ -260,12 +260,13 @@ class TaskCheckpointTest {
         assertEquals(TodoStore.TestResult.STALE, evidence(history + a + r).test)
     }
 
-    @Test fun oversizedInputsAndOldOwnersFailClosedAtTheDocumentedBound() {
+    @Test fun oversizedHistoryFailsClosedWithoutAcceptingAnApparentlyValidTail() {
         val large = call().copy(dbMessageId = "huge", contentParts = List(65) { AgentContentPart.Text("x") })
         assertNull(TaskCheckpoint.current(history + large, owner, scope, true))
-        val padding = List(193) { i -> LLMMessage(LLMMessage.Role.ASSISTANT, "", dbMessageId = "padding$i") }
-        // Known bounded limitation: do not broaden scans just because a receipt is pinned.
+        val padding = List(TaskReceipts.MAX_HISTORY_ROWS) { i -> LLMMessage(LLMMessage.Role.ASSISTANT, "", dbMessageId = "padding$i") }
         assertNull(TaskCheckpoint.current(history + padding, owner, scope, true))
+        // A valid-looking recent board does not hide overflow earlier in the session.
+        assertNull(TaskCheckpoint.current(padding + history, owner, scope, true))
         val follow = CommittedTurn("follow", step("继续", original).copy(receipt = "receipt"), scope)
         assertNull(TaskCheckpoint.current(history + padding + user.copy(dbMessageId = "follow", content = "继续"),
             follow, scope, true))
@@ -335,6 +336,103 @@ class TaskCheckpointTest {
         val current = user.copy(content = "继续", dbMessageId = "follow")
         val prompt = follow.forRequest(listOf(current), scope, checkpointHistory = rows + current).single().content
         assertFalse(prompt.contains("report.pdf") || prompt.contains("pytest") || prompt.contains("PRIVATE_LOG"))
+    }
+
+    private fun padding(count: Int = 240, prefix: String = "long") = List(count) { i ->
+        LLMMessage(LLMMessage.Role.ASSISTANT, "reported progress $i", dbMessageId = "$prefix-$i")
+    }
+
+    @Test fun ownerAndPinnedReceiptSurviveBeyondTheOldTailWindow() {
+        val rows = history + padding()
+        assertEquals("receipt", TaskCheckpoint.current(rows, owner, scope, true)!!.receipt)
+        val state = step("继续", original).copy(receipt = "receipt")
+        val follow = CommittedTurn("long-follow", state, scope)
+        val current = user.copy(content = "继续", dbMessageId = follow.rowId)
+        val restored = TaskCheckpoint.current(rows + current, follow, scope, true)!!
+        assertEquals(1, restored.completed)
+        assertEquals("receipt", restored.receipt)
+        val request = follow.forRequest(listOf(current), scope, checkpointHistory = rows + current).single().content
+        assertTrue(request.contains("1/3"))
+        assertFalse(request.contains("PRIVATE_LABEL"))
+        assertEquals("继续", current.content)
+    }
+
+    @Test fun distantDuplicateIdsCannotHideOutsideARecentBoardWindow() {
+        val prefix = padding()
+        for (spoof in listOf(
+            call().copy(dbMessageId = "distant-call"),
+            response().copy(dbMessageId = "distant-receipt"),
+            user.copy(dbMessageId = "row"),
+            user.copy(dbMessageId = "a"),
+            user.copy(dbMessageId = "receipt"),
+        )) assertNull(TaskCheckpoint.current(listOf(spoof) + prefix + history, owner, scope, true))
+        val duplicatePair = listOf(call().copy(dbMessageId = "distant-a"), response().copy(dbMessageId = "distant-r"))
+        assertNull(TaskCheckpoint.current(duplicatePair + prefix + history, owner, scope))
+    }
+
+    @Test fun longPinnedHistoryNeverCrossesANewTaskOrReboundScope() {
+        val current = user.copy(content = "继续", dbMessageId = "long-follow")
+        val follow = CommittedTurn(current.dbMessageId!!, step("继续", original).copy(receipt = "receipt"), scope)
+        val rows = history + padding(210, "before-new") + user.copy(content = "开始一个完全不同的新任务", dbMessageId = "new-task") +
+            padding(210, "after-new") + current
+        assertNull(TaskCheckpoint.current(rows, follow, scope, true))
+        val clean = history + padding() + current
+        for (other in listOf(scope.copy(projectId = "other"), scope.copy(sessionId = "foreign"), scope.copy(bindingRevision = 5))) {
+            assertNull(TaskCheckpoint.current(clean, follow, other, true))
+        }
+    }
+
+    @Test fun longContinuationRetainsWritesButInvalidatesOlderSuccessfulTests() {
+        val current = user.copy(content = "继续", dbMessageId = "long-follow")
+        val follow = CommittedTurn(current.dbMessageId!!, step("继续", original).copy(receipt = "receipt"), scope)
+        val source = "/var/minis/projects/p/src/Later.kt"
+        val rows = history + passing + padding() + current + receipt("file_write", source, "Wrote to $source (9 bytes)")
+        val board = TaskCheckpoint.current(rows, follow, scope, true)!!
+        assertEquals(TodoStore.TestResult.STALE, board.local!!.test)
+        assertEquals(listOf("project/src/Later.kt"), board.local.paths)
+        val freshTest = passing.map { row -> row.copy(dbMessageId = "fresh-" + row.dbMessageId,
+            contentParts = row.contentParts.map { part -> when (part) {
+                is AgentContentPart.ToolUse -> part.copy(id = "fresh-" + part.id)
+                is AgentContentPart.ToolResult -> part.copy(id = "fresh-" + part.id)
+                else -> part
+            } }) }
+        assertEquals(TodoStore.TestResult.EXIT_OK, TaskCheckpoint.current(rows + freshTest, follow, scope, true)!!.local!!.test)
+    }
+
+    @Test fun originalRootCannotBeReplacedByASummaryAttachmentOrBareContinuation() {
+        for (bad in listOf(
+            user.copy(dbMessageId = null),
+            user.copy(content = "<context-summary> historical plan </context-summary>"),
+            user.copy(content = "[working memory — old plan]"),
+            user.copy(content = "# Working Memory\nold plan"),
+            user.copy(content = "[Tool result: inherited plan]"),
+            user.copy(content = "继续"),
+            user.copy(contentParts = listOf(AgentContentPart.ToolResult("foreign", "file_read", "data"))),
+        )) assertNull(TaskCheckpoint.current(listOf(bad) + history.drop(1) + padding(), owner, scope, true))
+        val current = user.copy(content = "继续", dbMessageId = "long-follow")
+        val follow = CommittedTurn(current.dbMessageId!!, step("继续", original).copy(receipt = "receipt"), scope)
+        assertNull(TaskCheckpoint.current(history.drop(1) + padding() + current, follow, scope, true))
+        val orphan = listOf(user.copy(content = "继续", dbMessageId = "orphan")) + history.drop(1) + padding() + current
+        assertNull(TaskCheckpoint.current(orphan, follow, scope, true))
+    }
+
+    @Test fun rowAndStructuredPartCapsApplyToTheWholeSessionIncludingItsPrefix() {
+        val toCap = TaskReceipts.MAX_HISTORY_ROWS - history.size
+        assertNotNull(TaskCheckpoint.current(history + padding(toCap), owner, scope, true))
+        assertNull(TaskCheckpoint.current(history + padding(toCap + 1), owner, scope, true))
+        val manyParts = List(257) { i -> LLMMessage(LLMMessage.Role.ASSISTANT, "", dbMessageId = "partcap-$i",
+            contentParts = List(64) { AgentContentPart.Text("x") }) }
+        assertNull(TaskCheckpoint.current(manyParts + history, owner, scope, true))
+    }
+
+    @Test fun productionRestoresFromFullPersistedHistoryNotTheCompactedProviderView() {
+        val vm = com.openminis.app.ProductionSources.read("ui/chat/ChatViewModel.kt")
+        val loader = vm.substringAfter("private suspend fun loadContextHistory(sid: String)").substringBefore("private suspend fun rebuildAgentHistory")
+        assertTrue(loader.contains("chatRepository.loadMessages(sid)"))
+        assertFalse(loader.contains("takeLast") || loader.contains("effectiveAgentHistory"))
+        val restore = vm.substringAfter("private suspend fun restoreTaskBoard").substringBefore("\n    }", "")
+        assertTrue(restore.contains("TaskCheckpoint.current(agentHistory, turn, scope"))
+        assertFalse(restore.contains("effectiveAgentHistory"))
     }
 
     @Test fun restoringAChatDoesNotOverwriteAnotherChat() {
