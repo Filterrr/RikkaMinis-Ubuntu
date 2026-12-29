@@ -17,6 +17,27 @@ class ProjectActionsTest {
     private fun read() = ProjectReplies.read(folder.root, "p")
     private suspend fun show() = (actions.prepare(input, false) as ProjectResult.Show).dialog as ProjectDialog.Preferences
 
+    @Test fun workflowNeedsMemoryAndLocalConfirmationAndCanBeRemoved() = runBlocking {
+        input = input.copy(text = "以后查问题先看源码", memoryOn = false)
+        assertEquals(UNAVAILABLE, actions.prepare(input, false))
+        assertFalse(ProjectActions.intercept(input.text, true))
+        input = input.copy(memoryOn = true)
+        val dialog = show()
+        assertEquals(ReplyProfile(), read())
+        assertEquals(EXPIRED, actions.sendOnce(dialog))
+        assertEquals(SAVED, actions.apply(dialog))
+        assertTrue(ProjectReplies.read(folder.root, "other").values.isEmpty())
+        val committed = CommittedTurn("r", StoredTurnIntent(false, projectId = "p"), scope)
+        fun request(text: String) = listOf(LLMMessage(LLMMessage.Role.USER, text, dbMessageId = "r"))
+        val override = request("查问题，这次只看日志")
+        assertSame(override, committed.forRequest(override, scope, read()))
+        val next = request("查问题")
+        assertTrue("source code first" in committed.forRequest(next, scope, read()).single().content)
+        input = input.copy(text = "/prefs")
+        assertEquals(REMOVED, actions.apply(show(), ReplyKey.DIAGNOSIS))
+        assertSame(next, committed.forRequest(next, scope, read()))
+    }
+
     @Test fun proposalIsNotConsent() = runBlocking {
         val dialog = show()
         assertEquals(ReplyProfile(), read())
