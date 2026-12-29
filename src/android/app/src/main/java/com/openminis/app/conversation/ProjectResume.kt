@@ -26,7 +26,7 @@ internal object ProjectResume {
         val line = raw.trim().trimEnd('。', '！', '!', '.')
         return when {
             explicit.matches(line) -> ResumeOrder.RECENT
-            generic.matches(line) -> ResumeOrder.INTERRUPTED_FIRST
+            generic.matches(line) || TaskFrame.planContinuation(line) -> ResumeOrder.INTERRUPTED_FIRST
             else -> null
         }
     }

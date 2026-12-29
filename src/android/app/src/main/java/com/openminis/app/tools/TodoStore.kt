@@ -49,10 +49,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * conversation the user is looking at, whichever spelling of the id a
  * caller uses.
  *
- * In-memory, NOT persisted across process death — same trade-off as before:
- * the authoritative copy always lives in the conversation transcript (the
- * tool call + the model's narration), so a process restart simply means the
- * list starts empty until the agent re-writes it.
+ * In-memory cache only. On opening a project chat its persisted call and
+ * corresponding acknowledgement may rehydrate this board. No separate file.
  *
  * Data model mirrors Claude Code's TodoWrite shape the models already
  * know: {content, status: pending|in_progress|completed}.
@@ -185,6 +183,16 @@ object TodoStore {
         // No manual flow re-point needed: activeSessionKey resolves through
         // draftAliases, so the very next write() with either spelling
         // matches the foreground and publishes.
+    }
+
+    /** Reconcile to persisted history on load/rollback. Never overwrite another chat. */
+    @Synchronized
+    internal fun restore(sessionId: String, items: List<TodoItem>) {
+        if (sessionId.isBlank()) return
+        if (items.isNotEmpty()) return write(sessionId, items)
+        val key = draftAliases[sessionId] ?: sessionId
+        lists.remove(key)
+        if (activeSessionKey == key) _todo.value = EMPTY
     }
 
     fun clearAll() {

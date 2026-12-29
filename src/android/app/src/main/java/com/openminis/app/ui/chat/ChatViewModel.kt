@@ -1000,7 +1000,16 @@ class ChatViewModel(
     ): SavedUserTurn {
         val scope = turnScope()
         check((expectedScope == null || scope == expectedScope) && scope.sessionId == sid) { "Session changed while saving user turn" }
-        val intent = TurnIntent.advance(committedTurn?.forScope(scope), inputs, scope.projectId)
+        val prior = committedTurn
+        val resolved = TurnIntent.advance(prior?.forScope(scope), inputs, scope.projectId)
+        val followUp = inputs.singleOrNull()?.let { !it.hasAttachments && it.text == text &&
+            com.openminis.app.conversation.TaskFrame.follows(text) } == true
+        val keepTask = scope.projectId != null && (followUp || resolved?.frame != null) && memoryAllowed(scope)
+        val receipt = if (followUp && keepTask) {
+            com.openminis.app.conversation.TaskCheckpoint.current(agentHistory, prior, scope)?.receipt
+        } else null
+        check(scope == turnScope()) { "Project changed while saving a checkpoint" }
+        val intent = resolved?.copy(frame = resolved.frame.takeIf { keepTask }, receipt = receipt)
         val partsJson = buildUserPartsJson(
             text, prepared.mediaRefPartsJson, prepared.attachedFilesXml, intent,
             maxLength = ChatRepository.MAX_MESSAGE_PARTS_JSON_LENGTH,
@@ -3480,7 +3489,11 @@ class ChatViewModel(
     private fun toggleMemoryEnabled() {
         val newValue = !_memoryEnabled.value
         _memoryEnabled.value = newValue
-        if (!newValue) { projectTrial.clear(); _showMemorySheet.value = false }
+        if (!newValue) {
+            projectTrial.clear()
+            _showMemorySheet.value = false
+            com.openminis.app.tools.TodoStore.restore(activeSessionId, emptyList())
+        }
         viewModelScope.launch {
             // [T-empty-session-residue] Don't materialise a row just to store
             // this toggle. On a draft chat (no message yet) realSessionId is
@@ -4132,6 +4145,21 @@ class ChatViewModel(
         agentHistory.clear()
         for (entity in rows) agentHistory.add(entity.toLLMMessage())
         committedTurn = CommittedTurn.latest(rows, turnScope())
+        restoreTaskBoard(committedTurn)
+    }
+
+    // Only after loading the original chat. No transcript lookup while browsing resume candidates.
+    private suspend fun restoreTaskBoard(turn: CommittedTurn?) {
+        val scope = turnScope()
+        if (turn == null || scope != turn.scope || scope.projectId == null || !memoryAllowed(scope)) {
+            if (scope == turnScope() && committedTurn === turn) {
+                com.openminis.app.tools.TodoStore.restore(scope.sessionId, emptyList())
+            }
+            return
+        }
+        if (scope != turnScope() || committedTurn !== turn) return
+        val board = com.openminis.app.conversation.TaskCheckpoint.current(agentHistory, turn, scope)
+        com.openminis.app.tools.TodoStore.restore(scope.sessionId, board?.items.orEmpty())
     }
 
     /**
@@ -5700,6 +5728,7 @@ class ChatViewModel(
             agentHistory.clear()
             agentHistory.addAll(loaded.llmHistory)
             committedTurn = loaded.turn
+            restoreTaskBoard(loaded.turn)
             // Restore durable tool results to context but never auto-run network work.
             val deliveries = withContext(Dispatchers.IO) { assistantQuestionRepository.deliver(activeSessionId) }
             for (delivery in deliveries) {
@@ -9620,7 +9649,8 @@ class ChatViewModel(
                     streamChatTurnOffloaded(
                         provider = currentProvider,
                         messages = committed?.forRequest(history, requestScope, hints?.replies, hints?.lessons,
-                            tools.mapTo(mutableSetOf()) { it.name }) ?: history,
+                            tools.mapTo(mutableSetOf()) { it.name },
+                            checkpointHistory = agentHistory.takeIf { memoryOn && hints != null }) ?: history,
                         systemPrompt = requestSystemPrompt,
                         maxTokens = dynamicMaxTokens(currentProvider, lastContextTokens),
                         temperature = null,
@@ -13604,6 +13634,7 @@ class ChatViewModel(
         // Remember draft ownership immediately, before ensureSession can run.
         if (pendingProjectId != projectId) {
             projectBindingRevision++
+            com.openminis.app.tools.TodoStore.restore(activeSessionId, emptyList())
             projectTrial.clear()
             optionsAfterBindingChange = true
             // A pending ordinal must not be replayed under the new binding.
