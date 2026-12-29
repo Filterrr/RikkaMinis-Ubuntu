@@ -142,6 +142,20 @@ class MemoryRepository private constructor(
     private fun isDailyLogFile(file: File): Boolean =
         file.isFile && DAILY_LOG_NAME.matches(file.name)
 
+    private val lifecycle by lazy { MemoryLifecycle(memoryDir) }
+
+    /** Trusted Android management only. Never expose these methods through a model tool dispatcher. */
+    internal fun listMemoryRecords(): List<MemoryRecordView> = lifecycle.list()
+
+    /** The UI must show every delta's complete original and metadata before a real confirm gesture. */
+    internal fun prepareMemoryChange(change: MemoryChange): MemoryApproval = lifecycle.prepare(change)
+
+    /** Call exclusively from that confirm gesture, never from model assertions of user consent. */
+    internal fun applyMemoryApproval(approval: MemoryApproval): MemoryApprovalResult = lifecycle.apply(approval)
+
+    /** Release a dismissed/expired UI preview on its original repository instance. */
+    internal fun cancelMemoryApproval(approval: MemoryApproval): Boolean = lifecycle.cancel(approval)
+
     // -- memory_write --
 
     /**
@@ -149,7 +163,10 @@ class MemoryRepository private constructor(
      * Entries are appended; newest entries are selected first by read paths.
      * Returns a success/error message string.
      */
-    fun writeMemory(content: String): String {
+    fun writeMemory(content: String): String = writeMemory(content, MemoryWriteOptions())
+
+    /** Optional provenance/validity can narrow applicability, never grant trust or replacement authority. */
+    fun writeMemory(content: String, options: MemoryWriteOptions): String {
         if (content.isBlank()) return "Error: Missing required 'content' parameter"
 
         val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -172,18 +189,9 @@ class MemoryRepository private constructor(
             // the second write dropped the first entry. Serialize with the
             // same per-path locks file_write / file_edit hold, and replace
             // atomically via stage+rename.
-            com.openminis.app.tools.FileTransactions.withLocks(listOf(file)) { locked ->
-                val target = locked.single()
-                val before = com.openminis.app.tools.FileTransactions.readExisting(target)
-                val existing = before?.toString(Charsets.UTF_8) ?: ""
-                val next = (existing + entry).toByteArray(Charsets.UTF_8)
-                val result = com.openminis.app.tools.FileTransactions.commit(
-                    listOf(com.openminis.app.tools.FileTransactions.Change(target, before, next)),
-                )
-                if (result.nonAtomicPaths.isNotEmpty()) {
-                    AppLogger.warning(TAG, "memory_write used non-atomic replace for ${result.nonAtomicPaths}")
-                }
-            }
+            // MemoryLifecycle uses FileTransactions.withLocks + FileTransactions.commit for
+            // the complete log/sidecar pair, including the same log locks as file_write/file_edit.
+            lifecycle.append(file, entry, options)
             AppLogger.info(TAG, "Memory written to $fileName (${content.length} chars)")
             "Memory saved to $fileName (${content.length} chars)"
         } catch (e: Exception) {
@@ -203,10 +211,13 @@ class MemoryRepository private constructor(
     internal fun loadTaskDailyMemoryFragment(task: String, tieScore: ((String) -> Int)? = null,
                                              applyFeedback: Boolean = false, onComparison: ((Boolean) -> Unit)? = null,
                                              excludeDaily: ((String) -> Boolean)? = null, canonical: String? = null,
-                                             similarity: RecallSimilarity? = null): String? =
-        MemoryRecall.task(memoryDir.listFiles()?.asSequence()?.filter(::isDailyLogFile)
+                                             similarity: RecallSimilarity? = null): String? {
+        val inactive = lifecycle.exclusion()
+        val composed: (String) -> Boolean = { section -> inactive(section) || excludeDaily?.invoke(section) == true }
+        return MemoryRecall.task(memoryDir.listFiles()?.asSequence()?.filter(::isDailyLogFile)
             ?.sortedByDescending { it.name }?.take(7)?.map { it.name to it }?.toList().orEmpty(), task,
-            tieScore, applyFeedback, onComparison, excludeDaily, canonical, similarity)
+            tieScore, applyFeedback, onComparison, composed, canonical, similarity)
+    }
 
     fun getMemory(keywords: String, scope: String, excludeDaily: ((String) -> Boolean)? = null): String =
         getMemory(keywords, scope, excludeDaily, canonical = null)
@@ -242,9 +253,9 @@ class MemoryRepository private constructor(
             if (canonical != null) {
                 val learned = MemoryRecall.search(dailyFiles.map { it.name to it }, canonical,
                     MAX_SEARCH_LINES, MAX_OUTPUT_BYTES, excludeDaily, taskOnly = true, literal = true)
-                if (learned.isNotEmpty()) return learned
+                if (learned.isNotEmpty()) return labelManualSearch(learned)
             }
-            return MemoryRecall.search(filesToSearch, keywords, MAX_SEARCH_LINES, MAX_OUTPUT_BYTES, excludeDaily)
+            return labelManualSearch(MemoryRecall.search(filesToSearch, keywords, MAX_SEARCH_LINES, MAX_OUTPUT_BYTES, excludeDaily))
         }
 
         // Empty query is deliberately distinct from a rejected, nonempty keyword search.
@@ -287,7 +298,28 @@ class MemoryRepository private constructor(
         if (results.isEmpty()) return "No memory files found."
         if (byteCapHit) results.add("[Truncated at ${MAX_OUTPUT_BYTES / 1024}KB byte cap.]")
         if (totalLines >= MAX_DUMP_LINES) results.add("[Output truncated at $MAX_DUMP_LINES lines]")
-        return results.joinToString("\n\n")
+        return labelManualSearch(results.joinToString("\n\n"))
+    }
+
+    /** Original snippets stay intact; labels are app metadata, not inferred Markdown assertions. */
+    private fun labelManualSearch(output: String): String {
+        val rows = try { lifecycle.list() } catch (_: Exception) { emptyList() }
+        val label = Regex("""(?m)^\[(\d{4}-\d{2}-\d{2}\.md)([^\n]*)]\n""")
+        val matches = label.findAll(output).toList()
+        if (matches.isEmpty()) return output
+        val annotated = StringBuilder(output.substring(0, matches.first().range.first))
+        for ((i, match) in matches.withIndex()) {
+            val end = matches.getOrNull(i + 1)?.range?.first ?: output.length
+            val body = output.substring(match.range.last + 1, end)
+            val sample = body.lineSequence().filter { it.isNotBlank() && !it.startsWith("[Truncated") &&
+                !it.startsWith("[Output truncated") && !it.startsWith("<!--") }.firstOrNull().orEmpty().take(256)
+            val candidates = rows.filter { it.record.file == match.groupValues[1] && sample.isNotEmpty() && sample in it.original }
+            annotated.append(match.value)
+            if (candidates.isEmpty()) annotated.append("[lifecycle: UNKNOWN / metadata unavailable or original modified; not user-confirmed]\n")
+            else for (row in candidates) annotated.append("[lifecycle id=${row.record.id}; ${row.statusLabel}]\n")
+            annotated.append(body)
+        }
+        return truncateUtf8WithNotice(annotated.toString(), MAX_OUTPUT_BYTES, "[Truncated at 30KB byte cap.]")
     }
 
     // -- System Prompt Fragment --
@@ -323,6 +355,9 @@ class MemoryRepository private constructor(
      * the oldest head. Returns null when the file is missing/empty/unreadable.
      */
     fun loadRollupFragment(): String? {
+        // Rollups have no record-level provenance. A single inactive source makes the
+        // distilled index unsafe: suppress it rather than guessing which prose to delete.
+        if (!lifecycle.rollupSafe()) return null
         val rollupFile = File(memoryDir, ROLLUP_FILE)
         if (!rollupFile.exists() || rollupFile.length() == 0L) return null
         val content = try { rollupFile.readText() } catch (_: Exception) { return null }
@@ -379,6 +414,7 @@ class MemoryRepository private constructor(
         // source files rather than just a count.
         val injectedFiles = mutableListOf<String>()
         var dayOffset = 0
+        val inactive = lifecycle.exclusion()
 
         while (fragments.size < MAX_RECENT_FILES && dayOffset < MAX_LOOKBACK_DAYS) {
             val date = Date(now.time - dayOffset.toLong() * 86400_000L)
@@ -386,7 +422,7 @@ class MemoryRepository private constructor(
             val file = File(memoryDir, "$dateStr.md")
 
             if (file.exists()) {
-                val content = try { file.readText() } catch (_: Exception) { "" }
+                val content = try { MemoryLifecycle.sections(file.readText()).filterNot(inactive).joinToString("") } catch (_: Exception) { "" }
                 if (content.isNotEmpty()) {
                     // [P1-append] Entries are appended (newest at bottom).
                     // Reverse complete entry blocks, never individual lines:

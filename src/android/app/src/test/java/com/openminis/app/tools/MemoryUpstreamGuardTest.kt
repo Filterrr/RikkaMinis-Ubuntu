@@ -58,13 +58,15 @@ class MemoryUpstreamGuardTest {
     fun `writeMemory takes the shared per-path lock and commits atomically`() {
         val src = ProductionSources.read("data/repository/MemoryRepository.kt")
         val body = src.substringAfter("fun writeMemory(").substringBefore("// -- memory_get --")
+        val lifecycle = ProductionSources.read("data/repository/MemoryLifecycle.kt")
+        assertTrue("repository must delegate the actual append", body.contains("lifecycle.append(file, entry, options)"))
         assertTrue(
             "memory_write must hold the same per-path lock file_write/file_edit hold",
-            body.contains("FileTransactions.withLocks(listOf(file))"),
+            lifecycle.contains("FileTransactions.withLocks(listOf(sidecar) + files() + extra, block)"),
         )
         assertTrue(
-            "the whole file must be replaced through the atomic commit helper",
-            body.contains("FileTransactions.commit("),
+            "the log and metadata must be replaced through the atomic commit helper",
+            lifecycle.contains("FileTransactions.commit(") && lifecycle.contains("FileTransactions.Change(file, before, next.toByteArray())"),
         )
         assertFalse(
             "a bare appendText would race a concurrent file_edit of the same log",
