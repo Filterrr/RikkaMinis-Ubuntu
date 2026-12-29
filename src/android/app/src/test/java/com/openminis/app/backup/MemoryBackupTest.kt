@@ -206,6 +206,27 @@ class MemoryBackupTest {
             try { guard.requireWritable(path); fail("metadata path accepted") } catch (_: IllegalArgumentException) { }
         }
         guard.requireWritable("/var/minis/memory/2026-12-30.md")
+        val metadata = File(root, ".memory-lifecycle.json").apply { writeText("authority") }
+        val alias = File(root, "innocent.json")
+        Files.createSymbolicLink(alias.toPath(), metadata.toPath())
+        com.openminis.app.tools.FileTransactions.withLocks(listOf(alias)) { canonical ->
+            try { guard.requireWritable(canonical.single().path); fail("canonical alias accepted") }
+            catch (_: IllegalArgumentException) { }
+            assertEquals("authority", metadata.readText())
+        }
+        val ordinary = File(root, "ordinary.txt").apply { writeText("before") }
+        com.openminis.app.tools.FileTransactions.withLocks(listOf(ordinary)) { canonical ->
+            val file = canonical.single()
+            val bytes = com.openminis.app.tools.FileTransactions.readExisting(file)
+            guard.requireWritable(file.path)
+            try {
+                com.openminis.app.tools.FileTransactions.checkHash(file, bytes, "0".repeat(64))
+                fail("wrong expected hash accepted")
+            } catch (_: IllegalStateException) { }
+            com.openminis.app.tools.FileTransactions.checkHash(file, bytes,
+                com.openminis.app.tools.FileTransactions.sha256(requireNotNull(bytes)))
+            assertEquals("before", file.readText())
+        }
         for (source in listOf("tools/FileWriteTool.kt", "tools/FileEditTool.kt", "tools/ApplyPatchTool.kt")) {
             assertTrue(source, com.openminis.app.ProductionSources.read(source).contains("MemoryMetadataWriteGuard.requireWritable"))
         }
