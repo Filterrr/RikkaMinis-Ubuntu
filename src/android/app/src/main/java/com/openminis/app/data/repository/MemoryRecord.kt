@@ -29,7 +29,7 @@ enum class MemoryConfidence { UNVERIFIED, USER_ATTESTED }
 enum class MemoryConfirmation { UNCONFIRMED, USER_CONFIRMED }
 enum class MemoryState { ACTIVE, PENDING, REVOKED, SUPERSEDED }
 /** Date boundaries are inclusive. No free-text conditions are executed. */
-enum class MemoryInvalidation { NONE, OUTSIDE_VALIDITY_WINDOW }
+enum class MemoryInvalidation { NONE, OUTSIDE_VALIDITY_WINDOW, INACTIVE_IDENTICAL_SOURCE }
 
 /** Model writes may supply provenance hints and narrow validity, never authority or relations. */
 data class MemoryWriteOptions(

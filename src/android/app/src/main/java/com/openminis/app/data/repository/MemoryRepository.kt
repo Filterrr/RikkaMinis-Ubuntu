@@ -304,20 +304,33 @@ class MemoryRepository private constructor(
     /** Original snippets stay intact; labels are app metadata, not inferred Markdown assertions. */
     private fun labelManualSearch(output: String): String {
         val rows = try { lifecycle.list() } catch (_: Exception) { emptyList() }
-        val label = Regex("""(?m)^\[(\d{4}-\d{2}-\d{2}\.md)([^\n]*)]\n""")
+        val label = Regex("""(?m)^\[(\d{4}-\d{2}-\d{2}\.md|GLOBAL\.md)([^\n]*)]\n""")
         val matches = label.findAll(output).toList()
         if (matches.isEmpty()) return output
         val annotated = StringBuilder(output.substring(0, matches.first().range.first))
         for ((i, match) in matches.withIndex()) {
             val end = matches.getOrNull(i + 1)?.range?.first ?: output.length
             val body = output.substring(match.range.last + 1, end)
-            val sample = body.lineSequence().filter { it.isNotBlank() && !it.startsWith("[Truncated") &&
-                !it.startsWith("[Output truncated") && !it.startsWith("<!--") }.firstOrNull().orEmpty().take(256)
-            val candidates = rows.filter { it.record.file == match.groupValues[1] && sample.isNotEmpty() && sample in it.original }
             annotated.append(match.value)
-            if (candidates.isEmpty()) annotated.append("[lifecycle: UNKNOWN / metadata unavailable or original modified; not user-confirmed]\n")
-            else for (row in candidates) annotated.append("[lifecycle id=${row.record.id}; ${row.statusLabel}]\n")
-            annotated.append(body)
+            if (match.groupValues[1] == GLOBAL_FILE) { annotated.append(body); continue }
+            // A full dump may mix ACTIVE, PENDING and REVOKED originals in one
+            // file. Mark each complete entry separately, never let its first
+            // line's ACTIVE label cover a different source later in the block.
+            for (section in MemoryLifecycle.sections(body)) {
+                val samples = section.lineSequence().filter { it.isNotBlank() && !it.startsWith("[Truncated") &&
+                    !it.startsWith("[Output truncated") && !it.trimStart().startsWith("<!--") }
+                    .map { it.take(256) }.toList()
+                val exact = rows.filter { it.record.file == match.groupValues[1] &&
+                    MemoryLifecycle.fingerprint(section) == it.record.fingerprint }
+                val candidates = exact.ifEmpty {
+                    rows.filter { row -> row.record.file == match.groupValues[1] && samples.isNotEmpty() &&
+                        samples.all { it in row.original } }
+                }
+                if (candidates.isEmpty()) annotated.append("[lifecycle: UNKNOWN / metadata unavailable or original modified; not user-confirmed]\n")
+                else for (row in candidates) annotated.append("[lifecycle id=${row.record.id}; ${row.statusLabel}]\n")
+                annotated.append(section)
+                if (!section.endsWith('\n')) annotated.append('\n')
+            }
         }
         return truncateUtf8WithNotice(annotated.toString(), MAX_OUTPUT_BYTES, "[Truncated at 30KB byte cap.]")
     }
@@ -563,6 +576,7 @@ class MemoryRepository private constructor(
     /** A sheet may stay open while new entries arrive. Never overwrite those appends. */
     internal fun saveIfUnchanged(name: String, expected: String, content: String): Boolean {
         require(name == GLOBAL_FILE || name == SOUL_FILE || DAILY_LOG_NAME.matches(name))
+        if (DAILY_LOG_NAME.matches(name)) return lifecycle.saveUnmanaged(namedFile(name), expected, content)
         return com.openminis.app.tools.FileTransactions.withLocks(listOf(namedFile(name))) { files ->
             val target = files.single()
             val before = com.openminis.app.tools.FileTransactions.readExisting(target)
@@ -579,6 +593,12 @@ class MemoryRepository private constructor(
 
     fun saveFile(name: String, content: String) {
         val file = namedFile(name)
+        if (DAILY_LOG_NAME.matches(name)) {
+            check(lifecycle.saveUnmanaged(file, null, content)) {
+                "Managed memory must be changed through the per-entry lifecycle editor"
+            }
+            return
+        }
         if (name != SOUL_FILE) { file.writeText(content); return }
         val onDisk = if (file.exists()) try { file.readText() } catch (_: Exception) { "" } else ""
         file.writeText(com.openminis.app.agent.SoulRawEdit.restored(content, onDisk))
@@ -599,6 +619,7 @@ class MemoryRepository private constructor(
 
     /** [PAR-261116-02] Whole-file overwrite with no profile merge — for backup / sync restore. */
     fun saveFileRaw(name: String, content: String) {
+        if (DAILY_LOG_NAME.matches(name)) { saveFile(name, content); return }
         namedFile(name).writeText(content)
     }
 
@@ -608,6 +629,7 @@ class MemoryRepository private constructor(
         // this directory, so the generic delete must refuse them even if a
         // future caller forgets to check `deletable`.
         if (name == GLOBAL_FILE || name == SOUL_FILE) return false
+        if (DAILY_LOG_NAME.matches(name)) return lifecycle.delete(namedFile(name))
         return namedFile(name).delete()
     }
 
@@ -726,26 +748,8 @@ class MemoryRepository private constructor(
         val file = File(memoryDir, "$dateStr.md")
         if (!file.exists()) return null
         return try {
-            com.openminis.app.tools.FileTransactions.withLocks(listOf(file)) { locked ->
-                val target = locked.single()
-                val before = com.openminis.app.tools.FileTransactions.readExisting(target)
-                    ?: return@withLocks null
-                val current = before.toString(Charsets.UTF_8)
-                val replacement = transform(current) ?: return@withLocks null
-                val commit = com.openminis.app.tools.FileTransactions.commit(
-                    listOf(
-                        com.openminis.app.tools.FileTransactions.Change(
-                            target,
-                            before,
-                            replacement.toByteArray(Charsets.UTF_8),
-                        ),
-                    ),
-                )
-                if (commit.nonAtomicPaths.isNotEmpty()) {
-                    AppLogger.warning(TAG, "memory entry mutation used non-atomic replace for ${commit.nonAtomicPaths}")
-                }
-                EntryMutationResult.Success(dateStr)
-            }
+            if (lifecycle.mutateEntry(file, transform) == true) EntryMutationResult.Success(dateStr)
+            else null
         } catch (e: Exception) {
             AppLogger.error(TAG, "Failed to mutate $dateStr.md: ${e.message}")
             EntryMutationResult.IOError(e.message ?: "Unknown I/O error")

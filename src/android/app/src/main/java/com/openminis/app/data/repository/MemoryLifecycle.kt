@@ -107,20 +107,37 @@ internal class MemoryLifecycle(private val directory: File) {
         return Snapshot(entries, FileTransactions.sha256(revision.toString().toByteArray()), bytes)
     }
 
-    private fun view(entry: Entry, today: LocalDate): MemoryRecordView {
+    private fun inactive(record: MemoryRecord, today: LocalDate): Boolean =
+        record.state != MemoryState.ACTIVE || record.validFrom?.let { today < it } == true ||
+            record.validUntil?.let { today > it } == true
+
+    /** A missing original and a renumbered duplicate do not erase an inactive fingerprint. */
+    private fun blocked(snapshot: Snapshot, today: LocalDate): Set<String> =
+        (snapshot.sidecarBytes?.let(::decode).orEmpty() + snapshot.entries.map { it.record })
+            .filter { inactive(it, today) }.mapTo(mutableSetOf()) { it.fingerprint }
+
+    private fun view(entry: Entry, today: LocalDate, blocked: Set<String> = emptySet()): MemoryRecordView {
         val r = entry.record
         val outside = r.validFrom?.let { today < it } == true || r.validUntil?.let { today > it } == true
-        val effective = r.state == MemoryState.ACTIVE && !outside
-        val effectiveRecord = r.copy(invalidation = if (outside) MemoryInvalidation.OUTSIDE_VALIDITY_WINDOW else MemoryInvalidation.NONE)
+        val historical = r.fingerprint in blocked && !inactive(r, today)
+        val effective = r.state == MemoryState.ACTIVE && !outside && !historical
+        val invalidation = when {
+            outside -> MemoryInvalidation.OUTSIDE_VALIDITY_WINDOW
+            historical -> MemoryInvalidation.INACTIVE_IDENTICAL_SOURCE
+            else -> MemoryInvalidation.NONE
+        }
+        val effectiveRecord = r.copy(invalidation = invalidation)
         val label = "state=${r.state}; effective=$effective; confidence=${r.confidence}; confirmation=${r.confirmation}" +
-            if (outside) "; invalidation=OUTSIDE_VALIDITY_WINDOW" else ""
+            if (invalidation != MemoryInvalidation.NONE) "; invalidation=$invalidation" else ""
         val summary = entry.original.lineSequence().filter { it.isNotBlank() && !it.trimStart().startsWith("<!--") }
             .joinToString(" ").take(160)
         return MemoryRecordView(effectiveRecord, entry.original, summary, effective, label)
     }
 
     fun list(today: LocalDate = LocalDate.now()): List<MemoryRecordView> = locked {
-        readSnapshot().entries.map { view(it, today) }
+        val snapshot = readSnapshot()
+        val blocked = blocked(snapshot, today)
+        snapshot.entries.map { view(it, today, blocked) }
     }
 
     /** No trustworthy provenance links in legacy rollups: never inject while any source is inactive. */
@@ -137,10 +154,10 @@ internal class MemoryLifecycle(private val directory: File) {
 
     /** Fails closed on unreadable/invalid metadata; an unavailable scope must not revive revoked entries. */
     fun exclusion(today: LocalDate = LocalDate.now()): (String) -> Boolean = try {
-        val rows = list(today)
-        val blocked = rows.groupBy { it.record.fingerprint }.filterValues { group -> group.any { !it.effective } }.keys
-        // If identical entry bytes occur in several files, conservatively exclude every copy.
-        { section: String -> fingerprint(section) in blocked }
+        val fingerprints = locked { blocked(readSnapshot(), today) }
+        // Saved tombstones also exclude copies whose original file is gone or renumbered.
+        val predicate: (String) -> Boolean = { section -> fingerprint(section) in fingerprints }
+        predicate
     } catch (_: Exception) { { _: String -> true } }
 
     /** Called only from the repository's unverified write path, with log + metadata committed together. */
@@ -171,6 +188,87 @@ internal class MemoryLifecycle(private val directory: File) {
                 FileTransactions.Change(sidecar, snapshot.sidecarBytes, encode(snapshot.preservingHistory(snapshot.sidecarBytes?.let(::decode).orEmpty(), snapshot.entries.map { it.record } + record))),
             ))
         }
+    }
+
+    /** Old per-entry editor: replace/remove one complete source under the metadata lock.
+     * An edit creates a new UNCONFIRMED record, inherits applicability, and tombstones
+     * the old bytes. It is not an Activate, Confirm or semantic Supersede gesture.
+     */
+    fun mutateEntry(file: File, transform: (String) -> String?): Boolean? = locked(listOf(file)) {
+        require(file.parentFile.canonicalFile == directory.canonicalFile && daily.matches(file.name))
+        val snapshot = readSnapshot()
+        val before = readBounded(file, MAX_DAILY_BYTES) ?: return@locked null
+        val current = before.toString(Charsets.UTF_8)
+        val next = transform(current) ?: return@locked null
+        if (next == current) return@locked true
+        require(next.toByteArray().size <= MAX_DAILY_BYTES)
+        val previous = snapshot.entries.filter { it.record.file == file.name }
+        val occurrences = mutableMapOf<String, Int>()
+        val newParts = sections(next).map { original ->
+            val hash = fingerprint(original)
+            val occurrence = occurrences.getOrDefault(hash, 0)
+            occurrences[hash] = occurrence + 1
+            Triple(hash, occurrence, original)
+        }
+        val byLocator = previous.associateBy { it.record.fingerprint to it.record.occurrence }
+        val kept = newParts.map { it.first to it.second }.toSet()
+        val removed = previous.filter { (it.record.fingerprint to it.record.occurrence) !in kept }
+        val inserted = newParts.filter { (it.first to it.second) !in byLocator }
+        require(removed.size == 1 && inserted.size <= 1) { "Use the record editor for one complete source at a time" }
+        val old = removed.single().record
+        require(previous.count { it.record.fingerprint == old.fingerprint } == 1) { "Identical source is ambiguous; use lifecycle management" }
+        require(old.state == MemoryState.ACTIVE || old.state == MemoryState.PENDING) { "Inactive history cannot be edited into a new active record" }
+        require(old.fingerprint !in blocked(snapshot, LocalDate.now()) || old.state == MemoryState.PENDING ||
+            old.validFrom != null || old.validUntil != null) { "Identical inactive history cannot be revived by editing" }
+        val now = System.currentTimeMillis()
+        val oldHistory = old.copy(state = MemoryState.REVOKED, updatedAt = now)
+        val records = snapshot.preservingHistory(snapshot.sidecarBytes?.let(::decode).orEmpty(), snapshot.entries.map { it.record })
+            .associateBy { it.id }.toMutableMap()
+        records[old.id] = oldHistory
+        inserted.singleOrNull()?.let { (hash, occurrence, original) ->
+            require(original.toByteArray().size <= MAX_ORIGINAL_BYTES)
+            val fresh = old.copy(id = UUID.randomUUID().toString(), fingerprint = hash, occurrence = occurrence,
+                createdAt = now, updatedAt = now, confidence = MemoryConfidence.UNVERIFIED,
+                confirmation = MemoryConfirmation.UNCONFIRMED, replaces = null, replacedBy = null,
+                invalidation = MemoryInvalidation.NONE)
+            records[fresh.id] = fresh
+        }
+        FileTransactions.commit(listOf(FileTransactions.Change(file, before, next.toByteArray()),
+            FileTransactions.Change(sidecar, snapshot.sidecarBytes, encode(records.values.toList()))))
+        true
+    }
+
+    /** Whole-file legacy editors cannot drop a managed record's state or validity.
+     * They remain usable for untracked imports; managed sources use the per-entry editor.
+     */
+    fun saveUnmanaged(file: File, expected: String?, content: String): Boolean = locked(listOf(file)) {
+        require(file.parentFile.canonicalFile == directory.canonicalFile && daily.matches(file.name))
+        val snapshot = readSnapshot()
+        val before = readBounded(file, MAX_DAILY_BYTES)
+        val current = before?.toString(Charsets.UTF_8).orEmpty()
+        if (expected != null && current != expected) return@locked false
+        if (current == content) return@locked true
+        val managed = snapshot.sidecarBytes?.let(::decode).orEmpty().any { it.file == file.name }
+        if (managed) return@locked false
+        require(content.toByteArray().size <= MAX_DAILY_BYTES)
+        FileTransactions.commit(listOf(FileTransactions.Change(file, before, content.toByteArray())))
+        true
+    }
+
+    /** Preserve inactive tombstones even when the old file-delete UI removes all originals. */
+    fun delete(file: File): Boolean = locked(listOf(file)) {
+        require(file.parentFile.canonicalFile == directory.canonicalFile && daily.matches(file.name))
+        if (!file.exists()) return@locked false
+        val snapshot = readSnapshot()
+        val now = System.currentTimeMillis()
+        val rows = snapshot.entries.map { entry ->
+            val r = entry.record
+            if (r.file == file.name && (r.state == MemoryState.ACTIVE || r.state == MemoryState.PENDING))
+                r.copy(state = MemoryState.REVOKED, updatedAt = now) else r
+        }
+        val records = snapshot.preservingHistory(snapshot.sidecarBytes?.let(::decode).orEmpty(), rows)
+        FileTransactions.commit(listOf(FileTransactions.Change(sidecar, snapshot.sidecarBytes, encode(records))))
+        file.delete()
     }
 
     /** Preview both full originals and before/after metadata; no state changes until a human approves. */

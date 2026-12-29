@@ -110,7 +110,7 @@ class MemoryLifecycleTest {
     @Test fun snapshotRejectsEditedOrDeletedOriginalAndMetadataChange() {
         val r = write("harbor deployment route")
         val p = repo.prepareMemoryChange(MemoryChange.Revoke(r.record.id))
-        repo.saveFile(r.record.file, repo.readFile(r.record.file).replace("route", "changed"))
+        assertTrue(repo.replaceEntryBody("harbor deployment route", "harbor deployment changed") is MemoryRepository.EntryMutationResult.Success)
         assertTrue(repo.applyMemoryApproval(p) is MemoryApprovalResult.Rejected)
         assertFalse(repo.listMemoryRecords().any { it.record.id == r.record.id })
         val new = repo.listMemoryRecords().single()
@@ -265,6 +265,76 @@ class MemoryLifecycleTest {
         sidecar.writeText(valid)
         assertTrue(repo.writeMemory("harbor deployment " + "x".repeat(65_001)).startsWith("Error"))
         assertEquals(1, repo.listMemoryRecords().size)
+    }
+
+    @Test fun inactiveOriginalCannotReviveAfterCopyOrDuplicateRenumbering() {
+        val old = write("harbor deployment copied-withdrawn")
+        apply(MemoryChange.Revoke(old.record.id))
+        File(repo.memoryDirectory(), old.record.file).delete()
+        File(repo.memoryDirectory(), "2026-12-20.md").writeText(old.original)
+        val copy = repo.listMemoryRecords().single()
+        assertFalse(copy.effective)
+        assertEquals(MemoryInvalidation.INACTIVE_IDENTICAL_SOURCE, copy.record.invalidation)
+        assertFalse(recalled().contains("copied-withdrawn"))
+        assertFalse(repo.loadRecentDailyMemoryFragment().orEmpty().contains("copied-withdrawn"))
+        val section = "<!-- 2026-12-21 10:00:00 -->\nharbor deployment duplicates\n\n"
+        val file = File(repo.memoryDirectory(), "2026-12-21.md")
+        file.writeText(section + section)
+        apply(MemoryChange.Revoke(repo.listMemoryRecords().last().record.id))
+        file.writeText(section)
+        val remaining = repo.listMemoryRecords().single { it.record.file == file.name }
+        assertFalse(remaining.effective)
+        assertFalse(recalled().contains("duplicates"))
+    }
+
+    @Test fun legacyBodyEditorPreservesPendingValidityAndDropsOldConfirmation() {
+        val expired = write("harbor deployment pending-old", MemoryWriteOptions(pending = true,
+            validFrom = LocalDate.now().minusDays(3), validUntil = LocalDate.now().minusDays(1)))
+        apply(MemoryChange.Confirm(expired.record.id))
+        assertTrue(repo.replaceEntryBody("harbor deployment pending-old", "harbor deployment pending-edited") is
+            MemoryRepository.EntryMutationResult.Success)
+        val edited = repo.listMemoryRecords().single()
+        assertNotEquals(expired.record.id, edited.record.id)
+        assertEquals(MemoryState.PENDING, edited.record.state)
+        assertEquals(expired.record.validFrom, edited.record.validFrom)
+        assertEquals(expired.record.validUntil, edited.record.validUntil)
+        assertEquals(MemoryConfirmation.UNCONFIRMED, edited.record.confirmation)
+        assertFalse(edited.effective)
+        assertFalse(recalled().contains("pending-edited"))
+        File(repo.memoryDirectory(), "2026-12-20.md").writeText(expired.original)
+        assertFalse(recalled().contains("pending-old"))
+    }
+
+    @Test fun managedFullFileWritesAndInactiveBodyEditsCannotDropLifecycle() {
+        val old = write("harbor deployment managed-original")
+        val original = repo.readFile(old.record.file)
+        val changed = original.replace("managed-original", "silently-edited")
+        assertFalse(repo.saveIfUnchanged(old.record.file, original, changed))
+        try { repo.saveFile(old.record.file, changed); fail("managed bulk save must refuse") }
+        catch (_: IllegalStateException) { }
+        try { repo.saveFileRaw(old.record.file, changed); fail("managed raw restore must refuse") }
+        catch (_: IllegalStateException) { }
+        assertEquals(original, repo.readFile(old.record.file))
+        apply(MemoryChange.Revoke(old.record.id))
+        assertTrue(repo.replaceEntryBody("harbor deployment managed-original", "harbor deployment resurrected") is
+            MemoryRepository.EntryMutationResult.IOError)
+        assertEquals(original, repo.readFile(old.record.file))
+        assertFalse(recalled().contains("resurrected"))
+    }
+
+    @Test fun mixedManualDumpLabelsEverySourceAndDeletionRetainsTombstones() {
+        val old = write("harbor deployment revoked-first")
+        apply(MemoryChange.Revoke(old.record.id))
+        write("harbor deployment active-second")
+        val dump = repo.getMemory("", "daily")
+        assertTrue(dump, "revoked-first" in dump && "active-second" in dump)
+        assertTrue(dump, "REVOKED" in dump && "ACTIVE" in dump)
+        assertTrue(dump, dump.indexOf("ACTIVE") < dump.indexOf("active-second"))
+        assertTrue(dump, dump.lastIndexOf("REVOKED") < dump.indexOf("revoked-first"))
+        assertTrue(repo.deleteFile(old.record.file))
+        File(repo.memoryDirectory(), "2026-12-20.md").writeText(old.original)
+        assertFalse(repo.listMemoryRecords().single().effective)
+        assertFalse(recalled().contains("revoked-first"))
     }
 
     @Test fun invalidDatesDoNotWriteLogAndModelProseCannotActivatePending() {

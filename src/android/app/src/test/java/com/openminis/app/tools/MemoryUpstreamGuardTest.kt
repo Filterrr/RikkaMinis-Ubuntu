@@ -376,8 +376,12 @@ class MemoryUpstreamGuardTest {
 
         val src = ProductionSources.read("data/repository/MemoryRepository.kt")
         val mutation = src.substringAfter("private fun mutateEntryFile")
-        assertTrue(mutation.contains("FileTransactions.withLocks(listOf(file))"))
-        assertTrue(mutation.contains("FileTransactions.commit("))
+        assertTrue(mutation.contains("lifecycle.mutateEntry(file, transform)"))
+        val lifecycle = ProductionSources.read("data/repository/MemoryLifecycle.kt")
+            .substringAfter("fun mutateEntry(").substringBefore("fun saveUnmanaged(")
+        assertTrue(lifecycle.contains("locked(listOf(file))"))
+        assertTrue(lifecycle.contains("FileTransactions.commit("))
+        assertTrue(lifecycle.contains("FileTransactions.Change(sidecar"))
     }
 
     @Test
