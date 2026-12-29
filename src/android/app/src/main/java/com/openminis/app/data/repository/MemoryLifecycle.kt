@@ -336,6 +336,88 @@ internal class MemoryLifecycle(private val directory: File) {
         return entries.map { e -> updates[e.record.id]?.let { e.copy(record = it) } ?: e }
     }
 
+    /** A consistent portable snapshot, including inferred legacy rows and detached tombstones. */
+    internal fun exportBackup(): Map<String, String> = locked {
+        val snapshot = readSnapshot()
+        val records = snapshot.preservingHistory(snapshot.sidecarBytes?.let(::decode).orEmpty(), snapshot.entries.map { it.record })
+        val result = linkedMapOf<String, String>()
+        for (file in files()) result[file.name] = requireNotNull(readBounded(file, MAX_DAILY_BYTES)).toString(Charsets.UTF_8)
+        result[SIDECAR] = encode(records).toString(Charsets.UTF_8)
+        result
+    }
+
+    /**
+     * Manual restore only. Rebind a fully validated source snapshot, never merge sidecars.
+     * A populated managed target accepts only exact replay. Divergent histories require a
+     * separate human reconciliation UI; guessing here could undo a local revoke/expiry.
+     * Legacy backups may populate unmanaged targets, but cannot overwrite any managed scope.
+     * Metadata is committed first: interrupted fresh restores retain inactive tombstones.
+     * FileTransactions supplies cooperative isolation and rollback, not a crash journal.
+     */
+    internal fun restoreBackup(payload: Map<String, String>) {
+        require(payload.size <= MAX_FILES + 1) { "Lifecycle backup file limit" }
+        require(payload.keys.all { it == SIDECAR || daily.matches(it) }) { "Invalid lifecycle backup file" }
+        val incoming = payload.filterKeys { it != SIDECAR }.mapValues { (_, text) ->
+            require(text.length <= MAX_DAILY_BYTES) { "Lifecycle daily byte limit" }
+            text.toByteArray(Charsets.UTF_8).also { require(it.size <= MAX_DAILY_BYTES) }
+        }
+        require(incoming.values.sumOf { it.size.toLong() } <= MAX_SCAN_BYTES) { "Lifecycle backup scan byte limit" }
+        val metadata = payload[SIDECAR]?.let { text ->
+            require(text.length <= MAX_SIDECAR_BYTES) { "Lifecycle sidecar byte limit" }
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            require(bytes.size <= MAX_SIDECAR_BYTES) { "Lifecycle sidecar byte limit" }
+            val root = MemoryLifecycleJson.parse(text)
+            val sourceScope = root["scope"] as? String ?: error("Missing lifecycle scope")
+            require(Regex("[0-9a-f]{64}").matches(sourceScope)) { "Invalid lifecycle scope" }
+            val records = decode(bytes, sourceScope)
+            // Require metadata for EVERY incoming section; an omitted pending/revoked row
+            // must not silently become a new ACTIVE legacy import on the receiving device.
+            val locators = records.map { Triple(it.file, it.fingerprint, it.occurrence) }.toSet()
+            var count = 0
+            for ((name, raw) in incoming) {
+                val occurrences = mutableMapOf<String, Int>()
+                for (section in sections(raw.toString(Charsets.UTF_8))) {
+                    require(++count <= MAX_RECORDS && section.toByteArray().size <= MAX_ORIGINAL_BYTES)
+                    val hash = fingerprint(section)
+                    val occurrence = occurrences.getOrDefault(hash, 0)
+                    occurrences[hash] = occurrence + 1
+                    require(Triple(name, hash, occurrence) in locators) { "Backup source missing lifecycle metadata" }
+                }
+            }
+            encode(records.map { it.copy(scope = scope) })
+        }
+        locked(incoming.keys.map { File(directory, it) }) {
+            val snapshot = readSnapshot() // Invalid/wrong-scope target metadata is never overwritten.
+            val before = incoming.keys.associateWith { readBounded(File(directory, it), MAX_DAILY_BYTES) }
+            val existing = files()
+            require((existing.map { it.name } + incoming.keys).distinct().size <= MAX_FILES)
+            val finalBytes = existing.filter { it.name !in incoming }.sumOf { it.length() } + incoming.values.sumOf { it.size.toLong() }
+            require(finalBytes <= MAX_SCAN_BYTES)
+            if (snapshot.sidecarBytes != null) {
+                require(metadata != null) { "Legacy backup skipped: target has lifecycle history" }
+                val canonical = encode(decode(snapshot.sidecarBytes))
+                require(canonical.contentEquals(metadata) && incoming.all { (name, bytes) -> before[name]?.contentEquals(bytes) == true }) {
+                    "Lifecycle backup skipped: target history differs; no sidecar merge allowed"
+                }
+                return@locked // Safe re-entry; no timestamps, approvals or bytes change.
+            }
+            if (metadata != null) {
+                require(existing.all { file -> incoming[file.name]?.contentEquals(requireNotNull(readBounded(file, MAX_DAILY_BYTES))) == true }) {
+                    "Lifecycle backup skipped: target contains different unmanaged sources"
+                }
+            }
+            // Even legacy backups must satisfy the same section/record bounds as normal reads.
+            var total = 0
+            for ((_, raw) in incoming) for (section in sections(raw.toString(Charsets.UTF_8))) {
+                require(++total <= MAX_RECORDS && section.toByteArray().size <= MAX_ORIGINAL_BYTES)
+            }
+            val changes = mutableListOf<FileTransactions.Change>()
+            if (metadata != null) changes += FileTransactions.Change(sidecar, null, metadata)
+            incoming.forEach { (name, bytes) -> changes += FileTransactions.Change(File(directory, name), before[name], bytes) }
+            FileTransactions.commit(changes)
+        }
+    }
+
     private fun encode(records: List<MemoryRecord>): ByteArray {
         require(records.size <= MAX_RECORDS) { "Lifecycle record limit" }
         val rows = JSONArray()
@@ -353,12 +435,12 @@ internal class MemoryLifecycle(private val directory: File) {
         return bytes
     }
 
-    private fun decode(bytes: ByteArray): List<MemoryRecord> {
+    private fun decode(bytes: ByteArray, expectedScope: String = scope): List<MemoryRecord> {
         require(bytes.size <= MAX_SIDECAR_BYTES)
         val decoder = Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
         val root = MemoryLifecycleJson.parse(decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString())
         require(root.keys == setOf("version", "scope", "records")) { "Unknown lifecycle fields" }
-        require(root["version"] == 1L && root["scope"] == scope) { "Invalid lifecycle version or scope" }
+        require(root["version"] == 1L && root["scope"] == expectedScope) { "Invalid lifecycle version or scope" }
         val rows = root["records"] as? List<*> ?: error("records must be an array")
         require(rows.size <= MAX_RECORDS)
         val required = setOf("id", "scope", "file", "fingerprint", "occurrence", "source", "createdAt", "updatedAt", "confidence", "confirmation", "state")
@@ -402,7 +484,7 @@ internal class MemoryLifecycle(private val directory: File) {
         }
         require(result.map { it.id }.distinct().size == result.size) { "Duplicate lifecycle ids" }
         require(result.map { Triple(it.file, it.fingerprint, it.occurrence) }.distinct().size == result.size) { "Duplicate record locator" }
-        require(result.all { uuid.matches(it.id) && hash.matches(it.fingerprint) && it.scope == scope && daily.matches(it.file) &&
+        require(result.all { uuid.matches(it.id) && hash.matches(it.fingerprint) && it.scope == expectedScope && daily.matches(it.file) &&
             it.createdAt >= 0 && it.updatedAt >= it.createdAt && (it.sourceReference?.length ?: 0) <= 512 &&
             (it.replaces == null || uuid.matches(it.replaces)) && (it.replacedBy == null || uuid.matches(it.replacedBy)) &&
             (it.confirmation == MemoryConfirmation.USER_CONFIRMED) == (it.confidence == MemoryConfidence.USER_ATTESTED) &&

@@ -26,6 +26,7 @@ class MemoryRepository private constructor(
 
     private fun namedFile(name: String): File {
         require(name.isNotBlank() && name !in setOf(".", "..") && '/' !in name && '\\' !in name)
+        require(name != MemoryLifecycle.SIDECAR) { "Lifecycle metadata is not an editable memory file" }
         return File(if (name == GLOBAL_FILE || name == SOUL_FILE) configDir else memoryDir, name)
     }
 
@@ -617,7 +618,12 @@ class MemoryRepository private constructor(
         return if (file.exists()) try { file.readText() } catch (_: Exception) { "" } else ""
     }
 
-    /** [PAR-261116-02] Whole-file overwrite with no profile merge — for backup / sync restore. */
+    /** Manual backup bridge only; never registered as a model tool. */
+    internal fun exportLifecycleBackup(): Map<String, String> = lifecycle.exportBackup()
+
+    internal fun restoreLifecycleBackup(files: Map<String, String>) = lifecycle.restoreBackup(files)
+
+    /** [PAR-261116-02] Raw editor, not a lifecycle approval or restore authority. */
     fun saveFileRaw(name: String, content: String) {
         if (DAILY_LOG_NAME.matches(name)) { saveFile(name, content); return }
         namedFile(name).writeText(content)

@@ -288,13 +288,16 @@ class MemoryUpstreamGuardTest {
             src.contains("file.writeText(com.openminis.app.agent.SoulRawEdit.restored(content, onDisk))"),
         )
         val backup = ProductionSources.read("backup/ConfigBackup.kt")
+        val boundary = ProductionSources.read("backup/MemoryBackup.kt")
+        assertTrue("config uses shared backup snapshot", backup.contains("MemoryBackup.export(memoryRepo, memoryFileNames)"))
+        assertTrue("config uses shared manual restore boundary", backup.contains("MemoryBackup.restore(memoryRepo, memArr, automaticSync = isSyncMerge)"))
         assertTrue(
             "backup export must not go through the profile-stripping reader",
-            backup.contains("memoryRepo.readFileRaw(info.name)"),
+            boundary.contains("repo.readFileRaw(info.name)"),
         )
         assertTrue(
             "backup restore must not merge this device's profile over the payload",
-            backup.contains("memoryRepo.saveFileRaw(name, content)"),
+            boundary.contains("repo.saveFileRaw(name, text)"),
         )
     }
 
