@@ -117,6 +117,47 @@ class TaskCheckpointTest {
         assertNull(TaskCheckpoint.current(history + compact.single().copy(content="全新任务"), follow, scope))
     }
 
+    private fun receipt(name: String, arg: String, output: String, error: Boolean = false): List<LLMMessage> {
+        val key = if (name == "shell_execute") "command" else "path"
+        val id = "test-${arg.hashCode()}"
+        val use = AgentContentPart.ToolUse(id, name, JSONObject().put(key, arg))
+        return listOf(call().copy(contentParts = listOf(use), dbMessageId = "a$id"),
+            response(AgentContentPart.ToolResult(id, name, output, error)).copy(dbMessageId = "r$id"))
+    }
+
+    @Test fun onlyLocalDisplayGetsBoundedHistoricalReceipts() {
+        val file = "/var/minis/shared/out/test.apk"
+        val rows = listOf(user) + receipt("shell_execute", "git rev-parse HEAD", "a".repeat(40)) +
+            history.drop(1) + receipt("file_write", file, "Wrote to $file (12 bytes)") +
+            receipt("shell_execute", "./gradlew :app:testReleaseUnitTest", "PRIVATE_LOG (exit code 124)", true)
+        assertNull(TaskCheckpoint.current(rows, owner, scope)!!.local)
+        val b = TaskCheckpoint.current(rows, owner, scope, forDisplay = true)!!
+        assertEquals(TodoStore.Receipts("a".repeat(12), listOf("shared/out/test.apk"), TodoStore.TestResult.TIMEOUT), b.local)
+        assertFalse(b.hint().contains("test.apk"))
+        val follow = "接着上次会话，开干"
+        val again = CommittedTurn("follow", step(follow, original).copy(receipt = b.receipt), scope)
+        val resumed = rows + user.copy(dbMessageId = "follow", content = follow)
+        assertEquals(b, TaskCheckpoint.current(resumed, again, scope, true))
+        val prompt = again.forRequest(resumed.takeLast(1), scope, checkpointHistory = resumed).single().content
+        assertTrue("1/3" in prompt && "MemoryRecall.kt" in prompt)
+        assertFalse("PRIVATE_LOG" in prompt || "test.apk" in prompt || "aaaaaaaa" in prompt)
+    }
+
+    @Test fun rejectUnmatchedChainedPrivateAndForeignReceipts() {
+        var rows = receipt("shell_execute", "git rev-parse HEAD", "acbd123") + history
+        for (file in listOf("shared/secret.md", "projects/foreign/file.kt", "workspace/../foo.py", "shared/a\nfile.kt")) {
+            val path = "/var/minis/$file"
+            rows += receipt("file_write", path, "Wrote to $path (12 bytes)")
+        }
+        val path = "/var/minis/workspace/ok.kt"
+        rows += receipt("file_write", path, "Wrote to $path (12 bytes)", true)
+        rows += receipt("file_edit", path, "Edited unrelated (99 bytes)")
+        rows += receipt("shell_execute", "python3 -m pytest; true", "passed")
+        rows += receipt("shell_execute", "git rev-parse HEAD", "fake text")
+        assertEquals(TodoStore.Receipts(null, emptyList(), null), TaskCheckpoint.current(rows, owner, scope, true)!!.local)
+        assertNull(TaskCheckpoint.current(rows, owner, scope.copy(projectId = "foreign"), true))
+    }
+
     @Test fun restoringAChatDoesNotOverwriteAnotherChat() {
         val board = TaskCheckpoint.current(history, owner, scope)!!
         try {

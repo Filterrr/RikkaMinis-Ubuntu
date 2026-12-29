@@ -67,7 +67,7 @@ EOF
   "$P/data/model/ContentPart.kt" "$P/data/model/AgentContentPart.kt" "$P/data/model/LLMMessage.kt" \
   "$P/data/SessionTitleSanitizer.kt" "$P/tools/SubagentModelResolver.kt" \
   "$P/ui/chat/ChatViewModelUtils.kt" "$P/ui/chat/ChatMessageJson.kt" "$P/ui/chat/ChatViewModelMessageParser.kt" \
-  "$P/conversation/TaskFrame.kt" "$P/conversation/TaskCheckpoint.kt" "$P/tools/TodoStore.kt" \
+  "$P/conversation/TaskFrame.kt" "$P/conversation/TaskCheckpoint.kt" "$P/conversation/TaskReceipts.kt" "$P/tools/TodoStore.kt" \
   "$P/conversation/TurnIntent.kt" "$P/conversation/TaskFocus.kt" "$P/ui/chat/ProjectPromptCache.kt" \
   "$P/conversation/ProjectMemorySpace.kt" "$P/conversation/ProjectLessons.kt" "$P/conversation/ProjectRanking.kt" "$P/conversation/OptionReference.kt" \
   "$P/conversation/ProjectReplies.kt" "$P/conversation/ProjectActions.kt" \

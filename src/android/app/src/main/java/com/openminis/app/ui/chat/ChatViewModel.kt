@@ -4158,8 +4158,8 @@ class ChatViewModel(
             return
         }
         if (scope != turnScope() || committedTurn !== turn) return
-        val board = com.openminis.app.conversation.TaskCheckpoint.current(agentHistory, turn, scope)
-        com.openminis.app.tools.TodoStore.restore(scope.sessionId, board?.items.orEmpty())
+        val board = com.openminis.app.conversation.TaskCheckpoint.current(agentHistory, turn, scope, forDisplay = true)
+        com.openminis.app.tools.TodoStore.restore(scope.sessionId, board?.items.orEmpty(), board?.local)
     }
 
     /**

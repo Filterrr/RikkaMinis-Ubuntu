@@ -64,10 +64,14 @@ object TodoStore {
         val status: Status,
     )
 
+    enum class TestResult { EXIT_OK, TIMEOUT, BUILD_ERROR, SUITE_ERROR, NOT_OK }
+    data class Receipts(val head: String?, val paths: List<String>, val test: TestResult?)
+
     data class TodoList(
         val sessionId: String?,
         val items: List<TodoItem>,
         val updatedAtMs: Long,
+        val restored: Receipts? = null,
     ) {
         val pendingCount: Int get() = items.count { it.status != Status.completed }
         val totalCount: Int get() = items.size
@@ -142,7 +146,7 @@ object TodoStore {
 
     /** Replace the whole list for [sessionId] (TodoWrite semantics — full rewrite each call). */
     @Synchronized
-    fun write(sessionId: String?, items: List<TodoItem>) {
+    fun write(sessionId: String?, items: List<TodoItem>, restored: Receipts? = null) {
         if (sessionId == null) {
             // No session context (headless/edge callers): keep the old
             // single-slot semantics — publish directly, store nothing.
@@ -154,7 +158,7 @@ object TodoStore {
         // chat) through the alias map, so the list lands under the same key
         // the foreground screen publishes with.
         val canonicalId = draftAliases[sessionId] ?: sessionId
-        lists[canonicalId] = TodoList(canonicalId, items, System.currentTimeMillis())
+        lists[canonicalId] = TodoList(canonicalId, items, if (restored == null) System.currentTimeMillis() else 0L, restored)
         // LRU refresh: reinserting moves the key to the end of the LinkedHashMap.
         if (lists.size > MAX_TRACKED_SESSIONS) {
             val eldest = lists.keys.first()
@@ -187,9 +191,9 @@ object TodoStore {
 
     /** Reconcile to persisted history on load/rollback. Never overwrite another chat. */
     @Synchronized
-    internal fun restore(sessionId: String, items: List<TodoItem>) {
+    internal fun restore(sessionId: String, items: List<TodoItem>, receipts: Receipts? = null) {
         if (sessionId.isBlank()) return
-        if (items.isNotEmpty()) return write(sessionId, items)
+        if (items.isNotEmpty()) return write(sessionId, items, receipts ?: Receipts(null, emptyList(), null))
         val key = draftAliases[sessionId] ?: sessionId
         lists.remove(key)
         if (activeSessionKey == key) _todo.value = EMPTY

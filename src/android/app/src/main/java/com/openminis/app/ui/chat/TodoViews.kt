@@ -2,6 +2,8 @@ package com.openminis.app.ui.chat
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -101,6 +103,7 @@ fun TodoSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp),
         ) {
@@ -133,6 +136,28 @@ fun TodoSheet(
                 }
             }
             Spacer(Modifier.height(14.dp))
+            todo.restored?.let { history ->
+                Text(stringResource(R.string.todo_restored), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary)
+                history.head?.let { Text("HEAD · $it", style = MaterialTheme.typography.bodySmall) }
+                history.test?.let { test ->
+                    val label = when (test) {
+                        TodoStore.TestResult.EXIT_OK -> R.string.todo_test_exit_ok
+                        TodoStore.TestResult.TIMEOUT -> R.string.todo_test_timeout
+                        TodoStore.TestResult.BUILD_ERROR -> R.string.todo_test_build_error
+                        TodoStore.TestResult.SUITE_ERROR -> R.string.todo_test_suite_error
+                        TodoStore.TestResult.NOT_OK -> R.string.todo_test_not_ok
+                    }
+                    Text(stringResource(label), style = MaterialTheme.typography.bodySmall)
+                }
+                if (history.paths.isNotEmpty()) {
+                    Text(stringResource(R.string.todo_writes), style = MaterialTheme.typography.labelMedium)
+                    history.paths.forEach { path ->
+                        Text(path, style = MaterialTheme.typography.bodySmall, color = ChatColors.secondaryText)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
             if (todo.items.isEmpty()) {
                 Text(
                     stringResource(R.string.todo_sheet_empty),

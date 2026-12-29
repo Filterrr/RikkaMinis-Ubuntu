@@ -1060,6 +1060,13 @@
 
     <string name="todo_badge_label">Task summary</string>
     <string name="todo_sheet_title">Tasks</string>
+    <string name="todo_restored">Restored from chat · Historical records, not rechecked</string>
+    <string name="todo_writes">Recent file writes</string>
+    <string name="todo_test_exit_ok">Test command exited successfully</string>
+    <string name="todo_test_timeout">Test command timed out</string>
+    <string name="todo_test_build_error">Test command reported a build failure</string>
+    <string name="todo_test_suite_error">Test output reported failures</string>
+    <string name="todo_test_not_ok">Test command did not succeed</string>
     <string name="todo_sheet_empty">No tasks yet. The assistant maintains this list for multi-step work.</string>
     <string name="settings_network_doh_header">DNS over HTTPS</string>
     <string name="settings_network_doh_footer">Resolves API hostnames over encrypted DNS — reduces first-byte latency variance on direct connections. Localhost names always bypass it.</string>
