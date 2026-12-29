@@ -114,10 +114,12 @@ internal fun ChatViewModel.openBrowserSheetForUrl(url: String) {
 }
 
 internal fun ChatViewModel.toggleMemorySheet() {
+    if (_showMemorySheet.value) discardMemoryLifecycle()
     _showMemorySheet.value = !_showMemorySheet.value
 }
 
 internal fun ChatViewModel.dismissMemorySheet() {
+    discardMemoryLifecycle()
     _showMemorySheet.value = false
 }
 

@@ -2746,15 +2746,11 @@ class ChatViewModel(
         return SheetMemory(scope, items).takeIf { memoryAllowed(scope) }
     }
 
-    // One volatile UI approval only. No repository escapes to Compose or a tool dispatcher.
-    private val pendingMemoryLifecycle = java.util.concurrent.atomic.AtomicReference<PendingMemoryLifecycle?>()
+    // The epoch gate kills both visible approvals and preparations still running on IO.
+    private val memoryLifecycleApprovals = MemoryLifecycleApprovalGate { SystemClock.elapsedRealtime() }
 
     internal fun discardMemoryLifecycle(preview: MemoryLifecyclePreview? = null) {
-        if (preview == null) pendingMemoryLifecycle.getAndSet(null)?.cancel?.invoke()
-        else {
-            val current = pendingMemoryLifecycle.get()
-            if (current?.preview === preview && pendingMemoryLifecycle.compareAndSet(current, null)) current.cancel()
-        }
+        memoryLifecycleApprovals.clear(preview)
     }
 
     internal suspend fun memoryLifecycleSnapshot(snapshot: SheetMemory): MemoryLifecycleSnapshot? {
@@ -2771,35 +2767,48 @@ class ChatViewModel(
         snapshot: MemoryLifecycleSnapshot,
         change: com.openminis.app.data.repository.MemoryChange,
     ): MemoryLifecyclePreview? {
-        discardMemoryLifecycle()
+        val ticket = memoryLifecycleApprovals.begin() ?: return null
         val scope = snapshot.scope
         if (!memoryAllowed(scope) || snapshot.records.none { it.record.id == change.id }) return null
         if (change is com.openminis.app.data.repository.MemoryChange.Supersede &&
             snapshot.records.none { it.record.id == change.oldId }) return null
-        val pending = withContext(Dispatchers.IO) {
-            withMemory(scope) { repo ->
-                val approval = repo.prepareMemoryChange(change)
-                val preview = MemoryLifecyclePreview(scope, approval)
-                PendingMemoryLifecycle(preview, SystemClock.elapsedRealtime(),
-                    apply = { repo.applyMemoryApproval(approval) },
-                    cancel = { repo.cancelMemoryApproval(approval) })
-            }
-        } ?: return null
-        if (!memoryAllowed(scope)) return null
-        pendingMemoryLifecycle.set(pending)
-        return pending.preview
+        var candidate: PendingMemoryLifecycle? = null
+        var installed = false
+        try {
+            val pending = withContext(Dispatchers.IO) {
+                withMemory(scope) { repo ->
+                    val approval = repo.prepareMemoryChange(change)
+                    val preview = MemoryLifecyclePreview(scope, approval, SystemClock.elapsedRealtime())
+                    PendingMemoryLifecycle(preview,
+                        apply = { repo.applyMemoryApproval(approval) },
+                        cancel = { repo.cancelMemoryApproval(approval) }).also { candidate = it }
+                }
+            } ?: return null
+            if (!memoryAllowed(scope)) return null
+            installed = memoryLifecycleApprovals.install(ticket, pending)
+            return pending.preview.takeIf { installed }
+        } finally {
+            // withContext may discard a completed IO result on cancellation.
+            if (!installed) candidate?.cancel?.invoke()
+        }
     }
 
     internal suspend fun confirmMemoryLifecycle(preview: MemoryLifecyclePreview): Boolean {
-        val pending = pendingMemoryLifecycle.get() ?: return false
-        if (pending.preview !== preview || !pendingMemoryLifecycle.compareAndSet(pending, null)) return false
-        val scope = preview.scope
-        if (SystemClock.elapsedRealtime() - pending.createdAt !in 0L..300_000L || !memoryAllowed(scope)) return false
-        return withContext(Dispatchers.IO) {
-            // Re-enter the current project lock and binding guard, but apply only
-            // the original instance's opaque approval, never a reconstructed one.
-            withMemory(scope) { pending.apply() }
-        } == com.openminis.app.data.repository.MemoryApprovalResult.Applied
+        val pending = memoryLifecycleApprovals.consume(preview) ?: return false
+        try {
+            val scope = preview.scope
+            if (!memoryAllowed(scope)) return false
+            return withContext(Dispatchers.IO) {
+                if (!memoryAllowed(scope) || SystemClock.elapsedRealtime() - preview.createdAt !in
+                    0L..MEMORY_LIFECYCLE_APPROVAL_TTL_MILLIS) return@withContext false
+                // Re-enter the current project lock/binding guard, then consume only
+                // the ORIGINAL instance's opaque approval. Never reconstruct authority.
+                withMemory(scope) { memoryLifecycleApprovals.execute(pending) } ==
+                    com.openminis.app.data.repository.MemoryApprovalResult.Applied
+            }
+        } finally {
+            memoryLifecycleApprovals.release(pending)
+        }
     }
 
     internal suspend fun saveMemoryFile(snapshot: SheetMemory, name: String, expected: String, content: String): Boolean {
@@ -3546,6 +3555,7 @@ class ChatViewModel(
         val newValue = !_memoryEnabled.value
         _memoryEnabled.value = newValue
         if (!newValue) {
+            discardMemoryLifecycle()
             projectTrial.clear()
             _showMemorySheet.value = false
             com.openminis.app.tools.TodoStore.restore(activeSessionId, emptyList())
@@ -5561,6 +5571,7 @@ class ChatViewModel(
             // hold U+FFFD / control-char titles from before the sanitizer.
             _sessionTitle.value = SessionTitleSanitizer.sanitize(session.title) ?: "New Chat"
             _sessionCategory.value = session.category
+            discardMemoryLifecycle()
             _memoryEnabled.value = session.memoryEnabled != 0
             // [P2-project-space] 项目上下文片段在会话加载时解析并缓存。
             // 不能放进 buildSystemPrompt()：那条路径是同步的，而
@@ -13691,6 +13702,7 @@ class ChatViewModel(
         // Remember draft ownership immediately, before ensureSession can run.
         if (pendingProjectId != projectId) {
             projectBindingRevision++
+            discardMemoryLifecycle()
             com.openminis.app.tools.TodoStore.restore(activeSessionId, emptyList())
             projectTrial.clear()
             optionsAfterBindingChange = true
@@ -15108,6 +15120,7 @@ class ChatViewModel(
     }
 
     override fun onCleared() {
+        memoryLifecycleApprovals.close()
         projectTrial.clear()
         super.onCleared()
         ChatViewModelStore.unregisterActiveWorkCheck(sessionId)

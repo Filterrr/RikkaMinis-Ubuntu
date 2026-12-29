@@ -48,8 +48,29 @@ internal fun MemoryLifecyclePanel(vm: ChatViewModel, sheet: SheetMemory) {
     var failed by remember(sheet.scope) { mutableStateOf(false) }
     var revision by remember(sheet.scope) { mutableStateOf(0) }
     fun toast() = Toast.makeText(context, R.string.reply_expired, Toast.LENGTH_SHORT).show()
-    DisposableEffect(vm, sheet.scope) {
-        onDispose { vm.discardMemoryLifecycle() }
+    DisposableEffect(vm, sheet.scope, lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE ||
+                event == androidx.lifecycle.Lifecycle.Event.ON_STOP ||
+                event == androidx.lifecycle.Lifecycle.Event.ON_DESTROY) {
+                vm.discardMemoryLifecycle()
+                preview = null
+                oldId = null
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            vm.discardMemoryLifecycle()
+        }
+    }
+    LaunchedEffect(preview) {
+        val shown = preview ?: return@LaunchedEffect
+        val remaining = MEMORY_LIFECYCLE_APPROVAL_TTL_MILLIS -
+            (android.os.SystemClock.elapsedRealtime() - shown.createdAt)
+        kotlinx.coroutines.delay(remaining.coerceAtLeast(0L))
+        vm.discardMemoryLifecycle(shown)
+        if (preview === shown) preview = null
     }
     LaunchedEffect(vm, sheet.scope, revision) {
         busy = true
