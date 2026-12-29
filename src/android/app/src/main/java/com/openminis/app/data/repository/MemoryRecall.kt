@@ -249,6 +249,8 @@ internal object MemoryRecall {
              similarity: RecallSimilarity? = null, today: () -> LocalDate = LocalDate::now): String? {
         val raw = text.trim()
         if (raw.length !in 2..240 || raw.any { it == '\n' || it == '\r' } || raw.startsWith('/') || genericTask.matches(raw)) return null
+        // Unsupported exclusions must not fall through to broad listing recall.
+        if (Regex("不含|不问|不要|只问|只要|除了|而非|不是").containsMatchIn(raw)) return null
         val query = clean(raw).replace(taskFillers, " ").replace(englishFillers, " ").trim()
         if (query.length < 2 || genericTask.matches(query)) return null
         val asOf = today()
@@ -561,7 +563,11 @@ internal object MemoryRecall {
             entries.fill(null)
         }
         fun flush() { emitEntries(); window.clear() }
-        fun accept(line: Line) {
+        fun accept(line: Line, assertion: Boolean = false) {
+            if (!assertion && (lens != null || plan != null) && !timestamp.matches(line.text)) {
+                for (span in RecallEvidence.assertions(line.text)) accept(Line(span, line.clipped), true)
+                return
+            }
             row++
             val stamp = if (!line.clipped) timestamp.matchEntire(line.text) else null
             if (stamp != null) { flush(); time = stamp.groupValues[1]; return }

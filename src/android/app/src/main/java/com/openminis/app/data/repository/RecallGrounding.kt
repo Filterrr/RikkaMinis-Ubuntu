@@ -92,6 +92,10 @@ internal class RecallGrounding(query: String, private val listing: Boolean) {
     private val constraints = variant.findAll(query).map { it.value }.toSet()
     private val predicates = equivalent.filter { it.first.containsMatchIn(query) }.map { it.second }
     private val role = roleNoun.find(query)?.groupValues?.get(1)
+    // Preserve the local object even when its characters happen to be glue
+    // elsewhere (e.g. 报 in 报给). A person acting on another document is no proof.
+    private val actedObject = query.takeIf { "由谁" in it }?.substringBefore("由谁")
+        ?.trimEnd()?.substringAfterLast('的')?.takeLast(2)
     private val coded = serial.containsMatchIn(query)
     private val named = labelled.findAll(query).map { it.groupValues[1] }.filterNot {
         it in weak || it.first() in "叫是能要该得用需" || it.startsWith("名为")
@@ -130,6 +134,7 @@ internal class RecallGrounding(query: String, private val listing: Boolean) {
 
     fun inspect(fact: String): Support? {
         if (listing) return Support(false, false)
+        if (actedObject != null && actedObject.length == 2 && actedObject !in fact) return null
         for (name in named) {
             if (name in fact) continue
             val suffix = name.drop(1)

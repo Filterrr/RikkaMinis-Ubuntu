@@ -7,6 +7,19 @@ package com.openminis.app.data.repository
  */
 internal class RecallEvidence(private val raw: String) {
     companion object {
+        // A line is not a relation. Whitespace within an ASCII model stays intact.
+        private val assertionBreak = Regex("(?<=[;；。！？!?，,、])\\s*|(?<=\\p{IsHan})\\s+(?=\\p{IsHan}{2})")
+        fun assertions(line: String): List<String> {
+            val parts = assertionBreak.split(line).map(String::trim).filter(String::isNotEmpty)
+            val result = mutableListOf<String>()
+            for (part in parts) {
+                // Explicit correction retains its own local subject, never a neighbour's.
+                if (part.startsWith("而是") && result.isNotEmpty() && "不是" in result.last())
+                    result[result.lastIndex] += part
+                else result.add(part)
+            }
+            return result
+        }
         private const val NUM = "[0-9零〇一二两三四五六七八九十百千万亿半]+"
         private val han = Regex("\\p{IsHan}+")
         private val superseded = Regex("已(?:作废|失效|废止|撤销|撤回|废弃|取消执行)|不再(?:适用|执行|有效)|已被替代|尚未(?:公布|决定|明确|确认|确定)|待(?:定|确认|公布)|未定|另行通知|仅供讨论|草案|暂未确定|尚无定论")
@@ -187,6 +200,8 @@ internal class RecallEvidence(private val raw: String) {
 
     /** Only cheap overlap on unrelated records. No comparison across newlines. */
     fun inspect(body: String, paired: Boolean, lexical: Boolean): Proof? {
+        if (assertions(body).size != 1) return null
+        if (Regex("不是|并非|并不是").containsMatchIn(body) && !body.contains("而是")) return null
         if (!lexical && (body.length > 180 || pairs.size < 2 || pairs.none { it in body })) return null
         val fact = fold(body)
         if (!claim.active(body)) return null
