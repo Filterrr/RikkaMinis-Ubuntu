@@ -19,6 +19,7 @@ internal object ProjectRanking {
     // target, mixed architectures, remote builds and negation must never be discarded.
     private val localFailure = Regex("(arm64(?:-v8a)?|aarch64|x86_64|amd64)(?:本机|本地)(?:(?:构建|编译|打包)apk|apk(?:构建|编译|打包))(?:失败|报错)")
     private fun family(topic: String): String? {
+        ProjectExperience.conditions(topic)?.let { return "typed:$it" }
         val arch = localFailure.matchEntire(topic.replace(" ", ""))?.groupValues?.get(1) ?: return null
         return if (arch == "x86_64" || arch == "amd64") "x86_64" else "arm64"
     }

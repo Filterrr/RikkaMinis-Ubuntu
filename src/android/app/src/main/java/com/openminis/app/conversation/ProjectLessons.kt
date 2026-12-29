@@ -134,7 +134,9 @@ internal data class LessonBook(
         if (ranking == RankingPolicy.FEEDBACK && methods.isEmpty() && alias == null) {
             for ((method, balance) in ProjectRanking.analogous(this, text).entries.sortedByDescending { it.value }.take(3)) {
                 val result = if (balance > 0) "worked" else "failed"
-                hints += "Similar local APK build failures on the same architecture: “$method” $result (${kotlin.math.abs(balance)} confirmations)."
+                val conditions = ProjectExperience.describe(text)
+                    ?: "local APK build failures on the same architecture"
+                hints += "Similar $conditions: “$method” $result (${kotlin.math.abs(balance)} confirmations from independent user approvals). Conditions must still apply; inspect the current failure before choosing a route."
             }
         }
         if (consent != null && available.containsAll(ProjectLessons.services) &&
