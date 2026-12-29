@@ -22,7 +22,15 @@ internal object ProjectExperience {
     private fun key(value: String) = Normalizer.normalize(value, Normalizer.Form.NFKC)
         .lowercase(Locale.ROOT).trim().trimEnd('。', '.', '！', '!')
     private val unsafe = Regex("[\\r\\n`~<>\"“”‘’]|示例|例如|假设|如果|也许|可能|不要|不准|禁止|并非|不是|没有|未发生|已经解决|已解决|已经修复|没报错|无报错|\\b(?:not|without|example|suppose|resolved|fixed)\\b")
-    private val mixed = Regex("远程|云端|github|actions|容器|docker|模拟器|emulator|remote|cloud")
+    private val mixed = Regex("远程|云端|服务器|github|actions|容器|docker|模拟器|emulator|remote|cloud|server")
+    // Natural language must describe ONE complete task. Never borrow a host,
+    // success/failure or exception from another clause or task family.
+    private val boundary = Regex("""[。;!?]|\.(?=\s|$)""")
+    private val success = Regex("""成功|完成|通过|已解决|已修复|\b(?:success(?:ful(?:ly)?)?|succeeded|passed|resolved|fixed)\b""")
+    private val clauseJoin = Regex("""[,、]|然后|另外|同时|但是|而且|\b(?:then|another|however|but)\b""")
+    private val apkFamily = Regex("(?<![a-z0-9_])apk(?![a-z0-9_])")
+    private val pythonFamily = Regex("(?<![a-z0-9_])python(?:[0-9.]+)?(?![a-z0-9_])")
+    private val webFamily = Regex("""网页|页面|\bpage\b|web_fetch|http_request""")
     private val arm = Regex("(?<![a-z0-9_])(?:arm64(?:-v8a)?|aarch64)(?![a-z0-9_])")
     private val x86 = Regex("(?<![a-z0-9_])(?:x86_64|amd64)(?![a-z0-9_])")
     private val apk = Regex("(?:构建|编译|打包)\\s*apk|apk\\s*(?:构建|编译|打包)|build\\s+apk")
@@ -45,10 +53,14 @@ internal object ProjectExperience {
     fun conditions(text: String): Conditions? {
         val value = key(text)
         topics[value]?.let { return it }
-        if (value.length !in 6..160 || unsafe.containsMatchIn(value)) return null
+        if (value.length !in 6..160 || unsafe.containsMatchIn(value) || boundary.containsMatchIn(value) ||
+            success.containsMatchIn(value) || mixed.containsMatchIn(value)) return null
+        val families = listOf(apkFamily, pythonFamily, webFamily).count { it.containsMatchIn(value) }
+        if (families != 1) return null
         if (apk.containsMatchIn(value)) {
-            // A target ABI is not the host CPU. Require an explicit local host.
-            if (mixed.containsMatchIn(value) || !Regex("本机|本地|local").containsMatchIn(value)) return null
+            // A target ABI is not the host CPU. A second clause/failure is not its proof.
+            if (clauseJoin.containsMatchIn(value) || module.containsMatchIn(value) ||
+                !Regex("本机|本地|local").containsMatchIn(value)) return null
             if (Regex("目标|target|abi").containsMatchIn(value)) return null
             val armHost = arm.containsMatchIn(value)
             val x86Host = x86.containsMatchIn(value)
@@ -60,8 +72,9 @@ internal object ProjectExperience {
             return Conditions(Task.APK_BUILD, environment,
                 if (hostError) Failure.HOST_EXEC_FORMAT else Failure.SDK_RESOURCE_TABLE)
         }
-        if ("python" in value && "linux" in value && module.containsMatchIn(value) &&
-            !Regex("windows|macos|android|termux|远程|remote|docker|容器|权限|permission|syntaxerror").containsMatchIn(value)) {
+        if (pythonFamily.containsMatchIn(value) && "linux" in value && module.containsMatchIn(value) &&
+            !clauseJoin.containsMatchIn(value) && !execFormat.containsMatchIn(value) && !resource.containsMatchIn(value) &&
+            !Regex("windows|macos|android|termux|权限|permission|syntaxerror").containsMatchIn(value)) {
             return topics.getValue("python linux module-missing")
         }
         if (Regex("网页|页面|page|web_fetch|http_request").containsMatchIn(value) &&

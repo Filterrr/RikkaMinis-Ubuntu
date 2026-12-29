@@ -76,6 +76,41 @@ class ProjectExperienceTest {
         }
     }
 
+    @Test fun faultsCannotBorrowConditionsFromAnotherTaskOrSentence() {
+        add("apk arm64 host-arch", "github-ops")
+        val candidates = listOf("android-dev", "github-ops")
+        val negatives = listOf(
+            "ARM64 本地构建 APK 成功，运行 Python 报错 exec format error",
+            "ARM64 本地运行 Python；服务器构建 APK 报错 exec format error",
+            "ARM64 本地构建 APK；报错 exec format error",
+            "ARM64 本地构建 APK，另一个构建报错 exec format error",
+            "ARM64 本地构建 APK 报 ModuleNotFoundError exec format error",
+            "ARM64 local build APK succeeded, Python reports exec format error",
+            "ARM64 local build APK. Another build reports exec format error",
+        )
+        for (text in negatives) {
+            assertNull(text, ProjectExperience.conditions(text))
+            assertTrue(text, ProjectRanking.scores(trial(), text).isEmpty())
+            assertEquals(text, candidates, ProjectRanking.reorder(candidates, trial(), text, { it }).visible)
+        }
+        assertEquals(listOf("github-ops", "android-dev"),
+            ProjectRanking.reorder(candidates, trial(), apk, { it }).visible)
+    }
+
+    @Test fun cloudAndRemotePythonFaultsNeverMasqueradeAsLocalConditions() {
+        add("python linux module-missing", "github-ops")
+        val candidates = listOf("android-dev", "github-ops")
+        for (text in listOf("云端 Linux Python 报 ModuleNotFoundError", "Cloud Linux Python reports ModuleNotFoundError",
+            "服务器 Linux Python 报 ModuleNotFoundError", "Remote Linux Python reports ModuleNotFoundError",
+            "Linux Python 报 ModuleNotFoundError，另一任务已成功", "Linux Python 报 ModuleNotFoundError exec format error")) {
+            assertNull(text, ProjectExperience.conditions(text))
+            assertTrue(text, ProjectRanking.scores(trial(), text).isEmpty())
+            assertEquals(text, candidates, ProjectRanking.reorder(candidates, trial(), text, { it }).visible)
+        }
+        assertEquals(mapOf("github-ops" to 3), ProjectRanking.scores(trial(), "本地 Linux Python 报 ModuleNotFoundError"))
+        assertNotNull(ProjectExperience.conditions("python linux module-missing"))
+    }
+
     @Test fun onlyIndependentActiveConfirmationsCountAndSingleConflictBlocksAnalogy() {
         add("apk arm64 host-arch", "github-ops", n = 2)
         assertTrue(ProjectRanking.scores(trial(), apk).isEmpty())
