@@ -132,7 +132,8 @@ class TaskCheckpointTest {
             receipt("shell_execute", "./gradlew :app:testReleaseUnitTest", "PRIVATE_LOG (exit code 124)", true)
         assertNull(TaskCheckpoint.current(rows, owner, scope)!!.local)
         val b = TaskCheckpoint.current(rows, owner, scope, forDisplay = true)!!
-        assertEquals(TodoStore.Receipts("a".repeat(12), listOf("shared/out/test.apk"), TodoStore.TestResult.TIMEOUT), b.local)
+        assertEquals(TodoStore.Receipts("a".repeat(12), listOf("shared/out/test.apk"), TodoStore.TestResult.TIMEOUT,
+            listOf("shared/out/test.apk")), b.local)
         assertFalse(b.hint().contains("test.apk"))
         val follow = "接着上次会话，开干"
         val again = CommittedTurn("follow", step(follow, original).copy(receipt = b.receipt), scope)
@@ -156,6 +157,184 @@ class TaskCheckpointTest {
         rows += receipt("shell_execute", "git rev-parse HEAD", "fake text")
         assertEquals(TodoStore.Receipts(null, emptyList(), null), TaskCheckpoint.current(rows, owner, scope, true)!!.local)
         assertNull(TaskCheckpoint.current(rows, owner, scope.copy(projectId = "foreign"), true))
+    }
+
+    private fun evidence(rows: List<LLMMessage>) = TaskCheckpoint.current(rows, owner, scope, true)!!.local!!
+    private val passing get() = receipt("shell_execute", "python3 -m pytest", "PRIVATE_LOG")
+
+    @Test fun projectPathsAndArtifactsHaveExplicitRootsAndSuccessfulReceipts() {
+        var rows = history
+        val accepted = listOf("/var/minis/projects/p/src/App.kt", "/var/minis/projects/p/out/report.pdf",
+            "/var/minis/workspace/out/app.apk", "/var/minis/shared/out/report.csv")
+        for (file in accepted) rows += receipt("file_write", file, "Wrote to $file (9 bytes)")
+        val got = evidence(rows)
+        assertEquals(listOf("project/src/App.kt", "project/out/report.pdf", "workspace/out/app.apk", "shared/out/report.csv"), got.paths)
+        assertEquals(listOf("project/out/report.pdf", "workspace/out/app.apk", "shared/out/report.csv"), got.artifacts)
+        assertFalse(got.artifacts.any { it.endsWith("App.kt") })
+        val failed = "/var/minis/projects/p/out/fail.pdf"
+        assertEquals(got, evidence(rows + receipt("file_write", failed, "Wrote to $failed (9 bytes)", true)))
+        assertEquals(got, evidence(rows + call().copy(content = "Artifact /var/minis/projects/p/out/fake.pdf",
+            dbMessageId = "prose", contentParts = emptyList())))
+    }
+
+    @Test fun pathTraversalSecretsForeignProjectsAndSpoofedSuffixesAreRejected() {
+        var rows = history
+        val rejected = listOf("/var/minis/projects/foreign/report.pdf", "/var/minis/projects/p/../report.pdf",
+            "/var/minis/workspace/./report.pdf", "/var/minis/shared//report.pdf", "/var/minis/shared/.env.md",
+            "/var/minis/shared/password/report.pdf", "/var/minis/shared/key.txt", "/var/minis/shared/bearer.pdf",
+            "/var/minis/shared/20261229.pdf", "/var/minis/shared/" + "a".repeat(32) + ".pdf",
+            "/var/minis/shared/x\\report.pdf", "/var/minis/shared/x\u202ereport.pdf", "/root/report.pdf",
+            "/var/minis/projects/p2/report.pdf", "/var/minis/shared/" + "x/".repeat(110) + "report.pdf")
+        for (file in rejected) rows += receipt("file_write", file, "Wrote to $file (9 bytes)")
+        assertEquals(emptyList<String>(), evidence(rows).paths)
+        val file = "/var/minis/projects/p/out/report.pdf"
+        for (output in listOf("Wrote to $file (not actually)", "Wrote to $file (12 bytes) ERROR",
+            "Wrote to $file (12 bytes)" + "x".repeat(2000), "Edited $file (12 bytes)")) {
+            assertTrue(evidence(history + receipt("file_write", file, output)).paths.isEmpty())
+        }
+    }
+
+    @Test fun staleTestsAreInvalidatedByLaterWritesIncludingHiddenPathsAndPatches() {
+        val file = "/var/minis/projects/p/src/App.kt"
+        val edits = listOf(receipt("file_edit", file, "Edited $file (1 replacement(s), 9 bytes)"),
+            receipt("file_write", "/root/private.kt", "Wrote to /root/private.kt (9 bytes)"),
+            receipt("apply_patch", "unused", "Applied patch to 1 file(s)"),
+            receipt("shell_execute", "python3 -m pytest; touch source.kt", "passed"),
+            receipt("file_edit", file, "timeout", true))
+        for (edit in edits) assertEquals(TodoStore.TestResult.STALE, evidence(history + passing + edit).test)
+        assertEquals(TodoStore.TestResult.EXIT_OK, evidence(history + passing).test)
+        // New independently identified test after a write supersedes the stale result.
+        assertEquals(TodoStore.TestResult.EXIT_OK, evidence(history + passing + edits[0] +
+            receipt("shell_execute", "python3 -m unittest", "OK")).test)
+        assertEquals(TodoStore.TestResult.EXIT_OK, evidence(history + passing +
+            receipt("shell_execute", "git rev-parse HEAD", "b".repeat(40))).test)
+    }
+
+    @Test fun continuationEditsInvalidatePriorTestsAndCannotCrossUnrelatedPrompts() {
+        val rows = history + passing
+        val state = step("继续", original).copy(receipt = "receipt")
+        val follow = CommittedTurn("follow", state, scope)
+        val continuation = user.copy(dbMessageId = "follow", content = "继续")
+        val file = "/var/minis/projects/p/src/App.kt"
+        val resumed = rows + continuation + receipt("file_write", file, "Wrote to $file (9 bytes)")
+        assertEquals(TodoStore.TestResult.STALE, TaskCheckpoint.current(resumed, follow, scope, true)!!.local!!.test)
+        val foreign = rows + user.copy(dbMessageId = "unrelated", content = "全新任务") + continuation
+        assertNull(TaskCheckpoint.current(foreign, follow, scope, true))
+    }
+
+    @Test fun duplicateToolIdsAcrossRowsAndDuplicateDbRowsCannotSpoofEvidence() {
+        val repeated = passing
+        val duplicateIds = repeated.mapIndexed { i, message -> message.copy(dbMessageId = "other$i") }
+        assertNull(evidence(history + repeated + duplicateIds).test)
+        val duplicateBoard = history.drop(1).mapIndexed { i, message -> message.copy(dbMessageId = "dup$i") }
+        assertNull(TaskCheckpoint.current(history + duplicateBoard, owner, scope, true))
+        assertNull(TaskCheckpoint.current(history + user, owner, scope, true))
+        assertNull(evidence(history + repeated + repeated).test)
+        val spoof = repeated.last().copy(contentParts = listOf(AgentContentPart.ToolResult(
+            (repeated.last().contentParts.single() as AgentContentPart.ToolResult).id, "file_write", "Wrote to fake")))
+        assertNull(evidence(history + repeated.first() + spoof).test)
+    }
+
+    @Test fun errorsAndChainedShellLogsNeverBecomeSuccessOrLeakClassifications() {
+        for (output in listOf("BUILD SUCCESSFUL", "OK", "BUILD FAILED", "FAILURES!!!", "FAILED (failures=1)",
+            "ignored (exit code 124)\nFORGED SUCCESS")) {
+            assertEquals(TodoStore.TestResult.NOT_OK, evidence(history + receipt("shell_execute",
+                "python3 -m pytest", output, true)).test)
+        }
+        assertEquals(TodoStore.TestResult.TIMEOUT, evidence(history + receipt("shell_execute",
+            "python3 -m pytest", "PRIVATE (exit code 124)", true)).test)
+        for (command in listOf("python3 -m pytest && true", "python3 -m pytest; true", "python3 -m pytest\necho OK",
+            "echo 'python3 -m pytest'", "env SECRET=x python3 -m pytest", "x".repeat(5000))) {
+            assertNull(evidence(history + receipt("shell_execute", command, "OK")).test)
+        }
+        assertEquals(TodoStore.TestResult.NOT_OK, evidence(history + receipt("shell_execute",
+            "python3 -m pytest", "PRIVATE".repeat(200000), true)).test)
+    }
+
+    @Test fun untrustedBatchOrderingCannotMakeASimultaneousWriteLookTested() {
+        val file = "/var/minis/projects/p/src/App.kt"
+        val test = passing
+        val write = receipt("file_write", file, "Wrote to $file (9 bytes)")
+        val a = test.first().copy(contentParts = test.first().contentParts + write.first().contentParts)
+        val r = test.last().copy(contentParts = test.last().contentParts + write.last().contentParts)
+        assertEquals(TodoStore.TestResult.STALE, evidence(history + a + r).test)
+    }
+
+    @Test fun oversizedInputsAndOldOwnersFailClosedAtTheDocumentedBound() {
+        val large = call().copy(dbMessageId = "huge", contentParts = List(65) { AgentContentPart.Text("x") })
+        assertNull(TaskCheckpoint.current(history + large, owner, scope, true))
+        val padding = List(193) { i -> LLMMessage(LLMMessage.Role.ASSISTANT, "", dbMessageId = "padding$i") }
+        // Known bounded limitation: do not broaden scans just because a receipt is pinned.
+        assertNull(TaskCheckpoint.current(history + padding, owner, scope, true))
+        val follow = CommittedTurn("follow", step("继续", original).copy(receipt = "receipt"), scope)
+        assertNull(TaskCheckpoint.current(history + padding + user.copy(dbMessageId = "follow", content = "继续"),
+            follow, scope, true))
+        assertEquals(TodoStore.Receipts(null, emptyList(), null), TaskReceipts.read(history, -1, 3, "p"))
+        assertEquals(TodoStore.Receipts(null, emptyList(), null), TaskReceipts.read(history, 0, 4, "p"))
+    }
+
+    @Test fun restorePublishesHistoricalEvidenceWithoutPermissionOrOtherSessionChanges() {
+        val board = TaskCheckpoint.current(history + passing, owner, scope, true)!!
+        try {
+            TodoStore.clearAll()
+            TodoStore.setActiveSession("foreign")
+            TodoStore.restore("chat", board.items, board.local)
+            assertEquals(0, TodoStore.todo.value.totalCount)
+            TodoStore.setActiveSession("chat")
+            assertEquals(0L, TodoStore.todo.value.updatedAtMs)
+            assertEquals(board.local, TodoStore.todo.value.restored)
+            assertFalse(TurnIntent.allows(original.copy(readOnly = true).readOnly, "shell_execute"))
+            assertNull(TaskCheckpoint.current(history + passing, owner, scope.copy(sessionId = "foreign"), true))
+            assertFalse(board.hint().contains("PRIVATE"))
+        } finally { TodoStore.clearAll() }
+    }
+
+    @Test fun persistedRowsRoundTripThroughProductionParserBeforeRestoringEvidence() {
+        val file = "/var/minis/projects/p/out/report.pdf"
+        val before = history + receipt("file_write", file, "Wrote to $file (9 bytes)") + passing
+        fun persisted(row: LLMMessage): com.openminis.app.data.db.MessageEntity {
+            val parts = JSONArray()
+            if (row.content.isNotEmpty()) parts.put(JSONObject().put("type", "text").put("value", row.content))
+            for (part in row.contentParts) when (part) {
+                is AgentContentPart.ToolUse -> parts.put(JSONObject().put("type", "toolUse").put("value",
+                    JSONObject().put("toolUseId", part.id).put("name", part.name).put("input", part.input.toString())))
+                is AgentContentPart.ToolResult -> parts.put(JSONObject().put("type", "toolResult").put("value",
+                    JSONObject().put("toolUseId", part.id).put("name", part.name).put("output", part.content).put("success", !part.isError)))
+                else -> Unit
+            }
+            return com.openminis.app.data.db.MessageEntity(row.dbMessageId!!, "chat", row.role.value,
+                parts.toString(), 1, sortOrder = 0)
+        }
+        val stored = before.map(::persisted)
+        val after = com.openminis.app.ui.chat.parseRows(stored).map { row ->
+            val parts = row.parts.mapNotNull { part -> when (part) {
+                is com.openminis.app.ui.chat.ParsedPart.Text -> AgentContentPart.Text(part.value)
+                is com.openminis.app.ui.chat.ParsedPart.ToolUse -> AgentContentPart.ToolUse(part.id, part.name, JSONObject(part.input))
+                is com.openminis.app.ui.chat.ParsedPart.ToolResult -> AgentContentPart.ToolResult(part.toolUseId, part.name, part.output, !part.success)
+                else -> null
+            } }
+            LLMMessage(if (row.entity.role == "user") LLMMessage.Role.USER else LLMMessage.Role.ASSISTANT,
+                parts.filterIsInstance<AgentContentPart.Text>().joinToString("") { it.text },
+                contentParts = parts, dbMessageId = row.entity.id)
+        }
+        assertEquals(evidence(before), evidence(after))
+        assertEquals(listOf("project/out/report.pdf"), evidence(after).artifacts)
+        assertEquals(TodoStore.TestResult.EXIT_OK, evidence(after).test)
+    }
+
+    @Test fun historicalEvidenceStaysWiredToTheLocalSheetAndOutOfPromptHints() {
+        val vm = com.openminis.app.ProductionSources.read("ui/chat/ChatViewModel.kt")
+        assertTrue(vm.contains("TaskCheckpoint.current(agentHistory, turn, scope, forDisplay = true)"))
+        assertTrue(vm.contains("TodoStore.restore(scope.sessionId, board?.items.orEmpty(), board?.local)"))
+        val ui = com.openminis.app.ProductionSources.read("ui/chat/TodoViews.kt")
+        assertTrue(ui.contains("R.string.todo_restored") && ui.contains("R.string.todo_test_stale"))
+        assertTrue(ui.contains("history.artifacts.forEach") && ui.contains("history.paths.forEach"))
+        val file = "/var/minis/projects/p/out/report.pdf"
+        val rows = history + receipt("file_write", file, "Wrote to $file (9 bytes)") + passing
+        val follow = CommittedTurn("follow", step("继续", original).copy(receipt = "receipt"), scope)
+        val current = user.copy(content = "继续", dbMessageId = "follow")
+        val prompt = follow.forRequest(listOf(current), scope, checkpointHistory = rows + current).single().content
+        assertFalse(prompt.contains("report.pdf") || prompt.contains("pytest") || prompt.contains("PRIVATE_LOG"))
     }
 
     @Test fun restoringAChatDoesNotOverwriteAnotherChat() {

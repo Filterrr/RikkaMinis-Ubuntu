@@ -39,6 +39,19 @@ python3 scripts/compare_project_trials.py trial-labels.csv
 
 日志 `REPLAY,编号,场景,基线命中,反馈命中,基线首条仍在,可见内容变化` 不含项目或消息正文。它衡量的是进入上下文的合成记录，不是用户纠正率、答复正确率或首字延迟，不能混入上面的真机 CSV。仅编译 Android 测试不代表运行过这些用例。
 
+## V17：本地实验清单只能清点，不能证明改善
+
+`review_project_trials.py --manifest` 会检查 schema 1 清单的精确字段、文件摘要、配对编号及**声明的**任务、模型、设备、提示词与工具条件是否一致，并拒绝缺失、重复、越界路径或摘要不符。它只返回 `inventory_only`、`metric_binding_verified=false`：没有解析原始观测，不能证明 CSV 指标属于那些运行，不能证明 APK/提交真实用于运行，也不能证明任务、结果定义、标注者或预注册时间真实。
+
+因此，**当前没有任何清单能够通过效果证据门禁**。样本不够返回 `collect_more_pairs`；样本够也只能返回 `collect_verified_conditions`。即便统计显著、标为 `real` 或手填“已验证”标记，也不会返回 `review_for_limited_trial`，更不会改排序策略。原始凭证与 CSV 的版本化逐条运行/身份/指标绑定尚未实现；不要把清单校验通过写成真实效果验收通过。
+
+```sh
+python3 -m unittest discover -s scripts -p 'test_*project_trial*.py'
+python3 scripts/review_project_trials.py trial-labels.csv --manifest trial-manifest.json
+```
+
+清单和原始文件只留在操作者指定的本地目录，不自动上传；如需留存原始答卷，使用合成任务并自行去除隐私。清单中的摘要并非来源认证。回归覆盖 80 个空文件、原始记录与 CSV 矛盾、错误 pair/arm、重复内容、错模型/设备/提示词/任务、伪造验证状态，均不得给出试用建议。
+
 ## 回滚
 
 在目标临时项目输入 `/learn`，选择「基线（回滚）」并确认。用另一个测试会话重跑排序探针：原顺序恢复、其他项目不变、已有学习记录仍可撤销。若问题是单条误学，使用条目撤销而不是回滚排序。两项操作不是一回事。

@@ -147,12 +147,19 @@ fun TodoSheet(
                         TodoStore.TestResult.BUILD_ERROR -> R.string.todo_test_build_error
                         TodoStore.TestResult.SUITE_ERROR -> R.string.todo_test_suite_error
                         TodoStore.TestResult.NOT_OK -> R.string.todo_test_not_ok
+                        TodoStore.TestResult.STALE -> R.string.todo_test_stale
                     }
                     Text(stringResource(label), style = MaterialTheme.typography.bodySmall)
                 }
                 if (history.paths.isNotEmpty()) {
                     Text(stringResource(R.string.todo_writes), style = MaterialTheme.typography.labelMedium)
                     history.paths.forEach { path ->
+                        Text(path, style = MaterialTheme.typography.bodySmall, color = ChatColors.secondaryText)
+                    }
+                }
+                if (history.artifacts.isNotEmpty()) {
+                    Text(stringResource(R.string.todo_artifacts), style = MaterialTheme.typography.labelMedium)
+                    history.artifacts.forEach { path ->
                         Text(path, style = MaterialTheme.typography.bodySmall, color = ChatColors.secondaryText)
                     }
                 }

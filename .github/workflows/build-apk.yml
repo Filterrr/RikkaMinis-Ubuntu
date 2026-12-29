@@ -49,6 +49,8 @@ jobs:
           sh scripts/scan/scan.sh
           python3 scripts/test_bundled_download_tools.py
           python3 scripts/check_bundled_download_tools.py
+          # Experimental evidence must never confuse file hashes with real effects.
+          python3 -m unittest discover -s scripts -p 'test_*project_trial*.py'
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5

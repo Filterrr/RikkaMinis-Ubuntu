@@ -2754,4 +2754,6 @@
     <string name="trial_question">Clarification</string>
     <string name="trial_unanswered">No answer or failed</string>
     <string name="trial_copied">Anonymous row copied</string>
+    <string name="todo_test_stale">Earlier test result is stale after later changes; rerun tests</string>
+    <string name="todo_artifacts">Historical artifact locations</string>
 </resources>

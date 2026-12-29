@@ -19,7 +19,7 @@ class WorkingMemoryTest {
     private fun user(text: String) = LLMMessage(LLMMessage.Role.USER, text)
 
     private fun assistant(text: String, parts: List<AgentContentPart> = emptyList()) =
-        LLMMessage(LLMMessage.Role.ASSISTANT, text, contentParts = parts)
+        LLMMessage(LLMMessage.Role.ASSISTANT, text, contentParts = parts, dbMessageId = "assistant-source")
 
     private fun toolResult(name: String, content: String, isError: Boolean) =
         AgentContentPart.ToolResult(id = "t-$name", name = name, content = content, isError = isError)
@@ -94,11 +94,11 @@ class WorkingMemoryTest {
 
     @Test
     fun `extract never invents content absent from history`() {
-        val notes = WorkingMemory.extract(listOf(user("只有一个用户消息，没有别的。")))
+        val history = "不要修改现有 public API，必须保持兼容。"
+        val notes = WorkingMemory.extract(listOf(user(history)))
         val rendered = WorkingMemory.render(notes)
-        // 摘要只能是原文的回声：任何一条「内容行」（"- " 开头的条目）都必须来自历史。
-        // 标题行、小节名是格式化外壳，不参与这条断言。
-        val allText = "只有一个用户消息，没有别的。"
+        // Every retained quotation must be present in its original source.
+        val allText = history
         val items = rendered.lines().filter { it.trim().startsWith("- ") }
         assertTrue("至少要把用户那句约束留下来", items.isNotEmpty())
         for (line in items) {

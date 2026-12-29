@@ -1987,4 +1987,6 @@
     <string name="settings_client_spoof_subtitle">Menyamar sebagai Codex / Claude Code dan lain-lain</string>
     <string name="settings_client_spoof_title">Penyamaran Klien</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">Keputusan ujian terdahulu sudah lapuk selepas perubahan berikutnya; jalankan semula ujian</string>
+    <string name="todo_artifacts">Lokasi sejarah fail output</string>
 </resources>

@@ -40,20 +40,29 @@ internal data class TaskCheckpoint(val receipt: String, val items: List<TodoStor
                     forDisplay: Boolean = false): TaskCheckpoint? {
             if (turn == null || scope != turn.scope || scope.projectId.isNullOrBlank() ||
                 turn.intent.projectId != scope.projectId) return null
-            val floor = (history.size - 192).coerceAtLeast(0)
+            // Deliberately fail closed when the owner or pinned pair has left this window.
+            // A receipt id alone does not prove the original task/session boundary.
+            val floor = (history.size - TaskReceipts.MAX_ROWS).coerceAtLeast(0)
+            val window = TaskReceipts.Window(history, floor, history.size)
+            if (!window.uniqueRow(turn.rowId)) return null
             val row = (history.lastIndex downTo floor).firstOrNull { history[it].dbMessageId == turn.rowId } ?: return null
             val owner = history[row]
-            if (owner.role != LLMMessage.Role.USER || owner.contentParts.any { it is AgentContentPart.ToolResult }) return null
+            if (owner.role != LLMMessage.Role.USER || owner.imageParts.isNotEmpty() || owner.audioParts.isNotEmpty() ||
+                owner.contentParts.any { it !is AgentContentPart.Text }) return null
             val prior = turn.intent.receipt?.takeIf { TaskFrame.follows(owner.content) }
-            fun restore(pos: Int, end: Int): TaskCheckpoint? {
+            fun restore(pos: Int, end: Int, continuations: Set<Int> = emptySet()): TaskCheckpoint? {
+                if (pos <= floor) return null
                 val board = pair(history[pos - 1], history[pos]) ?: return null
+                val ack = history[pos].contentParts.filterIsInstance<AgentContentPart.ToolResult>()
+                    .lastOrNull { it.name == TOOL && !it.isError } ?: return null
+                if (window.match(pos, ack) == null) return null
                 if (!forDisplay) return board
                 val start = (pos - 2 downTo floor).firstOrNull { index ->
                     val message = history[index]
                     message.role == LLMMessage.Role.USER && (message.content.isNotEmpty() ||
                         message.contentParts.isEmpty() || message.contentParts.any { it !is AgentContentPart.ToolResult })
                 } ?: return board
-                val local = TaskReceipts.read(history, start + 1, end, scope.projectId)
+                val local = TaskReceipts.read(history, start + 1, end, scope.projectId, continuations)
                 return board.copy(local = local)
             }
             // The last real prompt is the task boundary. Only a pinned receipt may cross it.
@@ -66,7 +75,19 @@ internal data class TaskCheckpoint(val receipt: String, val items: List<TodoStor
             }
             if (prior == null) return null
             val pos = (row - 1 downTo floor + 1).firstOrNull { history[it].dbMessageId == prior } ?: return null
-            return restore(pos, row)
+            // A pinned board may cross explicit continuations, never a different task.
+            // Include later receipts too: a source edit on the resumed turn makes old tests stale.
+            val continuations = linkedSetOf<Int>()
+            for (i in pos + 1..history.lastIndex) {
+                val message = history[i]
+                if (message.role != LLMMessage.Role.USER) continue
+                if (message.content.isEmpty() && message.contentParts.isNotEmpty() &&
+                    message.contentParts.all { it is AgentContentPart.ToolResult }) continue
+                if (!TaskFrame.follows(message.content) || message.imageParts.isNotEmpty() ||
+                    message.audioParts.isNotEmpty() || message.contentParts.any { it !is AgentContentPart.Text }) return null
+                continuations += i
+            }
+            return restore(pos, history.size, continuations)
         }
 
         private fun pair(a: LLMMessage, r: LLMMessage): TaskCheckpoint? {
@@ -74,6 +95,7 @@ internal data class TaskCheckpoint(val receipt: String, val items: List<TodoStor
                 a.dbMessageId.isNullOrBlank() || r.dbMessageId == null || !validId(r.dbMessageId) ||
                 r.content.isNotEmpty() || r.contentParts.any { it !is AgentContentPart.ToolResult }) return null
             val ack = r.contentParts.filterIsInstance<AgentContentPart.ToolResult>().lastOrNull { it.name == TOOL && !it.isError } ?: return null
+            if (ack.content.length > 1024) return null
             if (ack.id.isBlank() || r.contentParts.count { it is AgentContentPart.ToolResult && it.id == ack.id } != 1) return null
             val call = a.contentParts.filterIsInstance<AgentContentPart.ToolUse>().singleOrNull { it.id == ack.id } ?: return null
             if (call.name != TOOL) return null
@@ -96,7 +118,9 @@ internal data class TaskCheckpoint(val receipt: String, val items: List<TodoStor
             if (array.length() !in 1..16) return null
             return (0 until array.length()).map { i ->
                 val item = array.optJSONObject(i) ?: return null
-                val title = (item.opt("content") as? String)?.trim() ?: return null
+                val rawTitle = item.opt("content") as? String ?: return null
+                if (rawTitle.length > 160) return null
+                val title = rawTitle.trim()
                 if (title.length !in 1..140 || title.any { it.isISOControl() || it.category == CharCategory.FORMAT }) return null
                 val status = when (item.opt("status")) {
                     "in_progress", "inprogress", "in-progress" -> TodoStore.Status.in_progress

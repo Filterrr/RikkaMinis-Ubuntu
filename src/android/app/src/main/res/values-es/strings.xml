@@ -2020,4 +2020,6 @@
     <string name="settings_client_spoof_subtitle">Hazte pasar por Codex / Claude Code y otros</string>
     <string name="settings_client_spoof_title">Disfraz de cliente</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">El resultado anterior quedó obsoleto tras cambios posteriores; repite las pruebas</string>
+    <string name="todo_artifacts">Ubicaciones históricas de archivos generados</string>
 </resources>

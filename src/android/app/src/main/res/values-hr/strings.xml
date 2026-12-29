@@ -2245,4 +2245,6 @@
     <string name="settings_client_spoof_subtitle">Pretvarajte se da ste Codex / Claude Code i drugi</string>
     <string name="settings_client_spoof_title">Prerušavanje klijenta</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">Prethodni rezultat testa zastario je nakon kasnijih promjena; ponovno pokrenite testove</string>
+    <string name="todo_artifacts">Povijesne lokacije izlaznih datoteka</string>
 </resources>

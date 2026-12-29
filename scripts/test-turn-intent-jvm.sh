@@ -50,6 +50,8 @@ object Log {
 }
 EOF
 "$KOTLINC" -jvm-target 17 -Xplugin="$KOTLIN_HOME/lib/kotlinx-serialization-compiler-plugin.jar" -classpath "$CP" -d "$BUILD/test.jar" \
+  "$P/conversation/WorkingMemory.kt" "$P/conversation/ContextCompactor.kt" "$P/data/ContextPolicy.kt" "$P/data/TokenEstimator.kt" \
+  "$T/conversation/WorkingMemoryTest.kt" "$T/conversation/WorkingMemoryTrustTest.kt" \
   "$BUILD/Log.kt" "$P/agent/SoulRawEdit.kt" "$P/agent/SoulStore.kt" "$P/data/ContextOffload.kt" \
   "$P/tools/FileTransactions.kt" "$P/tools/MemoryTools.kt" \
   "$P/workspace/MemoryRollupEngine.kt" "$P/workspace/MemoryRollupRunner.kt" \
@@ -85,6 +87,7 @@ EOF
   "$T/tools/SubagentMasterSwitchTest.kt"
 # Match Gradle's test JVM, including coroutine stack-trace recovery.
 java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.runner.JUnitCore \
+  com.openminis.app.conversation.WorkingMemoryTest com.openminis.app.conversation.WorkingMemoryTrustTest \
   com.openminis.app.data.repository.MemoryRepositoryTest com.openminis.app.data.repository.MemoryRecallTest com.openminis.app.data.repository.HybridRecallTest com.openminis.app.data.repository.RecallEvidenceTest com.openminis.app.data.repository.RecallClaimTest com.openminis.app.data.repository.TaskMemoryV5Test \
   com.openminis.app.data.repository.ProjectMemoryTest com.openminis.app.tools.MemoryUpstreamGuardTest \
   com.openminis.app.workspace.MemoryRollupEngineTest com.openminis.app.workspace.MemoryRollupRunnerTest \

@@ -1992,4 +1992,6 @@
     <string name="settings_client_spoof_subtitle">Menyamar sebagai Codex / Claude Code dan lainnya</string>
     <string name="settings_client_spoof_title">Penyamaran Klien</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">Hasil pengujian sebelumnya sudah kedaluwarsa setelah perubahan berikutnya; jalankan ulang pengujian</string>
+    <string name="todo_artifacts">Lokasi historis berkas keluaran</string>
 </resources>

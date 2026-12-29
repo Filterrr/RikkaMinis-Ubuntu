@@ -2489,4 +2489,6 @@
     <string name="settings_client_spoof_subtitle">Doe je voor als Codex / Claude Code en anderen</string>
     <string name="settings_client_spoof_title">Clientvermoming</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">Eerder testresultaat is verouderd door latere wijzigingen; voer tests opnieuw uit</string>
+    <string name="todo_artifacts">Historische locaties van uitvoerbestanden</string>
 </resources>

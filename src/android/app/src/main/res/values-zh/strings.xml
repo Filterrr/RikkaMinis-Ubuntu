@@ -2652,4 +2652,6 @@
     <string name="trial_question">追问</string>
     <string name="trial_unanswered">未回答或失败</string>
     <string name="trial_copied">已复制匿名记录</string>
+    <string name="todo_test_stale">后续更改使之前的测试结果过期，请重新测试</string>
+    <string name="todo_artifacts">历史产物位置</string>
 </resources>

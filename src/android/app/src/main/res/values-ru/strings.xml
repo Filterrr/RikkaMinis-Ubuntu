@@ -1524,4 +1524,6 @@
     <string name="settings_client_spoof_subtitle">Выдавайте себя за Codex / Claude Code и другие</string>
     <string name="settings_client_spoof_title">Маскировка клиента</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">Прежний результат теста устарел после последующих изменений; запустите тесты снова</string>
+    <string name="todo_artifacts">Исторические расположения выходных файлов</string>
 </resources>

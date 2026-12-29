@@ -1990,4 +1990,6 @@
     <string name="settings_client_spoof_subtitle">Finja ser o Codex / Claude Code e outros</string>
     <string name="settings_client_spoof_title">Disfarce de cliente</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">O resultado anterior ficou desatualizado após alterações posteriores; execute os testes novamente</string>
+    <string name="todo_artifacts">Locais históricos dos arquivos gerados</string>
 </resources>

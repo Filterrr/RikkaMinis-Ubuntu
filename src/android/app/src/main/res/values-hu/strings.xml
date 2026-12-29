@@ -2489,4 +2489,6 @@
     <string name="settings_client_spoof_subtitle">Adja ki magát Codex / Claude Code és társai helyett</string>
     <string name="settings_client_spoof_title">Kliens-álcázás</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">A korábbi teszteredmény a későbbi módosítások miatt elavult; futtassa újra a teszteket</string>
+    <string name="todo_artifacts">A kimeneti fájlok korábbi helyei</string>
 </resources>

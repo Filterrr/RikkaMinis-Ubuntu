@@ -2489,4 +2489,6 @@
     <string name="settings_client_spoof_subtitle">خودرا جای Codex / Claude Code و دیگران جا بزنید</string>
     <string name="settings_client_spoof_title">استتار کلاینت</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">نتیجهٔ آزمون قبلی پس از تغییرات بعدی قدیمی شده است؛ آزمون‌ها را دوباره اجرا کنید</string>
+    <string name="todo_artifacts">مسیرهای تاریخی فایل‌های خروجی</string>
 </resources>

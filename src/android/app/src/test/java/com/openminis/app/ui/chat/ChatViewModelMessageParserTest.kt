@@ -127,6 +127,16 @@ class ChatViewModelMessageParserTest {
         )
     }
 
+    @Test fun `toolResult requires explicit boolean success for historical evidence`() {
+        for (status in listOf(null, JSONObject.NULL, "true", "false", 1, 0, JSONObject())) {
+            val v = JSONObject().put("toolUseId", "call_1").put("name", "shell_execute").put("output", "OK")
+            if (status != null) v.put("success", status)
+            val json = JSONArray().put(partJson("toolResult", v))
+            val result = tryParsePartsJson(json.toString())!!.single() as ParsedPart.ToolResult
+            assertEquals(false, result.success)
+        }
+    }
+
     @Test fun `mediaRef part is parsed`() {
         val v = JSONObject()
             .put("relativePath", "media/2026/08/14/x.png")
