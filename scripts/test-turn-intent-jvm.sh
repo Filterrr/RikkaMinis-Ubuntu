@@ -56,6 +56,8 @@ EOF
   "$P/tools/FileTransactions.kt" "$P/tools/MemoryTools.kt" \
   "$P/workspace/MemoryRollupEngine.kt" "$P/workspace/MemoryRollupRunner.kt" \
   "$P/data/repository/MemoryRecall.kt" "$P/data/repository/RecallCoverage.kt" "$P/data/repository/RecallLens.kt" "$P/data/repository/RecallEvidence.kt" "$P/data/repository/RecallClaim.kt" "$P/data/repository/RecallGrounding.kt" "$P/data/repository/MemoryRepository.kt" \
+  "$P/data/repository/MemoryLifecycle.kt" "$P/data/repository/MemoryLifecycleJson.kt" "$P/data/repository/MemoryRecord.kt" "$T/data/repository/MemoryLifecycleTest.kt" \
+  "$P/ui/chat/MemoryLifecycleState.kt" \
   "$T/data/repository/MemoryRepositoryTest.kt" "$T/data/repository/MemoryRecallTest.kt" "$T/data/repository/HybridRecallTest.kt" "$T/data/repository/RecallEvidenceTest.kt" "$T/data/repository/RecallClaimTest.kt" "$T/data/repository/TaskMemoryV5Test.kt" "$T/data/repository/ProjectMemoryTest.kt" \
   "$T/workspace/MemoryRollupEngineTest.kt" "$T/workspace/MemoryRollupRunnerTest.kt" "$T/tools/MemoryUpstreamGuardTest.kt" \
   "$P/conversation/ProjectTrial.kt" "$T/conversation/ProjectTrialTest.kt" \
@@ -79,6 +81,7 @@ EOF
   "$P/agent/SystemPromptAssembler.kt" "$P/agent/PlanModeGate.kt" \
   "$T/ProductionSources.kt" "$T/conversation/TurnIntentTest.kt" "$T/ui/chat/ProjectPromptCacheTest.kt" \
   "$T/conversation/ProjectRepliesTest.kt" "$T/conversation/ProjectActionsTest.kt" \
+  "$T/conversation/ProjectBusinessPreferencesTest.kt" "$T/conversation/ProjectBusinessPreferenceActionsTest.kt" "$T/conversation/ProjectPreferenceWiringTest.kt" \
   "$T/conversation/TaskCheckpointTest.kt" "$T/conversation/TaskFocusTest.kt" "$T/conversation/PendingTurnQueueTest.kt" \
   "$P/conversation/SemanticTurnHint.kt" "$P/data/model/LLMStreamChunk.kt" "$T/conversation/SemanticTurnHintTest.kt" \
   "$T/ui/chat/ChatMessageJsonTest.kt" "$T/ui/chat/ChatViewModelMessageParserTest.kt" \
@@ -97,6 +100,7 @@ java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.
   com.openminis.app.conversation.TurnIntentTest \
   com.openminis.app.conversation.ProjectResumeTest com.openminis.app.conversation.ProjectResumeSqlTest \
   com.openminis.app.conversation.ProjectRepliesTest com.openminis.app.conversation.ProjectActionsTest \
+  com.openminis.app.conversation.ProjectBusinessPreferencesTest com.openminis.app.conversation.ProjectBusinessPreferenceActionsTest com.openminis.app.conversation.ProjectPreferenceWiringTest \
   com.openminis.app.conversation.TaskCheckpointTest com.openminis.app.conversation.TaskFocusTest com.openminis.app.conversation.SemanticTurnHintTest \
   com.openminis.app.conversation.PendingTurnQueueTest \
   com.openminis.app.ui.chat.ProjectPromptCacheTest \

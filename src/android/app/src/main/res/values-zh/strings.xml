@@ -2658,4 +2658,17 @@
     <string name="trial_copied">已复制匿名记录</string>
     <string name="todo_test_stale">后续更改使之前的测试结果过期，请重新测试</string>
     <string name="todo_artifacts">历史产物位置</string>
+    <string name="memory_lifecycle_title">记录有效性与替代关系</string>
+    <string name="memory_lifecycle_explain">只管理当前记忆分区。笔记默认未验证，必须由你明确确认。撤销保留原文，替代关系不执行工具、不扩大权限。</string>
+    <string name="memory_lifecycle_empty">当前没有日记记录。</string>
+    <string name="memory_lifecycle_confirm">确认记录</string>
+    <string name="memory_lifecycle_activate">启用待生效记录</string>
+    <string name="memory_lifecycle_select_old">选为旧记录</string>
+    <string name="memory_lifecycle_old_selected">已选为旧记录</string>
+    <string name="memory_lifecycle_replace_old">用此已确认记录替代选中的旧记录</string>
+    <string name="memory_lifecycle_preview">核对记录变更</string>
+    <string name="memory_lifecycle_preview_explain">请核对下方每条完整原文与前后状态。这里只记录你的确认，不证明事实为真，也不改变工具权限。原文不会删除。</string>
+    <string name="memory_lifecycle_reviewed">我已核对全部原文及拟变更状态。</string>
+    <string name="memory_lifecycle_apply">确认本次变更</string>
+    <string name="memory_lifecycle_cancel">取消</string>
 </resources>

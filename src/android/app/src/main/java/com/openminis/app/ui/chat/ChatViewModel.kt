@@ -2746,6 +2746,62 @@ class ChatViewModel(
         return SheetMemory(scope, items).takeIf { memoryAllowed(scope) }
     }
 
+    // One volatile UI approval only. No repository escapes to Compose or a tool dispatcher.
+    private val pendingMemoryLifecycle = java.util.concurrent.atomic.AtomicReference<PendingMemoryLifecycle?>()
+
+    internal fun discardMemoryLifecycle(preview: MemoryLifecyclePreview? = null) {
+        if (preview == null) pendingMemoryLifecycle.getAndSet(null)?.cancel?.invoke()
+        else {
+            val current = pendingMemoryLifecycle.get()
+            if (current?.preview === preview && pendingMemoryLifecycle.compareAndSet(current, null)) current.cancel()
+        }
+    }
+
+    internal suspend fun memoryLifecycleSnapshot(snapshot: SheetMemory): MemoryLifecycleSnapshot? {
+        discardMemoryLifecycle()
+        val scope = snapshot.scope
+        if (!memoryAllowed(scope)) return null
+        val records = withContext(Dispatchers.IO) {
+            withMemory(scope) { it.listMemoryRecords() }
+        } ?: return null
+        return MemoryLifecycleSnapshot(scope, records).takeIf { memoryAllowed(scope) }
+    }
+
+    internal suspend fun prepareMemoryLifecycle(
+        snapshot: MemoryLifecycleSnapshot,
+        change: com.openminis.app.data.repository.MemoryChange,
+    ): MemoryLifecyclePreview? {
+        discardMemoryLifecycle()
+        val scope = snapshot.scope
+        if (!memoryAllowed(scope) || snapshot.records.none { it.record.id == change.id }) return null
+        if (change is com.openminis.app.data.repository.MemoryChange.Supersede &&
+            snapshot.records.none { it.record.id == change.oldId }) return null
+        val pending = withContext(Dispatchers.IO) {
+            withMemory(scope) { repo ->
+                val approval = repo.prepareMemoryChange(change)
+                val preview = MemoryLifecyclePreview(scope, approval)
+                PendingMemoryLifecycle(preview, SystemClock.elapsedRealtime(),
+                    apply = { repo.applyMemoryApproval(approval) },
+                    cancel = { repo.cancelMemoryApproval(approval) })
+            }
+        } ?: return null
+        if (!memoryAllowed(scope)) return null
+        pendingMemoryLifecycle.set(pending)
+        return pending.preview
+    }
+
+    internal suspend fun confirmMemoryLifecycle(preview: MemoryLifecyclePreview): Boolean {
+        val pending = pendingMemoryLifecycle.get() ?: return false
+        if (pending.preview !== preview || !pendingMemoryLifecycle.compareAndSet(pending, null)) return false
+        val scope = preview.scope
+        if (SystemClock.elapsedRealtime() - pending.createdAt !in 0L..300_000L || !memoryAllowed(scope)) return false
+        return withContext(Dispatchers.IO) {
+            // Re-enter the current project lock and binding guard, but apply only
+            // the original instance's opaque approval, never a reconstructed one.
+            withMemory(scope) { pending.apply() }
+        } == com.openminis.app.data.repository.MemoryApprovalResult.Applied
+    }
+
     internal suspend fun saveMemoryFile(snapshot: SheetMemory, name: String, expected: String, content: String): Boolean {
         val scope = snapshot.scope
         if (!memoryAllowed(scope) || snapshot.items.none { it.fileName == name }) return false

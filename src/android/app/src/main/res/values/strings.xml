@@ -2760,4 +2760,17 @@
     <string name="trial_copied">Anonymous row copied</string>
     <string name="todo_test_stale">Earlier test result is stale after later changes; rerun tests</string>
     <string name="todo_artifacts">Historical artifact locations</string>
+    <string name="memory_lifecycle_title">Record validity and replacement</string>
+    <string name="memory_lifecycle_explain">Manage records in this memory scope only. Notes are unverified unless you explicitly confirm them. Revocation preserves originals; replacement never runs tools or grants access.</string>
+    <string name="memory_lifecycle_empty">No local daily records.</string>
+    <string name="memory_lifecycle_confirm">Confirm record</string>
+    <string name="memory_lifecycle_activate">Activate pending record</string>
+    <string name="memory_lifecycle_select_old">Select as old record</string>
+    <string name="memory_lifecycle_old_selected">Old record selected</string>
+    <string name="memory_lifecycle_replace_old">Use this confirmed record to replace selected old record</string>
+    <string name="memory_lifecycle_preview">Review record change</string>
+    <string name="memory_lifecycle_preview_explain">Review every complete original and both metadata states below. This records your confirmation only; it does not prove facts or change tool permissions. Source text is preserved.</string>
+    <string name="memory_lifecycle_reviewed">I reviewed all originals and proposed changes.</string>
+    <string name="memory_lifecycle_apply">Confirm this change</string>
+    <string name="memory_lifecycle_cancel">Cancel</string>
 </resources>
