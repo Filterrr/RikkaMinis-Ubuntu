@@ -256,6 +256,31 @@ class MemoryBackupTest {
         assertTrue(MemoryBackup.restore(configTarget, config).skipped.isNotEmpty())
         assertEquals("untouched", external.readText())
     }
+    @Test fun exportTreeRejectsExistingSymlinkMembersBeforeAnyWrite() {
+        val source = repo("source"); val row = write(source, "harbor export-source")
+        val tree = File(root, "export-tree").apply { mkdirs() }
+        val external = File(root, "export-sentinel").apply { writeText("untouched") }
+        Files.createSymbolicLink(File(tree, row.record.file).toPath(), external.toPath())
+        try { MemoryBackup.exportTree(source, tree); fail("export followed member symlink") }
+        catch (_: IllegalArgumentException) { }
+        assertEquals("untouched", external.readText())
+        assertFalse(File(tree, MemoryLifecycle.SIDECAR).exists())
+        val directoryAlias = File(root, "directory-alias")
+        Files.createSymbolicLink(directoryAlias.toPath(), tree.toPath())
+        try { MemoryBackup.exportTree(source, directoryAlias); fail("export accepted directory alias") }
+        catch (_: IllegalArgumentException) { }
+        assertEquals("untouched", external.readText())
+    }
+    @Test fun exportTreeRequiresFreshMembersAndPreservesExistingBytes() {
+        val source = repo("source"); write(source, "harbor fresh-export")
+        val tree = File(root, "fresh-export")
+        val count = MemoryBackup.exportTree(source, tree)
+        assertTrue(count >= 2)
+        val before = tree.listFiles()!!.associate { it.name to it.readBytes().toList() }
+        try { MemoryBackup.exportTree(source, tree); fail("export overwrote existing members") }
+        catch (_: IllegalArgumentException) { }
+        assertEquals(before, tree.listFiles()!!.associate { it.name to it.readBytes().toList() })
+    }
     @Test fun invalidUtf8AndInvalidSourceSidecarAbortExportInsteadOfDroppingHistory() {
         val source = repo("source")
         val file = File(source.memoryDirectory(), "2026-12-30.md")

@@ -74,10 +74,24 @@ internal object MemoryBackup {
 
     fun exportTree(repo: MemoryRepository, destination: File): Int {
         val array = export(repo)
-        destination.mkdirs()
-        for (i in 0 until array.length()) {
+        require(!java.nio.file.Files.isSymbolicLink(destination.toPath())) { "Symlink memory export directory unsupported" }
+        require(destination.isDirectory || destination.mkdirs()) { "Memory export directory unavailable" }
+        val directory = destination.canonicalFile
+        val targets = (0 until array.length()).map { i ->
             val row = array.getJSONObject(i)
-            File(destination, row.getString("name")).writeText(row.getString("content"))
+            val target = File(directory, row.getString("name"))
+            require(target.parentFile.canonicalFile == directory &&
+                !java.nio.file.Files.exists(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                "Memory export requires fresh, non-symlink members"
+            }
+            target to row.getString("content").toByteArray(Charsets.UTF_8)
+        }
+        // Preflight the whole snapshot before writing; CREATE_NEW also refuses a
+        // member created after the preflight, including a dangling symlink.
+        for ((target, bytes) in targets) {
+            java.nio.file.Files.newOutputStream(target.toPath(),
+                java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE,
+                java.nio.file.LinkOption.NOFOLLOW_LINKS).use { it.write(bytes) }
         }
         return array.length()
     }
