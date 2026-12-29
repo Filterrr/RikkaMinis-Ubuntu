@@ -9,7 +9,7 @@ internal fun interface RecallSimilarity {
 internal class RecallLens private constructor(private val query: String) {
     companion object {
         const val LIMIT = 8
-        private val asks = Regex("[?？]|什么|多少|多久|哪里|哪儿|几点|几天|何时|是谁|分别|各自|列出|对比|比较")
+        private val asks = Regex("[?？]|什么|多少|多久|哪里|哪儿|几点|几天|何时|是谁|分别|各自|列出|对比|比较|都给我说|都报")
         private val han = Regex("\\p{IsHan}+")
         private val title = Regex("《([^《》]{1,32})》")
         private val serial = Regex("[a-z0-9][a-z0-9_.+-]*")
@@ -49,7 +49,7 @@ internal class RecallLens private constructor(private val query: String) {
             "多久|多长时间|几个?钟头|几小时|几分钟|多少分钟|多少小时|多少秒|间隔多长" to "(?:$DIGIT|半|多)(?:个?半|个)?(?:小时|钟头|时|分|秒|天|日|周|星期|工作日|月|年|刻钟|ms|h\\b|s\\b)|不限时|永久|立即|随时",
             "什么格式|哪种格式|文件格式|格式是什么" to "格式|(?<![a-z])(?:csv|jsonl?|xml|xlsx?|pdf|png|jpe?g|svg|webp|gif|txt|docx?|md|mov|mp[34]|wav|zip|tar|aac|flac)(?![a-z])|[a-z]{2,6}文件",
             "多重|重量是多少|多少公斤|几公斤" to "(?:$DIGIT|半)(?:千克|公斤|克|吨|斤|kg|g)",
-            "几公里|多少公里|多少米|多宽|多高|多少厘米|米数" to "(?:$DIGIT|半)(?:公里|千米|厘米|毫米|米|尺|寸|km|m|cm|mm)",
+            "几公里|多少公里|多少米|多宽(?!.*像素)|多高(?!.*(?:率|频|分辨))|多少厘米|米数" to "(?:$DIGIT|半)(?:公里|千米|厘米|毫米|米|尺|寸|km|m|cm|mm)",
             "几本|多少本" to "(?:$DIGIT|半)[本册]|不限量", "多少字|几字" to "$DIGIT[万千百]?字",
             "几[个名位]?人(?![民工])|几个孩子|多少[个名位]?人(?![民工])" to "$DIGIT(?:个?人|名|位|个孩子)|人数|不限人",
             "几个?袋|多少袋" to "$DIGIT[小大]?袋", "几分(?!钟)" to "(?:$DIGIT|半)分(?!钟)",
@@ -129,7 +129,7 @@ internal class RecallLens private constructor(private val query: String) {
         if (attribute != null && attribute !in body) return false
         if (!list && countable && words.any { it.length in 2..4 && it in requiredNouns && it !in body }) return false
         if (dimensions.any { (want, other) -> !want.containsMatchIn(body) && other.any { it.containsMatchIn(body) } }) return false
-        return !nearMiss(body)
+        return named != null && named in body || !nearMiss(body)
     }
 
     private fun supports(want: Set<String>, found: Set<String>) = if (list && want.size > 1) want.any { it in found } else found.containsAll(want)

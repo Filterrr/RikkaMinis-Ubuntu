@@ -13,7 +13,7 @@ internal class RecallCoverage private constructor(
     private val asksDuration: Boolean,
 ) {
     companion object {
-        private val enumeration = Regex("分别|各自|各(?!种|类|地|位)|列出|列举|对比|比较|分开列|都说说|都报")
+        private val enumeration = Regex("分别|各自|各(?!种|类|地|位)|列出|列举|对比|比较|分开列|都说说|都给我说|都报")
         private val aside = Regex("(?:^|,)(?:请|麻烦|帮我|能把|可以把)?(?:分开|分别)?(?:看看|查查|列出|告诉我)?(?=[^,]{2,10}$)")
         private val conjunction = Regex("[和与跟、]")
         private val negative = Regex("不是|不要|而非|还是|或者|只问|只要|不含|除了|以及|三种|三个|三项")
@@ -25,7 +25,7 @@ internal class RecallCoverage private constructor(
         private val compoundLeft = Regex("[a-z][a-z0-9_.+-]*\\s+[a-z0-9][a-z0-9_.+-]*$")
         private val compoundRight = Regex("^[a-z][a-z0-9_.+-]*\\s+[a-z0-9][a-z0-9_.+-]*")
         private val id = Regex("[a-z0-9][a-z0-9_.+-]*")
-        private val preface = Regex("^(?:我们|我要|我想|要住|给|想对照一下|比比|问下|请问|请把|帮我|告诉我|能把|麻烦|请|把|列全|给我|查一下|列出|对比|比较|关于)+")
+        private val preface = Regex("^(?:咱们|我们|我要|我想|要住|给|想对照一下|比比|问下|请问|请把|帮我|告诉我|能把|麻烦|请|把|列全|给我|查一下|列出|对比|比较|关于)+")
         private val promptWords = Regex("分别|各自|各|都|请问|什么|多少|多久|哪[个种款里儿天]?|几[点号个]?|怎么|如何|两个|两场|两种|[的呀吗是在用]")
         private val attribute = Regex("^的(\\p{IsHan}{2,8}?)(?=分别|各|[,:?]|是|要|多[少久]|几[点天个])")
         private val useNoun = Regex("用(?:什么|哪种|哪款)(\\p{IsHan})(?=来着|[啊呀呢吗?,。!]|$)")
@@ -74,7 +74,11 @@ internal class RecallCoverage private constructor(
             val suffix = if (a == null) first.commonSuffixWith(second).takeIf {
                 it.length >= 2 && minOf(first.length, second.length) - it.length >= 2
             }.orEmpty() else ""
-            val scopes = listOf(first, second).map { it.removeSuffix(suffix) }
+            val scopes = listOf(first, second).map { it.removeSuffix(suffix) }.let { pair ->
+                // A shared measure can be written right after the second mode.
+                if (!compound && pair[1].endsWith("续航") && pair[1].length >= 4 && duration.containsMatchIn(after))
+                    listOf(pair[0], pair[1].dropLast(2)) else pair
+            }
             if (a == null && (scopes[0] in scopes[1] || scopes[1] in scopes[0])) return null
             val shared = pairs("$before $suffix $after")
             val ids = id.findAll("$before $after").map { it.value.trimEnd('.') }.toSet()
@@ -114,6 +118,7 @@ internal class RecallCoverage private constructor(
         val text = if (property == "末班" || property == "首班") body.replace("最后一班", "末班")
             .replace("第一班", "首班").replace("头班", "首班") else body
         val equivalent = when (property) {
+            "主题" -> "围绕" in text && "展开" in text
             "押金" -> "保证金" in text
             "保证金" -> "押金" in text
             "手工费", "人工费" -> "人工费" in text || "手工费" in text || "工钱" in text
@@ -130,6 +135,8 @@ internal class RecallCoverage private constructor(
                 }
                 scope in text -> RecallLens.matchesOrdinal(scope, text)
                 scope.length >= 3 && scope.endsWith("件") && scopes.all { it.endsWith("件") } -> scope.dropLast(1) in text
+                scope == "纸刊" -> "纸质版" in text || "印刷版" in text
+                scope == "电子刊" -> "电子版" in text || "数字版" in text
                 scope == "平日" -> "工作日" in text
                 scope == "上山" && property in listOf("末班", "首班") -> "上行" in text
                 scope == "下山" && property in listOf("末班", "首班") -> "下行" in text

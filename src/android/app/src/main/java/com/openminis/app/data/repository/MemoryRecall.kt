@@ -338,10 +338,16 @@ internal object MemoryRecall {
         val leaders = best.filter { it.score.tier >= 0 && it.score.tier == top.tier && it.score.overlap == top.overlap }
             .sortedWith(relevance.reversed())
         val lead = leaders.firstOrNull()
-        val lexical = if (frame == null || lead?.proof == null || top.tier != 0 || frame.listing || leaders.size > 1) leaders else {
+        val lexical = if (frame == null || lead?.proof == null || top.tier != 0 || frame.listing) leaders else {
             val related = best.filter { candidate ->
                 candidate.score.tier == 0 && candidate.score.overlap < top.overlap && candidate.proof != null &&
-                    frame.companion(lead.text, candidate.text, lead.proof, candidate.proof)
+                    leaders.any { anchor ->
+                        val proof = anchor.proof ?: return@any false
+                        // Do not widen a tied group with a weaker topical hit.
+                        // Require an independent current assertion for another peer.
+                        if (leaders.size > 1) frame.additional(proof, candidate.proof)
+                        else frame.companion(anchor.text, candidate.text, proof, candidate.proof)
+                    }
             }.sortedWith(relevance.reversed())
             leaders + related
         }
@@ -354,7 +360,7 @@ internal object MemoryRecall {
         if (baseline.isEmpty()) return utf8Prefix(empty, bytes)
         if (frame != null && baseline.size == 2 && baseline.none { hit -> hit.lines.any(Line::clipped) } &&
             renderHits(baseline, lineBudget, bytes, false, requireFull = baseline.last()) != null) {
-            onHint?.invoke(frame.hint(baseline.map { it.text }))
+            onHint?.invoke(frame.hint(baseline.map { it.text }, baseline.mapNotNull { it.proof }))
         }
         val truncated = droppedTier >= 0 && droppedTier >= top.tier && droppedOverlap >= top.overlap
         fun render(order: List<Hit>) = checkNotNull(renderHits(order, lineBudget, bytes, truncated))
@@ -486,6 +492,9 @@ internal object MemoryRecall {
             val list = if (lens == null) window.toList() else listOf(line)
             fun consider(rank: Score, side: Int, proof: RecallEvidence.Proof? = null) {
                 val hit = Hit(name, time, row, list, rank, side, proof)
+                // Each line is already an independent witness. A section may
+                // contain several; the bounded downstream pools still deduplicate.
+                if (lens != null) { emit(hit); return }
                 val previous = entries[side]
                 // At equal relevance prefer the earliest complete context, so the entry heading survives.
                 if (previous == null || previous.score != hit.score && relevance.compare(hit, previous) > 0 ||
