@@ -12,16 +12,21 @@ internal class RecallEvidence(private val raw: String) {
         fun assertions(line: String): List<String> {
             // Short quoted names and parenthesized codes remain atomic. Quoted
             // propositions still split: a label about a battery is not its value.
-            val names = mutableListOf<String>()
-            val masked = Regex("[（(“「][^（）()“”「」]{1,24}[）)”」]").replace(line) {
-                if (hasClaim(it.value.drop(1).dropLast(1))) it.value else {
-                    names.add(it.value)
-                    "\u0001${names.lastIndex}\u0002"
+            // Mask only split boundaries at equal UTF-16 offsets. Evidence is
+            // always sliced from the source, never decoded from user markers.
+            val masked = line.toCharArray()
+            for (name in Regex("[（(“「][^（）()“”「」]{1,24}[）)”」]").findAll(line)) {
+                if (!hasClaim(name.value.drop(1).dropLast(1))) {
+                    for (index in name.range) masked[index] = 'x'
                 }
             }
-            val parts = assertionBreak.split(masked).map { part ->
-                Regex("\u0001([0-9]+)\u0002").replace(part) { names[it.groupValues[1].toInt()] }.trim()
-            }.filter(String::isNotEmpty)
+            val parts = mutableListOf<String>()
+            var start = 0
+            for (boundary in assertionBreak.findAll(String(masked))) {
+                line.substring(start, boundary.range.first).trim().takeIf(String::isNotEmpty)?.let(parts::add)
+                start = boundary.range.last + 1
+            }
+            line.substring(start).trim().takeIf(String::isNotEmpty)?.let(parts::add)
             val result = mutableListOf<String>()
             for (part in parts) {
                 // Explicit correction retains its own local subject, never a neighbour's.
@@ -37,9 +42,14 @@ internal class RecallEvidence(private val raw: String) {
             }
             return result
         }
-        // Display-only metadata may remain on a proved row. This check never
-        // creates proof, coverage, ranking terms or an answer-side bit.
-        fun hasClaim(text: String): Boolean = text.length > 16 ||
+        // Closed presentation tags only. No free-form suffix, quoted payload,
+        // subject, unit or value is accepted, and tags create no evidence bits.
+        private val displayTag = Regex("(?:最新|附注 [0-9]{1,3})[。.!]?")
+        fun presentationTag(text: String): Boolean = displayTag.matches(text)
+
+        // Narrow heuristic for quoted-name boundary protection only. A false
+        // result is never permission to display or prove an unknown clause.
+        private fun hasClaim(text: String): Boolean = text.length > 16 ||
             Regex("为|是|由|采用|使用|容量|分辨率|租金|票价|价格|期限|标签|[0-9零一二三四五六七八九十百千万]+(?:元|天|时|分|秒|安|瓦)|允许|禁止|不得").containsMatchIn(text)
 
         private const val NUM = "[0-9零〇一二两三四五六七八九十百千万亿半]+"

@@ -585,7 +585,10 @@ internal object MemoryRecall {
                     if (collected.size > before) passed.add(index)
                 }
                 spanHits = null
-                val whole = spans.indices.all { it in passed || !RecallEvidence.hasClaim(spans[it]) }
+                // Unknown clauses never earn display by missing a claim word.
+                // Only independently proved spans or closed presentation tags
+                // may accompany the original row; tags create no proof bits.
+                val whole = spans.indices.all { it in passed || RecallEvidence.presentationTag(spans[it]) }
                 for (hit in collected) emit(if (whole) hit.copy(lines = listOf(line)) else hit)
                 return
             }

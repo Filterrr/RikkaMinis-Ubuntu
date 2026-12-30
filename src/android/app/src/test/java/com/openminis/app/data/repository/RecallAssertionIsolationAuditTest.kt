@@ -20,6 +20,73 @@ class RecallAssertionIsolationAuditTest {
         } finally { dir.deleteRecursively() }
     }
 
+    @Test fun sourceControlMarkersAreNeverDecodedOrUsedAsQuoteIndexes() {
+        for (digits in listOf("0", "1", "2147483648", "999999999999999999999999999999")) {
+            val marker = "\u0001${digits}\u0002"
+            for (text in listOf("白枫书屋借书期限为十七天。$marker",
+                "（白枫书屋）${marker}借书期限为十七天。",
+                "（R7）雁泽工坊 $marker 电池容量为九千毫安时。")) {
+                // All non-whitespace source bytes survive splitting; none are
+                // interpreted as an index or substituted with another name.
+                assertEquals(text, RecallEvidence.assertions(text).joinToString(""))
+            }
+            val out = recall("白枫书屋借书期限是多久？", "白枫书屋借书期限为十七天。$marker")
+            assertTrue(out, "十七天" in out)
+            val attested = "（R7）雁泽工坊 $marker 电池容量为九千毫安时。"
+            // The original row really names R7: retrieval is valid. The marker
+            // must not invent another identifier or duplicate the quoted name.
+            val exact = recall("雁泽工坊 R7 的电池容量是多少？", attested)
+            assertTrue(exact, "九千" in exact)
+            assertFalse(recall("雁泽工坊 R8 的电池容量是多少？", attested).contains("九千"))
+        }
+    }
+
+    @Test fun quotedNamesModelsAndLocalCorrectionsSurviveBoundaryMasking() {
+        for (name in listOf("“白枫书屋”", "「白枫书屋」", "（白枫书屋）")) {
+            val source = "${name}借书期限为十七天。"
+            assertEquals(listOf(source), RecallEvidence.assertions(source))
+            assertTrue(source, "十七天" in recall("白枫书屋借书期限是多久？", source))
+        }
+        for (model in listOf("（R7）", "(R7)", "R7/2", "R7:2")) {
+            val source = "雁泽工坊 $model 电池容量为七千毫安时。"
+            assertEquals(listOf(source), RecallEvidence.assertions(source))
+            assertTrue(source, "七千" in recall("雁泽工坊 $model 的电池容量是多少？", source))
+        }
+        val source = "白枫书屋借书期限不是十天，而是十七天。"
+        assertEquals(listOf(source), RecallEvidence.assertions(source))
+        assertTrue(source, "十七天" in recall("白枫书屋借书期限是多久？", source))
+    }
+
+    @Test fun unknownShortClausesNeverRideAlongWithProvedAssertions() {
+        val q = "白枫书屋借书期限是多久？"
+        val proved = "白枫书屋借书期限为十七天"
+        // Not a keyword list: include terse values, names and unknown prose.
+        for (unproved in listOf("北馆借书限期九日。", "北馆九日。", "北馆。", "管理员小赵。", "深蓝。", "备注。", "xyz。")) {
+            for (source in listOf("$proved；$unproved", "$unproved$proved。")) {
+                val out = recall(q, source)
+                assertTrue(out, "十七天" in out)
+                assertFalse(out, unproved in out)
+            }
+        }
+        val paired = recall("白枫书屋借书期限是多久；栖鹭书屋借书期限是多久？",
+            "$proved；北馆九日。", "栖鹭书屋借书期限为十九天。")
+        assertTrue(paired, "十七天" in paired && "十九天" in paired)
+        assertFalse(paired, "北馆" in paired)
+    }
+
+    @Test fun presentationTagsAreClosedAndCannotCarryFacts() {
+        for (tag in listOf("最新", "最新。", "附注 0", "附注 69。")) {
+            assertTrue(tag, RecallEvidence.presentationTag(tag))
+            assertTrue(tag, tag in recall("白枫书屋借书期限是多久？", "白枫书屋借书期限为十七天；$tag"))
+        }
+        for (text in listOf("最新北馆九日", "最新：北馆九日", "附注 9日", "附注 69 北馆", "附注 9999", "附注 1元", "备注北馆九日")) {
+            assertFalse(text, RecallEvidence.presentationTag(text))
+            val out = recall("白枫书屋借书期限是多久？", "白枫书屋借书期限为十七天；$text。")
+            assertTrue(out, "十七天" in out)
+            assertFalse(out, text in out)
+        }
+    }
+
     @Test fun explicitQuestionMustNotBorrowAnotherObjectsPropertyWithinOneLine() {
         val s = recall("霁川书屋的借书期限是多久；鹤汀影院的放映机分辨率是多少？",
             "霁川书屋借书期限为十八天。",
