@@ -9,6 +9,10 @@ import java.util.PriorityQueue
 
 /** Local, bounded retrieval. A result never crosses a timestamp boundary. */
 internal object MemoryRecall {
+    private const val DEFAULT_TASK_FILES = 7
+    // Up to four independent questions can each have two conflicting sources.
+    // The repository may supply this many paths; the parsed plan limits reads below.
+    const val MAX_TASK_FILES = 8
     private const val MAX_LINE = 2048
     private const val MAX_CANDIDATES = 60
     private const val WINDOW = 5
@@ -262,7 +266,7 @@ internal object MemoryRecall {
         val query = clean(raw).replace(taskFillers, " ").replace(englishFillers, " ").trim()
         if (query.length < 2 || genericTask.matches(query)) return null
         val asOf = today()
-        val recent = files.take(7)
+        val recent = files.take(if (plan?.explicitClauses == true) MAX_TASK_FILES else DEFAULT_TASK_FILES)
         val guide = if (hanRun.containsMatchIn(raw)) GUIDE_ZH else GUIDE
         val header = "$guide\n$HEADING\n"
         val bodyBudget = minOf(3780, 4096 - header.toByteArray().size)

@@ -160,7 +160,7 @@ class MemoryRepository private constructor(
     /** Release a dismissed/expired UI preview on its original repository instance. */
     internal fun cancelMemoryApproval(approval: MemoryApproval): Boolean = lifecycle.cancel(approval)
 
-    /** Identity retrieval bypasses ranking and the recent-seven-file window, never lifecycle policy. */
+    /** Identity retrieval bypasses ranking and the recent-file window, never lifecycle policy. */
     private fun resolvedBinding(resolution: ProjectMemoryResolution, exclude: ((String) -> Boolean)?,
                                 maxBytes: Int): String? {
         if (resolution == ProjectMemoryResolution.Unbound) return null
@@ -243,7 +243,8 @@ class MemoryRepository private constructor(
         val inactive = lifecycle.exclusion()
         val composed: (String) -> Boolean = { section -> inactive(section) || excludeDaily?.invoke(section) == true }
         return MemoryRecall.task(memoryDir.listFiles()?.asSequence()?.filter(::isDailyLogFile)
-            ?.sortedByDescending { it.name }?.take(7)?.map { it.name to it }?.toList().orEmpty(), task,
+            ?.sortedByDescending { it.name }?.take(MemoryRecall.MAX_TASK_FILES)
+            ?.map { it.name to it }?.toList().orEmpty(), task,
             tieScore, applyFeedback, onComparison, composed, canonical, similarity)
     }
 
