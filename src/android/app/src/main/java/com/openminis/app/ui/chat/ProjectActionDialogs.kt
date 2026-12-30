@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.openminis.app.R
 import com.openminis.app.conversation.ProjectActions
+import com.openminis.app.conversation.TaskPlan
 import com.openminis.app.conversation.ProjectLessons
 import com.openminis.app.conversation.ProjectDialog
 import com.openminis.app.conversation.ProjectInput
@@ -54,7 +55,7 @@ private fun ReplyChoice.label() = when (this) {
 @Composable
 internal fun rememberProjectSubmit(
     vm: ChatViewModel,
-    send: (String, com.openminis.app.conversation.LessonTrace?, Long) -> Unit,
+    send: (String, com.openminis.app.conversation.LessonTrace?, Long, TaskPlan.Decision?) -> Unit,
     open: (String) -> Unit,
 ): (String, String?) -> Unit {
     val context = LocalContext.current
@@ -98,7 +99,7 @@ internal fun rememberProjectSubmit(
                     is ProjectResult.Send -> {
                         if (result.saved) notice(R.string.reply_saved)
                         if (result.learned) notice(R.string.learn_saved)
-                        sendNow(input.text, result.lessonTrace, submittedAt)
+                        sendNow(input.text, result.lessonTrace, submittedAt, null)
                     }
                     is ProjectResult.Notice -> {
                         val id = when (result) {
@@ -158,11 +159,86 @@ internal fun rememberProjectSubmit(
         )
         null -> Unit
     }
+    var choices by remember(vm) { mutableStateOf<TaskPlan.Decision?>(null) }
+    fun resolve(input: ProjectInput, submittedAt: Long, expected: TaskPlan.Decision? = null, tag: String? = null) {
+        if (busy || choices !== expected || dialog != null) return
+        busy = true
+        scope.launch {
+            try {
+                val result = vm.resolvePlan(input)
+                if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) || choices !== expected) return@launch
+                choices = null
+                when {
+                    result == null || vm.projectInput() != input || expected != null && result != expected ->
+                        notice(R.string.plan_reference_missing)
+                    tag != null && result.candidates.any { it.frame.version == tag } -> {
+                        // Only fill a visible, specific draft. The user must press Send again.
+                        val draft = result.request.qualify(tag)
+                        vm.setInputText(draft, caretOverride = draft.length)
+                    }
+                    expected != null -> notice(R.string.reply_expired)
+                    result.selected() == null -> choices = result
+                    else -> sendNow(input.text, null, submittedAt, result)
+                }
+            } finally { busy = false }
+        }
+    }
+    choices?.let { decision ->
+        AlertDialog(
+            onDismissRequest = { if (!busy && choices === decision) choices = null },
+            title = { Text(stringResource(R.string.plan_reference_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.plan_reference_explain))
+                    for (candidate in decision.candidates) {
+                        val tag = candidate.frame.version ?: continue
+                        TextButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
+                            resolve(decision.input, 0L, decision, tag)
+                        }) { Text(stringResource(R.string.plan_reference_choice, tag, candidate.frame.target.orEmpty())) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = { if (!busy && choices === decision) choices = null }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
+    var options by remember(vm) { mutableStateOf<ChatViewModel.OptionChoices?>(null) }
+    options?.let { snapshot ->
+        fun cancel() { if (options === snapshot) options = null }
+        AlertDialog(onDismissRequest = ::cancel,
+            title = { Text(stringResource(R.string.option_topic_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.plan_reference_explain))
+                    for (topic in snapshot.topics) {
+                        TextButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                            if (options === snapshot && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                                cancel()
+                                if (vm.optionChoices(snapshot.input.text) != snapshot) notice(R.string.reply_expired)
+                                else {
+                                    val qualified = "$topic：${snapshot.input.text.trim()}"
+                                    vm.setInputText(qualified, caretOverride = qualified.length)
+                                }
+                            }
+                        }) { Text(topic) }
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = ::cancel) { Text(stringResource(android.R.string.cancel)) } },
+        )
+    }
     return submit@{ raw, menu ->
         val submittedAt = android.os.SystemClock.elapsedRealtime()
-        if (busy || dialog != null) return@submit
-        if (menu == null && !ProjectActions.intercept(raw, vm.attachments.value.isNotEmpty())) {
-            sendNow(raw, null, submittedAt)
+        if (busy || dialog != null || choices != null || options != null) return@submit
+        val option = if (menu == null) vm.optionChoices(raw) else null
+        if (option != null) options = option
+        else if (menu == null && TaskPlan.parse(raw) != null) {
+            val input = vm.projectInput()
+            if (raw != input.text) notice(R.string.reply_expired) else resolve(input, submittedAt)
+        } else if (menu == null && !ProjectActions.intercept(raw, vm.attachments.value.isNotEmpty())) {
+            sendNow(raw, null, submittedAt, null)
         } else {
             val input = vm.projectInput()
             if (input.text != raw) notice(R.string.reply_expired)

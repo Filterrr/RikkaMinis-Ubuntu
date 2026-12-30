@@ -6,6 +6,7 @@ import org.json.JSONObject
 internal data class TaskFrame(
     val goal: Goal, val target: String? = null, val limits: Set<Limit> = emptySet(),
     val outputs: Set<Output> = emptySet(), val version: String? = null, val revision: Int = 1,
+    val retention: PlanRetention? = null,
 ) {
     enum class Goal { EXPLAIN, DIAGNOSE, FIX, IMPLEMENT, OPTIMIZE, BUILD, TEST, REVIEW, PLAN }
     enum class Limit { KEEP_MAIN, KEEP_RELEASE, NO_PUSH, NO_INSTALL, TARGET_ONLY, SEPARATE_BRANCH }
@@ -15,11 +16,12 @@ internal data class TaskFrame(
         "goal=${goal.name}", target?.let { "target=$it" }, version?.let { "user_version=$it" },
         limits.takeIf { it.isNotEmpty() }?.joinToString("+", "limits="),
         outputs.takeIf { it.isNotEmpty() }?.joinToString("+", "outputs="), "revision=$revision",
+        retention?.let { "preserve=${it.feature.name} from user_version=${it.version}" },
     ).joinToString("; ")
 
     fun toJson(): JSONObject = JSONObject().put("goal", goal.name).put("target", target)
         .put("limits", limits.joinToString(",")).put("outputs", outputs.joinToString(","))
-        .put("version", version).put("rev", revision)
+        .put("version", version).put("rev", revision).put("preserve", retention?.json())
 
     companion object {
         // No quoted examples, free-form instructions, paths, URLs, or environment values.
@@ -59,7 +61,8 @@ internal data class TaskFrame(
                 return data.split(',').mapTo(linkedSetOf()) { value -> allowed.find { it.name == value } ?: return null }
             }
             return TaskFrame(goal, target, slots("limits", Limit.entries) ?: return null,
-                slots("outputs", Output.entries) ?: return null, version, rev)
+                slots("outputs", Output.entries) ?: return null, version, rev,
+                if (j.has("preserve")) PlanRetention.decode(j.optJSONObject("preserve")) ?: return null else null)
         }
 
         private fun limits(s: String): Set<Limit> = buildSet {
@@ -93,11 +96,13 @@ internal data class TaskFrame(
             val version = versionCue.find(text)?.groupValues?.get(1)?.takeIf(tag::matches)
             val replacing = newSubject.matches(text)
             val candidate = if (replacing && text.startsWith("不是")) phrases.last() else text
-            val target = (module.find(candidate) ?: named.find(candidate))?.groupValues?.get(1)?.takeIf(::validTarget)
+            val target = if (version != null && Regex("改为 *[vV][0-9.]+").matches(text)) null
+                else (module.find(candidate) ?: named.find(candidate))?.groupValues?.get(1)?.takeIf(::validTarget)
             val restrictive = compact.isNotEmpty() && compact.all { limits(it).isNotEmpty() && it.length <= 28 }
             if (previous != null && (restrictive || replacing && (target != null || version != null))) {
                 val updated = previous.copy(target = target ?: previous.target, limits = previous.limits + constraints,
-                    version = version ?: previous.version)
+                    version = version ?: previous.version,
+                    retention = previous.retention.takeIf { target == null || target == previous.target })
                 return if (updated == previous) previous else updated.copy(revision = (previous.revision + 1).coerceAtMost(999))
             }
             val verb = phrases.firstNotNullOfOrNull { direct.find(it)?.groupValues?.get(1) } ?: return null

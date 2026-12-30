@@ -5774,8 +5774,9 @@ private fun ChatInputArea(
     val swipeHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
 
 
-    val sendNow: (String, com.openminis.app.conversation.LessonTrace?, Long) -> Unit = handler@{ rawText, trace, submittedAt ->
+    val sendNow: (String, com.openminis.app.conversation.LessonTrace?, Long, com.openminis.app.conversation.TaskPlan.Decision?) -> Unit = handler@{ rawText, trace, submittedAt, plan ->
         if (viewModel.clarifyBeforeSend(rawText)) return@handler
+        if (!viewModel.planReady(rawText, plan, beforeClear = true)) return@handler
         if (viewModel.tryExecuteInputAsSlashCommand(rawText)) {
             viewModel.setInputText("")
             keyboardController?.hide()
@@ -5792,7 +5793,7 @@ private fun ChatInputArea(
         viewModel.setInputText("")
         keyboardController?.hide()
         focusManager.clearFocus()
-        viewModel.sendMessage(rawText, trace, submittedAt)
+        viewModel.sendMessage(rawText, trace, submittedAt, plan)
         noteSendForInputModePref()
         // [P2-scroll-user-send] The send re-engages follow ONLY if the user was
         // already at the bottom (wasScrolledIntoHistory==false) — sending does

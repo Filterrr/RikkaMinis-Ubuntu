@@ -16,7 +16,7 @@ internal data class ResumeTarget(
 
 internal object ProjectResume {
     private val explicit = Regex(
-        "(?:请)?(?:接着|接上|继续|接续|延续|着)(?:上一次|上次|上轮|上一轮|之前|刚才)的?(?:会话|对话|任务|工作)(?:[，, ]*(?:继续)?开干)?",
+        "(?:请)?(?:继续[，, ]*接着|接着|接上|继续|接续|延续|着)(?:上一次|上次|上轮|上一轮|之前|刚才)的?(?:会话|对话|任务|工作)(?:[，, ]*(?:继续)?开干)?",
     )
     private val generic = Regex("(?:请)?(?:继续|继续做|继续干|继续开干|接着干|接着开干|开干|go on|continue|resume)", RegexOption.IGNORE_CASE)
     private val navigable = Regex("[A-Za-z0-9_-]{1,128}")

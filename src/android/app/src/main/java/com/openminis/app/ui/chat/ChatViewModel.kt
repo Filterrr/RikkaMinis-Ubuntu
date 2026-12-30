@@ -47,6 +47,7 @@ import com.openminis.app.conversation.CommittedTurn
 import com.openminis.app.conversation.LessonSource
 import com.openminis.app.conversation.LessonTrace
 import com.openminis.app.conversation.OptionReference
+import com.openminis.app.conversation.TaskPlan
 import com.openminis.app.conversation.SemanticTurnHint
 import com.openminis.app.data.SemanticIntentPrefs
 import com.openminis.app.data.repository.HybridRecallPrefs
@@ -996,18 +997,22 @@ class ChatViewModel(
 
     private suspend fun appendUserTurn(
         sid: String, text: String, prepared: PreparedAttachments, inputs: List<TurnInput>,
-        expectedScope: TurnScope? = null,
+        expectedScope: TurnScope? = null, plan: TaskPlan.Decision? = null,
     ): SavedUserTurn {
         val scope = turnScope()
+        if (plan != null && (expectedScope != scope || scope.sessionId != sid)) throw StalePlan()
         check((expectedScope == null || scope == expectedScope) && scope.sessionId == sid) { "Session changed while saving user turn" }
         val prior = committedTurn
-        val resolved = TurnIntent.advance(prior?.forScope(scope), inputs, scope.projectId)
+        val resolved = if (plan == null) TurnIntent.advance(prior?.forScope(scope), inputs, scope.projectId)
+        else TurnIntent.fromPlan(plan, prior, scope, inputs.single()) ?: throw StalePlan()
         val followUp = inputs.singleOrNull()?.let { !it.hasAttachments && it.text == text &&
             com.openminis.app.conversation.TaskFrame.follows(text) } == true
         val keepTask = scope.projectId != null && (followUp || resolved?.frame != null) && memoryAllowed(scope)
+        if (plan != null && (!keepTask || loadPlan(plan.input) != plan || committedTurn !== prior)) throw StalePlan()
         val receipt = if (followUp && keepTask) {
             com.openminis.app.conversation.TaskCheckpoint.current(agentHistory, prior, scope)?.receipt
         } else null
+        if (plan != null && (scope != turnScope() || !_memoryEnabled.value)) throw StalePlan()
         check(scope == turnScope()) { "Project changed while saving a checkpoint" }
         val intent = resolved?.copy(frame = resolved.frame.takeIf { keepTask }, receipt = receipt)
         val partsJson = buildUserPartsJson(
@@ -1015,7 +1020,7 @@ class ChatViewModel(
             maxLength = ChatRepository.MAX_MESSAGE_PARTS_JSON_LENGTH,
         )
         val saved = chatRepository.appendMessage(sid, "user", partsJson)
-        val semanticSource = inputs.singleOrNull()?.takeIf { !it.hasAttachments && it.text == text }?.text
+        val semanticSource = inputs.singleOrNull()?.takeIf { plan == null && !it.hasAttachments && it.text == text }?.text
         return SavedUserTurn(saved, intent?.let { CommittedTurn(saved.id, it, scope, semanticSource) })
     }
 
@@ -7813,8 +7818,49 @@ class ChatViewModel(
         }
     }
 
-    internal fun clarifyOptionReference(text: String): Boolean {
-        val blocked = synchronized(projectRefreshLock) {
+    private class StalePlan : Exception()
+
+    // Only a recognized history reference pays for this bounded database read.
+    // Reading the full eligible range + 1 prevents a cut from creating uniqueness.
+    private suspend fun loadPlan(input: ProjectInput): TaskPlan.Decision? {
+        if (input.draft || input.hasAttachments || !input.memoryOn || input.scope.projectId == null ||
+            input.scope != turnScope() || !_sessionLoaded.value) return null
+        return try {
+            if (activeReplyProject(input.scope, draft = false) == null) return null
+            val prior = committedTurn ?: return null
+            // The projection retains every boundary and tail ID, but never materializes
+            // assistant output, media or oversized user rows. The session sort key is unique.
+            val query = androidx.sqlite.db.SimpleSQLiteQuery(TaskPlan.QUERY,
+                arrayOf(input.scope.sessionId, TaskPlan.WINDOW + 1))
+            val rows = chatRepository.dao.runMessageSearchQuery(query).asReversed().mapIndexed { index, row ->
+                MessageEntity(row.id, row.sessionId, row.role, row.partsJson, row.createdAt, sortOrder = index)
+            }
+            val decision = TaskPlan.decide(input, prior, rows) ?: return null
+            decision.takeIf { memoryAllowed(input.scope) && committedTurn === prior && turnScope() == input.scope }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) { null }
+    }
+
+    private fun idleForPlan() = _sessionLoaded.value && !_isStreaming.value && !_isCompacting.value &&
+        _editingMessageId.value == null && _attachments.value.isEmpty() && promptQueue.value.isEmpty() &&
+        _memoryEnabled.value
+
+    internal suspend fun resolvePlan(input: ProjectInput): TaskPlan.Decision? {
+        if (!idleForPlan() || input != projectInput()) return null
+        val decision = withContext(Dispatchers.IO) { loadPlan(input) }
+        return decision.takeIf { idleForPlan() && input == projectInput() }
+    }
+
+    internal fun planReady(text: String, plan: TaskPlan.Decision?, beforeClear: Boolean): Boolean {
+        if (plan == null && TaskPlan.parse(text) == null) return true
+        val ready = plan != null && idleForPlan() && plan.validFor(text, committedTurn, turnScope()) &&
+            if (beforeClear) projectInput() == plan.input else composerRevision == plan.input.revision + 1 && inputText.value.isEmpty()
+        if (!ready) appendSystemInfo(context.getString(R.string.plan_reference_missing), "info")
+        return ready
+    }
+
+    private fun optionAnswers(): List<String> = synchronized(projectRefreshLock) {
             val scope = turnScope()
             val turn = committedTurn
             val editing = _editingMessageId.value
@@ -7833,8 +7879,22 @@ class ChatViewModel(
                 .filter { it.role == "assistant" && !it.isStreaming && !it.isAwaitingModelResponse &&
                     !it.isCompactedHistory && !it.isInternalBridge && it.error == null && it.content.isNotBlank() }
                 .take(4).map { it.content }.toList().asReversed()
-            OptionReference.needsClarification(text, candidates)
+            candidates
         }
+
+    internal data class OptionChoices(val input: ProjectInput, val owner: String?, val topics: List<String>)
+
+    internal fun optionChoices(text: String): OptionChoices? {
+        if (!OptionReference.needsClarification(text.trim(), emptyList()) || _isStreaming.value ||
+            _isCompacting.value || _editingMessageId.value != null || promptQueue.value.isNotEmpty()) return null
+        val input = projectInput()
+        if (input.text != text || input.hasAttachments) return null
+        val topics = OptionReference.choices(text.trim(), optionAnswers())
+        return if (topics.isEmpty() || projectInput() != input) null else OptionChoices(input, committedTurn?.rowId, topics)
+    }
+
+    internal fun clarifyOptionReference(text: String): Boolean {
+        val blocked = OptionReference.needsClarification(text, optionAnswers())
         if (blocked) appendSystemInfo(context.getString(R.string.sysmsg_option_reference_clarify), "info")
         return blocked
     }
@@ -7873,9 +7933,11 @@ class ChatViewModel(
 
     fun sendMessage(text: String) = sendMessage(text, null)
 
-    internal fun sendMessage(text: String, lessonTrace: LessonTrace?, submittedAt: Long? = null) {
+    internal fun sendMessage(text: String, lessonTrace: LessonTrace?, submittedAt: Long? = null,
+                             plan: TaskPlan.Decision? = null) {
         val trimmed = com.openminis.app.conversation.TaskClarification.normalize(text)
         if (clarifyBeforeSend(text)) return
+        if (!planReady(text, plan, beforeClear = false)) return
         // While streaming, enqueue instead of silently dropping (iOS: send vs enqueuePrompt).
         if (_isStreaming.value) {
             projectTrial.clear()
@@ -8019,6 +8081,7 @@ class ChatViewModel(
                 return@launch
             }
             val submittedScope = turnScope()
+            if (plan != null && !plan.validFor(trimmed, committedTurn, submittedScope)) throw StalePlan()
             val activeSessionId = ensureSession(route = route)
             val persistedScope = submittedScope.copy(sessionId = activeSessionId)
 
@@ -8033,7 +8096,7 @@ class ChatViewModel(
             // their name (rendered as a file tile) and are not persisted.
             val saved = appendUserTurn(
                 activeSessionId, trimmed, prepared, listOf(TurnInput(trimmed, currentAttachments.isNotEmpty())),
-                expectedScope = persistedScope,
+                expectedScope = persistedScope, plan = plan,
             )
             trial?.let { projectTrial.bind(it, submittedScope, persistedScope, trialDraft, saved.row.id) }
             linkLearningSource(lessonTrace, persistedScope, saved.row.id)
@@ -8161,6 +8224,12 @@ class ChatViewModel(
                 }
                 AppLogger.info(TAG_STREAM, "send streamJob EXIT")
             }
+            } catch (_: StalePlan) {
+                withContext(Dispatchers.Main.immediate) {
+                    if (plan != null && turnScope() == plan.input.scope && composerRevision == plan.input.revision + 1 &&
+                        inputText.value.isEmpty()) setInputText(text)
+                    appendSystemInfo(context.getString(R.string.plan_reference_missing), "info")
+                }
             } finally {
                 if (!streamLaunched) {
                     trial?.let { projectTrial.clear(it) }

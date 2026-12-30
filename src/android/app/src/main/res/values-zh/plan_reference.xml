@@ -1,0 +1,7 @@
+<resources>
+    <string name="plan_reference_title">要用之前的哪版方案？</string>
+    <string name="plan_reference_explain">选择后只会补全草稿。核对后再点发送，当前消息尚未发出。</string>
+    <string name="plan_reference_choice">%1$s · %2$s</string>
+    <string name="plan_reference_missing">没能安全确定历史方案。请核对项目，写明版本和任务；发布等操作请单独说明。未发送。</string>
+    <string name="option_topic_title">你指的是哪组里的选项？</string>
+</resources>

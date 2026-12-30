@@ -40,6 +40,22 @@ internal object OptionReference {
         return matching.singleOrNull()?.numbers?.contains(index) != true
     }
 
+    // Only a known, uniquely addressable topic is safe to offer as draft text.
+    // Never reflect arbitrary model-generated headings, option bodies or numbers.
+    private val topics = setOf("打包", "发布", "测试", "构建", "界面", "性能", "存储", "记忆", "召回", "队列",
+        "诊断", "调研", "分析", "方案", "设计", "build", "release", "testing", "storage", "memory", "design")
+    fun choices(text: String, answers: List<String>): List<String> {
+        if (text.length !in 1..80 || ':' in text || '：' in text || !needsClarification(text, emptyList()) ||
+            answers.size > 4 || answers.any { it.length > 10_000 }) return emptyList()
+        val candidates = answers.flatMap(::groups)
+        if (candidates.size !in 2..6) return emptyList()
+        return candidates.map { group ->
+            val heading = group.heading?.takeIf { it.lowercase() in topics } ?: return emptyList()
+            if (needsClarification("$heading：$text", answers)) return emptyList()
+            heading
+        }
+    }
+
     private fun groups(answer: String): List<Group> {
         val result = mutableListOf<Group>()
         var heading: String? = null
