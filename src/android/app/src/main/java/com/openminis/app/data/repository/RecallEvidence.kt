@@ -25,7 +25,13 @@ internal class RecallEvidence(private val raw: String) {
             val result = mutableListOf<String>()
             for (part in parts) {
                 // Explicit correction retains its own local subject, never a neighbour's.
-                if (result.isNotEmpty() && part.startsWith("而是") && "不是" in result.last())
+                // Attribute-only continuation of one explicitly named battery:
+                // no new object, action or identifier may occur before the value.
+                val batteryContinuation = result.lastOrNull()?.let { previous ->
+                    Regex("^[^，,；;。]{2,48}(?:电池|电源)采用[^，,；;。]{1,16}[，,]$").matches(previous) &&
+                        Regex("^容量(?:为|是)[0-9零〇一二两三四五六七八九十百千万半]+(?:毫安时|安时|瓦时|mah|wh|ah)[。.!]?$", RegexOption.IGNORE_CASE).matches(part)
+                } == true
+                if (result.isNotEmpty() && (part.startsWith("而是") && "不是" in result.last() || batteryContinuation))
                     result[result.lastIndex] += part
                 else result.add(part)
             }
