@@ -13,13 +13,17 @@ internal class RecallEvidence(private val raw: String) {
         private val quantityColon = Regex("(?:厚度|长度|宽度|高度|深度|重量|容量|功率|电压|电流|生效日期|生效时间|开始执行日期|有效至|到期日期|有效期(?:起始|开始|截止|截至|至|到)(?:日期)?)\\s*$")
         private val quantityStart = Regex("^\\s*[0-9零〇一二两三四五六七八九十百千万半]")
         private val independentSlash = Regex("^[^/：:，,；;。！？!?]{2,64}(?:为|是|由|采用|使用|需|售价).+")
+        private val negated = Regex("不是|并非|并不是")
+        private val quotedName = Regex("[（(“「][^（）()“”「」]{1,24}[）)”」]")
+        private val batteryHead = Regex("^[^，,；;。]{2,48}(?:电池|电源)采用[^，,；;。]{1,16}[，,]$")
+        private val capacityTail = Regex("^容量(?:为|是)[0-9零〇一二两三四五六七八九十百千万半]+(?:毫安时|安时|瓦时|mah|wh|ah)[。.!]?$", RegexOption.IGNORE_CASE)
         fun assertions(line: String): List<String> {
             // Short quoted names and parenthesized codes remain atomic. Quoted
             // propositions still split: a label about a battery is not its value.
             // Mask only split boundaries at equal UTF-16 offsets. Evidence is
             // always sliced from the source, never decoded from user markers.
             val masked = line.toCharArray()
-            for (name in Regex("[（(“「][^（）()“”「」]{1,24}[）)”」]").findAll(line)) {
+            for (name in quotedName.findAll(line)) {
                 if (!hasClaim(name.value.drop(1).dropLast(1))) {
                     for (index in name.range) masked[index] = 'x'
                 }
@@ -44,8 +48,7 @@ internal class RecallEvidence(private val raw: String) {
                 // Attribute-only continuation of one explicitly named battery:
                 // no new object, action or identifier may occur before the value.
                 val batteryContinuation = result.lastOrNull()?.let { previous ->
-                    Regex("^[^，,；;。]{2,48}(?:电池|电源)采用[^，,；;。]{1,16}[，,]$").matches(previous) &&
-                        Regex("^容量(?:为|是)[0-9零〇一二两三四五六七八九十百千万半]+(?:毫安时|安时|瓦时|mah|wh|ah)[。.!]?$", RegexOption.IGNORE_CASE).matches(part)
+                    batteryHead.matches(previous) && capacityTail.matches(part)
                 } == true
                 if (result.isNotEmpty() && (part.startsWith("而是") && "不是" in result.last() || batteryContinuation))
                     result[result.lastIndex] += part
@@ -259,22 +262,24 @@ internal class RecallEvidence(private val raw: String) {
             !pair.any { it in "这那几哪要里次每第上用个单双本起每能将今日可得做在由向" } }
     }
 
-    /** Only cheap overlap on unrelated records. No comparison across newlines. */
-    fun inspect(body: String, paired: Boolean, lexical: Boolean): Proof? {
-        if (Regex("不是|并非|并不是").containsMatchIn(body) && !body.contains("而是")) return null
+    /** Run the same mandatory literal match before expensive status and alias work.
+     * A failed match cannot reach the witness set. Generic and non-strict price
+     * questions retain their fallback; span vetoes precede every mutation. */
+    fun inspect(body: String, paired: Boolean, lexical: Boolean, checkSpan: Boolean = false): Proof? {
         if (relation == null && price == null && !lexical && (body.length > 180 || pairs.size < 2 || pairs.none { it in body })) return null
-        val fact = fold(body)
-        if (!claim.active(statusText(body))) return null
-        // A parsed request is never allowed to fall back to bag-of-characters
-        // matching. Its entire subject, property and typed value must be local.
         // A terminator is source syntax, not a different quantity. Trim only
         // this matching copy; emitted evidence remains the untouched source span.
         val assertion = body.trim().trimEnd(';', '；').trimEnd()
         val exactPrice = price?.inspect(assertion)
         if (exactPrice == null && price?.strict == true) return null
+        val explicit = relation?.inspect(assertion) ?: exactPrice
+        if (relation != null && explicit == null) return null
+        if (checkSpan && !usable(body)) return null
+        if (negated.containsMatchIn(body) && !body.contains("而是")) return null
+        if (!claim.active(statusText(body))) return null
         if (exactPrice == null && price?.contradicts(assertion) == true) return null
-        if (relation != null || exactPrice != null) {
-            val explicit = relation?.inspect(assertion) ?: exactPrice ?: return null
+        val fact = fold(body)
+        if (explicit != null) {
             val row = claim.read(body, fact, paired) ?: return null
             val covered = pairs.filterTo(mutableSetOf()) { it in fact }
             witnessed.addAll(covered)

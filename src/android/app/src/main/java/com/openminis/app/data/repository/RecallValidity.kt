@@ -99,12 +99,22 @@ internal object RecallValidity {
         }.joinToString("\n")
     }
 
-    fun inactive(section: String, today: LocalDate): Boolean {
+    /** Built once from the entire, unmodified record. No caller can pass a
+     * pre-split assertion as a replacement for the observed text on this instance. */
+    class ObservedRecord(section: String) {
+        val text = observations(section)
+        fun inactive(today: LocalDate): Boolean = inactiveObserved(text, today)
+    }
+
+    fun inactive(section: String, today: LocalDate): Boolean = ObservedRecord(section).inactive(today)
+
+    private fun inactiveObserved(observed: String, today: LocalDate): Boolean {
         var first: LocalDate? = null
         var last: LocalDate? = null
-        for (raw in observations(section).lineSequence()) {
+        for (raw in observed.lineSequence()) {
             val line = Normalizer.normalize(raw.trim(), Normalizer.Form.NFKC)
-            val status = line.replaceFirst(Regex("^(?:[-*+]\\s+)"), "")
+            if (line.isEmpty()) continue
+            val status = line.replaceFirst(bullet, "")
             if (versionControl.matches(status)) continue
             if (fields.split(status).any { retired.matches(it.replaceFirst(statusPrefix, "").trim()) } ||
                 relativeFuture.containsMatchIn(status)) return true

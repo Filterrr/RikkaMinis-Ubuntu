@@ -243,13 +243,22 @@ internal object MemoryRecall {
         }
     }
 
-    private fun unsupportedQuestion(query: String) =
-        Regex("不含|不问|不要|只问|只要|除了|而非|不是(?![^；;？?。]*而是)").containsMatchIn(query)
+    private val unsupported = Regex("不含|不问|不要|只问|只要|除了|而非|不是(?![^；;？?。]*而是)")
+    private val institution = Regex("^[\\p{IsHan}]{2,12}?(?:实验室|工作室|车站|书屋|影院|工坊|画廊|营地|图书馆|博物馆)")
+    private val zone = Regex("^[东西南北上下]区")
 
-    private fun usable(section: String, exclude: ((String) -> Boolean)?, lens: RecallLens?, asOf: LocalDate?) =
-        exclude?.invoke(section) != true && (asOf == null || !Lifecycle.inactive(RecallValidity.observations(section), asOf)) &&
-            (asOf == null || lens == null || !RecallValidity.inactive(section, asOf)) &&
-            lens?.frame?.usable(RecallValidity.observations(section)) != false
+    /** Exclusion gets the original, never a filtered or sliced record. Natural
+     * questions use one observation view across both date gates and all sides.
+     * Manual and literal searches still scan the original, including examples. */
+    private fun scanSource(section: String, exclude: ((String) -> Boolean)?, asOf: LocalDate?, natural: Boolean): String? {
+        if (exclude?.invoke(section) == true) return null
+        if (!natural && asOf == null) return section
+        val record = RecallValidity.ObservedRecord(section)
+        if (asOf != null && Lifecycle.inactive(record.text, asOf)) return null
+        if (!natural) return section
+        if (asOf != null && record.inactive(asOf)) return null
+        return record.text
+    }
 
     fun task(files: List<Pair<String, File>>, text: String, tieScore: ((String) -> Int)? = null,
              applyFeedback: Boolean = false, onComparison: ((Boolean) -> Unit)? = null,
@@ -257,13 +266,13 @@ internal object MemoryRecall {
              similarity: RecallSimilarity? = null, today: () -> LocalDate = LocalDate::now): String? {
         val raw = text.trim()
         if (raw.length !in 2..240 || raw.any { it == '\n' || it == '\r' } || raw.startsWith('/') || genericTask.matches(raw)) return null
-        if (RecallPrice.rejectsQuestion(clean(raw))) return null
+        val normalized = clean(raw)
+        if (RecallPrice.rejectsQuestion(normalized)) return null
         // Unsupported exclusions must not fall through to broad listing recall.
-        val unsupported = Regex("不含|不问|不要|只问|只要|除了|而非|不是(?![^；;？?。]*而是)")
-        if (RecallCoverage.rejectsCompound(clean(raw))) return null
-        val plan = RecallCoverage.plan(clean(raw))
+        if (RecallCoverage.rejectsCompound(normalized)) return null
+        val plan = RecallCoverage.plan(normalized)
         if (plan?.explicitClauses != true && unsupported.containsMatchIn(raw)) return null
-        val query = clean(raw).replace(taskFillers, " ").replace(englishFillers, " ").trim()
+        val query = normalized.replace(taskFillers, " ").replace(englishFillers, " ").trim()
         if (query.length < 2 || genericTask.matches(query)) return null
         val asOf = today()
         val recent = files.take(if (plan?.explicitClauses == true) MAX_TASK_FILES else DEFAULT_TASK_FILES)
@@ -275,7 +284,7 @@ internal object MemoryRecall {
             search(recent, it, 12, bodyBudget, excludeDaily, taskOnly = true, tieScore, applyFeedback, onComparison, literal = true, asOf = asOf)
         }.orEmpty()
         if (learned.isNotEmpty()) return header + learned
-        val lens = RecallLens.forQuery(clean(raw))
+        val lens = RecallLens.forQuery(normalized)
         if (plan != null) {
             val budget = minOf(bodyBudget, 4096 - header.toByteArray().size - RecallCoverage.reserve(plan.questions.size))
             val result = paired(recent, plan, budget, excludeDaily, tieScore, applyFeedback, onComparison, lens, asOf)
@@ -319,11 +328,16 @@ internal object MemoryRecall {
         for ((name, file) in files) {
             try {
                 forEachDailySection(file, 80 * 1024) { section ->
-                    if (usable(section, exclude, null, asOf) && !RecallValidity.inactive(section, asOf)) {
-                        val activeSides = witnesses.map { it?.frame?.usable(RecallValidity.observations(section)) == true }
-                        scan(RecallValidity.observations(section).reader(), name, emptyList(), null, plan, lens, witnesses) {
-                            if (activeSides[it.side]) pools[it.side].accept(it)
-                        }
+                    val source = scanSource(section, exclude, asOf, natural = true) ?: return@forEachDailySection
+                    // Eligibility is pure and side-specific. Evaluate it at the same
+                    // admission point, lazily, without skipping any witness updates
+                    // or letting an excluded span change how the row is rendered.
+                    val active = arrayOfNulls<Boolean>(witnesses.size)
+                    scan(source.reader(), name, emptyList(), null, plan, lens, witnesses) { hit ->
+                        val side = hit.side
+                        val allowed = active[side] ?: (witnesses[side]?.frame?.usable(source) == true)
+                            .also { active[side] = it }
+                        if (allowed) pools[side].accept(hit)
                     }
                 }
             } catch (_: java.io.IOException) { /* Other logs can still supply one or both sides. */ }
@@ -454,8 +468,10 @@ internal object MemoryRecall {
                     file.reader(Charsets.UTF_8).buffered().use { scan(it, name, terms, anchors, emit = onHit) }
                 } else {
                     forEachDailySection(file, if (taskOnly) 80 * 1024 else null) { section ->
-                        if (usable(section, filter, lens, asOf.takeIf { taskOnly })) scan((if (lens != null) RecallValidity.observations(section) else section).reader(), name, terms, anchors,
-                            lens = lens, emit = onHit)
+                        val source = scanSource(section, filter, asOf.takeIf { taskOnly }, natural = lens != null)
+                            ?: return@forEachDailySection
+                        if (lens?.frame?.usable(source) == false) return@forEachDailySection
+                        scan(source.reader(), name, terms, anchors, lens = lens, emit = onHit)
                     }
                 }
             } catch (_: java.io.IOException) { /* An unavailable log doesn't hide other results. */ }
@@ -641,10 +657,9 @@ internal object MemoryRecall {
                     fence = if (fence == trimmed.first()) null else trimmed.first()
                     return
                 }
-                if (fence != null || !RecallValidity.observation(line.text)) return
+                if (fence != null || line.text.isEmpty() || !RecallValidity.observation(line.text)) return
                 val spans = RecallEvidence.assertions(line.text)
-                val prefix = Regex("^[\\p{IsHan}]{2,12}?(?:实验室|工作室|车站|书屋|影院|工坊|画廊|营地|图书馆|博物馆)")
-                    .find(line.text)?.value.orEmpty()
+                val prefix = institution.find(line.text)?.value.orEmpty()
                 val collected = mutableListOf<Hit>()
                 spanHits = collected
                 val passed = mutableSetOf<Int>()
@@ -652,7 +667,7 @@ internal object MemoryRecall {
                     val before = collected.size
                     // Only an institutional prefix can be inherited. Objects,
                     // predicates, values and model identifiers never cross a join.
-                    val scoped = prefix.isNotEmpty() && Regex("^[东西南北上下]区").containsMatchIn(span)
+                    val scoped = prefix.isNotEmpty() && zone.containsMatchIn(span)
                     accept(Line(if (scoped) prefix + span else span, line.clipped), true)
                     if (collected.size > before) passed.add(index)
                 }
@@ -713,10 +728,11 @@ internal object MemoryRecall {
                         if (strength <= 0) return@forEachIndexed
                         // Each side must attest its own object, relation and identifiers.
                         // A neighbouring subquestion cannot lend it a predicate.
-                        val witness = witnesses.getOrNull(side) ?: lens
-                        if (witness == null || !witness.frame.usable(body)) return@forEachIndexed
-                        if (unsupportedQuestion(witnesses.getOrNull(side)?.let { plan.questions[side] }.orEmpty())) return@forEachIndexed
-                        val proof = witness.frame.inspect(body, paired = false, lexical = !plan.explicitClauses)
+                        val local = witnesses.getOrNull(side)
+                        val witness = local ?: lens ?: return@forEachIndexed
+                        if (local != null && unsupported.containsMatchIn(plan.questions[side])) return@forEachIndexed
+                        val proof = witness.frame.inspect(body, paired = false, lexical = !plan.explicitClauses,
+                            checkSpan = true)
                         if (proof != null && (proof.relation == null || !line.clipped) && witness.accepts(body) &&
                             (!plan.explicitClauses || proof.support.complete)) {
                             val detail = witness.specificity(body)
