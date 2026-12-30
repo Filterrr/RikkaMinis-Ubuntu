@@ -140,10 +140,13 @@ class ProjectStore(
                 com.openminis.app.conversation.ProjectMemorySpace.retire(
                     root, existing.id,
                     prepare = {
-                        com.openminis.app.conversation.ProjectReplies.clear(root, existing.id)
                         dao.unbindAllSessions(existing.id)
                     },
-                    purgeLessons = { com.openminis.app.data.db.ProjectLessonDatabase.purge(context, existing.id) },
+                    purgeLessons = {
+                        com.openminis.app.conversation.ProjectReplies.retireLegacy(root, existing.id)
+                        com.openminis.app.data.db.ProjectLessonDatabase.purge(context, existing.id)
+                        com.openminis.app.data.db.ProjectReplyDatabase.purge(context, existing.id)
+                    },
                     finish = { dao.delete(existing.id) },
                 )
             }

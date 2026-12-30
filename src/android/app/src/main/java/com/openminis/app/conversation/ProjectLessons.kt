@@ -74,6 +74,8 @@ internal data class LessonBook(
     val withdrawn: Set<Lesson> = emptySet(),
     val revokedSources: Set<LessonSource> = emptySet(),
     val revokedIds: Set<String> = emptySet(),
+    // Explicit Undo may restore a label's prior terminal status, never its revoked source.
+    val restoredTerminalTopics: Set<String> = emptySet(),
 ) {
     fun state(lesson: Lesson): LessonState? = when (lesson) {
         in history -> LessonState.CONFIRMED
@@ -86,11 +88,21 @@ internal data class LessonBook(
         else -> null
     }
 
-    fun withdraw(remove: (Int) -> Boolean): LessonBook {
+    fun withdraw(blockAliases: Boolean = true, remove: (Int) -> Boolean): LessonBook {
         val (removed, kept) = history.indices.partition(remove)
         val remaining = kept.map(history::get)
         return copy(history = remaining, approvals = kept.map(approvals::get),
             withdrawn = (withdrawn + removed.map(history::get)) - remaining.toSet(),
+            restoredTerminalTopics = if (blockAliases) restoredTerminalTopics.filterNot { topic ->
+                removed.any { history[it].kind == LessonKind.ALIAS &&
+                    ProjectMeanings.key(history[it].topic) == ProjectMeanings.key(topic) }
+            }.toSet()
+                else restoredTerminalTopics + removed.map(history::get)
+                    .filter { removedLesson -> removedLesson.kind == LessonKind.ALIAS &&
+                        (withdrawn.none { it.kind == LessonKind.ALIAS && ProjectMeanings.key(it.topic) == ProjectMeanings.key(removedLesson.topic) } ||
+                            restoredTerminalTopics.any { ProjectMeanings.key(it) == ProjectMeanings.key(removedLesson.topic) }) &&
+                        remaining.none { row -> row.kind == LessonKind.ALIAS &&
+                            ProjectMeanings.key(row.topic) == ProjectMeanings.key(removedLesson.topic) } }.map { it.topic },
             revokedSources = revokedSources + removed.mapNotNull { approvals[it]?.source },
             revokedIds = revokedIds + removed.mapNotNull { approvals[it]?.confirmationId })
     }
@@ -109,21 +121,23 @@ internal data class LessonBook(
         return RecordScore(ok, all.size - ok)
     }
 
-    fun aliasFor(text: String): Lesson? {
-        val query = text.trim().trimEnd('。', '！', '!', '？', '?', '.').trim()
-        if (query.length !in 2..96 || '\n' in query || '\r' in query || ProjectLessons.command(query)) return null
-        val key = query.removePrefix("请").removePrefix("帮我").trim()
-        return active().firstOrNull { it.kind == LessonKind.ALIAS && it.topic.equals(key, true) }
+    fun aliasFor(text: String): Lesson? = ProjectMeanings.resolve(this, text)?.let {
+        Lesson(LessonKind.ALIAS, it.first().topic, it.last().value)
     }
 
     /** A narrowly matching observation, never part of the saved transcript or tool policy. */
     fun hint(text: String, available: Set<String>): String? {
-        val query = text.trim().trimEnd('。', '！', '!', '？', '?', '.')
+        val query = text.trim().trimEnd('。', '！', '!', '？', '?', '.').trim()
         if (query.length !in 2..96 || '\n' in query || '\r' in query || ProjectLessons.command(query)) return null
         val key = query.removePrefix("请").removePrefix("帮我").trim()
-        val alias = aliasFor(text)
+        val path = ProjectMeanings.resolve(this, text)
+        val alias = path?.last()
         val hints = mutableListOf<String>()
-        if (alias != null) hints += "Project meaning: “${alias.topic}” = “${alias.value}”."
+        if (path != null) {
+            if (path.size == 1) hints += "Project meaning: “${path.first().topic}” = “${path.last().value}”."
+            else hints += "User-confirmed project meaning path (each association separately approved): " +
+                (listOf(path.first().topic) + path.map { it.value }).joinToString(" → ") { "“$it”" } + "."
+        }
         // BASELINE is a real rollback; SHADOW must keep the provider request
         // neutral too, not just leave the visible candidate list unchanged.
         val methods = if (ranking == RankingPolicy.FEEDBACK) ProjectRanking.exactFeedback(this, text) else emptyMap()
@@ -187,9 +201,9 @@ internal object ProjectLessons {
     fun command(text: String) = prefix.containsMatchIn(text.trimStart())
     fun manage(text: String) = text.trim().let { it.equals("/learn", true) || it.equals("／learn", true) }
     private fun allowed(value: String, size: Int) = value.length in 2..size && value == value.trim() &&
-        safe.matches(value) && !sensitive.containsMatchIn(value)
-    private fun valid(item: Lesson) = allowed(item.topic, 32) && allowed(item.value, 80) &&
-        (item.kind != LessonKind.ALIAS || !item.topic.equals(item.value, true))
+        safe.matches(value) && !sensitive.containsMatchIn(ProjectMeanings.key(value))
+    internal fun valid(item: Lesson) = allowed(item.topic, 32) && allowed(item.value, 80) &&
+        (item.kind != LessonKind.ALIAS || ProjectMeanings.key(item.topic) != ProjectMeanings.key(item.value))
 
     fun parse(text: String): LessonProposal? {
         if (text.length > 180 || '\n' in text || '\r' in text) return null
@@ -229,7 +243,8 @@ internal object ProjectLessons {
     }
 
     fun isFull(book: LessonBook) = book.history.size >= MAX_HISTORY ||
-        book.history.size + maxOf(book.withdrawn.size, book.revokedSources.size, book.revokedIds.size) >= MAX_RECORDS
+        book.history.size + maxOf(book.withdrawn.size, book.revokedSources.size, book.revokedIds.size,
+            book.restoredTerminalTopics.size) >= MAX_RECORDS
     sealed interface Change {
         data class Add(val item: Lesson) : Change
         data class Forget(val item: Lesson) : Change
@@ -286,15 +301,25 @@ internal object ProjectLessons {
             val next = when (change) {
                 is Change.Add -> {
                     if (isFull(book) || !valid(change.item)) return@mutate null
+                    val token = try { UUID.fromString(approval.confirmationId) } catch (_: IllegalArgumentException) { return@mutate null }
+                    // v3 ids are reserved for legacy migration, never a new approval.
+                    if (token.version() != 4 || token.toString() != approval.confirmationId) return@mutate null
                     if (approval.source != null || approval.confirmationId in book.revokedIds || book.approvals.any { it?.confirmationId == approval.confirmationId }) return@mutate null
                     if (approval.trace != null && (approval.trace.origin.projectId != id ||
                         approval.trace.confirmationId != approval.confirmationId || change.item.kind != LessonKind.ALIAS)) return@mutate null
-                    book.copy(history = book.history + change.item, approvals = book.approvals + approval,
-                        withdrawn = book.withdrawn - change.item)
+                    val candidate = book.copy(history = book.history + change.item, approvals = book.approvals + approval,
+                        withdrawn = book.withdrawn - change.item,
+                        // Method feedback cannot grant or withdraw literal meaning permissions.
+                        restoredTerminalTopics = if (change.item.kind != LessonKind.ALIAS) book.restoredTerminalTopics
+                            else book.restoredTerminalTopics.filterNot {
+                                ProjectMeanings.key(it) == ProjectMeanings.key(change.item.topic)
+                            }.toSet())
+                    if (change.item.kind == LessonKind.ALIAS && !ProjectMeanings.bounded(candidate)) return@mutate null
+                    candidate
                 }
                 Change.Undo -> {
                     if (book.history.isEmpty()) return@mutate null
-                    book.withdraw { it == book.history.lastIndex }
+                    book.withdraw(blockAliases = false) { it == book.history.lastIndex }
                 }
                 is Change.Forget -> {
                     if (change.item !in book.active()) return@mutate null
@@ -319,6 +344,9 @@ internal object ProjectLessons {
         return mutate(root, id, storage) { book ->
             val index = book.approvals.indexOfFirst { it?.trace == trace }
             val approval = book.approvals.getOrNull(index) ?: return@mutate null
+            if (approval.confirmationId in book.revokedIds || source in book.revokedSources ||
+                book.approvals.count { it?.confirmationId == approval.confirmationId } != 1 ||
+                book.approvals.count { it?.source == source } > (if (approval.source == source) 1 else 0)) return@mutate null
             if (approval.source != null) return@mutate book.takeIf { approval.source == source }
             if (book.state(source) != null) return@mutate null
             val linked = book.approvals.toMutableList().apply { set(index, approval.copy(source = source)) }
@@ -326,7 +354,7 @@ internal object ProjectLessons {
         }
     }
 
-    private fun validSource(source: LessonSource) = listOf(source.sessionId, source.messageId).all {
+    internal fun validSource(source: LessonSource) = listOf(source.sessionId, source.messageId).all {
         it.length in 1..128 && it.none { c -> c.isWhitespace() || c.isISOControl() }
     }
 
@@ -358,7 +386,8 @@ internal object ProjectLessons {
         check(CRC32().apply { update(bytes, 0, size) }.value == ByteBuffer.wrap(bytes, size, 8).long)
         return DataInputStream(ByteArrayInputStream(bytes, 0, size)).use { stream ->
             val format = stream.readUTF()
-            check((if (room) format == "L3" else format == "L1" || format == "L2") && stream.readUTF() == id)
+            check((if (room) format == "L3" || format == "L5" else format in setOf("L1", "L2", "L4")) && stream.readUTF() == id)
+            val extended = format == "L4" || format == "L5"
             fun flag() = stream.readUnsignedByte().also { check(it <= 1) } == 1
             fun source() = LessonSource(stream.readUTF(), stream.readUTF()).also { check(validSource(it)) }
             fun lesson() = Lesson(LessonKind.entries[stream.readUnsignedByte()], stream.readUTF(), stream.readUTF())
@@ -394,19 +423,29 @@ internal object ProjectLessons {
             fun count() = stream.readUnsignedShort().also { check(it + history.size <= MAX_RECORDS) }
             val withdrawn = List(count()) { lesson() }.toSet()
             val revoked = List(count()) { source() }.toSet()
-            val revokedIds = if (room) List(count()) { UUID.fromString(stream.readUTF()).toString() }.toSet() else emptySet()
+            // L2/L3 retain their original exact byte contract. New metadata is
+            // explicitly versioned; old readers fail closed rather than drop it.
+            val revokedIds = if (room || extended) List(count()) { UUID.fromString(stream.readUTF()).toString() }.toSet() else emptySet()
+            val terminals = if (extended) List(count()) {
+                stream.readUTF().also { check(allowed(it, 32)) }
+            }.toSet() else emptySet()
             val tokens = approvals.mapNotNull { it?.confirmationId }
             val linked = approvals.mapNotNull { it?.source }
             check(stream.available() == 0 && tokens.distinct().size == tokens.size && linked.distinct().size == linked.size)
             check(history.none { it in withdrawn } && linked.none { it in revoked } && tokens.none { it in revokedIds })
             if (room) check(tokens.size == history.size)
-            legacy.copy(ranking = ranking, approvals = approvals, withdrawn = withdrawn, revokedSources = revoked, revokedIds = revokedIds)
+            legacy.copy(ranking = ranking, approvals = approvals, withdrawn = withdrawn, revokedSources = revoked,
+                revokedIds = revokedIds, restoredTerminalTopics = terminals)
         }
     }
     internal fun encode(book: LessonBook, room: Boolean = true): ByteArray {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
-            out.writeUTF(if (room) "L3" else "L2"); out.writeUTF(book.projectId); out.writeUTF(book.version.orEmpty())
+            // Unchanged legacy snapshots must still round-trip byte-for-byte.
+            // Room L3 already retained revoked ids; local L4 adds them, and
+            // L4/L5 additionally retain explicit Undo terminal restoration.
+            val extended = book.restoredTerminalTopics.isNotEmpty() || !room && book.revokedIds.isNotEmpty()
+            out.writeUTF(if (room) { if (extended) "L5" else "L3" } else { if (extended) "L4" else "L2" }); out.writeUTF(book.projectId); out.writeUTF(book.version.orEmpty())
             out.writeUTF(book.consent.orEmpty()); out.writeByte(book.history.size)
             fun lesson(item: Lesson) {
                 out.writeByte(item.kind.ordinal); out.writeUTF(item.topic); out.writeUTF(item.value)
@@ -433,7 +472,8 @@ internal object ProjectLessons {
             }
             out.writeShort(book.withdrawn.size); book.withdrawn.forEach(::lesson)
             out.writeShort(book.revokedSources.size); book.revokedSources.forEach(::source)
-            if (room) { out.writeShort(book.revokedIds.size); book.revokedIds.forEach(out::writeUTF) }
+            if (room || extended) { out.writeShort(book.revokedIds.size); book.revokedIds.forEach(out::writeUTF) }
+            if (extended) { out.writeShort(book.restoredTerminalTopics.size); book.restoredTerminalTopics.forEach(out::writeUTF) }
             out.writeLong(CRC32().apply { update(bytes.toByteArray()) }.value)
         }
         check(bytes.size() <= MAX_BYTES)

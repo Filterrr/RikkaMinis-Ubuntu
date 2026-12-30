@@ -165,6 +165,8 @@ internal class RecallEvidence(private val raw: String) {
 
     val listing = enumeration.containsMatchIn(raw)
     private val relation = RecallRelation.forQuery(raw)
+    private val price = RecallPrice.forQuery(raw)
+    val exactQuantity: Boolean get() = relation != null || price != null
     private val text = fold(raw)
     private val claim = RecallClaim(raw, text, listing)
     private val grounding = RecallGrounding(text, listing)
@@ -216,7 +218,14 @@ internal class RecallEvidence(private val raw: String) {
         val fields = line.trim().trimEnd('。', '.').split(separators).map(String::trim)
         return fields.size == 2 && fields.any(previousStatus::matches) && fields.any(currentStatus::matches)
     }
-    fun usable(section: String): Boolean {
+    // A literal subject may itself contain 草案/无效/暂定. Mask ONLY the
+    // complete parsed subject, never an arbitrary matching status substring.
+    private fun statusText(source: String): String {
+        val literal = relation?.subject ?: price?.subject ?: return source
+        return source.replace(literal, "x".repeat(literal.length))
+    }
+    fun usable(original: String): Boolean {
+        val section = statusText(original)
         if (section.lineSequence().any { !statusOnly(it) && rejectedStatus.containsMatchIn(normalized(it)) }) return false
         if (!superseded.containsMatchIn(section) && (!contextual || !historic.containsMatchIn(section))) return true
         var distinguishesVersions = false
@@ -249,13 +258,16 @@ internal class RecallEvidence(private val raw: String) {
     /** Only cheap overlap on unrelated records. No comparison across newlines. */
     fun inspect(body: String, paired: Boolean, lexical: Boolean): Proof? {
         if (Regex("不是|并非|并不是").containsMatchIn(body) && !body.contains("而是")) return null
-        if (relation == null && !lexical && (body.length > 180 || pairs.size < 2 || pairs.none { it in body })) return null
+        if (relation == null && price == null && !lexical && (body.length > 180 || pairs.size < 2 || pairs.none { it in body })) return null
         val fact = fold(body)
-        if (!claim.active(body)) return null
+        if (!claim.active(statusText(body))) return null
         // A parsed request is never allowed to fall back to bag-of-characters
         // matching. Its entire subject, property and typed value must be local.
-        if (relation != null) {
-            val explicit = relation.inspect(body) ?: return null
+        val exactPrice = price?.inspect(body)
+        if (exactPrice == null && price?.strict == true) return null
+        if (exactPrice == null && price?.contradicts(body) == true) return null
+        if (relation != null || exactPrice != null) {
+            val explicit = relation?.inspect(body) ?: exactPrice ?: return null
             val row = claim.read(body, fact, paired) ?: return null
             val covered = pairs.filterTo(mutableSetOf()) { it in fact }
             witnessed.addAll(covered)

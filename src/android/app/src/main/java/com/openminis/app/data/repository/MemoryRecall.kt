@@ -244,7 +244,8 @@ internal object MemoryRecall {
 
     private fun usable(section: String, exclude: ((String) -> Boolean)?, lens: RecallLens?, asOf: LocalDate?) =
         exclude?.invoke(section) != true && (asOf == null || !Lifecycle.inactive(section, asOf)) &&
-            lens?.frame?.usable(section) != false
+            (asOf == null || lens == null || !RecallValidity.inactive(section, asOf)) &&
+            lens?.frame?.usable(RecallValidity.observations(section)) != false
 
     fun task(files: List<Pair<String, File>>, text: String, tieScore: ((String) -> Int)? = null,
              applyFeedback: Boolean = false, onComparison: ((Boolean) -> Unit)? = null,
@@ -313,9 +314,9 @@ internal object MemoryRecall {
         for ((name, file) in files) {
             try {
                 forEachDailySection(file, 80 * 1024) { section ->
-                    if (usable(section, exclude, null, asOf)) {
-                        val activeSides = witnesses.map { it?.frame?.usable(section) == true }
-                        scan(section.reader(), name, emptyList(), null, plan, lens, witnesses) {
+                    if (usable(section, exclude, null, asOf) && !RecallValidity.inactive(section, asOf)) {
+                        val activeSides = witnesses.map { it?.frame?.usable(RecallValidity.observations(section)) == true }
+                        scan(RecallValidity.observations(section).reader(), name, emptyList(), null, plan, lens, witnesses) {
                             if (activeSides[it.side]) pools[it.side].accept(it)
                         }
                     }
@@ -442,7 +443,7 @@ internal object MemoryRecall {
                     file.reader(Charsets.UTF_8).buffered().use { scan(it, name, terms, anchors, emit = onHit) }
                 } else {
                     forEachDailySection(file, if (taskOnly) 80 * 1024 else null) { section ->
-                        if (usable(section, filter, lens, asOf.takeIf { taskOnly })) scan(section.reader(), name, terms, anchors,
+                        if (usable(section, filter, lens, asOf.takeIf { taskOnly })) scan((if (lens != null) RecallValidity.observations(section) else section).reader(), name, terms, anchors,
                             lens = lens, emit = onHit)
                     }
                 }
@@ -475,6 +476,27 @@ internal object MemoryRecall {
             lexical + selected.map { pool[it] }
         }
         if (baseline.isEmpty()) return utf8Prefix(empty, bytes)
+        // Natural-question evidence is atomic even for a SINGLE question. Keyword
+        // search keeps its documented prefix output; automatic facts never do.
+        if (taskOnly && frame != null) {
+            val hints = linkedSetOf<String>()
+            for (i in baseline.indices) for (j in i + 1 until baseline.size) {
+                val a = baseline[i]; val b = baseline[j]
+                if (a.proof != null && b.proof != null && a.lines.none(Line::clipped) && b.lines.none(Line::clipped)) {
+                    frame.hint(listOf(a.text, b.text), listOf(a.proof, b.proof))
+                        .takeIf(String::isNotEmpty)?.let(hints::add)
+                }
+            }
+            onHint?.invoke(hints.joinToString(""))
+            val whole = mutableListOf<Hit>()
+            for (hit in baseline) {
+                if (hit.lines.none(Line::clipped) &&
+                    renderHits(whole + hit, lineBudget, bytes, false, requireFull = hit) != null) whole.add(hit)
+            }
+            if (whole.isEmpty()) return ""
+            return checkNotNull(renderHits(whole, lineBudget, bytes,
+                droppedTier >= top.tier || whole.size < baseline.size))
+        }
         if (frame != null && baseline.size == 2 && baseline.none { hit -> hit.lines.any(Line::clipped) } &&
             renderHits(baseline, lineBudget, bytes, false, requireFull = baseline.last()) != null) {
             onHint?.invoke(frame.hint(baseline.map { it.text }, baseline.mapNotNull { it.proof }))
@@ -600,8 +622,15 @@ internal object MemoryRecall {
         }
         fun flush() { emitEntries(); window.clear() }
         var spanHits: MutableList<Hit>? = null
+        var fence: Char? = null
         fun accept(line: Line, assertion: Boolean = false) {
             if (!assertion && (lens != null || plan != null) && !timestamp.matches(line.text)) {
+                val trimmed = line.text.trimStart()
+                if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+                    fence = if (fence == trimmed.first()) null else trimmed.first()
+                    return
+                }
+                if (fence != null || !RecallValidity.observation(line.text)) return
                 val spans = RecallEvidence.assertions(line.text)
                 val prefix = Regex("^[\\p{IsHan}]{2,12}?(?:实验室|工作室|车站|书屋|影院|工坊|画廊|营地|图书馆|博物馆)")
                     .find(line.text)?.value.orEmpty()
@@ -652,7 +681,7 @@ internal object MemoryRecall {
                 val rank = score(list, terms, anchors)
                 if (lens == null) {
                     rank?.let { consider(it, 0) }
-                } else if (rank != null || line.text.length <= 180) {
+                } else if (rank != null || line.text.length <= 180 || lens.frame.exactQuantity) {
                     val body = clean(line.text)
                     val proof = lens.frame.inspect(body, paired = false, lexical = rank != null)
                     if (proof != null && (proof.relation == null || !line.clipped) && lens.accepts(body)) {

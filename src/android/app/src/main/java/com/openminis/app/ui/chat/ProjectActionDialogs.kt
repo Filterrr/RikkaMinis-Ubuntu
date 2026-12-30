@@ -187,7 +187,15 @@ private fun PreferenceDialog(
                     state.profile.values.forEach { (key, value) ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(value.label()), modifier = Modifier.weight(1f))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(value.label()))
+                                state.profile.provenance[key]?.let { event ->
+                                    val time = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(event.createdAt))
+                                    val imported = event.provenance == com.openminis.app.conversation.PreferenceProvenance.LEGACY_IMPORT
+                                    Text(stringResource(if (imported) R.string.reply_imported_source else R.string.reply_confirmed_source, time))
+                                    if (!imported) Text(stringResource(R.string.reply_composer_source))
+                                }
+                            }
                             TextButton(onClick = { apply(key) }, enabled = enabled) { Text(stringResource(R.string.reply_remove)) }
                         }
                     }

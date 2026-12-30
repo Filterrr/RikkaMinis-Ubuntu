@@ -91,6 +91,7 @@ internal class RecallLens private constructor(private val query: String) {
     }
 
     private val relation = RecallRelation.forQuery(query)
+    private val price = RecallPrice.forQuery(query)
     val frame = RecallEvidence(query)
     private val list = enumerates.containsMatchIn(query)
     private val titles = title.findAll(query).map { it.groupValues[1] }.toSet()
@@ -138,7 +139,7 @@ internal class RecallLens private constructor(private val query: String) {
         if (dimensions.any { (want, other) -> !want.containsMatchIn(body) && other.any { it.containsMatchIn(body) } }) return false
         // Exact whole-subject relation proof is stronger than the generic
         // one-character near-name heuristic (which includes question words).
-        return relation != null || named != null && named in body || !nearMiss(body)
+        return relation != null || price?.inspect(body) != null || named != null && named in body || !nearMiss(body)
     }
 
     private fun supports(want: Set<String>, found: Set<String>) = if (list && want.size > 1) want.any { it in found } else found.containsAll(want)

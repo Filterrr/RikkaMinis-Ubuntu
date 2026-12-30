@@ -40,6 +40,7 @@ internal sealed interface ProjectDialog {
         override val project: String,
         val profile: ReplyProfile,
         val proposal: ReplyProposal?,
+        val confirmationId: String = java.util.UUID.randomUUID().toString(),
     ) : ProjectDialog
 }
 
@@ -56,8 +57,15 @@ internal class ProjectActions(
     private val current: () -> ProjectInput,
     private val activeProject: suspend (ProjectInput) -> String?,
     private val lessonStorage: LessonStorage? = null,
+    private val replyStorage: ReplyStorage? = null,
     private val lookup: suspend (ProjectInput, ResumeOrder) -> ResumeTarget? = { _, _ -> null },
 ) {
+    // Preserve the old five-positional-argument call as well as trailing lookup lambdas.
+    constructor(root: () -> File, current: () -> ProjectInput,
+                activeProject: suspend (ProjectInput) -> String?, lessonStorage: LessonStorage?,
+                lookup: suspend (ProjectInput, ResumeOrder) -> ResumeTarget?) :
+        this(root, current, activeProject, lessonStorage, null, lookup)
+
     private val expired = ProjectResult.Notice.EXPIRED
 
     // Reject copies, repeated callbacks and older dialogs, including identical composer text.
@@ -113,7 +121,7 @@ internal class ProjectActions(
             return if (manage || (id != null && proposal?.localOnly == true)) ProjectResult.Notice.UNAVAILABLE
                 else ProjectResult.Send()
         }
-        val profile = withContext(Dispatchers.IO) { ProjectReplies.read(root(), id) }
+        val profile = withContext(Dispatchers.IO) { ProjectReplies.read(root(), id, replyStorage) }
         if (input != current()) return expired
         if (proposal != null && profile.values[proposal.choice.key] == proposal.choice) {
             return if (proposal.localOnly) ProjectResult.Notice.UNCHANGED else ProjectResult.Send()
@@ -201,7 +209,8 @@ internal class ProjectActions(
         if (!valid(dialog) || !pendingPreferences.compareAndSet(dialog, null)) return expired
         val id = dialog.input.scope.projectId ?: return expired
         val written = withContext(Dispatchers.IO) {
-            ProjectReplies.update(root(), id, dialog.profile, slot, change?.choice)
+            ProjectReplies.update(root(), id, dialog.profile, slot, change?.choice, replyStorage,
+                PreferenceApproval(dialog.confirmationId, dialog.input.scope, dialog.input.revision, dialog.input.draft))
         }
         if (!written) return expired
         if (change == null) return ProjectResult.Notice.REMOVED

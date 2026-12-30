@@ -114,6 +114,7 @@ private object WorkflowTask {
 internal data class ReplyProfile(
     val values: Map<ReplyKey, ReplyChoice> = emptyMap(),
     val version: String? = null,
+    val provenance: Map<ReplyKey, PreferenceEvent> = emptyMap(),
 ) {
     fun forTurn(text: String, focus: TaskFocus, plainText: Boolean = true): ReplyProfile {
         val omit = mutableSetOf<ReplyKey>()
@@ -234,12 +235,25 @@ internal object ProjectReplies {
     }
 
     // One open descriptor is a stable snapshot across atomic renames.
-    fun read(root: File, projectId: String): ReplyProfile = load(target(root, projectId))
+    fun read(root: File, projectId: String, storage: ReplyStorage? = null): ReplyProfile =
+        if (storage == null) load(target(root, projectId)) else ProjectMemorySpace.access(root, projectId) {
+            storage.snapshot(projectId, { PreferenceBook.imported(projectId, load(target(root, projectId))) }) { null }.profile()
+        }
 
     fun update(
         root: File, projectId: String, expected: ReplyProfile, key: ReplyKey, value: ReplyChoice?,
+        storage: ReplyStorage? = null, approval: PreferenceApproval? = null,
     ): Boolean {
         require(value == null || value.key == key)
+        if (storage != null) return ProjectMemorySpace.access(root, projectId) {
+            val gesture = requireNotNull(approval) { "A real local approval is required" }
+            var changed = false
+            storage.snapshot(projectId, { PreferenceBook.imported(projectId, load(target(root, projectId))) }) { book ->
+                if (book.profile() != expected || book.events.any { it.approval?.confirmationId == gesture.confirmationId }) null
+                else book.change(key, value, gesture).also { changed = true }
+            }
+            changed
+        }
         return locked(target(root, projectId)) { path ->
             val current = load(path)
             if (current != expected) return@locked false
@@ -250,10 +264,35 @@ internal object ProjectReplies {
         }
     }
 
-    fun clear(root: File, projectId: String) {
+    fun clear(root: File, projectId: String, storage: ReplyStorage? = null, approval: PreferenceApproval? = null) {
+        if (storage != null) {
+            ProjectMemorySpace.access(root, projectId) {
+                val gesture = requireNotNull(approval) { "A real local approval is required" }
+                storage.snapshot(projectId, { PreferenceBook.imported(projectId, load(target(root, projectId))) }) { book ->
+                    require(book.events.none { it.approval?.confirmationId == gesture.confirmationId })
+                    book.change(null, null, gesture)
+                }
+            }
+            return
+        }
         locked(target(root, projectId)) { path ->
             load(path) // Never silently overwrite corruption.
             save(path, emptyMap()) // Versioned tombstone invalidates even the initial empty snapshot.
+        }
+    }
+
+    /** Explicit project deletion only, never a recovery path for ordinary read/update/clear.
+     * The durable retirement marker must already block production readers. Ignored legacy
+     * corruption cannot veto deleting a healthy Room project; overwrite only this app-private
+     * legacy profile with a tombstone, without parsing or trusting its old contents. */
+    fun retireLegacy(root: File, projectId: String) {
+        val encoded = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(projectId.toByteArray(Charsets.UTF_16BE))
+        val marker = root.toPath().resolve("project-memory-$encoded.retired")
+        locked(target(root, projectId)) { path ->
+            check(Files.isRegularFile(marker, NOFOLLOW_LINKS)) { "Project retirement marker required" }
+            check(Files.notExists(path, NOFOLLOW_LINKS) || Files.isRegularFile(path, NOFOLLOW_LINKS))
+            save(path, emptyMap())
         }
     }
 

@@ -1019,6 +1019,8 @@ class ChatViewModel(
         return SavedUserTurn(saved, intent?.let { CommittedTurn(saved.id, it, scope, semanticSource) })
     }
 
+    private val replyStorage by lazy { com.openminis.app.data.db.ProjectReplyDatabase.store(context) }
+
     private val lessonStorage by lazy { com.openminis.app.data.db.ProjectLessonDatabase.store(context) }
 
     private suspend fun linkLearningSource(trace: LessonTrace?, scope: TurnScope, messageId: String) {
@@ -1097,7 +1099,7 @@ class ChatViewModel(
     }
 
     internal fun newProjectActions() = ProjectActions(
-        root = { context.noBackupFilesDir }, current = ::projectInput, lessonStorage = lessonStorage,
+        root = { context.noBackupFilesDir }, current = ::projectInput, lessonStorage = lessonStorage, replyStorage = replyStorage,
         activeProject = { input -> activeReplyProject(input.scope, input.draft) },
         lookup = lookup@{ input, order ->
             val scope = input.scope
@@ -1139,7 +1141,8 @@ class ChatViewModel(
                 val root = context.noBackupFilesDir
                 // Damage to one store must not suppress the other or authorize an overwrite.
                 ProjectHints(
-                    try { ProjectReplies.read(root, id) } catch (_: Exception) { null },
+                    // ProjectReplies.read(root, id) now delegates to the auditable Room snapshot below.
+                    try { ProjectReplies.read(root, id, replyStorage) } catch (_: Exception) { null },
                     try { ProjectLessons.read(root, id, lessonStorage) } catch (_: Exception) { null },
                 )
             }
