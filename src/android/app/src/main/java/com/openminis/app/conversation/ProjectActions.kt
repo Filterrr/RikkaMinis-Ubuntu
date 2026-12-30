@@ -33,6 +33,7 @@ internal sealed interface ProjectDialog {
         val proposal: LessonProposal?,
         val fromMenu: Boolean,
         val confirmationId: String = java.util.UUID.randomUUID().toString(),
+        val records: List<com.openminis.app.data.repository.MemoryRecordView> = emptyList(),
     ) : ProjectDialog
 
     data class Preferences(
@@ -58,13 +59,14 @@ internal class ProjectActions(
     private val activeProject: suspend (ProjectInput) -> String?,
     private val lessonStorage: LessonStorage? = null,
     private val replyStorage: ReplyStorage? = null,
+    private val bindingRecords: suspend (ProjectInput) -> List<com.openminis.app.data.repository.MemoryRecordView> = { emptyList() },
     private val lookup: suspend (ProjectInput, ResumeOrder) -> ResumeTarget? = { _, _ -> null },
 ) {
     // Preserve the old five-positional-argument call as well as trailing lookup lambdas.
     constructor(root: () -> File, current: () -> ProjectInput,
                 activeProject: suspend (ProjectInput) -> String?, lessonStorage: LessonStorage?,
                 lookup: suspend (ProjectInput, ResumeOrder) -> ResumeTarget?) :
-        this(root, current, activeProject, lessonStorage, null, lookup)
+        this(root, current, activeProject, lessonStorage, null, lookup = lookup)
 
     private val expired = ProjectResult.Notice.EXPIRED
 
@@ -140,7 +142,10 @@ internal class ProjectActions(
             return if (proposal?.sendCorrection == true) ProjectResult.Send() else ProjectResult.Notice.UNAVAILABLE
         }
         val book = withContext(Dispatchers.IO) { ProjectLessons.read(root(), id, lessonStorage) }
-        val dialog = ProjectDialog.Lessons(input, project, book, proposal, fromMenu)
+        val records = if (proposal?.lesson?.kind == LessonKind.ALIAS) bindingRecords(input).filter {
+            it.effective && it.record.state == com.openminis.app.data.repository.MemoryState.ACTIVE && it.record.replacedBy == null
+        } else emptyList()
+        val dialog = ProjectDialog.Lessons(input, project, book, proposal, fromMenu, records = records)
         if (!valid(dialog)) return expired
         pending.set(dialog)
         return ProjectResult.Show(dialog)
@@ -151,8 +156,12 @@ internal class ProjectActions(
         return ProjectResult.Send()
     }
 
-    suspend fun learn(dialog: ProjectDialog.Lessons, change: ProjectLessons.Change): ProjectResult {
+    suspend fun learn(dialog: ProjectDialog.Lessons, change: ProjectLessons.Change, recordId: String? = null): ProjectResult {
         val proposal = dialog.proposal
+        val selected = if (recordId == null) null else {
+            if (change !is ProjectLessons.Change.Add || proposal?.lesson?.kind != LessonKind.ALIAS) return expired
+            dialog.records.singleOrNull { it.record.id == recordId } ?: return expired
+        }
         if (change is ProjectLessons.Change.Add) {
             if (proposal == null || change.item != proposal.lesson || ProjectLessons.parse(dialog.input.text) != proposal) return expired
         } else if (proposal != null) return expired
@@ -160,7 +169,7 @@ internal class ProjectActions(
         if (!valid(dialog) || !pending.compareAndSet(dialog, null)) return expired
         if (change is ProjectLessons.Change.Add) {
             // Feedback is a sample per independent approval. Reconfirming an active alias is a no-op.
-            if (change.item.kind == LessonKind.ALIAS && change.item in dialog.book.active()) {
+            if (selected == null && change.item.kind == LessonKind.ALIAS && change.item in dialog.book.active()) {
                 return if (proposal?.sendCorrection == true) ProjectResult.Send() else ProjectResult.Notice.UNCHANGED
             }
             if (ProjectLessons.isFull(dialog.book)) return ProjectResult.Notice.FULL
@@ -168,8 +177,15 @@ internal class ProjectActions(
         val trace = if (proposal?.sendCorrection == true) {
             LessonTrace(dialog.input.scope, dialog.input.draft, dialog.confirmationId)
         } else null
+        // Re-read exact identity after the real confirm gesture; do not use a label or id substring.
+        val binding = selected?.let { before ->
+            val fresh = bindingRecords(dialog.input).singleOrNull { it.record.id == before.record.id } ?: return expired
+            if (fresh != before || !fresh.effective || fresh.record.state != com.openminis.app.data.repository.MemoryState.ACTIVE ||
+                fresh.record.replacedBy != null || !valid(dialog)) return expired
+            RecordBinding(id, fresh.record.id, fresh.record.scope, fresh.record.fingerprint, dialog.input.text)
+        }
         val saved = withContext(Dispatchers.IO) {
-            ProjectLessons.change(root(), id, dialog.book, change, LessonApproval(dialog.confirmationId, trace), lessonStorage)
+            ProjectLessons.change(root(), id, dialog.book, change, LessonApproval(dialog.confirmationId, trace, binding = binding), lessonStorage)
         }
         if (!saved) return expired
         if (proposal?.sendCorrection == true && valid(dialog)) return ProjectResult.Send(learned = true, lessonTrace = trace)

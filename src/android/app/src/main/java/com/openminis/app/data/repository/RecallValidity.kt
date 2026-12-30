@@ -16,6 +16,9 @@ internal object RecallValidity {
     private const val DATE = "([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{4}年[0-9]{1,2}月[0-9]{1,2}日)"
     private val start = Regex("(?:生效日期|生效时间|开始执行日期|有效期\\s*(?:起始|开始)(?:日期)?|effective (?:from|date)|valid from)\\s*[:：为]?\\s*$DATE|(?:自|从|将于|于)?\\s*$DATE\\s*(?:起|开始)?\\s*(?:正式)?(?:生效|执行|启用|实施)", RegexOption.IGNORE_CASE)
     private val end = Regex("(?:有效期\\s*(?:截止(?:日期|到)?|截至|至|到)|有效至|到期日期|valid (?:until|through)|expires(?: on)?)\\s*[:：为]?\\s*$DATE", RegexOption.IGNORE_CASE)
+    // Plain record dates are controls only with the complete 日期: label.
+    // Literal names such as 日期牌 must not become date declarations.
+    private val recordDate = Regex("日期\\s*[:：]\\s*$DATE")
     private val relativeFuture = Regex("(?:明天|明日|后天|下周|下星期|下月|下个月|明年).{0,12}(?:生效|执行|实施|启用)|(?:将于|将从|将自).{0,24}(?:生效|执行|实施|启用)")
     // Require a complete, colon-terminated control phrase. A subject such as
     // 示例灯/引用牌/以下示例器 is data, not a presentation directive.
@@ -29,7 +32,7 @@ internal object RecallValidity {
     )
     private val quotePairs = mapOf('“' to '”', '「' to '」', '『' to '』', '"' to '"', '\'' to '\'')
     private val trailingBoundary = Regex("^\\s*(?:[，,；;。.!？?！:：]|$)")
-    private val declaration = Regex("(?:生效日期|生效时间|开始执行日期|有效期|有效至|到期日期|effective (?:from|date)|valid (?:from|until|through)|expires(?: on)?)", RegexOption.IGNORE_CASE)
+    private val declaration = Regex("(?:日期(?=\\s*[:：])|生效日期|生效时间|开始执行日期|有效期|有效至|到期日期|effective (?:from|date)|valid (?:from|until|through)|expires(?: on)?)", RegexOption.IGNORE_CASE)
     // A complete implicit control is still a declaration when its date is
     // unknown or malformed. Literal subject names must not match a prefix alone.
     private val implicitStart = Regex("(?:(?:自|从|将于|于)\\s*|(?=[0-9]))[^，,；;。.!！？?:：\\r\\n]{1,128}?(?:生效|执行|启用|实施)(?=\\s*(?:[，,；;。.!！？?:：]|$))")
@@ -61,7 +64,7 @@ internal object RecallValidity {
     fun dateControl(text: String): Boolean {
         val value = Normalizer.normalize(text.trim(), Normalizer.Form.NFKC)
             .trimEnd('。', '.', ';', '；', ',', '，').trimEnd()
-        val match = start.matchEntire(value) ?: end.matchEntire(value) ?: return false
+        val match = start.matchEntire(value) ?: end.matchEntire(value) ?: recordDate.matchEntire(value) ?: return false
         return parse(match.groupValues[1].ifEmpty { match.groupValues.getOrElse(2) { "" } }) != null
     }
 
@@ -105,7 +108,8 @@ internal object RecallValidity {
             if (versionControl.matches(status)) continue
             if (fields.split(status).any { retired.matches(it.replaceFirst(statusPrefix, "").trim()) } ||
                 relativeFuture.containsMatchIn(status)) return true
-            val starts = start.findAll(status).filter { controlBoundary(status, it.range.first) }.toList()
+            val starts = (start.findAll(status) + recordDate.findAll(status))
+                .filter { controlBoundary(status, it.range.first) }.toList()
             val ends = end.findAll(status).filter { controlBoundary(status, it.range.first) }.toList()
             // Validate EVERY declaration, not merely the presence of one good
             // date elsewhere on the line. Never accept a well-formed prefix of
@@ -122,7 +126,11 @@ internal object RecallValidity {
             }
             for (match in starts) {
                 val date = parse(match.groupValues[1].ifEmpty { match.groupValues[2] }) ?: return true
-                if (first != null && first != date || today < date) return true
+                // A record date need not equal a separate effective-from date.
+                // Both must be calendar-valid and not in the future.
+                if (today < date) return true
+                if (recordDate.matches(match.value)) continue
+                if (first != null && first != date) return true
                 first = date
             }
             for (match in ends) {

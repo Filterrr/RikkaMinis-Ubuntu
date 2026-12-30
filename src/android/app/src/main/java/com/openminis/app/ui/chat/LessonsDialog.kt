@@ -40,11 +40,13 @@ private fun RankingPolicy.label() = when (this) {
 internal fun LessonsDialog(
     vm: ChatViewModel,
     state: ProjectDialog.Lessons, enabled: Boolean, dismiss: () -> Unit,
-    once: () -> Unit, apply: (Change) -> Unit,
+    once: () -> Unit, apply: (Change, String?) -> Unit,
 ) {
     val book = state.book
     val proposal = state.proposal
     var pending by remember(state) { mutableStateOf<Change?>(null) }
+    var recordId by remember(state) { mutableStateOf<String?>(null) }
+    val selected = state.records.singleOrNull { it.record.id == recordId }
     val choice = pending
     fun back() { if (enabled) { if (choice != null) pending = null else dismiss() } }
     AlertDialog(
@@ -58,6 +60,22 @@ internal fun LessonsDialog(
                         Text(describeLesson(proposal.lesson))
                         if (proposal.lesson.kind == LessonKind.ALIAS) {
                             book.active().firstOrNull(proposal.lesson::sameKey)?.let { Text(stringResource(R.string.learn_previous, it.value)) }
+                            Text("请选择：仅保存标签解释，或明确关联一条当前 ACTIVE 记忆。确认命名不等于激活或确认事实。")
+                            Text("来源审计（本次用户原话）：${state.input.text}")
+                            TextButton(onClick = { recordId = null }, enabled = enabled) {
+                                Text(if (recordId == null) "✓ 仅保存标签解释（不关联记录）" else "仅保存标签解释（不关联记录）")
+                            }
+                            state.records.forEachIndexed { number, view ->
+                                TextButton(onClick = { recordId = view.record.id }, enabled = enabled) {
+                                    Text("${number + 1}. ${if (view.record.id == recordId) "✓ " else ""}${view.summary}\nrecordId=${view.record.id}")
+                                }
+                            }
+                            if (state.records.isEmpty()) Text("当前没有可关联的 ACTIVE/current 记录；不会自动匹配标签。")
+                            selected?.let { view ->
+                                Text("待确认关联：project=${state.book.projectId}\nrecordId=${view.record.id}\nscope=${view.record.scope}\nfingerprint=${view.record.fingerprint}\n${view.statusLabel}")
+                                Text("完整原文：\n${view.original}")
+                                Text("确认仅保存此记录身份与本次原话来源；记录变更、撤回、替代或失效后将明确不可用，不会改绑同名记录。")
+                            }
                         }
                         if (ProjectLessons.isFull(book)) Text(stringResource(R.string.learn_full))
                         Text(stringResource(if (proposal.sendCorrection) R.string.reply_send else R.string.learn_local))
@@ -76,11 +94,30 @@ internal fun LessonsDialog(
                         Text(stringResource(R.string.learn_examples))
                         if (book.history.isNotEmpty()) TextButton(onClick = { pending = Change.Undo }, enabled = enabled) { Text(stringResource(R.string.learn_undo)) }
                         for (item in book.active()) {
-                            if (item.kind == LessonKind.ALIAS) Text(describeLesson(item)) else {
+                            if (item.kind == LessonKind.ALIAS) {
+                                Text(describeLesson(item))
+                                val approval = book.approvals.getOrNull(book.history.indexOfLast { it == item })
+                                approval?.binding?.let { binding ->
+                                    Text("记录关联：project=${binding.projectId}\nrecordId=${binding.recordId}\nscope=${binding.scope}\nfingerprint=${binding.fingerprint}\n用户原话：${binding.correction}")
+                                    Text("确认身份=${approval.confirmationId}\n原话消息=${approval.source ?: "尚未写入会话"}")
+                                }
+                            } else {
                                 val score = book.count(item)
                                 Text(stringResource(R.string.learn_counts, "${item.topic} · ${item.value}", score.ok, score.fail))
                             }
                             TextButton(onClick = { pending = Change.Forget(item) }, enabled = enabled) { Text(stringResource(R.string.learn_forget)) }
+                        }
+                        if (book.revokedBindings.isNotEmpty()) {
+                            Text("已撤回的记录关联审计（只读，不恢复授权）")
+                            for (row in book.revokedBindings.asReversed()) {
+                                val approval = row.approval
+                                val binding = checkNotNull(approval.binding)
+                                Text("已撤回：${row.lesson.topic} → ${row.lesson.value}\n" +
+                                    "project=${binding.projectId}\nrecordId=${binding.recordId}\nscope=${binding.scope}\n" +
+                                    "fingerprint=${binding.fingerprint}\n用户原话：${binding.correction}")
+                                Text("确认身份=${approval.confirmationId}\n原话消息=${approval.source ?: "未关联会话消息"}\n" +
+                                    "确认来源=${approval.trace ?: "无会话追踪"}")
+                            }
                         }
                         Text(stringResource(R.string.learn_stats_explain))
                         if (book.consent != null) for (tool in ProjectLessons.services) {
@@ -105,10 +142,11 @@ internal fun LessonsDialog(
         },
         confirmButton = {
             when {
-                proposal != null -> TextButton(onClick = { apply(Change.Add(proposal.lesson)) }, enabled = enabled && !ProjectLessons.isFull(book)) {
-                    Text(stringResource(if (proposal.sendCorrection) R.string.reply_save_send else R.string.reply_save))
+                proposal != null -> TextButton(onClick = { apply(Change.Add(proposal.lesson), recordId) }, enabled = enabled && !ProjectLessons.isFull(book)) {
+                    if (selected != null) Text("确认关联此记录" + if (proposal.sendCorrection) "并发送" else "")
+                    else Text(stringResource(if (proposal.sendCorrection) R.string.reply_save_send else R.string.reply_save))
                 }
-                choice != null -> TextButton(onClick = { apply(choice) }, enabled = enabled) { Text(stringResource(R.string.learn_confirm)) }
+                choice != null -> TextButton(onClick = { apply(choice, null) }, enabled = enabled) { Text(stringResource(R.string.learn_confirm)) }
                 else -> TextButton(onClick = dismiss, enabled = enabled) { Text(stringResource(R.string.reply_close)) }
             }
         },

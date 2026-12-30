@@ -149,7 +149,7 @@ internal fun rememberProjectSubmit(
         is ProjectDialog.Lessons -> LessonsDialog(
             vm, pending, !busy, ::dismiss,
             once = { runAction(pending.input, pending) { actions.once(pending) } },
-            apply = { change -> runAction(pending.input, pending) { actions.learn(pending, change) } },
+            apply = { change, recordId -> runAction(pending.input, pending) { actions.learn(pending, change, recordId) } },
         )
         is ProjectDialog.Preferences -> PreferenceDialog(
             pending, !busy, ::dismiss,

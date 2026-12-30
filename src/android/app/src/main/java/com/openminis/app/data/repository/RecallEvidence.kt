@@ -67,7 +67,7 @@ internal class RecallEvidence(private val raw: String) {
         private val han = Regex("\\p{IsHan}+")
         private val superseded = Regex("已(?:作废|失效|废止|撤销|撤回|废弃|取消执行)|不再(?:适用|执行|有效)|已被替代|尚未(?:公布|决定|明确|确认|确定)|待(?:定|确认|公布)|未定|另行通知|仅供讨论|草案|暂未确定|尚无定论")
         // Record-level status cannot vanish when assertions are split for display.
-        private val rejectedStatus = Regex("拟(?:定为|将|于|调整|改为)|计划(?:把|将|调整|改为)|提议|备选方案|暂定|尚未|未(?:公开|发布|敲定|核准)|有待|仅为建议|征求意见|未生效|试行前|不确定|可能不准确|无效|并非正式记录|不是最终值|不是实测值")
+        private val rejectedStatus = Regex("拟(?:定为|将|于|调整|改为)|计划(?:把|将|调整|改为)|提议|备选方案|暂定|尚未|未(?:公开|发布|敲定|核准|记录|确认|确定)|有待|仅为建议|征求意见|未生效|试行前|不确定|可能不准确|无效|并非正式记录|不是最终值|不是实测值")
         private val past = Regex("原先|原来|旧版|此前|之前的|曾经|上个|去年|上一[期届轮]|上期")
         private val historic = Regex("旧版|旧规|原规定|已停用|往年|上一[届期]|上期|去年")
         private val authority = Regex("现行|生效|当[前下]|本[次轮届期]|现用|正式|在用|执行中|正在[执使用]|有效[的规文版]|最新版")

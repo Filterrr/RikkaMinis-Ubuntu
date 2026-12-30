@@ -1101,6 +1101,11 @@ class ChatViewModel(
     internal fun newProjectActions() = ProjectActions(
         root = { context.noBackupFilesDir }, current = ::projectInput, lessonStorage = lessonStorage, replyStorage = replyStorage,
         activeProject = { input -> activeReplyProject(input.scope, input.draft) },
+        bindingRecords = { input ->
+            if (!memoryAllowed(input.scope)) emptyList() else withContext(Dispatchers.IO) {
+                withMemory(input.scope) { it.listMemoryRecords() }.orEmpty()
+            }.takeIf { memoryAllowed(input.scope) }.orEmpty()
+        },
         lookup = lookup@{ input, order ->
             val scope = input.scope
             val id = scope.projectId ?: return@lookup null
@@ -9691,6 +9696,7 @@ class ChatViewModel(
                                 onComparison = { recallChanged = it },
                                 excludeDaily = policy?.let { it::excludes },
                                 canonical = policy?.canonical(task),
+                                resolution = policy?.resolution(task) ?: com.openminis.app.conversation.ProjectMemoryResolution.Unbound,
                                 similarity = if (hybrid) HybridRecallPrefs.scorer(context) else null)
                         }
                     } else null
@@ -13225,7 +13231,7 @@ class ChatViewModel(
                 when (name) {
                     "memory_write" -> MemoryTools.executeMemoryWrite(args, repo)
                     "memory_get" -> MemoryTools.executeMemoryGet(args, repo,
-                        policy?.let { it::excludes }, policy?.let { it::canonical })
+                        policy?.let { it::excludes }, policy?.let { it::canonical }, policy?.let { it::resolution })
                     "memory_rollup" -> MemoryRollupTool.execute(repo.memoryDirectory()).let {
                         MemoryTools.ToolResult(it.output, it.success, it.toolTitle)
                     }

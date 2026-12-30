@@ -61,7 +61,7 @@ EOF
   "$P/ui/chat/MemoryLifecycleState.kt" "$T/ui/chat/MemoryLifecycleStateTest.kt" \
   "$P/data/repository/RecallRelation.kt" "$P/data/repository/RecallValidity.kt" "$P/data/repository/RecallPrice.kt" "$T/data/repository/RecallRelationTest.kt" "$T/data/repository/RecallQualifierSafetyTest.kt" \
   "$T/data/repository/RecallAssertionIsolationAuditTest.kt" "$T/data/repository/RecallMultiClauseTest.kt" \
-  "$P/data/repository/RecallSourceNotes.kt" "$T/data/repository/RecallSourceV20Test.kt" \
+  "$P/data/repository/RecallSourceNotes.kt" "$T/data/repository/RecallSourceV20Test.kt" "$T/data/repository/RecallSourceRepairTest.kt" \
   "$T/data/repository/RecallSourceSafetyV19Test.kt" "$T/data/repository/RecallValidityV19Test.kt" \
   "$T/data/repository/MemoryRepositoryTest.kt" "$T/data/repository/MemoryRecallTest.kt" "$T/data/repository/HybridRecallTest.kt" "$T/data/repository/RecallEvidenceTest.kt" "$T/data/repository/RecallClaimTest.kt" "$T/data/repository/TaskMemoryV5Test.kt" "$T/data/repository/ProjectMemoryTest.kt" \
   "$T/workspace/MemoryRollupEngineTest.kt" "$T/workspace/MemoryRollupRunnerTest.kt" "$T/tools/MemoryUpstreamGuardTest.kt" \
@@ -78,8 +78,8 @@ EOF
   "$P/ui/chat/ChatViewModelUtils.kt" "$P/ui/chat/ChatMessageJson.kt" "$P/ui/chat/ChatViewModelMessageParser.kt" \
   "$P/conversation/TaskFrame.kt" "$P/conversation/TaskCheckpoint.kt" "$P/conversation/TaskReceipts.kt" "$P/tools/TodoStore.kt" \
   "$P/conversation/TurnIntent.kt" "$P/conversation/TaskFocus.kt" "$P/ui/chat/ProjectPromptCache.kt" \
-  "$P/conversation/ProjectMemorySpace.kt" "$P/conversation/ProjectLessons.kt" "$P/conversation/ProjectMeanings.kt" "$P/conversation/ProjectRanking.kt" "$P/conversation/ProjectExperience.kt" "$T/conversation/ProjectExperienceTest.kt" "$P/conversation/OptionReference.kt" \
-  "$T/conversation/ProjectMeaningInheritanceTest.kt" "$T/data/repository/ProjectMeaningRecallTest.kt" \
+  "$P/conversation/ProjectMemorySpace.kt" "$P/conversation/ProjectLessons.kt" "$P/conversation/ProjectMeanings.kt" "$P/conversation/ProjectRecordBindings.kt" "$P/conversation/ProjectRanking.kt" "$P/conversation/ProjectExperience.kt" "$T/conversation/ProjectExperienceTest.kt" "$P/conversation/OptionReference.kt" \
+  "$T/conversation/ProjectMeaningInheritanceTest.kt" "$T/data/repository/ProjectMeaningRecallTest.kt" "$T/data/repository/RecordBindingTest.kt" "$T/data/repository/BindingRepairTest.kt" \
   "$P/conversation/ProjectReplies.kt" "$P/conversation/ProjectPreferences.kt" "$P/conversation/ProjectActions.kt" "$T/conversation/ProjectPreferencesTest.kt" \
   "$P/data/db/ProjectDao.kt" "$P/data/db/ProjectEntity.kt" "$P/conversation/ProjectResume.kt" \
   "$T/conversation/ProjectResumeTest.kt" "$T/conversation/ProjectResumeSqlTest.kt" \
@@ -101,7 +101,7 @@ java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.
   com.openminis.app.conversation.WorkingMemoryTest com.openminis.app.conversation.WorkingMemoryTrustTest \
   com.openminis.app.data.repository.RecallRelationTest com.openminis.app.data.repository.RecallQualifierSafetyTest \
   com.openminis.app.data.repository.RecallAssertionIsolationAuditTest com.openminis.app.data.repository.RecallMultiClauseTest \
-  com.openminis.app.data.repository.RecallSourceV20Test \
+  com.openminis.app.data.repository.RecallSourceV20Test com.openminis.app.data.repository.RecallSourceRepairTest \
   com.openminis.app.data.repository.RecallSourceSafetyV19Test com.openminis.app.data.repository.RecallValidityV19Test \
   com.openminis.app.data.repository.MemoryRepositoryTest com.openminis.app.data.repository.MemoryRecallTest com.openminis.app.data.repository.HybridRecallTest com.openminis.app.data.repository.RecallEvidenceTest com.openminis.app.data.repository.RecallClaimTest com.openminis.app.data.repository.TaskMemoryV5Test \
   com.openminis.app.data.repository.ProjectMemoryTest com.openminis.app.data.repository.MemoryLifecycleTest com.openminis.app.ui.chat.MemoryLifecycleStateTest com.openminis.app.tools.MemoryUpstreamGuardTest \
@@ -109,7 +109,7 @@ java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.
   com.openminis.app.backup.MemoryBackupTest \
   com.openminis.app.conversation.ProjectTrialTest \
   com.openminis.app.conversation.ProjectLessonsTest com.openminis.app.conversation.OptionReferenceTest com.openminis.app.conversation.ProjectRankingRollbackTest com.openminis.app.conversation.ProjectExperienceTest \
-  com.openminis.app.conversation.ProjectMeaningInheritanceTest com.openminis.app.data.repository.ProjectMeaningRecallTest \
+  com.openminis.app.conversation.ProjectMeaningInheritanceTest com.openminis.app.data.repository.ProjectMeaningRecallTest com.openminis.app.data.repository.RecordBindingTest com.openminis.app.data.repository.BindingRepairTest \
   com.openminis.app.conversation.TaskClarificationTest com.openminis.app.conversation.ProjectFeedbackIsolationTest com.openminis.app.conversation.ProjectCorrectionGrammarTest \
   com.openminis.app.tools.SubagentMasterSwitchTest \
   com.openminis.app.conversation.TurnIntentTest \

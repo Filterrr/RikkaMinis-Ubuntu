@@ -134,14 +134,16 @@ object MemoryTools {
         executeMemoryGet(inputJson, repository, excludeDaily, resolveAlias = null)
 
     internal fun executeMemoryGet(inputJson: String, repository: MemoryRepository,
-                                  excludeDaily: ((String) -> Boolean)?, resolveAlias: ((String) -> String?)?): ToolResult {
+                                  excludeDaily: ((String) -> Boolean)?, resolveAlias: ((String) -> String?)?,
+                                  resolveRecord: ((String) -> com.openminis.app.conversation.ProjectMemoryResolution)? = null): ToolResult {
         return try {
             val obj = JSONObject(inputJson)
             val keywords = obj.optString("keywords", "")
             val scope = obj.optString("scope", "all")
             val toolTitle = obj.optString("tool_title", "memory_get")
 
-            val result = repository.getMemory(keywords, scope, excludeDaily, resolveAlias?.invoke(keywords))
+            val result = repository.getMemory(keywords, scope, excludeDaily, resolveAlias?.invoke(keywords),
+                resolveRecord?.invoke(keywords) ?: com.openminis.app.conversation.ProjectMemoryResolution.Unbound)
             ToolResult(result, true, toolTitle)
         } catch (e: Exception) {
             ToolResult("Error: ${e.message}", false)
