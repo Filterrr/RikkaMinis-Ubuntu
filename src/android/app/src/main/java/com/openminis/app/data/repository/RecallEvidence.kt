@@ -8,25 +8,41 @@ package com.openminis.app.data.repository
 internal class RecallEvidence(private val raw: String) {
     companion object {
         // A line is not a relation. Whitespace within an ASCII model stays intact.
-        private val assertionBreak = Regex("(?<=[;；。！？!?，,、])\\s*|(?<=\\p{IsHan})\\s+(?=\\p{IsHan}{2})")
+        private val assertionBreak = Regex("(?<=[;；。！？!?，,、（）()“”「」])\\s*|(?<=\\p{IsHan})\\s+(?=\\p{IsHan}{2})|(?<=\\p{IsHan})[:：/]|\\s+/\\s+|但是|但|而(?!是)|以及|并且|同时")
         fun assertions(line: String): List<String> {
-            val parts = assertionBreak.split(line).map(String::trim).filter(String::isNotEmpty)
+            // Short quoted names and parenthesized codes remain atomic. Quoted
+            // propositions still split: a label about a battery is not its value.
+            val names = mutableListOf<String>()
+            val masked = Regex("[（(“「][^（）()“”「」]{1,24}[）)”」]").replace(line) {
+                if (hasClaim(it.value.drop(1).dropLast(1))) it.value else {
+                    names.add(it.value)
+                    "\u0001${names.lastIndex}\u0002"
+                }
+            }
+            val parts = assertionBreak.split(masked).map { part ->
+                Regex("\u0001([0-9]+)\u0002").replace(part) { names[it.groupValues[1].toInt()] }.trim()
+            }.filter(String::isNotEmpty)
             val result = mutableListOf<String>()
             for (part in parts) {
                 // Explicit correction retains its own local subject, never a neighbour's.
-                if (part.startsWith("而是") && result.isNotEmpty() && "不是" in result.last())
+                if (result.isNotEmpty() && part.startsWith("而是") && "不是" in result.last())
                     result[result.lastIndex] += part
                 else result.add(part)
             }
             return result
         }
+        // Display-only metadata may remain on a proved row. This check never
+        // creates proof, coverage, ranking terms or an answer-side bit.
+        fun hasClaim(text: String): Boolean = text.length > 16 ||
+            Regex("为|是|由|采用|使用|容量|分辨率|租金|票价|价格|期限|标签|[0-9零一二三四五六七八九十百千万]+(?:元|天|时|分|秒|安|瓦)|允许|禁止|不得").containsMatchIn(text)
+
         private const val NUM = "[0-9零〇一二两三四五六七八九十百千万亿半]+"
         private val han = Regex("\\p{IsHan}+")
         private val superseded = Regex("已(?:作废|失效|废止|撤销|撤回|废弃|取消执行)|不再(?:适用|执行|有效)|已被替代|尚未(?:公布|决定|明确|确认|确定)|待(?:定|确认|公布)|未定|另行通知|仅供讨论|草案|暂未确定|尚无定论")
         private val past = Regex("原先|原来|旧版|此前|之前的|曾经|上个|去年|上一[期届轮]|上期")
         private val historic = Regex("旧版|旧规|原规定|已停用|往年|上一[届期]|上期|去年")
         private val authority = Regex("现行|生效|当[前下]|本[次轮届期]|现用|正式|在用|执行中|正在[执使用]|有效[的规文版]|最新版")
-        private val serial = Regex("[a-z0-9][a-z0-9_.+-]*")
+        private val serial = Regex("[a-z0-9][a-z0-9_.+:/-]*")
         private val enumeration = Regex("对照|分别|各自|各(?!种|类|地|位)|比较|对比|列[出举]|分开|又是|又用|都[报说]")
         private val route = Regex("从([\\p{IsHan}]{2,6}?)(?:开往|前往|发往|到|至|去)([\\p{IsHan}]{2,6}?)(?=的|是|[?,。]|$)")
         private val measured = Regex("(?:几|多少)(?:个)?(工作日|毫升|千克|公斤|厘米|毫米|公里|千米|小时|分钟|毫秒|秒钟|兆字节|千瓦|千赫|摄氏度|[折页份轮间盆位趟台层片行张桶岁斤升兆瓦票盏支辆颗套袋盒箱米节根张枚章字批])")
@@ -200,7 +216,6 @@ internal class RecallEvidence(private val raw: String) {
 
     /** Only cheap overlap on unrelated records. No comparison across newlines. */
     fun inspect(body: String, paired: Boolean, lexical: Boolean): Proof? {
-        if (assertions(body).size != 1) return null
         if (Regex("不是|并非|并不是").containsMatchIn(body) && !body.contains("而是")) return null
         if (!lexical && (body.length > 180 || pairs.size < 2 || pairs.none { it in body })) return null
         val fact = fold(body)

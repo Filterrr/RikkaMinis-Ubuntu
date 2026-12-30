@@ -12,7 +12,7 @@ internal class RecallLens private constructor(private val query: String) {
         private val asks = Regex("[?？]|什么|多少|多久|哪里|哪儿|几点|几天|何时|谁|哪[款家天位个种项]|多[长厚高深重宽]|分别|各(?!种|类|地|位)|列出|对比|对照|比较|都给我说|都报")
         private val han = Regex("\\p{IsHan}+")
         private val title = Regex("《([^《》]{1,32})》")
-        private val serial = Regex("[a-z0-9][a-z0-9_.+-]*")
+        private val serial = Regex("[a-z0-9][a-z0-9_.+:/-]*")
         private const val DIGIT = "[零〇一二两三四五六七八九十百千万亿0-9]"
         private val genericCount = Regex("一[组队]|两[组队期档区班]")
         private val namedItem = Regex("(?:叫做|叫|名为)([\\p{IsHan}]{2,8}?)的")
