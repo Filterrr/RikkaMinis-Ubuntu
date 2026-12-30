@@ -8,7 +8,11 @@ This experimental branch continues `d7394ea` (#790, V10.4). It does **not** cont
 - Historical checkpoint evidence integrity: adjacent uniquely identified persisted call/result pairs, explicit boolean success, inert bounded root-labelled historical write/artifact paths, conservative historical test invalidation after later modifying receipts.
 - Compaction provenance: user quotations, assistant claims and real tool receipts remain distinct; legacy “confirmed facts” headings are downgraded to unverified assistant reports. Quoted/code examples are not promoted to user requirements.
 - Feedback confidence: exact and analogous ranking votes require independent active user confirmations; ambiguous duplicated/revoked identifiers do not satisfy thresholds.
-- Trial inventory and recommendation safety: schema 1 verifies files and declared conditions only. Raw-to-label/run/build linkage is not implemented; the effect-evidence gate is closed, even for 80 apparently matched empty/mismatched files. No automatic policy changes.
+- Trial inventory and recommendation safety: schema 1 remains file/condition inventory only; schema 2 now checks bounded anonymous raw/label/run/build linkage and recomputes paired metrics. Neither file hashes nor synthetic observations establish real effects or authenticity. No automatic policy changes.
+- Bounded project business preferences and conditional experience: fixed enum slots, explicit one-use user confirmation and withdrawal; local task/environment/failure conditions cannot be assembled across separate tasks or inferred from cloud failures.
+- App-owned memory lifecycle: per-entry confirmation, pending activation, revocation and explicit supersession; record validity and retained inactive fingerprints are checked before automatic retrieval. Mixed manual results carry individual labels. Preview approvals expire after five minutes and are discarded on relevant UI/scope cancellation.
+- Portable manual memory backups: validated daily/sidecar snapshots rebind the target root while retaining tombstones, dates and relations. Existing divergent managed histories are skipped, never silently merged; automatic sync remains GLOBAL-only. Package exports require fresh non-symlink members. File-tool metadata guards do not claim shell-wide permission isolation.
+- A new two-subquestion retrieval implementation is under acceptance. It is not a reconstruction of the lost V10.5 source. Its test evidence and unresolved limitations are tracked separately; ordinary JVM passes do not override independent counterexamples.
 
 ## Not established by these changes
 
@@ -20,4 +24,4 @@ This experimental branch continues `d7394ea` (#790, V10.4). It does **not** cont
 
 ## Delivery constraints
 
-Only the independent `feat/original-plan-completion-v12.1` branch may be pushed. Never merge or directly push main, overwrite formal Releases, install the experiment over the running app, or silently enable BGE/semantic/feedback settings. Complete build and local APK checks before calling the APK delivered. A matching certificate indicates compatibility with prior experimental builds, not publisher authenticity of the existing debug-key signing policy.
+Only the independent `feat/original-plan-completion-v15` branch may be pushed for this integration; `feat/original-plan-completion-v12.1` / #792 is an older frozen build, not this candidate. Never merge or directly push main, overwrite formal Releases, install the experiment over the running app, or silently enable BGE/semantic/feedback settings. Complete build and local APK checks before calling the APK delivered. A matching certificate indicates compatibility with prior experimental builds, not publisher authenticity of the existing debug-key signing policy.
