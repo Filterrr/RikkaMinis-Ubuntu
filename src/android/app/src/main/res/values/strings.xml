@@ -2676,6 +2676,15 @@
     <string name="reply_latest_review">Stock analysis only: consult the latest project review report first (authorized access only; ask if missing)</string>
     <string name="reply_primary_sources">Research only: check primary sources first (authorized sources only)</string>
     <string name="reply_requirements_first">Planning only: clarify requirements and constraints before proposing a plan</string>
+    <string name="reply_history_assess">Project analysis only: check version history → assess the problem</string>
+    <string name="reply_source_assess">Project analysis only: inspect source code → assess the problem</string>
+    <string name="reply_history_source">Project analysis only: check version history → inspect source code</string>
+    <string name="reply_source_history">Project analysis only: inspect source code → check version history</string>
+    <string name="reply_history_assess_minimal">Project analysis only: check version history → assess the problem → suggest a minimal change</string>
+    <string name="reply_source_assess_minimal">Project analysis only: inspect source code → assess the problem → suggest a minimal change</string>
+    <string name="reply_history_source_assess">Project analysis only: check version history → inspect source code → assess the problem</string>
+    <string name="reply_source_history_assess">Project analysis only: inspect source code → check version history → assess the problem</string>
+    <string name="reply_analysis_preview">Save locally without sending or granting permission. Undo with /prefs. Send once sends only this request without saving a default:\n%1$s</string>
     <string name="reply_saved">Default saved for this project. Manage it with /prefs.</string>
     <string name="reply_unchanged">Already set for this project.</string>
     <string name="reply_removed">Preference removed.</string>
@@ -2777,4 +2786,12 @@
     <string name="reply_imported_source">Legacy import · %1$s · not a new confirmation</string>
     <string name="reply_confirmed_source">Confirmed locally · %1$s</string>
     <string name="reply_composer_source">Source: local composer approval (not a saved chat message)</string>
+    <string name="analysis_suggest">Check confirmed project feedback for an analysis order</string>
+    <string name="analysis_no_suggestion">No matching consensus, or this preference was already managed. You can still set an order explicitly.</string>
+    <string name="analysis_suggestion_count">Based on %1$d independent confirmations across %2$d task labels. Saving creates an independent preference. Remove it in /prefs.</string>
+    <string name="plan_reference_title">Which earlier plan?</string>
+    <string name="plan_reference_explain">Select an item to fill the draft. Check it and press Send again. Nothing has been sent.</string>
+    <string name="plan_reference_choice">%1$s · %2$s</string>
+    <string name="plan_reference_missing">Cannot safely match a plan. Check the project and specify the version and task separately. Nothing was sent.</string>
+    <string name="option_topic_title">Which topic do you mean?</string>
 </resources>

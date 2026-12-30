@@ -2574,6 +2574,15 @@
     <string name="reply_latest_review">仅分析股票时：优先读取本项目最近的复盘报告（仅已有授权；缺失时询问）</string>
     <string name="reply_primary_sources">仅调研时：优先核对一手来源（仅已有授权来源）</string>
     <string name="reply_requirements_first">仅制定方案或计划时：先澄清需求与约束，再提出方案</string>
+    <string name="reply_history_assess">仅分析本项目时：检查历史版本 → 判断问题</string>
+    <string name="reply_source_assess">仅分析本项目时：查看源码 → 判断问题</string>
+    <string name="reply_history_source">仅分析本项目时：检查历史版本 → 查看源码</string>
+    <string name="reply_source_history">仅分析本项目时：查看源码 → 检查历史版本</string>
+    <string name="reply_history_assess_minimal">仅分析本项目时：检查历史版本 → 判断问题 → 提供最小修改方案</string>
+    <string name="reply_source_assess_minimal">仅分析本项目时：查看源码 → 判断问题 → 提供最小修改方案</string>
+    <string name="reply_history_source_assess">仅分析本项目时：检查历史版本 → 查看源码 → 判断问题</string>
+    <string name="reply_source_history_assess">仅分析本项目时：查看源码 → 检查历史版本 → 判断问题</string>
+    <string name="reply_analysis_preview">保存仅改本地偏好，不发送消息，不授权操作，可用 /prefs 撤销。选择“仅本次发送”不会保存，只发送以下请求：\n%1$s</string>
     <string name="reply_saved">已留在本项目，可用 /prefs 撤销。</string>
     <string name="reply_unchanged">本项目已使用该偏好。</string>
     <string name="reply_removed">已撤销该偏好。</string>
@@ -2675,4 +2684,12 @@
     <string name="reply_imported_source">旧设置导入 · %1$s · 不代表新的确认</string>
     <string name="reply_confirmed_source">本地已确认 · %1$s</string>
     <string name="reply_composer_source">来源：本地输入框确认（非已保存聊天消息）</string>
+    <string name="analysis_suggest">从已确认的项目反馈提炼分析顺序</string>
+    <string name="analysis_no_suggestion">没有一致且足够的反馈，或已管理过这项偏好。可直接输入新的偏好。</string>
+    <string name="analysis_suggestion_count">依据 %1$d 次独立确认，涉及 %2$d 个任务标签。保存后是独立偏好，需在 /prefs 撤销。</string>
+    <string name="plan_reference_title">要用之前的哪版方案？</string>
+    <string name="plan_reference_explain">选择后只会补全草稿。核对后再点发送，当前消息尚未发出。</string>
+    <string name="plan_reference_choice">%1$s · %2$s</string>
+    <string name="plan_reference_missing">没能安全确定历史方案。请核对项目，写明版本和任务；发布等操作请单独说明。未发送。</string>
+    <string name="option_topic_title">你指的是哪组里的选项？</string>
 </resources>

@@ -2,6 +2,8 @@ package com.openminis.app.conversation
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.openminis.app.data.db.ProjectLessonDatabase
+import com.openminis.app.data.db.RoomLessonStorage
 import com.openminis.app.data.db.ProjectReplyDatabase
 import com.openminis.app.data.db.RoomReplyStorage
 import java.io.File
@@ -20,6 +22,7 @@ class ProjectPreferenceLifecycleInstrumentedTest {
     private lateinit var scratch: File
     private lateinit var root: File
     private lateinit var database: ProjectReplyDatabase
+    private lateinit var feedback: ProjectLessonDatabase
     private lateinit var storage: RoomReplyStorage
     private lateinit var actions: ProjectActions
     private var reads = 0
@@ -43,13 +46,18 @@ class ProjectPreferenceLifecycleInstrumentedTest {
     }
 
     @After fun teardown() {
-        try { if (::database.isInitialized) database.close() }
+        try {
+            if (::feedback.isInitialized) feedback.close()
+            if (::database.isInitialized) database.close()
+        }
         finally { if (::scratch.isInitialized) scratch.deleteRecursively() }
     }
 
     private fun reopen() {
         if (::database.isInitialized) database.close()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        if (::feedback.isInitialized) feedback.close()
+        feedback = ProjectLessonDatabase.open(context, File(scratch, "feedback.db"))
         database = ProjectReplyDatabase.open(context, File(scratch, "actions.db"))
         storage = RoomReplyStorage(database)
         actions = newActions()
@@ -58,7 +66,7 @@ class ProjectPreferenceLifecycleInstrumentedTest {
     private fun newActions() = ProjectActions({ root }, { input }, {
         activeCalls++
         it.scope.projectId?.let { id -> "Project $id" }
-    }, replyStorage = counted)
+    }, lessonStorage = RoomLessonStorage(feedback), replyStorage = counted)
 
     private fun next(text: String, project: String = "A", session: String = "draft-a") {
         input = input.copy(scope = TurnScope(session, project, input.scope.bindingRevision + 1),
@@ -69,6 +77,79 @@ class ProjectPreferenceLifecycleInstrumentedTest {
         ((owner.prepare(input, false) as ProjectResult.Show).dialog as ProjectDialog.Preferences)
 
     private fun profile(project: String = "A") = ProjectReplies.read(root, project, counted)
+
+    @Test fun derivedOrderNeedsLiveEvidenceAndNewConsentAcrossBothDatabases() = runBlocking(Dispatchers.IO) {
+        val order = "先检查历史版本再判断问题最后提供最小修改方案"
+        suspend fun add(task: Int) {
+            next("/learn ok 分析项目 t$task = $order")
+            val pending = (actions.prepare(input, false) as ProjectResult.Show).dialog as ProjectDialog.Lessons
+            val item = checkNotNull(pending.proposal).lesson
+            assertEquals(ProjectResult.Notice.LEARNED, actions.learn(pending, ProjectLessons.Change.Add(item)))
+        }
+        suspend fun preview(): ProjectDialog.Preferences {
+            val manage = dialog()
+            val suggestion = (actions.suggest(manage) as ProjectResult.Show).dialog as ProjectDialog.Preferences
+            assertEquals(ProjectResult.Notice.EXPIRED, actions.suggest(manage))
+            assertEquals(3, suggestion.suggestion!!.approvals)
+            assertEquals(2, suggestion.suggestion!!.tasks)
+            assertTrue(profile().values.isEmpty())
+            return suggestion
+        }
+        add(1); add(1); add(2)
+        reopen()
+        next("/prefs", "B")
+        assertEquals(ProjectResult.Notice.NO_SUGGESTION, actions.suggest(dialog()))
+        next("/prefs")
+        val withdrawn = preview()
+        val lessons = RoomLessonStorage(feedback)
+        val snapshot = ProjectLessons.read(root, "A", lessons)
+        assertEquals(RankingPolicy.BASELINE, snapshot.ranking)
+        assertTrue(ProjectLessons.change(root, "A", snapshot, ProjectLessons.Change.Undo, storage = lessons))
+        assertEquals(ProjectResult.Notice.EXPIRED, actions.apply(withdrawn))
+        assertEquals(ProjectResult.Notice.NO_SUGGESTION, actions.suggest(dialog()))
+        add(2); next("/prefs")
+        val cancelled = preview()
+        actions.dismiss(cancelled)
+        assertEquals(ProjectResult.Notice.EXPIRED, actions.apply(cancelled))
+        val old = preview()
+        next("/prefs", "B"); next("/prefs")
+        assertEquals(ProjectResult.Notice.EXPIRED, actions.apply(old))
+        val accepted = preview()
+        assertEquals(ProjectResult.Notice.EXPIRED, actions.sendOnce(accepted))
+        assertEquals(ProjectResult.Notice.EXPIRED, actions.apply(accepted.copy()))
+        assertEquals(ProjectResult.Notice.SAVED, actions.apply(accepted))
+        assertEquals(ProjectResult.Notice.EXPIRED, actions.apply(accepted))
+        reopen()
+        next("/prefs", session = "second-chat")
+        assertEquals(ReplyChoice.HISTORY_ASSESS_MINIMAL, profile().values[ReplyKey.RESEARCH])
+        assertEquals(accepted.confirmationId, profile().provenance.getValue(ReplyKey.RESEARCH).approval!!.confirmationId)
+        assertTrue(profile("B").values.isEmpty())
+        assertEquals(ProjectResult.Notice.REMOVED, actions.apply(dialog(), ReplyKey.RESEARCH))
+        reopen()
+        assertEquals(ProjectResult.Notice.NO_SUGGESTION, actions.suggest(dialog()))
+        assertTrue(profile().values.isEmpty())
+        assertEquals(listOf("LEGACY_IMPORT", "SET", "REMOVE"), database.replies().events("A").map { it.action })
+    }
+
+    @Test fun userApprovedAnalysisOrderSurvivesReopenAndIsRevocable() = runBlocking(Dispatchers.IO) {
+        next("以后分析项目时，先检查历史版本，再判断问题，最后提供最小修改方案")
+        val once = dialog()
+        assertEquals(ProjectResult.Send(), actions.sendOnce(once))
+        reopen()
+        assertTrue(profile().values.isEmpty())
+        val accepted = dialog()
+        assertEquals(ProjectResult.Notice.SAVED, actions.apply(accepted))
+        reopen()
+        next("/prefs", session = "other-chat")
+        val stored = dialog()
+        assertEquals(ReplyChoice.HISTORY_ASSESS_MINIMAL, stored.profile.values[ReplyKey.RESEARCH])
+        assertEquals(accepted.confirmationId, stored.profile.provenance.getValue(ReplyKey.RESEARCH).approval!!.confirmationId)
+        assertTrue(profile("B").values.isEmpty())
+        assertEquals(ProjectResult.Notice.REMOVED, actions.apply(stored, ReplyKey.RESEARCH))
+        reopen()
+        assertTrue(profile().values.isEmpty())
+        assertNull(profile().forTurn("分析项目", TaskFocus()).hint())
+    }
 
     @Test fun actualApprovalSurvivesRestartWithHonestProvenanceAndExplicitRemoval() = runBlocking(Dispatchers.IO) {
         val pending = dialog()

@@ -11,6 +11,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +51,14 @@ private fun ReplyChoice.label() = when (this) {
     ReplyChoice.LATEST_REVIEW -> R.string.reply_latest_review
     ReplyChoice.PRIMARY_SOURCES -> R.string.reply_primary_sources
     ReplyChoice.REQUIREMENTS_FIRST -> R.string.reply_requirements_first
+    ReplyChoice.HISTORY_ASSESS -> R.string.reply_history_assess
+    ReplyChoice.SOURCE_ASSESS -> R.string.reply_source_assess
+    ReplyChoice.HISTORY_SOURCE -> R.string.reply_history_source
+    ReplyChoice.SOURCE_HISTORY -> R.string.reply_source_history
+    ReplyChoice.HISTORY_ASSESS_MINIMAL -> R.string.reply_history_assess_minimal
+    ReplyChoice.SOURCE_ASSESS_MINIMAL -> R.string.reply_source_assess_minimal
+    ReplyChoice.HISTORY_SOURCE_ASSESS -> R.string.reply_history_source_assess
+    ReplyChoice.SOURCE_HISTORY_ASSESS -> R.string.reply_source_history_assess
 }
 
 /** Composition owns pending confirmations; leaving the screen cannot replay an action. */
@@ -99,12 +109,14 @@ internal fun rememberProjectSubmit(
                     is ProjectResult.Send -> {
                         if (result.saved) notice(R.string.reply_saved)
                         if (result.learned) notice(R.string.learn_saved)
-                        sendNow(input.text, result.lessonTrace, submittedAt, null)
+                        val once = (expected as? ProjectDialog.Preferences)?.proposal?.onceText
+                        sendNow(once ?: input.text, result.lessonTrace, submittedAt, null)
                     }
                     is ProjectResult.Notice -> {
                         val id = when (result) {
                             ProjectResult.Notice.LEARNED -> R.string.learn_saved
                             ProjectResult.Notice.FULL -> R.string.learn_full
+                            ProjectResult.Notice.NO_SUGGESTION -> R.string.analysis_no_suggestion
                             ProjectResult.Notice.INVALID_LESSON -> R.string.learn_invalid
                             ProjectResult.Notice.SAVED -> R.string.reply_saved
                             ProjectResult.Notice.REMOVED -> R.string.reply_removed
@@ -155,11 +167,34 @@ internal fun rememberProjectSubmit(
         is ProjectDialog.Preferences -> PreferenceDialog(
             pending, !busy, ::dismiss,
             once = { runAction(pending.input, pending) { actions.sendOnce(pending) } },
+            suggest = { runAction(pending.input, pending) { actions.suggest(pending) } },
             apply = { key -> runAction(pending.input, pending) { actions.apply(pending, key) } },
         )
         null -> Unit
     }
     var choices by remember(vm) { mutableStateOf<TaskPlan.Decision?>(null) }
+    var options by remember(vm) { mutableStateOf<ChatViewModel.OptionChoices?>(null) }
+    // Subscribe only for the lifetime of a local choice. A stale dialog cannot
+    // continue showing another project's data or clear the replacement draft.
+    val prompted = choices?.input ?: options?.input ?: dialog?.input
+    if (prompted != null) {
+        val scopeRevision by vm.projectChoiceRevision.collectAsState()
+        val text by vm.inputText.collectAsState()
+        val memory by vm.memoryEnabled.collectAsState()
+        val attachments by vm.attachments.collectAsState()
+        LaunchedEffect(vm, prompted, scopeRevision, text, memory, attachments) {
+            if (vm.projectInput() != prompted) {
+                if (choices?.input == prompted) choices = null
+                if (options?.input == prompted) options = null
+                val stale = dialog
+                if (stale != null && stale.input == prompted) {
+                    if (stale is ProjectDialog.Preferences) actions.dismiss(stale)
+                    if (stale is ProjectDialog.Lessons) actions.dismiss(stale)
+                    dialog = null
+                }
+            }
+        }
+    }
     fun resolve(input: ProjectInput, submittedAt: Long, expected: TaskPlan.Decision? = null, tag: String? = null) {
         if (busy || choices !== expected || dialog != null) return
         busy = true
@@ -205,7 +240,6 @@ internal fun rememberProjectSubmit(
             },
         )
     }
-    var options by remember(vm) { mutableStateOf<ChatViewModel.OptionChoices?>(null) }
     options?.let { snapshot ->
         fun cancel() { if (options === snapshot) options = null }
         AlertDialog(onDismissRequest = ::cancel,
@@ -250,7 +284,7 @@ internal fun rememberProjectSubmit(
 @Composable
 private fun PreferenceDialog(
     state: ProjectDialog.Preferences, enabled: Boolean, dismiss: () -> Unit,
-    once: () -> Unit, apply: (ReplyKey?) -> Unit,
+    once: () -> Unit, suggest: () -> Unit, apply: (ReplyKey?) -> Unit,
 ) {
     val proposal = state.proposal
     AlertDialog(
@@ -260,6 +294,9 @@ private fun PreferenceDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (proposal == null) {
                     Text(stringResource(if (state.profile.values.isEmpty()) R.string.reply_empty else R.string.reply_explain))
+                    if (ProjectActions.isPrefs(state.input.text) && !state.input.hasAttachments && ReplyKey.RESEARCH !in state.profile.values) {
+                        TextButton(onClick = suggest, enabled = enabled) { Text(stringResource(R.string.analysis_suggest)) }
+                    }
                     state.profile.values.forEach { (key, value) ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
@@ -280,8 +317,15 @@ private fun PreferenceDialog(
                     state.profile.values[proposal.choice.key]?.let { old ->
                         Text(stringResource(R.string.reply_replace, stringResource(old.label())))
                     }
-                    Text(stringResource(if (proposal.localOnly) R.string.reply_local else R.string.reply_send))
-                    if (!proposal.localOnly) TextButton(onClick = once, enabled = enabled) { Text(stringResource(R.string.reply_once)) }
+                    state.suggestion?.let {
+                        Text(stringResource(R.string.analysis_suggestion_count, it.approvals, it.tasks))
+                    }
+                    val preview = proposal.onceText.takeIf { state.suggestion == null }
+                    if (preview != null) Text(stringResource(R.string.reply_analysis_preview, preview))
+                    else Text(stringResource(if (proposal.localOnly) R.string.reply_local else R.string.reply_send))
+                    if (!proposal.localOnly || preview != null) {
+                        TextButton(onClick = once, enabled = enabled) { Text(stringResource(R.string.reply_once)) }
+                    }
                 }
             }
         },

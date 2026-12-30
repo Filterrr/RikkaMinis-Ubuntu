@@ -158,11 +158,10 @@ internal data class LessonBook(
             hints += "Prior feedback on “$method”: ${score.ok} worked, ${score.fail} failed (independent active user approvals)."
         }
         if (ranking == RankingPolicy.FEEDBACK && methods.isEmpty() && alias == null) {
-            for ((method, balance) in ProjectRanking.analogous(this, text).entries.sortedByDescending { it.value }.take(3)) {
-                val result = if (balance > 0) "worked" else "failed"
-                val conditions = ProjectExperience.describe(text)
-                    ?: "local APK build failures on the same architecture"
-                hints += "Similar $conditions: “$method” $result (${kotlin.math.abs(balance)} confirmations from independent user approvals). Conditions must still apply; inspect the current failure before choosing a route."
+            for ((method, evidence) in ProjectRanking.evidence(this, text).entries.sortedByDescending { it.value.balance }.take(3)) {
+                val result = if (evidence.balance > 0) "worked" else "failed"
+                val scope = if (evidence.taskCount > 0) " across ${evidence.taskCount} distinct task topics" else ""
+                hints += "Similar ${evidence.conditions}: “$method” $result (${kotlin.math.abs(evidence.balance)} confirmations from independent user approvals$scope). Conditions must still apply; inspect the current failure before choosing a route."
             }
         }
         if (ranking == RankingPolicy.FEEDBACK && consent != null && available.containsAll(ProjectLessons.services) &&
@@ -294,6 +293,10 @@ internal object ProjectLessons {
 
     fun read(root: File, id: String, storage: LessonStorage? = null) =
         ProjectMemorySpace.access(root, id) { snapshot(it, id, storage) { null } }
+
+    /** Same project lock as change(), held by the preferences commit. No nested access(). */
+    internal fun readLocked(dir: File, id: String, storage: LessonStorage): LessonBook =
+        snapshot(dir, id, storage) { null }
 
     /** Caller holds ProjectMemorySpace.access. A broken policy cannot mean allow-all. */
     fun recallPolicy(dir: File, id: String, storage: LessonStorage? = null) = ProjectRecallPolicy(readForRecall(dir, id, storage))

@@ -42,6 +42,7 @@ internal sealed interface ProjectDialog {
         val profile: ReplyProfile,
         val proposal: ReplyProposal?,
         val confirmationId: String = java.util.UUID.randomUUID().toString(),
+        val suggestion: AnalysisSuggestion? = null,
     ) : ProjectDialog
 }
 
@@ -49,7 +50,32 @@ internal sealed interface ProjectResult {
     data class Show(val dialog: ProjectDialog) : ProjectResult
     data class Open(val sessionId: String) : ProjectResult
     data class Send(val saved: Boolean = false, val learned: Boolean = false, val lessonTrace: LessonTrace? = null) : ProjectResult
-    enum class Notice : ProjectResult { SAVED, REMOVED, UNCHANGED, EXPIRED, UNAVAILABLE, LEARNED, INVALID_LESSON, FULL }
+    enum class Notice : ProjectResult { SAVED, REMOVED, UNCHANGED, EXPIRED, UNAVAILABLE, LEARNED, INVALID_LESSON, FULL, NO_SUGGESTION }
+}
+
+/** A local preview derived on demand, not a preference, tool instruction or implicit vote. */
+internal data class AnalysisSuggestion(val choice: ReplyChoice, val version: String, val approvals: Int, val tasks: Int) {
+    companion object {
+        private val task = Regex("分析项目 +(t[1-9][0-9]{0,2})", RegexOption.IGNORE_CASE)
+        fun extract(book: LessonBook, projectId: String): AnalysisSuggestion? {
+            if (book.projectId != projectId || book.version.isNullOrBlank()) return null
+            val relevant = ProjectRanking.confirmed(book).filter { it.kind != LessonKind.ALIAS }
+                .map { it to ProjectExperience.topicKey(it.topic) }
+                .filter { (_, topic) -> topic == "分析项目" || topic.startsWith("分析项目 ") }
+            if (relevant.any { (item, topic) -> item.kind != LessonKind.OK || !task.matches(topic) }) return null
+            val evidence = relevant.map { it.first }
+            if (evidence.size < 3) return null
+            val tasks = relevant.map { task.matchEntire(it.second)!!.groupValues[1] }.distinct()
+            if (tasks.size < 2) return null
+            val choices = evidence.map { item ->
+                val proposal = ProjectReplies.parse("以后分析项目时，${item.value}") ?: return null
+                if (proposal.onceText == null) return null
+                proposal.choice
+            }
+            val choice = choices.distinct().singleOrNull() ?: return null
+            return AnalysisSuggestion(choice, book.version, evidence.size, tasks.size)
+        }
+    }
 }
 
 /** Only the composer enters here. No tool, history replay or synthetic turn may learn settings. */
@@ -120,7 +146,7 @@ internal class ProjectActions(
         if (input != current()) return expired
         if (id == null || project == null) {
             // Never ship a slash command to the model. A normal correction still works without memory.
-            return if (manage || (id != null && proposal?.localOnly == true)) ProjectResult.Notice.UNAVAILABLE
+            return if (manage || proposal?.onceText != null || (id != null && proposal?.localOnly == true)) ProjectResult.Notice.UNAVAILABLE
                 else ProjectResult.Send()
         }
         val profile = withContext(Dispatchers.IO) { ProjectReplies.read(root(), id, replyStorage) }
@@ -207,8 +233,33 @@ internal class ProjectActions(
         return ProjectResult.Open(target.id)
     }
 
+    private suspend fun suggestionFor(dialog: ProjectDialog.Preferences): AnalysisSuggestion? {
+        val id = dialog.input.scope.projectId ?: return null
+        if (!isPrefs(dialog.input.text) || dialog.input.hasAttachments || !valid(dialog)) return null
+        return withContext(Dispatchers.IO) {
+            // A previous research decision (including removal) is never mined again.
+            // A user can still explicitly set a fresh preference via the normal editor.
+            if (replyStorage == null || lessonStorage == null || !ProjectReplies.canProposeResearch(root(), id, replyStorage, dialog.profile))
+                return@withContext null
+            AnalysisSuggestion.extract(ProjectLessons.read(root(), id, lessonStorage), id)
+        }
+    }
+
+    suspend fun suggest(dialog: ProjectDialog.Preferences): ProjectResult {
+        if (dialog.proposal != null || !pendingPreferences.compareAndSet(dialog, null)) return expired
+        val idea = suggestionFor(dialog) ?: return ProjectResult.Notice.NO_SUGGESTION
+        if (!valid(dialog)) return expired
+        val next = ProjectDialog.Preferences(dialog.input, dialog.project, dialog.profile,
+            ReplyProposal(idea.choice, localOnly = true), suggestion = idea)
+        if (!pendingPreferences.compareAndSet(null, next)) return expired
+        return ProjectResult.Show(next)
+    }
+
     suspend fun sendOnce(dialog: ProjectDialog.Preferences): ProjectResult {
-        if (dialog.proposal?.localOnly != false || !valid(dialog) ||
+        if (dialog.suggestion != null) return expired
+        val proposal = dialog.proposal ?: return expired
+        if ((proposal.localOnly && proposal.onceText == null) || dialog.input.hasAttachments ||
+            ProjectReplies.parse(dialog.input.text) != proposal || !valid(dialog) ||
             !pendingPreferences.compareAndSet(dialog, null)) return expired
         return ProjectResult.Send()
     }
@@ -221,12 +272,20 @@ internal class ProjectActions(
             key != null && change == null && key in dialog.profile.values -> key
             else -> return expired
         }
-        if (change != null && (dialog.input.hasAttachments || ProjectReplies.parse(dialog.input.text) != change)) return expired
         if (!valid(dialog) || !pendingPreferences.compareAndSet(dialog, null)) return expired
+        if (dialog.suggestion != null) {
+            if (change != ReplyProposal(dialog.suggestion.choice, true) || !isPrefs(dialog.input.text) ||
+                dialog.input.hasAttachments || replyStorage == null || lessonStorage == null) return expired
+        } else if (change != null && (dialog.input.hasAttachments || ProjectReplies.parse(dialog.input.text) != change)) return expired
         val id = dialog.input.scope.projectId ?: return expired
         val written = withContext(Dispatchers.IO) {
+            // Re-check evidence and the preferences head before writing while
+            // holding the same project lock used by Undo, Forget and Clear.
+            val guard: ((File) -> Boolean)? = dialog.suggestion?.let { shown ->
+                { dir: File -> AnalysisSuggestion.extract(ProjectLessons.readLocked(dir, id, checkNotNull(lessonStorage)), id) == shown }
+            }
             ProjectReplies.update(root(), id, dialog.profile, slot, change?.choice, replyStorage,
-                PreferenceApproval(dialog.confirmationId, dialog.input.scope, dialog.input.revision, dialog.input.draft))
+                PreferenceApproval(dialog.confirmationId, dialog.input.scope, dialog.input.revision, dialog.input.draft), guard)
         }
         if (!written) return expired
         if (change == null) return ProjectResult.Notice.REMOVED

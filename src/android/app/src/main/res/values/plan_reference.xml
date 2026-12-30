@@ -1,7 +1,0 @@
-<resources>
-    <string name="plan_reference_title">Which earlier plan?</string>
-    <string name="plan_reference_explain">Select an item to fill the draft. Check it and press Send again. Nothing has been sent.</string>
-    <string name="plan_reference_choice">%1$s · %2$s</string>
-    <string name="plan_reference_missing">Cannot safely match a plan. Check the project and specify the version and task separately. Nothing was sent.</string>
-    <string name="option_topic_title">Which topic do you mean?</string>
-</resources>

@@ -11,15 +11,18 @@ internal object ProjectRanking {
     data class Result<T>(val visible: List<T>, val compared: Boolean, val changed: Boolean)
 
     private fun key(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
+    // Only fold spacing in a fully recognized task vocabulary. Arbitrary names
+    // and method labels must not gain new equivalences.
+    private fun topicKey(text: String): String = if (ProjectExperience.observation(text) != null)
+        ProjectExperience.topicKey(text) else key(text)
     private fun cue(query: String): String? = query.trim().trimEnd('。', '！', '!', '？', '?', '.').trim()
         .let { if (it.length !in 2..96 || it.any { c -> c == '\n' || c == '\r' } || ProjectLessons.command(it)) null
-            else key(it.removePrefix("请").removePrefix("帮我").trim()) }
+            else topicKey(it.removePrefix("请").removePrefix("帮我").trim()) }
 
     // Generalize only fully specified local APK build failures. Unknown words, another
     // target, mixed architectures, remote builds and negation must never be discarded.
     private val localFailure = Regex("(arm64(?:-v8a)?|aarch64|x86_64|amd64)(?:本机|本地)(?:(?:构建|编译|打包)apk|apk(?:构建|编译|打包))(?:失败|报错)")
-    private fun family(topic: String): String? {
-        ProjectExperience.conditions(topic)?.let { return "typed:$it" }
+    private fun legacyHost(topic: String): String? {
         val arch = localFailure.matchEntire(topic.replace(" ", ""))?.groupValues?.get(1) ?: return null
         return if (arch == "x86_64" || arch == "amd64") "x86_64" else "arm64"
     }
@@ -28,37 +31,82 @@ internal object ProjectRanking {
      * ids and withdrawn sources cannot cast votes, even for an exact topic. */
     internal fun confirmed(book: LessonBook): List<Lesson> {
         val counts = book.approvals.mapNotNull { it?.confirmationId }.groupingBy { it }.eachCount()
+        val sources = book.approvals.mapNotNull { it?.source }.groupingBy { it }.eachCount()
         return book.history.filterIndexed { i, _ ->
             val approval = book.approvals.getOrNull(i) ?: return@filterIndexed false
-            approval.confirmationId.isNotBlank() && counts[approval.confirmationId] == 1 &&
+            // v3 identifies a migrated row, not an independently approved vote.
+            val token = try { java.util.UUID.fromString(approval.confirmationId) }
+                catch (_: IllegalArgumentException) { return@filterIndexed false }
+            token.version() == 4 && token.toString() == approval.confirmationId && counts[approval.confirmationId] == 1 &&
                 approval.confirmationId !in book.revokedIds &&
-                (approval.source == null || approval.source !in book.revokedSources)
+                (approval.source == null || sources[approval.source] == 1 && approval.source !in book.revokedSources)
         }
     }
 
-    /** One vote per confirmed action. Do not overwrite even weak exact evidence. */
-    internal fun analogous(book: LessonBook, task: String): Map<String, Int> {
+    internal data class Evidence(val balance: Int, val conditions: String, val taskCount: Int)
+
+    /** Rebuild from this project snapshot; no learned state survives undo or rollback.
+     * Untagged votes may veto a cluster but may not inflate its support. Conversely,
+     * a tag never upgrades the old single-topic compatibility path. */
+    internal fun evidence(book: LessonBook, task: String): Map<String, Evidence> {
         if (book.ranking == RankingPolicy.BASELINE) return emptyMap()
         val topic = cue(task) ?: return emptyMap()
-        if (book.history.any { key(it.topic) == topic }) return emptyMap()
-        val arch = family(topic) ?: return emptyMap()
-        val samples = confirmed(book).filter { lesson ->
-            lesson.kind != LessonKind.ALIAS && family(key(lesson.topic)) == arch
+        if (book.history.any { topicKey(it.topic) == topic }) return emptyMap()
+        val target = ProjectExperience.observation(topic)
+        val host = if (target == null) legacyHost(topic) ?: return emptyMap() else null
+        val description = target?.conditions?.describe() ?: "local APK build failures on the same architecture"
+        val groups = mutableMapOf<String, MutableList<Pair<LessonKind, String?>>>()
+        val vetoes = mutableMapOf<String, MutableSet<LessonKind>>()
+        for (lesson in confirmed(book)) {
+            val observed = ProjectExperience.observation(lesson.topic)
+            // Whitespace or terminal punctuation cannot get around weak exact feedback.
+            if (target?.taskId != null && observed == target) return emptyMap()
+            if (lesson.kind == LessonKind.ALIAS) continue
+            val label = key(lesson.value)
+            val matches = if (target != null) observed?.conditions == target.conditions
+                else legacyHost(key(lesson.topic)) == host
+            if (matches) {
+                groups.getOrPut(label) { mutableListOf() }.add(lesson.kind to observed?.taskId)
+            } else {
+                // A generic same-host failure cannot rule out a known failing
+                // subtype. A subtype may veto that route, never add support.
+                val specificHost = when (observed?.conditions?.environment) {
+                    ProjectExperience.Environment.ARM64_LOCAL -> "arm64"
+                    ProjectExperience.Environment.X86_64_LOCAL -> "x86_64"
+                    else -> null
+                }
+                val overlaps = (host != null && specificHost == host) ||
+                    (target != null && observed == null && ProjectExperience.couldOverlap(lesson.topic, target.conditions))
+                if (overlaps) vetoes.getOrPut(label) { mutableSetOf() }.add(lesson.kind)
+            }
         }
-        return samples.groupBy { key(it.value) }.mapNotNull { (label, group) ->
-            if (group.size < MIN_SAMPLES || group.any { it.kind != group.first().kind }) null
-            else label to if (group.first().kind == LessonKind.OK) group.size else -group.size
+        return groups.mapNotNull { (label, rows) ->
+            val kind = rows.first().first
+            if (rows.any { it.first != kind } || vetoes[label].orEmpty().any { it != kind }) return@mapNotNull null
+            val tags = rows.mapNotNull { it.second }
+            val distinct = tags.distinct().size
+            val crossTask = tags.size >= MIN_SAMPLES && distinct >= 2
+            val count = when {
+                crossTask -> tags.size
+                target?.taskId != null -> return@mapNotNull null
+                else -> rows.size - tags.size
+            }
+            if (count < MIN_SAMPLES) return@mapNotNull null
+            label to Evidence(if (kind == LessonKind.OK) count else -count, description, if (crossTask) distinct else 0)
         }.toMap()
     }
+
+    internal fun analogous(book: LessonBook, task: String): Map<String, Int> =
+        evidence(book, task).mapValues { it.value.balance }
 
     /** The prompt and candidate ranking use exactly the same independent approvals.
      * Management UI counters deliberately remain a view of all saved history. */
     internal fun exactFeedback(book: LessonBook, task: String): Map<String, RecordScore> {
         val topic = cue(task) ?: return emptyMap()
         val active = confirmed(book)
-        val alias = active.asReversed().firstOrNull { it.kind == LessonKind.ALIAS && key(it.topic) == topic }
-            ?.let { key(it.value) }
-        return active.filter { it.kind != LessonKind.ALIAS && key(it.topic) in listOf(topic, alias) }
+        val alias = active.asReversed().firstOrNull { it.kind == LessonKind.ALIAS && topicKey(it.topic) == topic }
+            ?.let { topicKey(it.value) }
+        return active.filter { it.kind != LessonKind.ALIAS && topicKey(it.topic) in listOf(topic, alias) }
             .groupBy { key(it.value) }.mapNotNull { (label, samples) ->
                 val ok = samples.count { it.kind == LessonKind.OK }
                 val score = RecordScore(ok, samples.size - ok)
@@ -70,8 +118,8 @@ internal object ProjectRanking {
         if (book.ranking == RankingPolicy.BASELINE) return emptyMap()
         val topic = cue(task) ?: return emptyMap()
         val active = confirmed(book)
-        val alias = active.asReversed().firstOrNull { it.kind == LessonKind.ALIAS && key(it.topic) == topic }
-        if (alias == null && book.history.none { key(it.topic) == topic }) return analogous(book, task)
+        val alias = active.asReversed().firstOrNull { it.kind == LessonKind.ALIAS && topicKey(it.topic) == topic }
+        if (alias == null && book.history.none { topicKey(it.topic) == topic }) return analogous(book, task)
         return exactFeedback(book, task).mapValues { (_, score) -> score.ok - score.fail }
     }
 

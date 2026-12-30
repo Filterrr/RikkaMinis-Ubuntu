@@ -26,6 +26,14 @@ internal enum class ReplyChoice(val key: ReplyKey) {
     OWN_BRANCH(ReplyKey.EDIT), VERIFY_APK(ReplyKey.BUILD), SOURCE_FIRST(ReplyKey.DIAGNOSIS),
     YESTERDAY_REVIEW(ReplyKey.STOCK_ANALYSIS), LATEST_REVIEW(ReplyKey.STOCK_ANALYSIS),
     PRIMARY_SOURCES(ReplyKey.RESEARCH), REQUIREMENTS_FIRST(ReplyKey.PLANNING),
+    HISTORY_ASSESS(ReplyKey.RESEARCH),
+    SOURCE_ASSESS(ReplyKey.RESEARCH),
+    HISTORY_SOURCE(ReplyKey.RESEARCH),
+    SOURCE_HISTORY(ReplyKey.RESEARCH),
+    HISTORY_ASSESS_MINIMAL(ReplyKey.RESEARCH),
+    SOURCE_ASSESS_MINIMAL(ReplyKey.RESEARCH),
+    HISTORY_SOURCE_ASSESS(ReplyKey.RESEARCH),
+    SOURCE_HISTORY_ASSESS(ReplyKey.RESEARCH),
 }
 
 private val replyKeys = listOf(ReplyKey.FORMAT, ReplyKey.LENGTH, ReplyKey.LANGUAGE)
@@ -43,7 +51,50 @@ private val wireChoices = mapOf(
     ReplyChoice.OWN_BRANCH to "B", ReplyChoice.VERIFY_APK to "V", ReplyChoice.SOURCE_FIRST to "F",
     ReplyChoice.YESTERDAY_REVIEW to "Y", ReplyChoice.LATEST_REVIEW to "R",
     ReplyChoice.PRIMARY_SOURCES to "U", ReplyChoice.REQUIREMENTS_FIRST to "Q",
+    ReplyChoice.HISTORY_ASSESS to "a",
+    ReplyChoice.SOURCE_ASSESS to "b",
+    ReplyChoice.HISTORY_SOURCE to "c",
+    ReplyChoice.SOURCE_HISTORY to "d",
+    ReplyChoice.HISTORY_ASSESS_MINIMAL to "e",
+    ReplyChoice.SOURCE_ASSESS_MINIMAL to "f",
+    ReplyChoice.HISTORY_SOURCE_ASSESS to "g",
+    ReplyChoice.SOURCE_HISTORY_ASSESS to "h",
 )
+
+// Ordered, closed data vocabulary. No user text, paths, commands or transcript data.
+private enum class AnalysisStep(val input: Regex, val hint: String, val label: String) {
+    HISTORY(Regex("(?:检查|查看|核对|看)(?:项目的?)?(?:历史版本|版本历史|版本记录)"), "check version history", "检查历史版本"),
+    SOURCE(Regex("(?:检查|查看|阅读|看)(?:项目的?)?(?:源码|源代码)"), "inspect source code", "查看源码"),
+    ASSESS(Regex("(?:判断|分析|定位)问题"), "assess the problem", "判断问题"),
+    MINIMAL(Regex("(?:提供|给出|提出)最小(?:修改|改动)方案"), "suggest a minimal change", "提供最小修改方案"),
+}
+
+private object ProjectAnalysis {
+    // Persist one atomic choice in the existing research slot, never one event per step.
+    val plans = mapOf(
+        ReplyChoice.HISTORY_ASSESS to listOf(AnalysisStep.HISTORY, AnalysisStep.ASSESS),
+        ReplyChoice.SOURCE_ASSESS to listOf(AnalysisStep.SOURCE, AnalysisStep.ASSESS),
+        ReplyChoice.HISTORY_SOURCE to listOf(AnalysisStep.HISTORY, AnalysisStep.SOURCE),
+        ReplyChoice.SOURCE_HISTORY to listOf(AnalysisStep.SOURCE, AnalysisStep.HISTORY),
+        ReplyChoice.HISTORY_ASSESS_MINIMAL to listOf(AnalysisStep.HISTORY, AnalysisStep.ASSESS, AnalysisStep.MINIMAL),
+        ReplyChoice.SOURCE_ASSESS_MINIMAL to listOf(AnalysisStep.SOURCE, AnalysisStep.ASSESS, AnalysisStep.MINIMAL),
+        ReplyChoice.HISTORY_SOURCE_ASSESS to listOf(AnalysisStep.HISTORY, AnalysisStep.SOURCE, AnalysisStep.ASSESS),
+        ReplyChoice.SOURCE_HISTORY_ASSESS to listOf(AnalysisStep.SOURCE, AnalysisStep.HISTORY, AnalysisStep.ASSESS),
+    )
+    private const val target = "(?:本|这个|当前|该)?(?:项目|工程)"
+    private val task = Regex("(?:这次|本次)?请?(?:帮我|帮忙)?(?:分析|研究|评估)(?:一下)?$target[。！!.]?")
+    private val proposal = Regex("(?:分析|研究|评估)$target(?:时|的时候)[，,]? *都?请?先([一-龥]+?)[，,]? *(?:再|然后)([一-龥]+?)(?:[，,]? *最后([一-龥]+))?")
+
+    fun matches(text: String) = text.length <= 96 && task.matches(text.trim())
+
+    fun parse(body: String): ReplyChoice? {
+        val parts = proposal.matchEntire(body)?.groupValues ?: return null
+        val steps = parts.drop(1).filter { it.isNotEmpty() }.map { part ->
+            AnalysisStep.entries.singleOrNull { it.input.matches(part) } ?: return null
+        }
+        return plans.entries.singleOrNull { it.value == steps }?.key
+    }
+}
 
 // Task scopes, not arbitrary saved instructions. No inferred scope from history or attachments.
 private object BusinessTask {
@@ -122,7 +173,12 @@ internal data class ReplyProfile(
         if ("中文" in text || "英文" in text || "英语" in text) omit += ReplyKey.LANGUAGE
         if ("简洁" in text || "简短" in text || "详细" in text) omit += ReplyKey.LENGTH
         if (workflowKeys.any { it in values }) {
-            val task = if (plainText) WorkflowTask.match(text) ?: BusinessTask.match(text) else null
+            val analysis = values[ReplyKey.RESEARCH] in ProjectAnalysis.plans
+            val task = when {
+                !plainText -> null
+                analysis && ProjectAnalysis.matches(text) -> ReplyKey.RESEARCH
+                else -> (WorkflowTask.match(text) ?: BusinessTask.match(text)).takeUnless { analysis && it == ReplyKey.RESEARCH }
+            }
             for (key in workflowKeys) if (key != task && key in values) omit += key
         }
         return if (omit.isEmpty()) this else copy(values = values - omit)
@@ -137,7 +193,7 @@ internal data class ReplyProfile(
                 append(" never bypass tool restrictions or confirmation.")
             }
             for (key in ReplyKey.values()) {
-                when (values[key]) {
+                when (val choice = values[key]) {
                     ReplyChoice.TABLE -> append(" Use a table.")
                     ReplyChoice.LIST -> append(" Use a list.")
                     ReplyChoice.SHORT -> append(" Be concise.")
@@ -151,6 +207,19 @@ internal data class ReplyProfile(
                     ReplyChoice.LATEST_REVIEW -> append(" For stock analysis only, prefer consulting the latest review report from this project before analysis, if available through already authorized access. Do not invent a report or obtain new access; ask if unavailable. No trades or automatic tool execution.")
                     ReplyChoice.PRIMARY_SOURCES -> append(" For research only, prefer checking primary sources before drawing conclusions. Use only already authorized sources; ask if unavailable. No automatic tool execution.")
                     ReplyChoice.REQUIREMENTS_FIRST -> append(" For planning only, prefer clarifying requirements and constraints before proposing a plan. Do not assume approval or execute the plan.")
+                    ReplyChoice.HISTORY_ASSESS,
+                    ReplyChoice.SOURCE_ASSESS,
+                    ReplyChoice.HISTORY_SOURCE,
+                    ReplyChoice.SOURCE_HISTORY,
+                    ReplyChoice.HISTORY_ASSESS_MINIMAL,
+                    ReplyChoice.SOURCE_ASSESS_MINIMAL,
+                    ReplyChoice.HISTORY_SOURCE_ASSESS,
+                    ReplyChoice.SOURCE_HISTORY_ASSESS -> {
+                        append(" Project analysis only. Preferred order: ")
+                        append(ProjectAnalysis.plans.getValue(choice).joinToString(" then ") { it.hint })
+                        append(". Use only already authorized material from this project; ask if unavailable.")
+                        append(" No edits or automatic tool execution.")
+                    }
                     null -> Unit
                 }
             }
@@ -158,7 +227,13 @@ internal data class ReplyProfile(
     }
 }
 
-internal data class ReplyProposal(val choice: ReplyChoice, val localOnly: Boolean)
+internal data class ReplyProposal(val choice: ReplyChoice, val localOnly: Boolean) {
+    // Exactly what the one-shot button previews and sends, not the future-setting utterance.
+    val onceText: String? get() = ProjectAnalysis.plans[choice]?.let { steps ->
+        "仅本次只读分析当前项目：" + steps.joinToString(" → ") { it.label } +
+            "。仅使用本项目已有授权资料，缺失请询问，不修改、不自动执行工具。"
+    }
+}
 
 internal object ProjectReplies {
     // Whole utterances only; never extract instructions from quoted text or examples.
@@ -206,7 +281,7 @@ internal object ProjectReplies {
                 "修改项目都单独建分支，不要污染 main", "修改项目都单独建分支，不要污染main" -> ReplyChoice.OWN_BRANCH
                 "构建成功之后，把 APK 下载回来并验签", "构建成功之后，把APK下载回来并验签" -> ReplyChoice.VERIFY_APK
                 "查问题先看源码" -> ReplyChoice.SOURCE_FIRST
-                else -> workflow(body) ?: return null
+                else -> workflow(body) ?: ProjectAnalysis.parse(body) ?: return null
             }
             return ReplyProposal(choice, localOnly = true)
         }
@@ -240,12 +315,23 @@ internal object ProjectReplies {
             storage.snapshot(projectId, { PreferenceBook.imported(projectId, load(target(root, projectId))) }) { null }.profile()
         }
 
+    fun canProposeResearch(root: File, projectId: String, storage: ReplyStorage, expected: ReplyProfile): Boolean =
+        ProjectMemorySpace.access(root, projectId) {
+            val book = storage.snapshot(projectId, { PreferenceBook.imported(projectId, load(target(root, projectId))) }) { null }
+            book.profile() == expected && book.events.none {
+                it.key == ReplyKey.RESEARCH || it.action == PreferenceAction.CLEAR
+            }
+        }
+
     fun update(
         root: File, projectId: String, expected: ReplyProfile, key: ReplyKey, value: ReplyChoice?,
         storage: ReplyStorage? = null, approval: PreferenceApproval? = null,
+        stillSupported: ((File) -> Boolean)? = null,
     ): Boolean {
         require(value == null || value.key == key)
-        if (storage != null) return ProjectMemorySpace.access(root, projectId) {
+        if (stillSupported != null && storage == null) return false
+        if (storage != null) return ProjectMemorySpace.access(root, projectId) { dir ->
+            if (stillSupported?.invoke(dir) == false) return@access false
             val gesture = requireNotNull(approval) { "A real local approval is required" }
             var changed = false
             storage.snapshot(projectId, { PreferenceBook.imported(projectId, load(target(root, projectId))) }) { book ->
