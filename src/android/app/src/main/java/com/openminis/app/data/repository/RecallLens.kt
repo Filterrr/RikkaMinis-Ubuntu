@@ -81,7 +81,7 @@ internal class RecallLens private constructor(private val query: String) {
         private val requiredNouns = setOf("月卡", "季卡", "年卡", "单程", "返程", "主骨", "成人", "儿童", "退款", "退票", "最高", "最低")
         private val subtopic = Regex("最后一班|第一班|开演|检票|交付|试讲|首重|续重|保管|寄存|校准|上限|下限|译者|入口|出口|开幕式|验收|发版|发布|报名|截止|开场|限时|留存|转录|导出|接收|出土|入场|借阅|申请|开始|结束|工作日|开通|付款|退款|更新|归还|取件|寄件|押金|保养|长度|宽度|重量|白天|夜间")
 
-        fun forQuery(text: String): RecallLens? = if (text.length in 5..96 && han.containsMatchIn(text) &&
+        fun forQuery(text: String): RecallLens? = if ((text.length in 5..96 || text.length == 4 && RecallRelation.forQuery(text) != null) && han.containsMatchIn(text) &&
             asks.containsMatchIn(text) && !text.contains('\n')) RecallLens(text) else null
 
         private fun identifiers(text: String) = serial.findAll(text).map { it.value.trimEnd('.') }.toSet()
@@ -90,6 +90,7 @@ internal class RecallLens private constructor(private val query: String) {
         private fun days(text: String) = weekday.findAll(text).map { it.groupValues[1].replace('天', '日') }.toSet()
     }
 
+    private val relation = RecallRelation.forQuery(query)
     val frame = RecallEvidence(query)
     private val list = enumerates.containsMatchIn(query)
     private val titles = title.findAll(query).map { it.groupValues[1] }.toSet()
@@ -118,20 +119,26 @@ internal class RecallLens private constructor(private val query: String) {
 
     /** Explicit titles, codes and numbered objects are atomic. Multiple alternatives are checked by the pair planner. */
     fun accepts(body: String, paired: Boolean = false): Boolean {
+        if (relation != null && relation.inspect(body) == null) return false
         if (ids.isNotEmpty() && !paired && !identifiers(body).containsAll(ids)) return false
         if (titles.isNotEmpty() && (if (list && titles.size > 1) titles.none { it in body } else titles.any { it !in body })) return false
         if (trip != null && body.indexOf(trip[2]) >= 0 && body.indexOf(trip[1]) > body.indexOf(trip[2])) return false
         if (named != null && (named !in body || (named + "系列" !in body && body.substringAfter(named).take(3).endsWith("系列")))) return false
         if (numbers.isNotEmpty() && !supports(numbers, tags(body))) return false
         if (dates.isNotEmpty() && !supports(dates, days(body))) return false
-        if (expected.any { !it.containsMatchIn(body) }) return false
+        val measuredBody = body.replace(Regex("(?<=[0-9])\\s+(?=[a-z])"), "")
+        // Exact relation proof already validates the complete quantity dimension,
+        // including mg/毫克; generic shape hints must not narrow that grammar.
+        if (relation == null && expected.any { !it.containsMatchIn(measuredBody) }) return false
         if (whenAsked && !calendar.containsMatchIn(body) && !instances.containsMatchIn(body)) return false
-        if (howLong && !instances.containsMatchIn(body) && !measure.containsMatchIn(body)) return false
+        if (howLong && !instances.containsMatchIn(body) && !measure.containsMatchIn(measuredBody)) return false
         if (countable && unpriced.containsMatchIn(body) && !durationWords.containsMatchIn(query)) return false
         if (attribute != null && attribute !in body) return false
         if (!list && countable && words.any { it.length in 2..4 && it in requiredNouns && it !in body }) return false
         if (dimensions.any { (want, other) -> !want.containsMatchIn(body) && other.any { it.containsMatchIn(body) } }) return false
-        return named != null && named in body || !nearMiss(body)
+        // Exact whole-subject relation proof is stronger than the generic
+        // one-character near-name heuristic (which includes question words).
+        return relation != null || named != null && named in body || !nearMiss(body)
     }
 
     private fun supports(want: Set<String>, found: Set<String>) = if (list && want.size > 1) want.any { it in found } else found.containsAll(want)

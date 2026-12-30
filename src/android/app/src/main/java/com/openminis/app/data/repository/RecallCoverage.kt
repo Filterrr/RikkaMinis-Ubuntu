@@ -69,7 +69,7 @@ internal class RecallCoverage private constructor(
         }
 
         private fun completeClause(text: String): Boolean {
-            if (text.length !in 5..96 || !interrogative.containsMatchIn(text)) return false
+            if (text.length !in 4..96 || !interrogative.containsMatchIn(text)) return false
             val content = text.replace(preface, "").trim()
             if (Regex("^(?:其|它|他们|它们|这个|那个|还有|以及|并且|的|多少|多久|谁|哪)").containsMatchIn(content)) return false
             // A property-only continuation cannot inherit a previous subject.
@@ -81,7 +81,8 @@ internal class RecallCoverage private constructor(
             val bare = Regex("^([\\p{IsHan}a-z0-9_-]{2,32}?)(电池容量|放映机分辨率|借书期限|重量|容量|分辨率|票价|价格|押金|保证金|租金|功率|长度|宽度|高度|期限)(?:是|为)?(?:多少|多久|多长|几天|几小时)[?？]?$", RegexOption.IGNORE_CASE).matchEntire(content)
             val item = bare?.groupValues?.get(1)
             val namedItem = item != null && item !in setOf("电池", "主机", "放映机", "物品", "商品", "这个", "那个", "它的", "他们", "它们")
-            return (possessive || named.containsMatchIn(content) || namedItem) && RecallLens.forQuery(text) != null
+            val relation = RecallRelation.forQuery(content) != null
+            return (relation || possessive || named.containsMatchIn(content) || namedItem) && RecallLens.forQuery(text) != null
         }
 
         /** Recognized unsupported compounds must not become broad single-query recall. */

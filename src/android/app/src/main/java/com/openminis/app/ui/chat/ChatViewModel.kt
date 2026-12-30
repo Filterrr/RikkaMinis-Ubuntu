@@ -7831,11 +7831,43 @@ class ChatViewModel(
         return blocked
     }
 
+    /** True means keep the composer untouched. Both entry points pass raw text. */
+    internal fun clarifyBeforeSend(text: String): Boolean {
+        val normalized = com.openminis.app.conversation.TaskClarification.normalize(text)
+        // Blank sends are no-ops, not permission to clear a whitespace draft.
+        // An attachment-only send still goes through the existing send path.
+        if (normalized.isEmpty() && _attachments.value.isEmpty()) return true
+        val missingTarget = synchronized(projectRefreshLock) {
+            val scope = turnScope()
+            val turn = committedTurn?.takeIf { it.scope == scope && it.intent.projectId == scope.projectId }
+            val hasTarget = turn?.intent?.let { it.focus.subject != null || it.frame?.target != null } == true
+            val hasConversation = optionsAfterBindingChange || _messages.value.any {
+                it.role in setOf("user", "assistant") && !it.isInternalBridge &&
+                    (it.content.isNotBlank() || it.imageUris.isNotEmpty() || it.attachmentNames.isNotEmpty() ||
+                        it.attachmentUris.isNotEmpty() || it.toolBlocks.isNotEmpty())
+            }
+            com.openminis.app.conversation.TaskClarification.reason(normalized,
+                com.openminis.app.conversation.TaskClarification.Context(
+                    loaded = _sessionLoaded.value,
+                    hasAttachments = _attachments.value.isNotEmpty(),
+                    editing = _editingMessageId.value != null,
+                    busy = _isStreaming.value || _isCompacting.value || promptQueue.value.isNotEmpty(),
+                    hasCurrentTarget = hasTarget,
+                    hasConversation = hasConversation,
+                )) != null
+        }
+        if (missingTarget) {
+            appendSystemInfo(context.getString(R.string.sysmsg_task_target_clarify), "info")
+            return true
+        }
+        return clarifyOptionReference(normalized)
+    }
+
     fun sendMessage(text: String) = sendMessage(text, null)
 
     internal fun sendMessage(text: String, lessonTrace: LessonTrace?, submittedAt: Long? = null) {
-        val trimmed = text.trim()
-        if (clarifyOptionReference(trimmed)) return
+        val trimmed = com.openminis.app.conversation.TaskClarification.normalize(text)
+        if (clarifyBeforeSend(text)) return
         // While streaming, enqueue instead of silently dropping (iOS: send vs enqueuePrompt).
         if (_isStreaming.value) {
             projectTrial.clear()

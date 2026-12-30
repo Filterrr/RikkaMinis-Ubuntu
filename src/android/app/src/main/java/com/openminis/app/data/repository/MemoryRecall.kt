@@ -655,7 +655,7 @@ internal object MemoryRecall {
                 } else if (rank != null || line.text.length <= 180) {
                     val body = clean(line.text)
                     val proof = lens.frame.inspect(body, paired = false, lexical = rank != null)
-                    if (proof != null && lens.accepts(body)) {
+                    if (proof != null && (proof.relation == null || !line.clipped) && lens.accepts(body)) {
                         val detail = lens.specificity(body)
                         val lexical = rank?.takeIf { it.tier >= 2 }
                         val strength = proof.strength + detail * 3 + (rank?.overlap ?: 0)
@@ -674,7 +674,7 @@ internal object MemoryRecall {
                         if (witness == null || !witness.frame.usable(body)) return@forEachIndexed
                         if (unsupportedQuestion(witnesses.getOrNull(side)?.let { plan.questions[side] }.orEmpty())) return@forEachIndexed
                         val proof = witness.frame.inspect(body, paired = false, lexical = !plan.explicitClauses)
-                        if (proof != null && witness.accepts(body) &&
+                        if (proof != null && (proof.relation == null || !line.clipped) && witness.accepts(body) &&
                             (!plan.explicitClauses || proof.support.complete)) {
                             val detail = witness.specificity(body)
                             consider(Score(0, 0, 0, 0, strength + detail * 4 + proof.strength), side, proof)

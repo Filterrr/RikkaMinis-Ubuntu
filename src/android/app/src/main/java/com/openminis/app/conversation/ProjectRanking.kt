@@ -26,7 +26,7 @@ internal object ProjectRanking {
 
     /** A stored row is not a new independent user confirmation. Ambiguous duplicate
      * ids and withdrawn sources cannot cast votes, even for an exact topic. */
-    private fun confirmed(book: LessonBook): List<Lesson> {
+    internal fun confirmed(book: LessonBook): List<Lesson> {
         val counts = book.approvals.mapNotNull { it?.confirmationId }.groupingBy { it }.eachCount()
         return book.history.filterIndexed { i, _ ->
             val approval = book.approvals.getOrNull(i) ?: return@filterIndexed false
@@ -51,17 +51,28 @@ internal object ProjectRanking {
         }.toMap()
     }
 
+    /** The prompt and candidate ranking use exactly the same independent approvals.
+     * Management UI counters deliberately remain a view of all saved history. */
+    internal fun exactFeedback(book: LessonBook, task: String): Map<String, RecordScore> {
+        val topic = cue(task) ?: return emptyMap()
+        val active = confirmed(book)
+        val alias = active.asReversed().firstOrNull { it.kind == LessonKind.ALIAS && key(it.topic) == topic }
+            ?.let { key(it.value) }
+        return active.filter { it.kind != LessonKind.ALIAS && key(it.topic) in listOf(topic, alias) }
+            .groupBy { key(it.value) }.mapNotNull { (label, samples) ->
+                val ok = samples.count { it.kind == LessonKind.OK }
+                val score = RecordScore(ok, samples.size - ok)
+                (label to score).takeIf { samples.size >= MIN_SAMPLES && score.ok != score.fail }
+            }.toMap()
+    }
+
     internal fun scores(book: LessonBook, task: String): Map<String, Int> {
         if (book.ranking == RankingPolicy.BASELINE) return emptyMap()
         val topic = cue(task) ?: return emptyMap()
-        val confirmed = confirmed(book)
-        val alias = confirmed.asReversed().firstOrNull { it.kind == LessonKind.ALIAS && key(it.topic) == topic }?.let { key(it.value) }
+        val active = confirmed(book)
+        val alias = active.asReversed().firstOrNull { it.kind == LessonKind.ALIAS && key(it.topic) == topic }
         if (alias == null && book.history.none { key(it.topic) == topic }) return analogous(book, task)
-        return confirmed.asSequence().filter { it.kind != LessonKind.ALIAS && key(it.topic) in listOf(topic, alias) }
-            .groupBy { key(it.value) }.mapNotNull { (label, samples) ->
-                val balance = samples.count { it.kind == LessonKind.OK } * 2 - samples.size
-                (label to balance).takeIf { samples.size >= MIN_SAMPLES && balance != 0 }
-            }.toMap()
+        return exactFeedback(book, task).mapValues { (_, score) -> score.ok - score.fail }
     }
 
     internal fun memoryScore(text: String, scores: Map<String, Int>): Int {

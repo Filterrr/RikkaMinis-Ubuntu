@@ -2729,11 +2729,12 @@
     <string name="learn_invalid">Invalid or sensitive entry. Try /learn for examples.</string>
     <string name="learn_full">History full (96). Forget old items via /learn first.</string>
     <string name="sysmsg_option_reference_clarify">Which set and option do you mean? Include its topic or name. Nothing was sent.</string>
+    <string name="sysmsg_task_target_clarify">Which module, page, component or interface do you mean? Give its name or file path. Nothing was sent; your draft is kept.</string>
     <string name="learn_rank_title">Feedback ranking: %1$s</string>
     <string name="learn_rank_baseline">Baseline (rollback)</string>
     <string name="learn_rank_shadow">Shadow comparison (unchanged results)</string>
     <string name="learn_rank_feedback">Opt-in feedback trial</string>
-    <string name="learn_rank_confirm">Switch to %1$s? This only changes eligible candidate order, not permissions.</string>
+    <string name="learn_rank_confirm">Switch to %1$s? Feedback trial can reorder eligible candidates and add evidence-based method hints. Baseline and shadow send no adaptive recommendations. No mode changes permissions.</string>
     <string name="settings_local_recall_title">Local semantic recall (experimental)</string>
     <string name="settings_local_recall_subtitle">When memory is on, rerank short Chinese matches on device. Selected notes still go to the chat model. May use more memory and increase latency.</string>
     <string name="settings_semantic_intent_title">Semantic intent suggestions (experimental)</string>
