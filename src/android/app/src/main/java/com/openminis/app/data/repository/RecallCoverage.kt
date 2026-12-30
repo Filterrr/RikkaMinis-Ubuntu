@@ -1,6 +1,6 @@
 package com.openminis.app.data.repository
 
-/** Conservative two-way split for automatic recall, never a rewrite of stored text or literal lookups. */
+/** Bounded independent questions, or the existing conservative two-object coordination. */
 internal class RecallCoverage private constructor(
     private val scopes: List<String>,
     private val models: Boolean,
@@ -41,20 +41,71 @@ internal class RecallCoverage private constructor(
             .flatMap { it.value.windowed(2).asSequence() }.toSet()
 
         private val clauseBreak = Regex("[，,；;？?。]|以及|并且|还有|和")
-        private val interrogative = Regex("什么|多少|多久|哪|几[点天个人本份号]|谁|何时|怎么|如何|是否|能不能")
+        private val interrogative = Regex("什么|多少|多久|哪|几[点天个人本份号]|谁|何时|怎么|如何|是否|能不能|多[长重高宽深厚]")
+
+        private fun clauseParts(text: String): List<String> {
+            // Names, titles and model codes remain atomic, including punctuation.
+            val stack = ArrayDeque<Char>()
+            val closes = mapOf('“' to '”', '「' to '」', '‘' to '’', '《' to '》', '(' to ')', '（' to '）', '"' to '"')
+            val masked = text.toCharArray()
+            for ((i, c) in text.withIndex()) {
+                if (stack.lastOrNull() == c) { masked[i] = 'x'; stack.removeLast(); continue }
+                if (c in closes) { stack.addLast(closes.getValue(c)); masked[i] = 'x'; continue }
+                if (stack.isNotEmpty()) masked[i] = 'x'
+            }
+            val parts = mutableListOf<String>()
+            var start = 0
+            for (join in clauseBreak.findAll(String(masked))) {
+                val left = text.substring(start, join.range.first).trim()
+                // A conjunction inside a name is not a separator. In particular,
+                // never turn 和平书屋 into 平书屋 by discarding an empty prefix.
+                if (join.value == "和" && !completeClause(left)) continue
+                left.takeIf(String::isNotEmpty)?.let(parts::add)
+                start = join.range.last + 1
+            }
+            text.substring(start).trim().takeIf(String::isNotEmpty)?.let(parts::add)
+            if (stack.isNotEmpty() && parts.size > 1) return parts + ""
+            return parts
+        }
+
+        private fun completeClause(text: String): Boolean {
+            if (text.length !in 5..96 || !interrogative.containsMatchIn(text)) return false
+            val content = text.replace(preface, "").trim()
+            if (Regex("^(?:其|它|他们|它们|这个|那个|还有|以及|并且|的|多少|多久|谁|哪)").containsMatchIn(content)) return false
+            // A property-only continuation cannot inherit a previous subject.
+            val named = Regex("^.{2,48}?(?:实验室|工作室|车站|书屋|影院|工坊|画廊|营地|图书馆|博物馆|中心|出版社|剧院|服务|组件|餐厅|录音室|资料室|书店|客运|纸坊|编辑器|社)(?=.{2,})")
+            val possessive = content.indexOf('的').let { it >= 2 && it < content.lastIndex - 2 }
+            // A named item can omit 的: 青石背包重量是多少 is still complete.
+            // Keep compound property heads atomic so 电池容量 alone cannot invent
+            // an item called 电池. This is a bounded grammar, not coreference.
+            val bare = Regex("^([\\p{IsHan}a-z0-9_-]{2,32}?)(电池容量|放映机分辨率|借书期限|重量|容量|分辨率|票价|价格|押金|保证金|租金|功率|长度|宽度|高度|期限)(?:是|为)?(?:多少|多久|多长|几天|几小时)[?？]?$", RegexOption.IGNORE_CASE).matchEntire(content)
+            val item = bare?.groupValues?.get(1)
+            val namedItem = item != null && item !in setOf("电池", "主机", "放映机", "物品", "商品", "这个", "那个", "它的", "他们", "它们")
+            return (possessive || named.containsMatchIn(content) || namedItem) && RecallLens.forQuery(text) != null
+        }
+
+        /** Recognized unsupported compounds must not become broad single-query recall. */
+        fun rejectsCompound(text: String): Boolean {
+            val parts = clauseParts(text)
+            val asks = parts.count { interrogative.containsMatchIn(it) }
+            val legacyPair = asks == 1 && parts.size == 3 && enumeration.containsMatchIn(text) &&
+                conjunction.findAll(text).count() == 1 && Regex("[，,]").containsMatchIn(text) &&
+                !Regex("[；;]").containsMatchIn(text)
+            val recognized = parts.size >= 2 && (asks >= 2 || parts.size >= 3 && asks >= 1 && !legacyPair)
+            return recognized && (text.length > 240 || parts.size !in 2..4 || parts.any { !completeClause(it) })
+        }
 
         private fun clauses(text: String): RecallCoverage? {
             // Split only complete interrogative clauses. Bare coordinated nouns
             // still use the scope planner; do not invent an omitted subject.
-            val parts = clauseBreak.split(text).map(String::trim).filter(String::isNotEmpty)
-            if (parts.size != 2 || parts.any { it.length < 5 || !interrogative.containsMatchIn(it) }) return null
-            if (parts.any { RecallLens.forQuery(it) == null }) return null
+            val parts = clauseParts(text)
+            if (parts.size !in 2..4 || parts.any { !completeClause(it) }) return null
             return RecallCoverage(emptyList(), false, emptySet(), emptyList(), emptySet(),
                 null, null, null, parts, false, explicitClauses = true)
         }
 
         fun plan(text: String): RecallCoverage? {
-            if (text.length !in 5..192) return null
+            if (text.length !in 5..240 || rejectsCompound(text)) return null
             clauses(text)?.let { return it }
             if (text.length > 72 || !enumeration.containsMatchIn(text) || negative.containsMatchIn(text)) return null
             val join = conjunction.findAll(text).singleOrNull() ?: return null
@@ -125,18 +176,28 @@ internal class RecallCoverage private constructor(
         }
 
         // Fixed messages only: user input and memory content never become prompt instructions.
-        fun warning(mask: Int): String = when (mask) {
+        fun warning(mask: Int, count: Int = 2): String {
+            require(count in 2..4)
+            if (count > 2) {
+                val missing = (0 until count).filter { mask and (1 shl it) == 0 }
+                if (missing.isEmpty()) return ""
+                return missing.joinToString("") { "第${listOf("一", "二", "三", "四")[it]}项缺少完整记录。" } +
+                    "只答有据的项，明确标出缺项，不得套用其他项的值。\n"
+            }
+            return when (mask) {
             3 -> ""
             1 -> "第二项缺少完整记录。只答有据的项，明确标出缺项，不得套用另一项的值。\n"
             2 -> "第一项缺少完整记录。只答有据的项，明确标出缺项，不得套用另一项的值。\n"
             else -> "两项均缺少完整记录。说明证据不足，不要推断或套用。\n"
         }
-        val reserve = (0..2).maxOf { warning(it).toByteArray().size }
+        }
+        fun reserve(count: Int) = (0 until (1 shl count)).maxOf { warning(it, count).toByteArray().size }
+        val reserve = reserve(2)
     }
 
     /** Normalize only the local scoring copy. A code is never matched as a prefix. */
     fun evidence(body: String): IntArray? {
-        if (explicitClauses) return intArrayOf(1, 1)
+        if (explicitClauses) return IntArray(questions.size) { 1 }
         val ids = if (models || commonIds.isNotEmpty()) id.findAll(body).map { it.value.trimEnd('.') }.toSet() else emptySet()
         if (!ids.containsAll(commonIds)) return null
         val text = if (property == "末班" || property == "首班") body.replace("最后一班", "末班")
