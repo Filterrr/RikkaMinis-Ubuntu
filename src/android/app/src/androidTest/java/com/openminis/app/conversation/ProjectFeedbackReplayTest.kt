@@ -4,6 +4,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.openminis.app.data.db.ProjectLessonDatabase
 import com.openminis.app.data.db.RoomLessonStorage
+import com.openminis.app.data.repository.MemoryApprovalResult
+import com.openminis.app.data.repository.MemoryChange
 import com.openminis.app.data.repository.MemoryRepository
 import java.io.File
 import java.nio.file.Files
@@ -105,10 +107,33 @@ class ProjectFeedbackReplayTest {
                 if (pair % 2 != 0) assertEquals(baseline, arm(RankingPolicy.SHADOW))
                 assertEquals(baseline, arm(RankingPolicy.BASELINE))
                 assertTrue(sample in read().active())
+                // Forgetting OK/FAIL withdraws a vote, not the user's independent source.
+                val confirmations = read().approvals.map { checkNotNull(it).confirmationId }.toSet()
+                assertEquals(if (scenario == "short") 2 else 3, confirmations.size)
                 change(ProjectLessons.Change.Forget(sample))
                 assertTrue(read().history.isEmpty())
                 val withdrawn = arm(RankingPolicy.FEEDBACK)
-                if (sample.topic == task) assertFalse("marked" in withdrawn)
+                val after = read()
+                assertEquals(LessonState.REVOKED, after.state(sample))
+                assertTrue(after.revokedIds.containsAll(confirmations))
+                assertTrue(ProjectRanking.scores(after, task).isEmpty())
+                assertEquals("Forgotten votes must revert to baseline: $pair", baseline, withdrawn)
+
+                // A separate explicit source revocation must still take effect on every arm.
+                // Pick the visible leader, not a row already hidden by the output budget.
+                ProjectMemorySpace.access(root, project) { dir ->
+                    val repo = MemoryRepository(root).inProject(dir)
+                    val leader = repo.listMemoryRecords().single { newest in it.original }
+                    assertTrue(leader.effective)
+                    val preview = repo.prepareMemoryChange(MemoryChange.Revoke(leader.record.id))
+                    assertEquals(MemoryApprovalResult.Applied, repo.applyMemoryApproval(preview))
+                    assertEquals(log, File(dir, "2026-01-01.md").readText())
+                }
+                for (policy in listOf(RankingPolicy.BASELINE, RankingPolicy.SHADOW, RankingPolicy.FEEDBACK)) {
+                    val result = arm(policy)
+                    assertFalse("Revoked source resurfaced: $pair/$policy", newest in result)
+                    assertTrue("Independent peer lost: $pair/$policy", "ITEM${99 + count}" in result)
+                }
                 if (target in baseline && target !in feedback) losses.add(pair)
                 if (newest !in feedback) missingLeaders.add(pair)
                 fun bit(value: Boolean) = if (value) 1 else 0
