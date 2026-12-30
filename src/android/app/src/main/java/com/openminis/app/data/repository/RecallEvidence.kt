@@ -8,9 +8,9 @@ package com.openminis.app.data.repository
 internal class RecallEvidence(private val raw: String) {
     companion object {
         // A line is not a relation. Whitespace within an ASCII model stays intact.
-        private val assertionBreak = Regex("(?<=[;；。！？!?，,、（）()“”「」])\\s*|(?<=\\p{IsHan})\\s+(?=\\p{IsHan}{2})|(?<=\\p{IsHan})[:：/／]|\\s+[/／]\\s+|但是|但|而(?!是)|以及|并且|同时")
+        private val assertionBreak = Regex("(?<=[;；。！？!?，,、（）()“”「」])\\s*|(?<=\\p{IsHan})\\s+(?=\\p{IsHan}{2})|(?<=\\p{IsHan})[:：/／]|(?<=[0-9日])[:：](?=\\p{IsHan})|\\s+[/／]\\s+|但是|但|而(?!是)|以及|并且|同时")
         private fun normalized(text: String) = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC)
-        private val quantityColon = Regex("(?:厚度|长度|宽度|高度|深度|重量|容量|功率|电压|电流)\\s*$")
+        private val quantityColon = Regex("(?:厚度|长度|宽度|高度|深度|重量|容量|功率|电压|电流|生效日期|生效时间|开始执行日期|有效至|到期日期|有效期(?:起始|开始|截止|截至|至|到)(?:日期)?)\\s*$")
         private val quantityStart = Regex("^\\s*[0-9零〇一二两三四五六七八九十百千万半]")
         private val independentSlash = Regex("^[^/：:，,；;。！？!?]{2,64}(?:为|是|由|采用|使用|需|售价).+")
         fun assertions(line: String): List<String> {
@@ -263,11 +263,14 @@ internal class RecallEvidence(private val raw: String) {
         if (!claim.active(statusText(body))) return null
         // A parsed request is never allowed to fall back to bag-of-characters
         // matching. Its entire subject, property and typed value must be local.
-        val exactPrice = price?.inspect(body)
+        // A terminator is source syntax, not a different quantity. Trim only
+        // this matching copy; emitted evidence remains the untouched source span.
+        val assertion = body.trim().trimEnd(';', '；').trimEnd()
+        val exactPrice = price?.inspect(assertion)
         if (exactPrice == null && price?.strict == true) return null
-        if (exactPrice == null && price?.contradicts(body) == true) return null
+        if (exactPrice == null && price?.contradicts(assertion) == true) return null
         if (relation != null || exactPrice != null) {
-            val explicit = relation?.inspect(body) ?: exactPrice ?: return null
+            val explicit = relation?.inspect(assertion) ?: exactPrice ?: return null
             val row = claim.read(body, fact, paired) ?: return null
             val covered = pairs.filterTo(mutableSetOf()) { it in fact }
             witnessed.addAll(covered)

@@ -4,6 +4,11 @@ package com.openminis.app.data.repository
  * Never infer price from weight, a neighbour, an accessory or a unit rate. */
 internal class RecallPrice private constructor(val subject: String, private val property: String) {
     companion object {
+        // A malformed monetary field is not permission to use loose lexical
+        // fallback. This is rejection, not repeated-character auto-correction.
+        fun rejectsQuestion(query: String): Boolean =
+            Regex("(?:价格格+|售价价格|单价格)(?:是|为|要)?(?:多少|几元|多少钱)").containsMatchIn(query)
+
         fun forQuery(query: String): RecallPrice? {
             if (query.length !in 5..96) return null
             val q = query.removePrefix("请问").trim().trimEnd('?', '？')
@@ -36,7 +41,7 @@ internal class RecallPrice private constructor(val subject: String, private val 
             val tail = text.removePrefix(subject).trimStart().removePrefix("的")
             if (Regex("^(?:包装盒|配件|备用|乙|甲|丙|新版|旧版)").containsMatchIn(tail)) return true
         }
-        return Regex("(?:元|块|角)\\s*[/／]").containsMatchIn(text)
+        return Regex("(?:元|块|角)\\s*(?:[/／]|每|一(?:件|个|张|套|千克|公斤|平方米|米))|每(?:件|个|张|套|千克|公斤|平方米|米)\\s*$number\\s*(?:元|块|角)").containsMatchIn(text)
     }
 
     fun inspect(assertion: String): RecallRelation.Witness? {

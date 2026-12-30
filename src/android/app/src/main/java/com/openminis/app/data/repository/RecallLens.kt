@@ -120,7 +120,7 @@ internal class RecallLens private constructor(private val query: String) {
 
     /** Explicit titles, codes and numbered objects are atomic. Multiple alternatives are checked by the pair planner. */
     fun accepts(body: String, paired: Boolean = false): Boolean {
-        if (relation != null && relation.inspect(body) == null) return false
+        if (relation != null && relation.inspect(body.trim().trimEnd(';', '；').trimEnd()) == null) return false
         if (ids.isNotEmpty() && !paired && !identifiers(body).containsAll(ids)) return false
         if (titles.isNotEmpty() && (if (list && titles.size > 1) titles.none { it in body } else titles.any { it !in body })) return false
         if (trip != null && body.indexOf(trip[2]) >= 0 && body.indexOf(trip[1]) > body.indexOf(trip[2])) return false

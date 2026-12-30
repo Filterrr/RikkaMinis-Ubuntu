@@ -243,7 +243,7 @@ internal object MemoryRecall {
         Regex("不含|不问|不要|只问|只要|除了|而非|不是(?![^；;？?。]*而是)").containsMatchIn(query)
 
     private fun usable(section: String, exclude: ((String) -> Boolean)?, lens: RecallLens?, asOf: LocalDate?) =
-        exclude?.invoke(section) != true && (asOf == null || !Lifecycle.inactive(section, asOf)) &&
+        exclude?.invoke(section) != true && (asOf == null || !Lifecycle.inactive(RecallValidity.observations(section), asOf)) &&
             (asOf == null || lens == null || !RecallValidity.inactive(section, asOf)) &&
             lens?.frame?.usable(RecallValidity.observations(section)) != false
 
@@ -253,6 +253,7 @@ internal object MemoryRecall {
              similarity: RecallSimilarity? = null, today: () -> LocalDate = LocalDate::now): String? {
         val raw = text.trim()
         if (raw.length !in 2..240 || raw.any { it == '\n' || it == '\r' } || raw.startsWith('/') || genericTask.matches(raw)) return null
+        if (RecallPrice.rejectsQuestion(clean(raw))) return null
         // Unsupported exclusions must not fall through to broad listing recall.
         val unsupported = Regex("不含|不问|不要|只问|只要|除了|而非|不是(?![^；;？?。]*而是)")
         if (RecallCoverage.rejectsCompound(clean(raw))) return null
@@ -372,7 +373,13 @@ internal object MemoryRecall {
                 }
                 whole.ifEmpty { listOf(order.first()) }
             }
-            val text = checkNotNull(renderHits(selected, 12, evidenceBytes,
+            // Selection reserves later complete leaders first; presentation then
+            // groups every selected witness by its earliest owning question.
+            // A shared original stays atomic and keeps its own internal order.
+            val grouped = if (!plan.explicitClauses) selected else selected.sortedBy { hit ->
+                (groups.indices).first { side -> masks.getValue(hit.text) and (1 shl side) != 0 }
+            }
+            val text = checkNotNull(renderHits(grouped, 12, evidenceBytes,
                 pools.any { it.dropped } || selected.size < order.size) {
                 mask = mask or masks.getValue(it.text)
             })
@@ -649,7 +656,10 @@ internal object MemoryRecall {
                 // Unknown clauses never earn display by missing a claim word.
                 // Only independently proved spans or closed presentation tags
                 // may accompany the original row; tags create no proof bits.
-                val whole = spans.indices.all { it in passed || RecallEvidence.presentationTag(spans[it]) }
+                // Date controls are validated on the complete original record
+                // before scanning. They may retain source context, never proof bits.
+                val whole = spans.indices.all { it in passed || RecallEvidence.presentationTag(spans[it]) ||
+                    RecallValidity.dateControl(spans[it]) }
                 for (hit in collected) emit(if (whole) hit.copy(lines = listOf(line)) else hit)
                 return
             }
