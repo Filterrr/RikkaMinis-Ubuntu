@@ -1019,6 +1019,8 @@ class ChatViewModel(
         return SavedUserTurn(saved, intent?.let { CommittedTurn(saved.id, it, scope, semanticSource) })
     }
 
+    private val replyStorage by lazy { com.openminis.app.data.db.ProjectReplyDatabase.store(context) }
+
     private val lessonStorage by lazy { com.openminis.app.data.db.ProjectLessonDatabase.store(context) }
 
     private suspend fun linkLearningSource(trace: LessonTrace?, scope: TurnScope, messageId: String) {
@@ -1097,8 +1099,13 @@ class ChatViewModel(
     }
 
     internal fun newProjectActions() = ProjectActions(
-        root = { context.noBackupFilesDir }, current = ::projectInput, lessonStorage = lessonStorage,
+        root = { context.noBackupFilesDir }, current = ::projectInput, lessonStorage = lessonStorage, replyStorage = replyStorage,
         activeProject = { input -> activeReplyProject(input.scope, input.draft) },
+        bindingRecords = { input ->
+            if (!memoryAllowed(input.scope)) emptyList() else withContext(Dispatchers.IO) {
+                withMemory(input.scope) { it.listMemoryRecords() }.orEmpty()
+            }.takeIf { memoryAllowed(input.scope) }.orEmpty()
+        },
         lookup = lookup@{ input, order ->
             val scope = input.scope
             val id = scope.projectId ?: return@lookup null
@@ -1139,7 +1146,8 @@ class ChatViewModel(
                 val root = context.noBackupFilesDir
                 // Damage to one store must not suppress the other or authorize an overwrite.
                 ProjectHints(
-                    try { ProjectReplies.read(root, id) } catch (_: Exception) { null },
+                    // ProjectReplies.read(root, id) now delegates to the auditable Room snapshot below.
+                    try { ProjectReplies.read(root, id, replyStorage) } catch (_: Exception) { null },
                     try { ProjectLessons.read(root, id, lessonStorage) } catch (_: Exception) { null },
                 )
             }
@@ -9688,6 +9696,7 @@ class ChatViewModel(
                                 onComparison = { recallChanged = it },
                                 excludeDaily = policy?.let { it::excludes },
                                 canonical = policy?.canonical(task),
+                                resolution = policy?.resolution(task) ?: com.openminis.app.conversation.ProjectMemoryResolution.Unbound,
                                 similarity = if (hybrid) HybridRecallPrefs.scorer(context) else null)
                         }
                     } else null
@@ -13222,7 +13231,7 @@ class ChatViewModel(
                 when (name) {
                     "memory_write" -> MemoryTools.executeMemoryWrite(args, repo)
                     "memory_get" -> MemoryTools.executeMemoryGet(args, repo,
-                        policy?.let { it::excludes }, policy?.let { it::canonical })
+                        policy?.let { it::excludes }, policy?.let { it::canonical }, policy?.let { it::resolution })
                     "memory_rollup" -> MemoryRollupTool.execute(repo.memoryDirectory()).let {
                         MemoryTools.ToolResult(it.output, it.success, it.toolTitle)
                     }

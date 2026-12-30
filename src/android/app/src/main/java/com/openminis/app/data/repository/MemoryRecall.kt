@@ -9,6 +9,10 @@ import java.util.PriorityQueue
 
 /** Local, bounded retrieval. A result never crosses a timestamp boundary. */
 internal object MemoryRecall {
+    private const val DEFAULT_TASK_FILES = 7
+    // Up to four independent questions can each have two conflicting sources.
+    // The repository may supply this many paths; the parsed plan limits reads below.
+    const val MAX_TASK_FILES = 8
     private const val MAX_LINE = 2048
     private const val MAX_CANDIDATES = 60
     private const val WINDOW = 5
@@ -239,12 +243,22 @@ internal object MemoryRecall {
         }
     }
 
-    private fun unsupportedQuestion(query: String) =
-        Regex("不含|不问|不要|只问|只要|除了|而非|不是(?![^；;？?。]*而是)").containsMatchIn(query)
+    private val unsupported = Regex("不含|不问|不要|只问|只要|除了|而非|不是(?![^；;？?。]*而是)")
+    private val institution = Regex("^[\\p{IsHan}]{2,12}?(?:实验室|工作室|车站|书屋|影院|工坊|画廊|营地|图书馆|博物馆)")
+    private val zone = Regex("^[东西南北上下]区")
 
-    private fun usable(section: String, exclude: ((String) -> Boolean)?, lens: RecallLens?, asOf: LocalDate?) =
-        exclude?.invoke(section) != true && (asOf == null || !Lifecycle.inactive(section, asOf)) &&
-            lens?.frame?.usable(section) != false
+    /** Exclusion gets the original, never a filtered or sliced record. Natural
+     * questions use one observation view across both date gates and all sides.
+     * Manual and literal searches still scan the original, including examples. */
+    private fun scanSource(section: String, exclude: ((String) -> Boolean)?, asOf: LocalDate?, natural: Boolean): String? {
+        if (exclude?.invoke(section) == true) return null
+        if (!natural && asOf == null) return section
+        val record = RecallValidity.ObservedRecord(section)
+        if (asOf != null && Lifecycle.inactive(record.text, asOf)) return null
+        if (!natural) return section
+        if (asOf != null && record.inactive(asOf)) return null
+        return record.text
+    }
 
     fun task(files: List<Pair<String, File>>, text: String, tieScore: ((String) -> Int)? = null,
              applyFeedback: Boolean = false, onComparison: ((Boolean) -> Unit)? = null,
@@ -252,15 +266,16 @@ internal object MemoryRecall {
              similarity: RecallSimilarity? = null, today: () -> LocalDate = LocalDate::now): String? {
         val raw = text.trim()
         if (raw.length !in 2..240 || raw.any { it == '\n' || it == '\r' } || raw.startsWith('/') || genericTask.matches(raw)) return null
+        val normalized = clean(raw)
+        if (RecallPrice.rejectsQuestion(normalized)) return null
         // Unsupported exclusions must not fall through to broad listing recall.
-        val unsupported = Regex("不含|不问|不要|只问|只要|除了|而非|不是(?![^；;？?。]*而是)")
-        if (RecallCoverage.rejectsCompound(clean(raw))) return null
-        val plan = RecallCoverage.plan(clean(raw))
+        if (RecallCoverage.rejectsCompound(normalized)) return null
+        val plan = RecallCoverage.plan(normalized)
         if (plan?.explicitClauses != true && unsupported.containsMatchIn(raw)) return null
-        val query = clean(raw).replace(taskFillers, " ").replace(englishFillers, " ").trim()
+        val query = normalized.replace(taskFillers, " ").replace(englishFillers, " ").trim()
         if (query.length < 2 || genericTask.matches(query)) return null
         val asOf = today()
-        val recent = files.take(7)
+        val recent = files.take(if (plan?.explicitClauses == true) MAX_TASK_FILES else DEFAULT_TASK_FILES)
         val guide = if (hanRun.containsMatchIn(raw)) GUIDE_ZH else GUIDE
         val header = "$guide\n$HEADING\n"
         val bodyBudget = minOf(3780, 4096 - header.toByteArray().size)
@@ -269,7 +284,7 @@ internal object MemoryRecall {
             search(recent, it, 12, bodyBudget, excludeDaily, taskOnly = true, tieScore, applyFeedback, onComparison, literal = true, asOf = asOf)
         }.orEmpty()
         if (learned.isNotEmpty()) return header + learned
-        val lens = RecallLens.forQuery(clean(raw))
+        val lens = RecallLens.forQuery(normalized)
         if (plan != null) {
             val budget = minOf(bodyBudget, 4096 - header.toByteArray().size - RecallCoverage.reserve(plan.questions.size))
             val result = paired(recent, plan, budget, excludeDaily, tieScore, applyFeedback, onComparison, lens, asOf)
@@ -313,11 +328,14 @@ internal object MemoryRecall {
         for ((name, file) in files) {
             try {
                 forEachDailySection(file, 80 * 1024) { section ->
-                    if (usable(section, exclude, null, asOf)) {
-                        val activeSides = witnesses.map { it?.frame?.usable(section) == true }
-                        scan(section.reader(), name, emptyList(), null, plan, lens, witnesses) {
-                            if (activeSides[it.side]) pools[it.side].accept(it)
-                        }
+                    val source = scanSource(section, exclude, asOf, natural = true) ?: return@forEachDailySection
+                    // One eligibility decision per emitting side and record, never
+                    // shared across questions. Missing local witnesses fail closed.
+                    val active = arrayOfNulls<Boolean>(witnesses.size)
+                    fun admit(side: Int): Boolean = active[side] ?: (witnesses[side]?.frame?.usable(source) == true)
+                        .also { active[side] = it }
+                    scan(source.reader(), name, emptyList(), null, plan, lens, witnesses, ::admit) { hit ->
+                        pools[hit.side].accept(hit)
                     }
                 }
             } catch (_: java.io.IOException) { /* Other logs can still supply one or both sides. */ }
@@ -371,7 +389,13 @@ internal object MemoryRecall {
                 }
                 whole.ifEmpty { listOf(order.first()) }
             }
-            val text = checkNotNull(renderHits(selected, 12, evidenceBytes,
+            // Selection reserves later complete leaders first; presentation then
+            // groups every selected witness by its earliest owning question.
+            // A shared original stays atomic and keeps its own internal order.
+            val grouped = if (!plan.explicitClauses) selected else selected.sortedBy { hit ->
+                (groups.indices).first { side -> masks.getValue(hit.text) and (1 shl side) != 0 }
+            }
+            val text = checkNotNull(renderHits(grouped, 12, evidenceBytes,
                 pools.any { it.dropped } || selected.size < order.size) {
                 mask = mask or masks.getValue(it.text)
             })
@@ -442,8 +466,10 @@ internal object MemoryRecall {
                     file.reader(Charsets.UTF_8).buffered().use { scan(it, name, terms, anchors, emit = onHit) }
                 } else {
                     forEachDailySection(file, if (taskOnly) 80 * 1024 else null) { section ->
-                        if (usable(section, filter, lens, asOf.takeIf { taskOnly })) scan(section.reader(), name, terms, anchors,
-                            lens = lens, emit = onHit)
+                        val source = scanSource(section, filter, asOf.takeIf { taskOnly }, natural = lens != null)
+                            ?: return@forEachDailySection
+                        if (lens?.frame?.usable(source) == false) return@forEachDailySection
+                        scan(source.reader(), name, terms, anchors, lens = lens, emit = onHit)
                     }
                 }
             } catch (_: java.io.IOException) { /* An unavailable log doesn't hide other results. */ }
@@ -475,6 +501,27 @@ internal object MemoryRecall {
             lexical + selected.map { pool[it] }
         }
         if (baseline.isEmpty()) return utf8Prefix(empty, bytes)
+        // Natural-question evidence is atomic even for a SINGLE question. Keyword
+        // search keeps its documented prefix output; automatic facts never do.
+        if (taskOnly && frame != null) {
+            val hints = linkedSetOf<String>()
+            for (i in baseline.indices) for (j in i + 1 until baseline.size) {
+                val a = baseline[i]; val b = baseline[j]
+                if (a.proof != null && b.proof != null && a.lines.none(Line::clipped) && b.lines.none(Line::clipped)) {
+                    frame.hint(listOf(a.text, b.text), listOf(a.proof, b.proof))
+                        .takeIf(String::isNotEmpty)?.let(hints::add)
+                }
+            }
+            onHint?.invoke(hints.joinToString(""))
+            val whole = mutableListOf<Hit>()
+            for (hit in baseline) {
+                if (hit.lines.none(Line::clipped) &&
+                    renderHits(whole + hit, lineBudget, bytes, false, requireFull = hit) != null) whole.add(hit)
+            }
+            if (whole.isEmpty()) return ""
+            return checkNotNull(renderHits(whole, lineBudget, bytes,
+                droppedTier >= top.tier || whole.size < baseline.size))
+        }
         if (frame != null && baseline.size == 2 && baseline.none { hit -> hit.lines.any(Line::clipped) } &&
             renderHits(baseline, lineBudget, bytes, false, requireFull = baseline.last()) != null) {
             onHint?.invoke(frame.hint(baseline.map { it.text }, baseline.mapNotNull { it.proof }))
@@ -589,6 +636,7 @@ internal object MemoryRecall {
     private fun scan(reader: java.io.Reader, name: String, terms: List<Term>, anchors: Question?,
                      plan: RecallCoverage? = null, lens: RecallLens? = null,
                      witnesses: List<RecallLens?> = emptyList(),
+                     admitSide: ((Int) -> Boolean)? = null,
                      emit: (Hit) -> Unit) {
         var time = ""
         var row = 0L
@@ -600,11 +648,17 @@ internal object MemoryRecall {
         }
         fun flush() { emitEntries(); window.clear() }
         var spanHits: MutableList<Hit>? = null
+        var fence: Char? = null
         fun accept(line: Line, assertion: Boolean = false) {
             if (!assertion && (lens != null || plan != null) && !timestamp.matches(line.text)) {
+                val trimmed = line.text.trimStart()
+                if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+                    fence = if (fence == trimmed.first()) null else trimmed.first()
+                    return
+                }
+                if (fence != null || line.text.isEmpty() || !RecallValidity.observation(line.text)) return
                 val spans = RecallEvidence.assertions(line.text)
-                val prefix = Regex("^[\\p{IsHan}]{2,12}?(?:实验室|工作室|车站|书屋|影院|工坊|画廊|营地|图书馆|博物馆)")
-                    .find(line.text)?.value.orEmpty()
+                val prefix = institution.find(line.text)?.value.orEmpty()
                 val collected = mutableListOf<Hit>()
                 spanHits = collected
                 val passed = mutableSetOf<Int>()
@@ -612,7 +666,7 @@ internal object MemoryRecall {
                     val before = collected.size
                     // Only an institutional prefix can be inherited. Objects,
                     // predicates, values and model identifiers never cross a join.
-                    val scoped = prefix.isNotEmpty() && Regex("^[东西南北上下]区").containsMatchIn(span)
+                    val scoped = prefix.isNotEmpty() && zone.containsMatchIn(span)
                     accept(Line(if (scoped) prefix + span else span, line.clipped), true)
                     if (collected.size > before) passed.add(index)
                 }
@@ -620,7 +674,10 @@ internal object MemoryRecall {
                 // Unknown clauses never earn display by missing a claim word.
                 // Only independently proved spans or closed presentation tags
                 // may accompany the original row; tags create no proof bits.
-                val whole = spans.indices.all { it in passed || RecallEvidence.presentationTag(spans[it]) }
+                // Date controls are validated on the complete original record
+                // before scanning. They may retain source context, never proof bits.
+                val whole = spans.indices.all { it in passed || RecallEvidence.presentationTag(spans[it]) ||
+                    RecallValidity.dateControl(spans[it]) }
                 for (hit in collected) emit(if (whole) hit.copy(lines = listOf(line)) else hit)
                 return
             }
@@ -633,6 +690,10 @@ internal object MemoryRecall {
             // identifiers and units. Keep keyword and literal search windows as-is.
             val list = if (lens == null && plan == null) window.toList() else listOf(line)
             fun consider(rank: Score, side: Int, proof: RecallEvidence.Proof? = null) {
+                // Inspect first to preserve request-local witness updates. Reject
+                // before collecting: a denied span must not help restore a whole
+                // row through another side, even for feedback scoring.
+                if (plan != null && admitSide?.invoke(side) != true) return
                 val hit = Hit(name, time, row, list, rank, side, proof)
                 // Each line is already an independent witness. A section may
                 // contain several; the bounded downstream pools still deduplicate.
@@ -652,7 +713,7 @@ internal object MemoryRecall {
                 val rank = score(list, terms, anchors)
                 if (lens == null) {
                     rank?.let { consider(it, 0) }
-                } else if (rank != null || line.text.length <= 180) {
+                } else if (rank != null || line.text.length <= 180 || lens.frame.exactQuantity) {
                     val body = clean(line.text)
                     val proof = lens.frame.inspect(body, paired = false, lexical = rank != null)
                     if (proof != null && (proof.relation == null || !line.clipped) && lens.accepts(body)) {
@@ -670,10 +731,11 @@ internal object MemoryRecall {
                         if (strength <= 0) return@forEachIndexed
                         // Each side must attest its own object, relation and identifiers.
                         // A neighbouring subquestion cannot lend it a predicate.
-                        val witness = witnesses.getOrNull(side) ?: lens
-                        if (witness == null || !witness.frame.usable(body)) return@forEachIndexed
-                        if (unsupportedQuestion(witnesses.getOrNull(side)?.let { plan.questions[side] }.orEmpty())) return@forEachIndexed
-                        val proof = witness.frame.inspect(body, paired = false, lexical = !plan.explicitClauses)
+                        val local = witnesses.getOrNull(side)
+                        val witness = local ?: lens ?: return@forEachIndexed
+                        if (local != null && unsupported.containsMatchIn(plan.questions[side])) return@forEachIndexed
+                        val proof = witness.frame.inspect(body, paired = false, lexical = !plan.explicitClauses,
+                            checkSpan = true)
                         if (proof != null && (proof.relation == null || !line.clipped) && witness.accepts(body) &&
                             (!plan.explicitClauses || proof.support.complete)) {
                             val detail = witness.specificity(body)

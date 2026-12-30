@@ -2774,4 +2774,7 @@
     <string name="memory_lifecycle_reviewed">I reviewed all originals and proposed changes.</string>
     <string name="memory_lifecycle_apply">Confirm this change</string>
     <string name="memory_lifecycle_cancel">Cancel</string>
+    <string name="reply_imported_source">Legacy import · %1$s · not a new confirmation</string>
+    <string name="reply_confirmed_source">Confirmed locally · %1$s</string>
+    <string name="reply_composer_source">Source: local composer approval (not a saved chat message)</string>
 </resources>

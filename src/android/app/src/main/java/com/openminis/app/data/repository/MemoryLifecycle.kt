@@ -140,6 +140,25 @@ internal class MemoryLifecycle(private val directory: File) {
         snapshot.entries.map { view(it, today, blocked) }
     }
 
+    /** Pin inferred legacy identity without changing confidence, confirmation or lifecycle state.
+     * Called under the project snapshot lock immediately before saving a human naming approval.
+     * A later file deletion/reinsertion cannot create a same-id unmanaged fallback.
+     */
+    fun pinBinding(binding: com.openminis.app.conversation.RecordBinding): Boolean = locked {
+        val snapshot = readSnapshot()
+        val blocked = blocked(snapshot, LocalDate.now())
+        val entry = snapshot.entries.singleOrNull { it.record.id == binding.recordId } ?: return@locked false
+        if (!binding.matches(view(entry, LocalDate.now(), blocked)) || fingerprint(entry.original) != binding.fingerprint) return@locked false
+        // Whole-file editors are file-scoped: preserve all locators in the selected file,
+        // but do not turn unrelated legacy files into managed history as a side effect.
+        val records = snapshot.preservingHistory(snapshot.sidecarBytes?.let(::decode).orEmpty(),
+            snapshot.entries.filter { it.record.file == entry.record.file }.map { it.record })
+        val bytes = encode(records)
+        if (snapshot.sidecarBytes?.contentEquals(bytes) != true)
+            FileTransactions.commit(listOf(FileTransactions.Change(sidecar, snapshot.sidecarBytes, bytes)))
+        true
+    }
+
     /** No trustworthy provenance links in legacy rollups: never inject while any source is inactive. */
     fun rollupSafe(today: LocalDate = LocalDate.now()): Boolean = try {
         locked {

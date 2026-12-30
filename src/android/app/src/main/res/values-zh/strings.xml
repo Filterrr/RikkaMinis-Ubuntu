@@ -2672,4 +2672,7 @@
     <string name="memory_lifecycle_reviewed">我已核对全部原文及拟变更状态。</string>
     <string name="memory_lifecycle_apply">确认本次变更</string>
     <string name="memory_lifecycle_cancel">取消</string>
+    <string name="reply_imported_source">旧设置导入 · %1$s · 不代表新的确认</string>
+    <string name="reply_confirmed_source">本地已确认 · %1$s</string>
+    <string name="reply_composer_source">来源：本地输入框确认（非已保存聊天消息）</string>
 </resources>
