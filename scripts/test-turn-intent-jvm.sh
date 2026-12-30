@@ -61,6 +61,7 @@ EOF
   "$P/ui/chat/MemoryLifecycleState.kt" "$T/ui/chat/MemoryLifecycleStateTest.kt" \
   "$P/data/repository/RecallRelation.kt" "$P/data/repository/RecallValidity.kt" "$P/data/repository/RecallPrice.kt" "$T/data/repository/RecallRelationTest.kt" "$T/data/repository/RecallQualifierSafetyTest.kt" \
   "$T/data/repository/RecallAssertionIsolationAuditTest.kt" "$T/data/repository/RecallMultiClauseTest.kt" \
+  "$P/data/repository/RecallSourceNotes.kt" "$T/data/repository/RecallSourceV20Test.kt" \
   "$T/data/repository/RecallSourceSafetyV19Test.kt" "$T/data/repository/RecallValidityV19Test.kt" \
   "$T/data/repository/MemoryRepositoryTest.kt" "$T/data/repository/MemoryRecallTest.kt" "$T/data/repository/HybridRecallTest.kt" "$T/data/repository/RecallEvidenceTest.kt" "$T/data/repository/RecallClaimTest.kt" "$T/data/repository/TaskMemoryV5Test.kt" "$T/data/repository/ProjectMemoryTest.kt" \
   "$T/workspace/MemoryRollupEngineTest.kt" "$T/workspace/MemoryRollupRunnerTest.kt" "$T/tools/MemoryUpstreamGuardTest.kt" \
@@ -100,6 +101,7 @@ java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.
   com.openminis.app.conversation.WorkingMemoryTest com.openminis.app.conversation.WorkingMemoryTrustTest \
   com.openminis.app.data.repository.RecallRelationTest com.openminis.app.data.repository.RecallQualifierSafetyTest \
   com.openminis.app.data.repository.RecallAssertionIsolationAuditTest com.openminis.app.data.repository.RecallMultiClauseTest \
+  com.openminis.app.data.repository.RecallSourceV20Test \
   com.openminis.app.data.repository.RecallSourceSafetyV19Test com.openminis.app.data.repository.RecallValidityV19Test \
   com.openminis.app.data.repository.MemoryRepositoryTest com.openminis.app.data.repository.MemoryRecallTest com.openminis.app.data.repository.HybridRecallTest com.openminis.app.data.repository.RecallEvidenceTest com.openminis.app.data.repository.RecallClaimTest com.openminis.app.data.repository.TaskMemoryV5Test \
   com.openminis.app.data.repository.ProjectMemoryTest com.openminis.app.data.repository.MemoryLifecycleTest com.openminis.app.ui.chat.MemoryLifecycleStateTest com.openminis.app.tools.MemoryUpstreamGuardTest \

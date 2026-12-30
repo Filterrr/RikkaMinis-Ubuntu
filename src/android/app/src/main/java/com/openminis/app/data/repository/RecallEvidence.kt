@@ -225,7 +225,11 @@ internal class RecallEvidence(private val raw: String) {
         return source.replace(literal, "x".repeat(literal.length))
     }
     fun usable(original: String): Boolean {
-        val section = statusText(original)
+        // Keep hard lifecycle/date gates on the original section in the caller.
+        // Only closed, unrelated non-answer fields may avoid the legacy broad
+        // substring veto. This view is never inspected as evidence or displayed.
+        val eligibility = if (exactQuantity) RecallSourceNotes.eligibility(original, raw) else original
+        val section = statusText(eligibility)
         if (section.lineSequence().any { !statusOnly(it) && rejectedStatus.containsMatchIn(normalized(it)) }) return false
         if (!superseded.containsMatchIn(section) && (!contextual || !historic.containsMatchIn(section))) return true
         var distinguishesVersions = false

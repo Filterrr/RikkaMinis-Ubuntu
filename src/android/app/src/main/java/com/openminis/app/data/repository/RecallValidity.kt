@@ -19,7 +19,7 @@ internal object RecallValidity {
     private val relativeFuture = Regex("(?:明天|明日|后天|下周|下星期|下月|下个月|明年).{0,12}(?:生效|执行|实施|启用)|(?:将于|将从|将自).{0,24}(?:生效|执行|实施|启用)")
     // Require a complete, colon-terminated control phrase. A subject such as
     // 示例灯/引用牌/以下示例器 is data, not a presentation directive.
-    private const val EXAMPLE_LABEL = "示例|例子|举例|例如|样例|假设|假如|example|quotation|引用|引文"
+    private const val EXAMPLE_LABEL = "示例|例子|举例|例如|样例|假设|假如|example|quotation|原文引用|引用|引文"
     private const val PRESENTATION_LABEL = "示例|例子|样例|举例|引用|引文|假设|假如"
     private const val PRESENTATION_VERB = "仅(?:仅)?(?:为|是|供|作(?:为)?)?|为|是|作为"
     private const val SOURCE_STATEMENT = "(?:引用|转引|转述)[\\p{L}\\p{N}·]{1,24}(?:说法|陈述|表述|原话|观点|内容)"
