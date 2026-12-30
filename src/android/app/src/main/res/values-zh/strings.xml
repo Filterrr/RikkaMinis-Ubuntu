@@ -2560,7 +2560,7 @@
     <string name="assistant_question_other_chats_action">去看看</string>
     <string name="assistant_question_row_badge">%1$d 待答</string>
     <string name="assistant_question_group_badge">%1$d 待答</string>
-    <string name="reply_prefs_menu">查看或撤销本项目的回复和工作流偏好</string>
+    <string name="reply_prefs_menu">查看或撤销本项目的回复、业务和工作流偏好</string>
     <string name="reply_table">表格</string>
     <string name="reply_list">列表</string>
     <string name="reply_short">简洁</string>
@@ -2570,6 +2570,10 @@
     <string name="reply_own_branch">修改项目时单独建分支，不改动 main</string>
     <string name="reply_verify_apk">构建成功后下载 APK 并验签</string>
     <string name="reply_source_first">查问题先看源码</string>
+    <string name="reply_yesterday_review">仅分析股票时：优先读取本项目昨天的复盘报告（仅已有授权；缺失时询问）</string>
+    <string name="reply_latest_review">仅分析股票时：优先读取本项目最近的复盘报告（仅已有授权；缺失时询问）</string>
+    <string name="reply_primary_sources">仅调研时：优先核对一手来源（仅已有授权来源）</string>
+    <string name="reply_requirements_first">仅制定方案或计划时：先澄清需求与约束，再提出方案</string>
     <string name="reply_saved">已留在本项目，可用 /prefs 撤销。</string>
     <string name="reply_unchanged">本项目已使用该偏好。</string>
     <string name="reply_removed">已撤销该偏好。</string>
@@ -2578,11 +2582,11 @@
     <string name="reply_unavailable">请在未归档的项目中开启项目和会话记忆。</string>
     <string name="reply_title">项目偏好 · %1$s</string>
     <string name="reply_empty">暂未设置。试试发送“以后用中文回答”或“改用表格回答”。</string>
-    <string name="reply_explain">仅对本项目生效，当次要求优先。工作流仅提示匹配任务，不授予操作权限。</string>
+    <string name="reply_explain">仅对本项目生效，当次要求优先。业务及工作流仅提示匹配任务，不授予操作权限，不自动执行工具。</string>
     <string name="reply_remove">撤销</string>
     <string name="reply_ask">要把“%1$s”设为这个项目的默认偏好吗？</string>
     <string name="reply_replace">将替换：%1$s</string>
-    <string name="reply_local">仅保存本地设置，不发送消息。工作流仅提示匹配任务，不授予操作权限。可用 /prefs 撤销。</string>
+    <string name="reply_local">仅保存本地设置，不发送消息。业务及工作流仅提示匹配任务，不授予操作权限，不自动执行工具。可用 /prefs 撤销。</string>
     <string name="reply_send">本条会发送。可保存为同项目后续对话的默认偏好，也可以仅本次使用。</string>
     <string name="reply_close">关闭</string>
     <string name="reply_save">保存</string>
@@ -2623,11 +2627,12 @@
     <string name="learn_invalid">格式不符或包含敏感内容。输入 /learn 查看示例。</string>
     <string name="learn_full">经验记录已满 96 条，请先用 /learn 移除旧记录。</string>
     <string name="sysmsg_option_reference_clarify">你指的是哪一组、哪个选项？请加上主题或选项名。这条消息没有发送。</string>
+    <string name="sysmsg_task_target_clarify">你指的是哪个模块、页面、组件或接口？给出名称或文件路径。这条消息没有发送，草稿已保留。</string>
     <string name="learn_rank_title">反馈排序：%1$s</string>
     <string name="learn_rank_baseline">基线（回滚）</string>
     <string name="learn_rank_shadow">影子对照（不改结果）</string>
     <string name="learn_rank_feedback">启用反馈试用</string>
-    <string name="learn_rank_confirm">切换到「%1$s」？只调候选顺序，不改权限。</string>
+    <string name="learn_rank_confirm">切换到「%1$s」？反馈试用可重排既有候选并加入有据的方法提示；基线和影子模式不发送自适应推荐。任何模式都不改变权限。</string>
     <string name="settings_local_recall_title">本地语义记忆检索（实验）</string>
     <string name="settings_local_recall_subtitle">启用记忆时，在本机为部分中文问题筛选补充资料。入选记录仍随对话发给聊天模型，可能增加内存占用和等待时间。</string>
     <string name="settings_semantic_intent_title">语义意图建议（实验）</string>
@@ -2652,4 +2657,19 @@
     <string name="trial_question">追问</string>
     <string name="trial_unanswered">未回答或失败</string>
     <string name="trial_copied">已复制匿名记录</string>
+    <string name="todo_test_stale">后续更改使之前的测试结果过期，请重新测试</string>
+    <string name="todo_artifacts">历史产物位置</string>
+    <string name="memory_lifecycle_title">记录有效性与替代关系</string>
+    <string name="memory_lifecycle_explain">只管理当前记忆分区。笔记默认未验证，必须由你明确确认。撤销保留原文，替代关系不执行工具、不扩大权限。</string>
+    <string name="memory_lifecycle_empty">当前没有日记记录。</string>
+    <string name="memory_lifecycle_confirm">确认记录</string>
+    <string name="memory_lifecycle_activate">启用待生效记录</string>
+    <string name="memory_lifecycle_select_old">选为旧记录</string>
+    <string name="memory_lifecycle_old_selected">已选为旧记录</string>
+    <string name="memory_lifecycle_replace_old">用此已确认记录替代选中的旧记录</string>
+    <string name="memory_lifecycle_preview">核对记录变更</string>
+    <string name="memory_lifecycle_preview_explain">请核对下方每条完整原文与前后状态。这里只记录你的确认，不证明事实为真，也不改变工具权限。原文不会删除。</string>
+    <string name="memory_lifecycle_reviewed">我已核对全部原文及拟变更状态。</string>
+    <string name="memory_lifecycle_apply">确认本次变更</string>
+    <string name="memory_lifecycle_cancel">取消</string>
 </resources>

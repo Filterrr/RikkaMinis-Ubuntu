@@ -50,10 +50,17 @@ object Log {
 }
 EOF
 "$KOTLINC" -jvm-target 17 -Xplugin="$KOTLIN_HOME/lib/kotlinx-serialization-compiler-plugin.jar" -classpath "$CP" -d "$BUILD/test.jar" \
+  "$P/conversation/WorkingMemory.kt" "$P/conversation/ContextCompactor.kt" "$P/data/ContextPolicy.kt" "$P/data/TokenEstimator.kt" \
+  "$T/conversation/WorkingMemoryTest.kt" "$T/conversation/WorkingMemoryTrustTest.kt" \
   "$BUILD/Log.kt" "$P/agent/SoulRawEdit.kt" "$P/agent/SoulStore.kt" "$P/data/ContextOffload.kt" \
   "$P/tools/FileTransactions.kt" "$P/tools/MemoryTools.kt" \
   "$P/workspace/MemoryRollupEngine.kt" "$P/workspace/MemoryRollupRunner.kt" \
   "$P/data/repository/MemoryRecall.kt" "$P/data/repository/RecallCoverage.kt" "$P/data/repository/RecallLens.kt" "$P/data/repository/RecallEvidence.kt" "$P/data/repository/RecallClaim.kt" "$P/data/repository/RecallGrounding.kt" "$P/data/repository/MemoryRepository.kt" \
+  "$P/data/repository/MemoryLifecycle.kt" "$P/data/repository/MemoryLifecycleJson.kt" "$P/data/repository/MemoryRecord.kt" "$T/data/repository/MemoryLifecycleTest.kt" \
+  "$P/backup/MemoryBackup.kt" "$T/backup/MemoryBackupTest.kt" "$P/tools/MemoryMetadataWriteGuard.kt" \
+  "$P/ui/chat/MemoryLifecycleState.kt" "$T/ui/chat/MemoryLifecycleStateTest.kt" \
+  "$P/data/repository/RecallRelation.kt" "$T/data/repository/RecallRelationTest.kt" \
+  "$T/data/repository/RecallAssertionIsolationAuditTest.kt" "$T/data/repository/RecallMultiClauseTest.kt" \
   "$T/data/repository/MemoryRepositoryTest.kt" "$T/data/repository/MemoryRecallTest.kt" "$T/data/repository/HybridRecallTest.kt" "$T/data/repository/RecallEvidenceTest.kt" "$T/data/repository/RecallClaimTest.kt" "$T/data/repository/TaskMemoryV5Test.kt" "$T/data/repository/ProjectMemoryTest.kt" \
   "$T/workspace/MemoryRollupEngineTest.kt" "$T/workspace/MemoryRollupRunnerTest.kt" "$T/tools/MemoryUpstreamGuardTest.kt" \
   "$P/conversation/ProjectTrial.kt" "$T/conversation/ProjectTrialTest.kt" \
@@ -69,7 +76,7 @@ EOF
   "$P/ui/chat/ChatViewModelUtils.kt" "$P/ui/chat/ChatMessageJson.kt" "$P/ui/chat/ChatViewModelMessageParser.kt" \
   "$P/conversation/TaskFrame.kt" "$P/conversation/TaskCheckpoint.kt" "$P/conversation/TaskReceipts.kt" "$P/tools/TodoStore.kt" \
   "$P/conversation/TurnIntent.kt" "$P/conversation/TaskFocus.kt" "$P/ui/chat/ProjectPromptCache.kt" \
-  "$P/conversation/ProjectMemorySpace.kt" "$P/conversation/ProjectLessons.kt" "$P/conversation/ProjectRanking.kt" "$P/conversation/OptionReference.kt" \
+  "$P/conversation/ProjectMemorySpace.kt" "$P/conversation/ProjectLessons.kt" "$P/conversation/ProjectRanking.kt" "$P/conversation/ProjectExperience.kt" "$T/conversation/ProjectExperienceTest.kt" "$P/conversation/OptionReference.kt" \
   "$P/conversation/ProjectReplies.kt" "$P/conversation/ProjectActions.kt" \
   "$P/data/db/ProjectDao.kt" "$P/data/db/ProjectEntity.kt" "$P/conversation/ProjectResume.kt" \
   "$T/conversation/ProjectResumeTest.kt" "$T/conversation/ProjectResumeSqlTest.kt" \
@@ -77,23 +84,32 @@ EOF
   "$P/agent/SystemPromptAssembler.kt" "$P/agent/PlanModeGate.kt" \
   "$T/ProductionSources.kt" "$T/conversation/TurnIntentTest.kt" "$T/ui/chat/ProjectPromptCacheTest.kt" \
   "$T/conversation/ProjectRepliesTest.kt" "$T/conversation/ProjectActionsTest.kt" \
+  "$T/conversation/ProjectBusinessPreferencesTest.kt" "$T/conversation/ProjectBusinessPreferenceActionsTest.kt" "$T/conversation/ProjectPreferenceWiringTest.kt" \
   "$T/conversation/TaskCheckpointTest.kt" "$T/conversation/TaskFocusTest.kt" "$T/conversation/PendingTurnQueueTest.kt" \
   "$P/conversation/SemanticTurnHint.kt" "$P/data/model/LLMStreamChunk.kt" "$T/conversation/SemanticTurnHintTest.kt" \
   "$T/ui/chat/ChatMessageJsonTest.kt" "$T/ui/chat/ChatViewModelMessageParserTest.kt" \
   "$T/agent/SystemPromptAssemblerTest.kt" "$T/agent/SystemPromptAssemblerWiringTest.kt" \
   "$T/agent/PlanModeGateTest.kt" "$T/agent/PlanModeWiringTest.kt" "$T/project/ProjectStoreTest.kt" \
+  "$P/conversation/TaskClarification.kt" "$T/conversation/TaskClarificationTest.kt" \
+  "$T/conversation/ProjectFeedbackIsolationTest.kt" "$T/conversation/ProjectCorrectionGrammarTest.kt" \
   "$T/tools/SubagentMasterSwitchTest.kt"
 # Match Gradle's test JVM, including coroutine stack-trace recovery.
 java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.runner.JUnitCore \
+  com.openminis.app.conversation.WorkingMemoryTest com.openminis.app.conversation.WorkingMemoryTrustTest \
+  com.openminis.app.data.repository.RecallRelationTest \
+  com.openminis.app.data.repository.RecallAssertionIsolationAuditTest com.openminis.app.data.repository.RecallMultiClauseTest \
   com.openminis.app.data.repository.MemoryRepositoryTest com.openminis.app.data.repository.MemoryRecallTest com.openminis.app.data.repository.HybridRecallTest com.openminis.app.data.repository.RecallEvidenceTest com.openminis.app.data.repository.RecallClaimTest com.openminis.app.data.repository.TaskMemoryV5Test \
-  com.openminis.app.data.repository.ProjectMemoryTest com.openminis.app.tools.MemoryUpstreamGuardTest \
+  com.openminis.app.data.repository.ProjectMemoryTest com.openminis.app.data.repository.MemoryLifecycleTest com.openminis.app.ui.chat.MemoryLifecycleStateTest com.openminis.app.tools.MemoryUpstreamGuardTest \
   com.openminis.app.workspace.MemoryRollupEngineTest com.openminis.app.workspace.MemoryRollupRunnerTest \
+  com.openminis.app.backup.MemoryBackupTest \
   com.openminis.app.conversation.ProjectTrialTest \
-  com.openminis.app.conversation.ProjectLessonsTest com.openminis.app.conversation.OptionReferenceTest com.openminis.app.conversation.ProjectRankingRollbackTest \
+  com.openminis.app.conversation.ProjectLessonsTest com.openminis.app.conversation.OptionReferenceTest com.openminis.app.conversation.ProjectRankingRollbackTest com.openminis.app.conversation.ProjectExperienceTest \
+  com.openminis.app.conversation.TaskClarificationTest com.openminis.app.conversation.ProjectFeedbackIsolationTest com.openminis.app.conversation.ProjectCorrectionGrammarTest \
   com.openminis.app.tools.SubagentMasterSwitchTest \
   com.openminis.app.conversation.TurnIntentTest \
   com.openminis.app.conversation.ProjectResumeTest com.openminis.app.conversation.ProjectResumeSqlTest \
   com.openminis.app.conversation.ProjectRepliesTest com.openminis.app.conversation.ProjectActionsTest \
+  com.openminis.app.conversation.ProjectBusinessPreferencesTest com.openminis.app.conversation.ProjectBusinessPreferenceActionsTest com.openminis.app.conversation.ProjectPreferenceWiringTest \
   com.openminis.app.conversation.TaskCheckpointTest com.openminis.app.conversation.TaskFocusTest com.openminis.app.conversation.SemanticTurnHintTest \
   com.openminis.app.conversation.PendingTurnQueueTest \
   com.openminis.app.ui.chat.ProjectPromptCacheTest \

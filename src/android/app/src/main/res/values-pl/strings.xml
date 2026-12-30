@@ -1995,4 +1995,6 @@
     <string name="settings_client_spoof_subtitle">Podszywaj się pod Codex / Claude Code i inne</string>
     <string name="settings_client_spoof_title">Maskowanie klienta</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">Poprzedni wynik testu jest nieaktualny po późniejszych zmianach; uruchom testy ponownie</string>
+    <string name="todo_artifacts">Historyczne lokalizacje plików wynikowych</string>
 </resources>

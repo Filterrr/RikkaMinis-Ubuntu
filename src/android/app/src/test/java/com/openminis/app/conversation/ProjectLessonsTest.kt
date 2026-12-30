@@ -161,12 +161,15 @@ class ProjectLessonsTest {
     }
     @Test fun manualFeedbackOrdersMethodsAndForgetRemovesBothOutcomes() {
         val bad = Lesson(LessonKind.FAIL, "构建", "本机打包")
-        update(Change.Add(Lesson(LessonKind.OK, "构建", "分支构建")))
-        update(Change.Add(bad.copy(kind = LessonKind.OK))); update(Change.Add(bad))
+        repeat(3) { update(Change.Add(Lesson(LessonKind.OK, "构建", "分支构建"))) }
+        update(Change.Add(bad.copy(kind = LessonKind.OK)))
+        repeat(3) { update(Change.Add(bad)) }
+        assertNull(read().hint("构建", emptySet()))
+        update(Change.Rank(RankingPolicy.FEEDBACK))
         val hint = read().hint("构建", emptySet())!!
         assertTrue(hint.indexOf("分支构建") in 0 until hint.indexOf("本机打包"))
-        assertEquals(RecordScore(1,1), read().count(bad))
-        update(Change.Forget(bad)); assertEquals(1, read().history.size)
+        assertEquals(RecordScore(1,3), read().count(bad))
+        update(Change.Forget(bad)); assertEquals(3, read().history.size)
     }
     @Test fun noCrossProjectOrReplayedSnapshots() {
         val initial = read()
@@ -197,6 +200,8 @@ class ProjectLessonsTest {
         assertTrue(ProjectLessons.change(root, "A", old, Change.Add(alias)))
         assertEquals(6, read().samples.size)
         assertNull(read().hint("读取网页", setOf("web_fetch")))
+        assertNull(read().hint("读取网页", tools))
+        update(Change.Rank(RankingPolicy.FEEDBACK))
         assertTrue(read().hint("读取网页", tools)!!.contains("web_fetch has a better"))
         repeat(65) { ProjectLessons.observe(root, "A", old.consent!!, "web_fetch", false) }
         assertEquals(64, read().samples.size); assertEquals(listOf(alias), read().history)

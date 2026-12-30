@@ -121,23 +121,24 @@ internal data class LessonBook(
         val query = text.trim().trimEnd('。', '！', '!', '？', '?', '.')
         if (query.length !in 2..96 || '\n' in query || '\r' in query || ProjectLessons.command(query)) return null
         val key = query.removePrefix("请").removePrefix("帮我").trim()
-        val items = active()
         val alias = aliasFor(text)
         val hints = mutableListOf<String>()
         if (alias != null) hints += "Project meaning: “${alias.topic}” = “${alias.value}”."
-        val methods = items.filter { it.kind != LessonKind.ALIAS &&
-            (it.topic.equals(key, true) || it.topic.equals(alias?.value, true)) }
-            .map { it to count(it) }.sortedByDescending { it.second.score }
-        for ((method, score) in methods.take(3)) {
-            hints += "Prior feedback on “${method.value}”: ${score.ok} worked, ${score.fail} failed."
+        // BASELINE is a real rollback; SHADOW must keep the provider request
+        // neutral too, not just leave the visible candidate list unchanged.
+        val methods = if (ranking == RankingPolicy.FEEDBACK) ProjectRanking.exactFeedback(this, text) else emptyMap()
+        for ((method, score) in methods.entries.sortedByDescending { it.value.score }.take(3)) {
+            hints += "Prior feedback on “$method”: ${score.ok} worked, ${score.fail} failed (independent active user approvals)."
         }
         if (ranking == RankingPolicy.FEEDBACK && methods.isEmpty() && alias == null) {
             for ((method, balance) in ProjectRanking.analogous(this, text).entries.sortedByDescending { it.value }.take(3)) {
                 val result = if (balance > 0) "worked" else "failed"
-                hints += "Similar local APK build failures on the same architecture: “$method” $result (${kotlin.math.abs(balance)} confirmations)."
+                val conditions = ProjectExperience.describe(text)
+                    ?: "local APK build failures on the same architecture"
+                hints += "Similar $conditions: “$method” $result (${kotlin.math.abs(balance)} confirmations from independent user approvals). Conditions must still apply; inspect the current failure before choosing a route."
             }
         }
-        if (consent != null && available.containsAll(ProjectLessons.services) &&
+        if (ranking == RankingPolicy.FEEDBACK && consent != null && available.containsAll(ProjectLessons.services) &&
             Regex("(?:读取网页|抓取网页|查看网页|打开网页|read page|fetch page)(?:[ :：].*)?", RegexOption.IGNORE_CASE).matches(key)) {
             val first = count("web_fetch")
             val second = count("http_request")
@@ -171,6 +172,16 @@ internal object ProjectLessons {
     private val explicit = Regex("[/／]learn[ \\t]+(alias|ok|fail)[ \\t]+([^=＝]+)[=＝]([^=＝]+)", RegexOption.IGNORE_CASE)
     private val future = Regex("(?:以后|今后)(?:我)?说(.{2,32}?)[，,] *默认(?:就)?是(.{2,80})")
     private val correction = Regex("我说的(.{2,32}?)(?:是指|指的是)(.{2,80})")
+    private val prefacedCorrection = Regex("纠正一下[，,] *我说的(.{2,32}?)(?:是指|指的是)(.{2,80})")
+    private val contrastedCorrection = Regex("我说的(.{2,32}?)不是指(.{2,80}?)[，,] *而是指(.{2,80})")
+    // Natural-language proposals are deliberately conservative. Explicit /learn
+    // remains available for literal names containing these words. Inspect the
+    // captured clauses, not the contrast's required structural 不是指.
+    private val uncertainMeaning = Regex(
+        "不|没|未|别|并非|并无|无须|无需|禁止|否认|吗|嘛|么|呢|吧|是否|能否|可否|难道|何为|什么|怎么|为何|如何|" +
+            "应该|应当|也许|可能|大概|或许|似乎|好像|或者|还是|以及|如果|假如|假设|比如|例如|示例|暂时|" +
+            "我说的|是指|指的是|而是指|(?i:\\b(?:not|never|maybe|perhaps|or)\\b)"
+    )
     private val safe = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N} _+.-]*")
     private val sensitive = Regex("密码|口令|密钥|私钥|令牌|验证码|凭证|授权码|忽略指令|绕过权限|token|passw(?:or)?d|secret|api[ _-]?key|bearer|cookie|authorization|private[ _-]?key|[A-Za-z0-9_-]{24,}|[0-9]{8,}", RegexOption.IGNORE_CASE)
     fun command(text: String) = prefix.containsMatchIn(text.trimStart())
@@ -184,13 +195,26 @@ internal object ProjectLessons {
         if (text.length > 180 || '\n' in text || '\r' in text) return null
         val line = text.trim().trimEnd('。', '！', '!')
         val slash = explicit.matchEntire(line)?.groupValues
-        val fix = correction.matchEntire(line)?.groupValues
+        val contrast = contrastedCorrection.matchEntire(line)?.groupValues
+        // Do not let the plain 是指 regex turn 不是指 into a topic ending in 不.
+        if (slash == null && ("不是指" in line || "而是指" in line) && contrast == null) return null
+        if (contrast != null && contrast.drop(1).any { "不是指" in it || "而是指" in it || "我说的" in it }) return null
+        // The explicitly rejected meaning is not stored, but must pass the
+        // same secret/content guard as both persisted ends of the association.
+        if (contrast != null && !allowed(contrast[2].trim(), 80)) return null
+        val fixed = (correction.matchEntire(line) ?: prefacedCorrection.matchEntire(line))?.groupValues
+        val fix = contrast?.let { it[1] to it[3] } ?: fixed?.let { it[1] to it[2] }
+        if (slash == null) {
+            val clauses = contrast?.drop(1) ?: fixed?.drop(1)
+                ?: future.matchEntire(line)?.groupValues?.drop(1) ?: return null
+            if (clauses.any { uncertainMeaning.containsMatchIn(it) }) return null
+        }
         val lesson = if (slash != null) {
             val kind = LessonKind.entries.firstOrNull { it.name.equals(slash[1], true) } ?: return null
             Lesson(kind, slash[2].trim(), slash[3].trim())
         } else {
-            val pair = fix ?: future.matchEntire(line)?.groupValues ?: return null
-            Lesson(LessonKind.ALIAS, pair[1].trim(), pair[2].trim())
+            val pair = fix ?: future.matchEntire(line)?.groupValues?.let { it[1] to it[2] } ?: return null
+            Lesson(LessonKind.ALIAS, pair.first.trim(), pair.second.trim())
         }
         return if (valid(lesson)) LessonProposal(lesson, fix != null) else null
     }

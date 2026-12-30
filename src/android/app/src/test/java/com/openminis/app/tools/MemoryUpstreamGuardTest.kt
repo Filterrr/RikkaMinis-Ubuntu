@@ -58,13 +58,15 @@ class MemoryUpstreamGuardTest {
     fun `writeMemory takes the shared per-path lock and commits atomically`() {
         val src = ProductionSources.read("data/repository/MemoryRepository.kt")
         val body = src.substringAfter("fun writeMemory(").substringBefore("// -- memory_get --")
+        val lifecycle = ProductionSources.read("data/repository/MemoryLifecycle.kt")
+        assertTrue("repository must delegate the actual append", body.contains("lifecycle.append(file, entry, options)"))
         assertTrue(
             "memory_write must hold the same per-path lock file_write/file_edit hold",
-            body.contains("FileTransactions.withLocks(listOf(file))"),
+            lifecycle.contains("FileTransactions.withLocks(listOf(sidecar) + files() + extra, block)"),
         )
         assertTrue(
-            "the whole file must be replaced through the atomic commit helper",
-            body.contains("FileTransactions.commit("),
+            "the log and metadata must be replaced through the atomic commit helper",
+            lifecycle.contains("FileTransactions.commit(") && lifecycle.contains("FileTransactions.Change(file, before, next.toByteArray())"),
         )
         assertFalse(
             "a bare appendText would race a concurrent file_edit of the same log",
@@ -286,13 +288,16 @@ class MemoryUpstreamGuardTest {
             src.contains("file.writeText(com.openminis.app.agent.SoulRawEdit.restored(content, onDisk))"),
         )
         val backup = ProductionSources.read("backup/ConfigBackup.kt")
+        val boundary = ProductionSources.read("backup/MemoryBackup.kt")
+        assertTrue("config uses shared backup snapshot", backup.contains("MemoryBackup.export(memoryRepo, memoryFileNames)"))
+        assertTrue("config uses shared manual restore boundary", backup.contains("MemoryBackup.restore(memoryRepo, memArr, automaticSync = isSyncMerge)"))
         assertTrue(
             "backup export must not go through the profile-stripping reader",
-            backup.contains("memoryRepo.readFileRaw(info.name)"),
+            boundary.contains("repo.readFileRaw(info.name)"),
         )
         assertTrue(
             "backup restore must not merge this device's profile over the payload",
-            backup.contains("memoryRepo.saveFileRaw(name, content)"),
+            boundary.contains("repo.saveFileRaw(name, text)"),
         )
     }
 
@@ -374,8 +379,12 @@ class MemoryUpstreamGuardTest {
 
         val src = ProductionSources.read("data/repository/MemoryRepository.kt")
         val mutation = src.substringAfter("private fun mutateEntryFile")
-        assertTrue(mutation.contains("FileTransactions.withLocks(listOf(file))"))
-        assertTrue(mutation.contains("FileTransactions.commit("))
+        assertTrue(mutation.contains("lifecycle.mutateEntry(file, transform)"))
+        val lifecycle = ProductionSources.read("data/repository/MemoryLifecycle.kt")
+            .substringAfter("fun mutateEntry(").substringBefore("fun saveUnmanaged(")
+        assertTrue(lifecycle.contains("locked(listOf(file))"))
+        assertTrue(lifecycle.contains("FileTransactions.commit("))
+        assertTrue(lifecycle.contains("FileTransactions.Change(sidecar"))
     }
 
     @Test

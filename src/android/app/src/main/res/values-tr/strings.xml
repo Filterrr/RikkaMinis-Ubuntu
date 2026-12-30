@@ -1987,4 +1987,6 @@
     <string name="settings_client_spoof_subtitle">Codex / Claude Code ve diğerleri gibi görünün</string>
     <string name="settings_client_spoof_title">İstemci Kılığı</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">Önceki test sonucu sonraki değişiklikler nedeniyle eskidi; testleri yeniden çalıştırın</string>
+    <string name="todo_artifacts">Geçmiş çıktı dosyası konumları</string>
 </resources>

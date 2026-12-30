@@ -5775,7 +5775,7 @@ private fun ChatInputArea(
 
 
     val sendNow: (String, com.openminis.app.conversation.LessonTrace?, Long) -> Unit = handler@{ rawText, trace, submittedAt ->
-        if (viewModel.clarifyOptionReference(rawText)) return@handler
+        if (viewModel.clarifyBeforeSend(rawText)) return@handler
         if (viewModel.tryExecuteInputAsSlashCommand(rawText)) {
             viewModel.setInputText("")
             keyboardController?.hide()

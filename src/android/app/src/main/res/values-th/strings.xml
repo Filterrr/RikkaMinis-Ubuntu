@@ -1988,4 +1988,6 @@
     <string name="settings_client_spoof_subtitle">ปลอมตัวเป็น Codex / Claude Code และอื่น ๆ</string>
     <string name="settings_client_spoof_title">ปลอมตัวเป็นไคลเอนต์</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">ผลการทดสอบก่อนหน้าล้าสมัยหลังมีการเปลี่ยนแปลงเพิ่มเติม โปรดทดสอบอีกครั้ง</string>
+    <string name="todo_artifacts">ตำแหน่งไฟล์ผลลัพธ์ในอดีต</string>
 </resources>

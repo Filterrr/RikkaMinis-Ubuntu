@@ -800,27 +800,15 @@ class BackupImporter(
         val src = File(root, "data/memory")
         if (!src.isDirectory) return report
         val dest = File(context.filesDir, "minis-global/memory").apply { mkdirs() }
-        val destRoot = dest.canonicalFile
-        for (file in src.walkTopDown().filter { it.isFile }) {
-            val rel = file.relativeTo(src).path.replace(File.separatorChar, '/')
-            if (!memoryCovered(rel, manifest)) {
-                report.unreadable++
-                continue
-            }
-            val out = File(dest, rel)
-            // Same containment rule as the blob path: `data/memory` names come
-            // from inside the package too.
-            val parent = out.parentFile?.let { it.mkdirs(); it.canonicalFile }
-            if (parent == null || !(parent.path == destRoot.path ||
-                    parent.path.startsWith(destRoot.path + File.separator))
-            ) {
-                report.rejectedPaths += 1
-                continue
-            }
-            file.copyTo(out, overwrite = true)
-            verifyCopy(file, out, report)
-            report.filesWritten += 1
-            report.bytesWritten += file.length()
+        val restored = MemoryBackup.restoreTree(
+            com.openminis.app.data.repository.MemoryRepository(dest), src,
+        ) { name -> memoryCovered(name, manifest) }
+        report.filesWritten = restored.filesWritten
+        report.bytesWritten = restored.bytesWritten
+        report.imported = restored.imported
+        report.unreadable += restored.skipped.size
+        if (restored.skipped.isNotEmpty()) {
+            report.failed = restored.skipped.joinToString("; ")
         }
         return report
     }

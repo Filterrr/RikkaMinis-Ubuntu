@@ -82,7 +82,9 @@ fun tryParsePartsJson(partsJson: String): List<ParsedPart>? {
                         toolUseId = v.optString("toolUseId", ""),
                         name = v.optString("name", ""),
                         output = v.optString("output", ""),
-                        success = v.optBoolean("success", true),
+                        // Historical evidence needs an explicit executor acknowledgement.
+                        // Missing, string-valued or malformed status is never success.
+                        success = v.opt("success") == true,
                     )
                 }
                 "mediaRef" -> {

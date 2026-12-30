@@ -1367,4 +1367,6 @@
     <string name="settings_client_spoof_subtitle">Als Codex / Claude Code und andere ausgeben</string>
     <string name="settings_client_spoof_title">Client-Tarnung</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">Früheres Testergebnis ist nach späteren Änderungen veraltet; Tests erneut ausführen</string>
+    <string name="todo_artifacts">Historische Speicherorte der Ergebnisdateien</string>
 </resources>

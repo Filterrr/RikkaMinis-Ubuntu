@@ -44,6 +44,10 @@ private fun ReplyChoice.label() = when (this) {
     ReplyChoice.OWN_BRANCH -> R.string.reply_own_branch
     ReplyChoice.VERIFY_APK -> R.string.reply_verify_apk
     ReplyChoice.SOURCE_FIRST -> R.string.reply_source_first
+    ReplyChoice.YESTERDAY_REVIEW -> R.string.reply_yesterday_review
+    ReplyChoice.LATEST_REVIEW -> R.string.reply_latest_review
+    ReplyChoice.PRIMARY_SOURCES -> R.string.reply_primary_sources
+    ReplyChoice.REQUIREMENTS_FIRST -> R.string.reply_requirements_first
 }
 
 /** Composition owns pending confirmations; leaving the screen cannot replay an action. */
@@ -129,6 +133,7 @@ internal fun rememberProjectSubmit(
     fun dismiss() {
         if (busy || dialog !== pending) return
         if (pending is ProjectDialog.Lessons) actions.dismiss(pending)
+        if (pending is ProjectDialog.Preferences) actions.dismiss(pending)
         if (pending is ProjectDialog.Lessons && !pending.fromMenu && ProjectLessons.manage(pending.input.text)) {
             clearIfSame(pending.input)
         }

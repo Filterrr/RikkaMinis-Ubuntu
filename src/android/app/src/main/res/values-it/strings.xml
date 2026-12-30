@@ -2498,4 +2498,6 @@
     <string name="settings_client_spoof_subtitle">Fingi di essere Codex / Claude Code e altri</string>
     <string name="settings_client_spoof_title">Travestimento client</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">Il risultato precedente è obsoleto dopo le modifiche successive; riesegui i test</string>
+    <string name="todo_artifacts">Posizioni storiche dei file prodotti</string>
 </resources>

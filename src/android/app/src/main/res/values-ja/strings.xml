@@ -1373,4 +1373,6 @@
     <string name="settings_client_spoof_subtitle">Codex / Claude Code などになりすます</string>
     <string name="settings_client_spoof_title">クライアント偽装</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">後続の変更により以前のテスト結果は古くなりました。再テストしてください</string>
+    <string name="todo_artifacts">過去の成果物の保存先</string>
 </resources>

@@ -2020,4 +2020,6 @@
     <string name="settings_client_spoof_subtitle">Se faire passer pour Codex / Claude Code et d\'autres</string>
     <string name="settings_client_spoof_title">Déguisement du client</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">Le résultat précédent est périmé après les modifications suivantes ; relancez les tests</string>
+    <string name="todo_artifacts">Emplacements historiques des fichiers produits</string>
 </resources>

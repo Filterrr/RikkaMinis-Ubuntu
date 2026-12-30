@@ -2507,4 +2507,6 @@
     <string name="settings_client_spoof_subtitle">Tvařte se jako Codex / Claude Code a další</string>
     <string name="settings_client_spoof_title">Maskování klienta</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">Dřívější výsledek testu po dalších změnách zastaral; spusťte testy znovu</string>
+    <string name="todo_artifacts">Historická umístění výstupních souborů</string>
 </resources>

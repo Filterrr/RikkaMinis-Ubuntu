@@ -1987,4 +1987,6 @@
     <string name="settings_client_spoof_subtitle">Magpanggap bilang Codex / Claude Code at iba pa</string>
     <string name="settings_client_spoof_title">Pagpapanggap ng Kliyente</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">Luma na ang naunang resulta matapos ang mga pagbabago; patakbuhin muli ang mga test</string>
+    <string name="todo_artifacts">Mga dating lokasyon ng output file</string>
 </resources>

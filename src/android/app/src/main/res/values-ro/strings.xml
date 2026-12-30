@@ -1991,4 +1991,6 @@
     <string name="settings_client_spoof_subtitle">Prefă-te că ești Codex / Claude Code și altele</string>
     <string name="settings_client_spoof_title">Deghizare client</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">Rezultatul anterior este învechit după modificările ulterioare; rulați din nou testele</string>
+    <string name="todo_artifacts">Locații istorice ale fișierelor rezultate</string>
 </resources>

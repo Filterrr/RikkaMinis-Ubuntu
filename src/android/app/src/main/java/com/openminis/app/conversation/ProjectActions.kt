@@ -63,6 +63,12 @@ internal class ProjectActions(
     // Reject copies, repeated callbacks and older dialogs, including identical composer text.
     private val pending = java.util.concurrent.atomic.AtomicReference<ProjectDialog.Lessons?>()
 
+    private val pendingPreferences = java.util.concurrent.atomic.AtomicReference<ProjectDialog.Preferences?>()
+
+    fun dismiss(dialog: ProjectDialog.Preferences) {
+        pendingPreferences.compareAndSet(dialog, null)
+    }
+
     fun dismiss(dialog: ProjectDialog.Lessons) {
         pending.compareAndSet(dialog, null)
     }
@@ -78,6 +84,7 @@ internal class ProjectActions(
     suspend fun prepare(input: ProjectInput, menu: Boolean, lessonsMenu: Boolean = false): ProjectResult {
         if (input != current()) return expired
         pending.set(null)
+        pendingPreferences.set(null)
         if (lessonsMenu) return prepareLessons(input, null, fromMenu = true)
         if (!menu) {
             val proposal = if (!input.hasAttachments) ProjectLessons.parse(input.text) else null
@@ -111,7 +118,10 @@ internal class ProjectActions(
         if (proposal != null && profile.values[proposal.choice.key] == proposal.choice) {
             return if (proposal.localOnly) ProjectResult.Notice.UNCHANGED else ProjectResult.Send()
         }
-        return ProjectResult.Show(ProjectDialog.Preferences(input, project, profile, proposal))
+        val dialog = ProjectDialog.Preferences(input, project, profile, proposal)
+        if (!valid(dialog)) return expired
+        pendingPreferences.set(dialog)
+        return ProjectResult.Show(dialog)
     }
 
     private suspend fun prepareLessons(input: ProjectInput, proposal: LessonProposal?, fromMenu: Boolean): ProjectResult {
@@ -174,7 +184,8 @@ internal class ProjectActions(
     }
 
     suspend fun sendOnce(dialog: ProjectDialog.Preferences): ProjectResult {
-        if (dialog.proposal?.localOnly != false || !valid(dialog)) return expired
+        if (dialog.proposal?.localOnly != false || !valid(dialog) ||
+            !pendingPreferences.compareAndSet(dialog, null)) return expired
         return ProjectResult.Send()
     }
 
@@ -186,7 +197,8 @@ internal class ProjectActions(
             key != null && change == null && key in dialog.profile.values -> key
             else -> return expired
         }
-        if (!valid(dialog)) return expired
+        if (change != null && (dialog.input.hasAttachments || ProjectReplies.parse(dialog.input.text) != change)) return expired
+        if (!valid(dialog) || !pendingPreferences.compareAndSet(dialog, null)) return expired
         val id = dialog.input.scope.projectId ?: return expired
         val written = withContext(Dispatchers.IO) {
             ProjectReplies.update(root(), id, dialog.profile, slot, change?.choice)

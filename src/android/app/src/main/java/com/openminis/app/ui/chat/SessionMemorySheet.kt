@@ -2,6 +2,7 @@ package com.openminis.app.ui.chat
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -136,6 +137,7 @@ private fun SessionMemorySheet(
 
     val title = when (val m = mode) {
         MemorySheetMode.List -> stringResource(R.string.session_memory_title)
+        MemorySheetMode.Lifecycle -> stringResource(R.string.memory_lifecycle_title)
         is MemorySheetMode.AutoFile -> m.name
         is MemorySheetMode.Write -> m.record.title
         is MemorySheetMode.Get -> m.record.title
@@ -163,7 +165,11 @@ private fun SessionMemorySheet(
         } else null,
     ) {
         when (val m = mode) {
-            MemorySheetMode.List -> ListBody(
+            MemorySheetMode.List -> Column {
+                MinisTextButton(onClick = { mode = MemorySheetMode.Lifecycle }, enabled = !busy) {
+                    Text(stringResource(R.string.memory_lifecycle_title))
+                }
+                ListBody(
                 project = snapshot.scope.projectId != null,
                 autoItems = autoItems,
                 toolRecords = toolRecords,
@@ -176,7 +182,11 @@ private fun SessionMemorySheet(
                 },
                 onWriteClick = { rec -> mode = MemorySheetMode.Write(rec) },
                 onGetClick = { rec -> mode = MemorySheetMode.Get(rec) },
-            )
+                )
+            }
+            MemorySheetMode.Lifecycle -> Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()),
+            ) { MemoryLifecyclePanel(vm, snapshot) }
 
             is MemorySheetMode.AutoFile -> Column(modifier = Modifier.fillMaxSize()) {
                 DetailToolbar(
@@ -488,6 +498,7 @@ internal data class MemoryToolRecord(
  */
 private sealed class MemorySheetMode {
     data object List : MemorySheetMode()
+    data object Lifecycle : MemorySheetMode()
     data class AutoFile(val name: String, val content: String, val editable: Boolean) : MemorySheetMode()
     data class Write(val record: MemoryToolRecord) : MemorySheetMode()
     data class Get(val record: MemoryToolRecord) : MemorySheetMode()

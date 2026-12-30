@@ -408,27 +408,9 @@ object ConfigBackup {
         // actual content is GLOBAL.md + the YYYY-MM-DD.md daily logs owned by
         // MemoryRepository, which is why restoring a backup used to come back
         // with the switch in the right position and nothing behind it.
-        val memoryFiles = JSONArray()
-        if (memoryRepo != null && wanted(BackupScope.MEMORY)) {
-            for (info in runCatching { memoryRepo.listAllFiles() }.getOrDefault(emptyList())) {
-                // [T-sync-memory-scope] Auto-sync passes an explicit allow-list
-                // of shared stable files (currently only GLOBAL.md) and
-                // EXCLUDES the per-device YYYY-MM-DD daily logs — a daily log
-                // is a record of *this* device's agent activity, not a shared
-                // resource, and syncing it as a whole-file overwrite destroys
-                // the receiving device's same-day entries. Manual full backups
-                // keep carrying every file (memoryFileNames == null).
-                if (memoryFileNames != null && info.name !in memoryFileNames) continue
-                // [PAR-261116-02] Raw read: readFile() strips SOUL.md's user
-                // profile lines for the editor, and a backup must carry the
-                // file byte-for-byte.
-                val content = runCatching { memoryRepo.readFileRaw(info.name) }.getOrNull() ?: continue
-                memoryFiles.put(JSONObject().apply {
-                    put("name", info.name)
-                    put("content", content)
-                })
-            }
-        }
+        val memoryFiles = if (memoryRepo != null && wanted(BackupScope.MEMORY)) {
+            MemoryBackup.export(memoryRepo, memoryFileNames)
+        } else JSONArray()
 
         // MCP servers live in their own servers.json. Note their client secrets
         // and issued OAuth tokens are in MCPOAuthStore, NOT here — those stay
@@ -1058,31 +1040,9 @@ object ConfigBackup {
         // -- Stage 6: memory files (GLOBAL.md + daily logs) --
         val memArr = root.optJSONArray("memoryFiles")
         if (memArr != null && memoryRepo != null) {
-            for (i in 0 until memArr.length()) {
-                val m = memArr.optJSONObject(i) ?: continue
-                val name = m.optString("name", "").trim()
-                if (name.isEmpty()) {
-                    skipped.add("memory file #${i + 1}: missing name")
-                    continue
-                }
-                // Defence in depth: these names become file names under the
-                // memory dir, so anything with a path separator is rejected
-                // outright rather than trusted from the payload.
-                if (name.contains('/') || name.contains('\\') || name.contains("..")) {
-                    skipped.add("memory file \"$name\": unsafe name, skipped")
-                    continue
-                }
-                val content = m.optString("content", "")
-                try {
-                    // [PAR-261116-02] Raw write: saveFile() merges THIS device's
-                    // profile lines into SOUL.md, which would silently replace
-                    // the profile the backup carried.
-                    memoryRepo.saveFileRaw(name, content)
-                    memoryFilesImported++
-                } catch (t: Throwable) {
-                    skipped.add("memory file \"$name\": ${t.message ?: "write failed"}")
-                }
-            }
+            val restored = MemoryBackup.restore(memoryRepo, memArr, automaticSync = isSyncMerge)
+            memoryFilesImported += restored.imported
+            skipped.addAll(restored.skipped)
         } else if (memArr != null && memArr.length() > 0 && memoryRepo == null) {
             skipped.add("${memArr.length()} memory file(s): not restorable here")
         }

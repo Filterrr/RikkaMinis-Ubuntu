@@ -86,6 +86,29 @@ class ProjectRankingRollbackTest {
         assertEquals(listOf("原有方案", "本地重试"), ProjectRanking.reorder(listOf("本地重试", "原有方案"), book, query, { it }).visible)
     }
 
+    @Test fun exactTopicNeedsIndependentActiveApprovalsToo() {
+        val lesson = Lesson(LessonKind.OK, "构建", "分支构建")
+        repeat(3) { assertTrue(ProjectLessons.change(root, "A", read(), ProjectLessons.Change.Add(lesson))) }
+        val book = read().copy(ranking = RankingPolicy.FEEDBACK)
+        assertEquals(mapOf("分支构建" to 3), ProjectRanking.scores(book, "构建"))
+        assertTrue(ProjectRanking.scores(book.copy(approvals = List(3) { null }), "构建").isEmpty())
+        assertTrue(ProjectRanking.scores(book.copy(approvals = List(3) { book.approvals[0] }), "构建").isEmpty())
+        assertTrue(ProjectRanking.scores(book.copy(revokedIds = setOf(book.approvals[0]!!.confirmationId)), "构建").isEmpty())
+        val source = LessonSource("origin", "row")
+        val sourced = book.copy(approvals = book.approvals.map { it!!.copy(source = source) }, revokedSources = setOf(source))
+        assertTrue(ProjectRanking.scores(sourced, "构建").isEmpty())
+    }
+
+    @Test fun duplicateApprovalCannotVoteForOneOfItsConflictingRows() {
+        val ok = Lesson(LessonKind.OK, "构建", "分支构建")
+        repeat(4) { assertTrue(ProjectLessons.change(root, "A", read(), ProjectLessons.Change.Add(ok))) }
+        val book = read().copy(ranking = RankingPolicy.FEEDBACK)
+        val approvals = book.approvals.toMutableList().apply { this[3] = this[0] }
+        // Neither row of the ambiguous repeated id counts; only two independent
+        // confirmations remain, below the activation threshold.
+        assertTrue(ProjectRanking.scores(book.copy(approvals = approvals), "构建").isEmpty())
+    }
+
     @Test fun rejectsOldProjectOrMemoryToggleDuringTrialConsent() = runBlocking {
         val dialog = show()
         input = input.copy(scope = input.scope.copy(projectId = "B", bindingRevision = 2))

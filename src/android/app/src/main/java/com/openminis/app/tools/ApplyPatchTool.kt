@@ -38,7 +38,10 @@ object ApplyPatchTool {
         val title = args.optString("tool_title", NAME)
         val patches = PatchEngine.parse(args.getString("patch"))
         // Reject every relative target before resolving/reading/creating anything.
-        patches.forEach { FileTransactions.requireAbsolute(it.path) }
+        patches.forEach {
+            FileTransactions.requireAbsolute(it.path)
+            MemoryMetadataWriteGuard.requireWritable(it.path)
+        }
         val expected = linkedMapOf<String, String>()
         if (args.has("expected_hash")) {
             val entries = args.getJSONArray("expected_hash")
@@ -62,6 +65,7 @@ object ApplyPatchTool {
             val applied = mutableListOf<PatchEngine.AppliedFile>()
             val changes = patches.mapIndexed { index, patch ->
                 val file = locked[index]
+                MemoryMetadataWriteGuard.requireWritable(patch.path, file.path)
                 val original = FileTransactions.readExisting(file)
                 FileTransactions.checkHash(file, original, expected[patch.path])
                 require(!patch.isNewFile || original == null) { "New-file target already exists: ${patch.path}" }

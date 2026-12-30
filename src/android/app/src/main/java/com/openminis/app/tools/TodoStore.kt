@@ -64,8 +64,9 @@ object TodoStore {
         val status: Status,
     )
 
-    enum class TestResult { EXIT_OK, TIMEOUT, BUILD_ERROR, SUITE_ERROR, NOT_OK }
-    data class Receipts(val head: String?, val paths: List<String>, val test: TestResult?)
+    enum class TestResult { EXIT_OK, TIMEOUT, BUILD_ERROR, SUITE_ERROR, NOT_OK, STALE }
+    data class Receipts(val head: String?, val paths: List<String>, val test: TestResult?,
+        val artifacts: List<String> = emptyList())
 
     data class TodoList(
         val sessionId: String?,

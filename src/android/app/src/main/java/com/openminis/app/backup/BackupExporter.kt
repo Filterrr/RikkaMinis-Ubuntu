@@ -459,17 +459,9 @@ class BackupExporter(
     private fun exportMemory(dataDir: File): BackupManifest.CategoryStat {
         val source = File(context.filesDir, "minis-global/memory")
         val dest = File(dataDir, "memory").apply { mkdirs() }
-        var entries = 0
-        var bytes = 0L
-        if (source.isDirectory) {
-            for (file in source.walkTopDown().filter { it.isFile }) {
-                val rel = file.relativeTo(source).path.replace(File.separatorChar, '/')
-                val out = File(dest, rel).apply { parentFile?.mkdirs() }
-                file.copyTo(out, overwrite = true)
-                entries += 1
-                bytes += file.length()
-            }
-        }
+        val repo = com.openminis.app.data.repository.MemoryRepository(source)
+        val entries = MemoryBackup.exportTree(repo, dest)
+        val bytes = dest.listFiles().orEmpty().sumOf { it.length() }
         return BackupManifest.CategoryStat(entries, bytes, encrypted = false)
     }
 

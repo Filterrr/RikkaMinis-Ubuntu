@@ -1365,4 +1365,6 @@
     <string name="settings_client_spoof_subtitle">Codex / Claude Code 등으로 위장</string>
     <string name="settings_client_spoof_title">클라이언트 위장</string>
     <!-- [/T-client-spoof] -->
+    <string name="todo_test_stale">이후 변경으로 이전 테스트 결과가 오래되었습니다. 테스트를 다시 실행하세요</string>
+    <string name="todo_artifacts">과거 산출물 위치</string>
 </resources>
