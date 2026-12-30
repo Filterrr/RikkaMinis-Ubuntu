@@ -256,6 +256,7 @@ class ChatRepository(
         val now = System.currentTimeMillis()
         val forkSession = source.copy(
             id = forkSid,
+            bindingEpoch = UUID.randomUUID().toString().replace("-", ""),
             title = SessionTitleSanitizer.sanitize(source.title),
             createdAt = now,
             updatedAt = now,

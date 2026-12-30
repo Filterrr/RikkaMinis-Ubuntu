@@ -20,7 +20,7 @@ class TaskPlanTest {
     private fun history(vararg texts: String): List<MessageEntity> {
         var state: StoredTurnIntent? = null
         return texts.mapIndexed { index, text ->
-            state = TurnIntent.advance(state, listOf(TurnInput(text)), "p")
+            state = TurnIntent.advance(state, listOf(TurnInput(text)), "p")!!.copy(binding = StoredTurnIntent.INITIAL)
             MessageEntity("m$index", "chat", "user", buildUserPartsJson(text, emptyList(), storedTurnIntent = state), 0L, sortOrder = index * 10)
         }
     }
@@ -95,6 +95,45 @@ class TaskPlanTest {
         assertEquals(1, decide(history(a, "继续", c, "继续"))!!.candidates.size)
     }
 
+    @Test fun allFourVersionRevisionsKeepTheTaskThroughContinuation() {
+        for (verb in listOf("改为", "换成", "切到", "换到")) {
+            val rows = history(a, "$verb V23", "继续")
+            val expected = owner(history(a)).intent.frame!!.copy(version = "V23", revision = 2)
+            assertEquals(verb, expected, owner(rows).intent.frame)
+            assertEquals("V21.1", choose(rows).frame!!.version)
+        }
+    }
+
+    @Test fun normalizedRestrictiveClausesActuallyBlockWritesFromUnrestrictedHistory() {
+        val rows = history(a, b)
+        assertFalse(owner(rows).intent.readOnly)
+        for (condition in listOf("只 读", "只 分析", "先 别 修 改", "先 别 改 代码", "只 给 方案")) {
+            val selected = choose(rows, "换回之前的方案，$condition")
+            assertTrue(condition, selected.readOnly)
+            assertFalse(TurnIntent.allows(selected.readOnly, "shell_execute"))
+            assertTrue(TurnIntent.advance(selected, listOf(TurnInput("继续")), "p")!!.readOnly)
+        }
+    }
+
+    @Test fun reselectFromPersistedSwitchByReplayingTheExactHistoryAndConstraints() {
+        fun append(rows: List<MessageEntity>, text: String): List<MessageEntity> {
+            val state = choose(rows, text)
+            return rows + MessageEntity("m${rows.size}", "chat", "user",
+                buildUserPartsJson(text, emptyList(), storedTurnIntent = state), 0L, sortOrder = rows.size * 10)
+        }
+        val first = append(three, decide(three)!!.request.qualify("V22"))
+        val again = append(first, "按最初的方案来，不推送")
+        assertEquals("V21.1", owner(again).intent.frame!!.version)
+        assertEquals("V22", choose(again, "换回上一版方案").frame!!.version)
+        val back = choose(again, "改用历史版本 V23 的方案").frame!!
+        assertTrue(TaskFrame.Limit.NO_PUSH in back.limits)
+        assertTrue(TaskFrame.Limit.NO_INSTALL in back.limits)
+        assertTrue(TaskFrame.Output.APK in back.outputs)
+        val damaged = first.last().copy(partsJson = first.last().partsJson.replace("PATCH", "REPORT"))
+        assertNull(decide(three + damaged, "按最初的方案来"))
+        assertNull(decide(first.drop(2), "换回上一版方案"))
+    }
+
     @Test fun unsupportedEffectsNeverAttachToHistoricalDecision() {
         for (suffix in listOf("，直接推送", "，安装", "并提交到 main", "，部署上线", "，保留现在的其他东西", "，保留现在的接口，保留当前的界面", "，新建其他项目")) {
             val query = "用之前的方案$suffix"
@@ -108,6 +147,28 @@ class TaskPlanTest {
         assertTrue(TaskFrame.Limit.NO_PUSH in chosen.frame!!.limits)
         assertTrue(TaskFrame.Limit.NO_INSTALL in chosen.frame!!.limits)
         assertEquals(PlanRetention.Feature.CACHE, chosen.frame!!.retention!!.feature)
+    }
+
+    @Test fun persistedEpochSeparatesSilentAbaAndColdUnbindWithoutLiftingReadOnly() {
+        val newEpoch = "b".repeat(32)
+        val latest = owner(two)
+        assertSame(latest, latest.withinBinding("p", null))
+        val expired = latest.withinBinding("p", newEpoch)
+        assertNotEquals(scope, expired.scope)
+        assertTrue(expired.forScope(scope)!!.readOnly)
+        assertNull(expired.intent.frame)
+        val unbound = scope.copy(projectId = null)
+        val restored = CommittedTurn.latest(two, unbound)!!.withinBinding(null, newEpoch)
+        assertNotEquals(unbound, restored.scope)
+        assertTrue(restored.forScope(unbound)!!.readOnly)
+        fun rebind(row: MessageEntity) = row.copy(partsJson = row.partsJson.replace("\"initial\"", "\"$newEpoch\""))
+        val rows = listOf(two.first(), rebind(two.last()))
+        assertEquals(newEpoch, owner(rows).intent.binding)
+        assertNull(decide(rows, "换回上一版方案"))
+        assertEquals("V21.1", choose(two.map(::rebind)).frame!!.version)
+        val legacy = two.map { it.copy(partsJson = it.partsJson.replace("\"binding\"", "\"other\"")) }
+        assertNull(decide(legacy))
+        assertNull(owner(legacy).withinBinding("p", null).intent.frame)
     }
 
     @Test fun sameSessionScopeMemoryAndExactUserBoundaryAreRequired() {

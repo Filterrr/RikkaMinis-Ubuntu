@@ -83,7 +83,8 @@ interface ProjectDao {
     // ---- sessions.project_id（MIGRATION_17_18）--------------------------
 
     /** 返回受影响行数：0 = 会话行不存在（草稿），调用方必须据此拒绝。 */
-    @Query("UPDATE sessions SET project_id = :projectId WHERE id = :sessionId")
+    @Query("UPDATE sessions SET binding_epoch = CASE WHEN project_id IS :projectId THEN binding_epoch " +
+        "ELSE lower(hex(randomblob(16))) END, project_id = :projectId WHERE id = :sessionId")
     suspend fun bindSession(sessionId: String, projectId: String?): Int
 
     @Query("SELECT * FROM sessions WHERE project_id = :projectId ORDER BY updated_at DESC")
@@ -97,6 +98,6 @@ interface ProjectDao {
     suspend fun countSessionsInProject(projectId: String): Int
 
     /** 删除项目前必须先把成员会话解绑，否则它们会指向一个不存在的项目。 */
-    @Query("UPDATE sessions SET project_id = NULL WHERE project_id = :projectId")
+    @Query("UPDATE sessions SET binding_epoch = lower(hex(randomblob(16))), project_id = NULL WHERE project_id = :projectId")
     suspend fun unbindAllSessions(projectId: String)
 }

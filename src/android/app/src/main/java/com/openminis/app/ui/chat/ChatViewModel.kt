@@ -977,6 +977,8 @@ class ChatViewModel(
     @Volatile
     private var pendingProjectId: String? = null
     private var projectBindingRevision = 0L // guarded by projectRefreshLock
+    private val _projectChoiceRevision = MutableStateFlow(0L)
+    internal val projectChoiceRevision = _projectChoiceRevision.asStateFlow()
     // Immediately invalidate completed answers from the old binding. Only a new
     // committed user turn in the new scope can make later options eligible.
     private var optionsAfterBindingChange = false // guarded by projectRefreshLock
@@ -1002,7 +1004,12 @@ class ChatViewModel(
         val scope = turnScope()
         if (plan != null && (expectedScope != scope || scope.sessionId != sid)) throw StalePlan()
         check((expectedScope == null || scope == expectedScope) && scope.sessionId == sid) { "Session changed while saving user turn" }
-        val prior = committedTurn
+        val session = checkNotNull(chatRepository.getSession(sid)) { "Session missing while saving turn" }
+        if (session.projectId != scope.projectId || turnScope() != scope) {
+            if (plan != null) throw StalePlan()
+            error("Project changed while saving turn")
+        }
+        val prior = committedTurn?.withinBinding(session.projectId, session.bindingEpoch)
         val resolved = if (plan == null) TurnIntent.advance(prior?.forScope(scope), inputs, scope.projectId)
         else TurnIntent.fromPlan(plan, prior, scope, inputs.single()) ?: throw StalePlan()
         val followUp = inputs.singleOrNull()?.let { !it.hasAttachments && it.text == text &&
@@ -1014,7 +1021,8 @@ class ChatViewModel(
         } else null
         if (plan != null && (scope != turnScope() || !_memoryEnabled.value)) throw StalePlan()
         check(scope == turnScope()) { "Project changed while saving a checkpoint" }
-        val intent = resolved?.copy(frame = resolved.frame.takeIf { keepTask }, receipt = receipt)
+        val intent = resolved?.copy(frame = resolved.frame.takeIf { keepTask }, receipt = receipt,
+            binding = session.bindingEpoch ?: com.openminis.app.conversation.StoredTurnIntent.INITIAL)
         val partsJson = buildUserPartsJson(
             text, prepared.mediaRefPartsJson, prepared.attachedFilesXml, intent,
             maxLength = ChatRepository.MAX_MESSAGE_PARTS_JSON_LENGTH,
@@ -4223,7 +4231,8 @@ class ChatViewModel(
         val rows = loadContextHistory(sid)
         agentHistory.clear()
         for (entity in rows) agentHistory.add(entity.toLLMMessage())
-        committedTurn = CommittedTurn.latest(rows, turnScope())
+        val session = chatRepository.getSession(sid)
+        committedTurn = CommittedTurn.latest(rows, turnScope())?.withinBinding(session?.projectId, session?.bindingEpoch)
         restoreTaskBoard(committedTurn)
     }
 
@@ -5741,7 +5750,7 @@ class ChatViewModel(
                     ordered = chatUi,
                     pagingResults = pagingResults,
                     llmHistory = llm,
-                    turn = CommittedTurn.latest(contextRows, turnScope()),
+                    turn = CommittedTurn.latest(contextRows, turnScope())?.withinBinding(session.projectId, session.bindingEpoch),
                     loadMs = tIoAfterLoad - tIoBeforeLoad,
                     transformMs = tIoAfterTransform - tIoAfterLoad,
                 )
@@ -7827,7 +7836,9 @@ class ChatViewModel(
             input.scope != turnScope() || !_sessionLoaded.value) return null
         return try {
             if (activeReplyProject(input.scope, draft = false) == null) return null
-            val prior = committedTurn ?: return null
+            val session = chatRepository.getSession(input.scope.sessionId) ?: return null
+            val prior = committedTurn?.withinBinding(session.projectId, session.bindingEpoch) ?: return null
+            if (prior.scope != input.scope) return null
             // The projection retains every boundary and tail ID, but never materializes
             // assistant output, media or oversized user rows. The session sort key is unique.
             val query = androidx.sqlite.db.SimpleSQLiteQuery(TaskPlan.QUERY,
@@ -7868,12 +7879,12 @@ class ChatViewModel(
             val end = if (editing == null) history.size else history.indexOfFirst {
                 it.id == editing || editing in it.sourceDbIds
             }.coerceAtLeast(0)
-            val anchor = if (optionsAfterBindingChange || scope.projectId != null) {
-                if (turn == null || turn.scope != scope || turn.intent.projectId != scope.projectId) end else {
-                    val index = history.indexOfLast { it.id == turn.rowId || turn.rowId in it.sourceDbIds }
-                    if (index < 0 || index >= end) end else index + 1
-                }
-            } else 0
+            // A cold unbound chat is not proof that its old answers were unbound.
+            val anchor = if (turn == null || turn.scope != scope || turn.intent.projectId != scope.projectId ||
+                turn.intent.binding == null) end else {
+                val index = history.indexOfLast { it.id == turn.rowId || turn.rowId in it.sourceDbIds }
+                if (index < 0 || index >= end) end else index + 1
+            }
             val candidates = if (!_sessionLoaded.value) emptyList() else history.subList(anchor, end)
                 .asReversed().asSequence().take(24)
                 .filter { it.role == "assistant" && !it.isStreaming && !it.isAwaitingModelResponse &&
@@ -13812,6 +13823,7 @@ class ChatViewModel(
         // Remember draft ownership immediately, before ensureSession can run.
         if (pendingProjectId != projectId) {
             projectBindingRevision++
+            _projectChoiceRevision.value = projectBindingRevision
             discardMemoryLifecycle()
             com.openminis.app.tools.TodoStore.restore(activeSessionId, emptyList())
             projectTrial.clear()

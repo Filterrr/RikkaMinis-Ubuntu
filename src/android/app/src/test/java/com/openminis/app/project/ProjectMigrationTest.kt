@@ -167,6 +167,25 @@ class ProjectMigrationTest {
     }
 
     @Test
+    fun `v23 adds membership without rewriting existing ownership or chat titles`() {
+        applyV18()
+        applyV22()
+        db.createStatement().use { st ->
+            st.execute("UPDATE sessions SET project_id='p1' WHERE id='s1'")
+            st.execute(ProjectSchema.addBindingEpoch)
+            st.executeQuery("SELECT title, project_id, binding_epoch FROM sessions WHERE id='s1'").use { rs ->
+                assertTrue(rs.next())
+                assertEquals("老会话", rs.getString(1))
+                assertEquals("p1", rs.getString(2))
+                assertNull(rs.getString(3))
+            }
+        }
+        val dbSource = com.openminis.app.ProductionSources.read("data/db/AppDatabase.kt")
+        assertTrue(".addMigrations(MIGRATION_22_23)" in dbSource)
+        assertTrue("db.execSQL(com.openminis.app.project.ProjectSchema.addBindingEpoch)" in dbSource)
+    }
+
+    @Test
     fun `v22 adds default_thinking_level and old rows read back null`() {
         applyV18()
         db.createStatement().use { st ->

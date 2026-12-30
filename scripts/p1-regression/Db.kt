@@ -20,6 +20,7 @@ class AppDatabase private constructor() {
         sql.createStatement().use { st ->
             st.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY,title TEXT,category TEXT)")
             for(q in ProjectSchema.statements+ProjectSchema.v22Statements+ArtifactSchema.statements+WorkflowSchema.statements) st.execute(q)
+            st.execute(ProjectSchema.addBindingEpoch)
         }
     }
     private val project=proxy(ProjectDao::class.java)

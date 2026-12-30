@@ -119,6 +119,20 @@ fun main() = runBlocking {
     val store = ProjectStore(app, db.projectDao())
     val member = db.chatDao().createEmpty()
     check(store.bindSession(member, project.id) is ProjectStore.Result.Ok)
+    fun epoch() = db.sql.prepareStatement("SELECT binding_epoch FROM sessions WHERE id=?").use { stmt ->
+        stmt.setString(1, member)
+        stmt.executeQuery().use { rs -> check(rs.next()); rs.getString(1) }
+    }
+    val firstEpoch = epoch()
+    check(firstEpoch.matches(Regex("[0-9a-f]{32}")))
+    check(store.bindSession(member, project.id) is ProjectStore.Result.Ok && epoch() == firstEpoch)
+    check(store.bindSession(member, projectB.id) is ProjectStore.Result.Ok)
+    val middleEpoch = epoch()
+    check(store.bindSession(member, project.id) is ProjectStore.Result.Ok)
+    val secondEpoch = epoch()
+    check(setOf(firstEpoch, middleEpoch, secondEpoch).size == 3)
+    check(db.chatDao().getSession(member)!!.projectId == project.id)
+    println("PASS durable A-B-A membership without intervening messages; same project idempotent")
     val root = app.noBackupFilesDir
     for (id in listOf(project.id, projectB.id)) {
         ProjectMemorySpace.access(root, id) { dir ->
@@ -131,6 +145,7 @@ fun main() = runBlocking {
     val otherProfile = ProjectReplies.read(root, projectB.id)
     check(store.delete(project.id) == ProjectStore.Result.Ok(1))
     check(store.get(project.id) == null && db.chatDao().getSession(member)!!.projectId == null)
+    check(epoch() != secondEpoch && epoch().length == 32)
     check(ProjectReplies.read(root, project.id).values.isEmpty())
     check(ProjectReplies.read(root, projectB.id) == otherProfile)
     check(file.readText() == "project-v1" && collision.readText() == "unrelated-workspace-file")

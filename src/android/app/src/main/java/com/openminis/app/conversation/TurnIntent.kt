@@ -57,7 +57,8 @@ object TurnIntent {
                 focus = TaskFocus.advance(focus, input, proceed)
             }
         }
-        return StoredTurnIntent(readOnly, focus, projectId, frame)
+        return StoredTurnIntent(readOnly, focus, projectId, frame,
+            binding = previous?.takeIf { it.projectId == projectId }?.binding)
     }
 
     /** Selecting a historical target can narrow policy but never grant execution or attach a stale board. */
@@ -70,8 +71,9 @@ object TurnIntent {
         val target = candidate.frame
         if (target.goal != current.goal || target.target != current.target ||
             !target.limits.containsAll(current.limits)) return null
-        return StoredTurnIntent(resolve(old.readOnly, listOf(input.text)),
-            TaskFocus(format = old.focus.format), scope.projectId, target)
+        return StoredTurnIntent(decision.request.requiresReadOnly || resolve(old.readOnly, listOf(input.text)),
+            TaskFocus(format = old.focus.format), scope.projectId, target,
+            binding = old.binding, planSource = candidate.source)
     }
 
     internal fun allows(readOnly: Boolean, tool: String): Boolean = !readOnly || tool in safeTools
@@ -85,6 +87,9 @@ internal data class StoredTurnIntent(
     val frame: TaskFrame? = null,
     // Link to a successful tool receipt in THIS chat, not a copy of the board.
     val receipt: String? = null,
+    // Durable session membership; never substitute the process-local revision.
+    val binding: String? = null,
+    val planSource: String? = null,
 ) {
     internal fun toPartJson(): String = JSONObject()
         .put("type", PART_TYPE)
@@ -93,9 +98,13 @@ internal data class StoredTurnIntent(
         .put("focus", focus.toJson())
         .put("task", frame?.toJson())
         .put("board", receipt)
+        .put("binding", binding)
+        .put("planSource", planSource)
         .toString()
 
     companion object {
+        const val INITIAL = "initial"
+        private val epoch = Regex("[0-9a-f]{32}")
         private const val PART_TYPE = "localTurnIntentV1"
 
         internal fun fromRow(role: String, partsJson: String): StoredTurnIntent? {
@@ -107,7 +116,9 @@ internal data class StoredTurnIntent(
                 val readOnly = last.opt("readOnly") as? Boolean ?: return null
                 StoredTurnIntent(readOnly, TaskFocus.fromJson(last.optJSONObject("focus")), last.opt("projectId") as? String,
                     TaskFrame.fromJson(last.optJSONObject("task")),
-                    (last.opt("board") as? String)?.takeIf(TaskCheckpoint::validId))
+                    (last.opt("board") as? String)?.takeIf(TaskCheckpoint::validId),
+                    (last.opt("binding") as? String)?.takeIf { it == INITIAL || epoch.matches(it) },
+                    (last.opt("planSource") as? String)?.takeIf(TaskCheckpoint::validId))
             }.getOrNull()
         }
     }
@@ -119,6 +130,13 @@ internal data class CommittedTurn(
     // Ephemeral: restored/synthetic turns must not initiate another provider request.
     val semanticSource: String? = null,
 ) {
+    /** Unknown legacy ownership is not evidence. Keep the conversation restriction
+     * but make this row ineligible even in an unbound chat after a cold start. */
+    fun withinBinding(project: String?, epoch: String?): CommittedTurn =
+        if (scope.projectId == project && intent.projectId == project &&
+            intent.binding == (epoch ?: StoredTurnIntent.INITIAL)) this
+        else copy(intent = StoredTurnIntent(intent.readOnly), scope = scope.copy(bindingRevision = -1L), semanticSource = null)
+
     fun forScope(current: TurnScope): StoredTurnIntent? = when {
         current.sessionId != scope.sessionId -> null
         current != scope || current.projectId != intent.projectId -> StoredTurnIntent(intent.readOnly)

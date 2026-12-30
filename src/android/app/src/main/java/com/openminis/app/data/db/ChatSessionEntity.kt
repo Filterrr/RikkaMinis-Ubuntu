@@ -51,6 +51,8 @@ data class ChatSessionEntity(
     @ColumnInfo(name = "project_id") val projectId: String? = null,
     /** Unsent composer of a deliberately promoted draft; never a message. */
     @ColumnInfo(name = "composer_draft") val composerDraft: String? = null,
+    /** Local membership token, changed atomically even on unbind. Never a permission. */
+    @ColumnInfo(name = "binding_epoch") val bindingEpoch: String? = null,
 ) {
     val isChild: Boolean get() = parentSessionId != null
 }

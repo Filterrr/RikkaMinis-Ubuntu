@@ -89,6 +89,11 @@ internal data class TaskFrame(
             val text = clean(input.text)
             if (proceed || follows(text) || style.matches(text)) return previous
             if (text.any { it in "`\"'“”‘’<>/\\{}[]$" } || sensitive.containsMatchIn(text)) return null
+            // A version-only edit is not a new English module named V23.
+            TaskPlan.revision(text)?.let { version ->
+                if (previous == null || previous.version == version) return previous
+                return previous.copy(version = version, revision = (previous.revision + 1).coerceAtMost(999))
+            }
             val phrases = part.split(text).map { it.trim() }.filter { it.isNotEmpty() }
             val compact = phrases.map { it.replace(" ", "").lowercase() }
             val constraints = compact.flatMapTo(linkedSetOf(), ::limits)
