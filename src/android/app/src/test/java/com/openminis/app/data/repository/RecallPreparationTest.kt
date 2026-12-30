@@ -35,6 +35,49 @@ class RecallPreparationTest {
         }
     }
 
+    @Test fun aVetoedSpanCannotBeRestoredByItsNeighbour() {
+        for (q in listOf(pair, "$qb；$qa")) for (row in listOf("$a$b", "$b$a", "$a$b$a")) {
+            for (body in listOf("$row\n$note", "$note\n$row")) {
+                val out = requireNotNull(ask(q, body))
+                val which = if (q == pair) "第一项" else "第二项"
+                assertTrue(out, b in out && "${which}缺少完整记录" in out)
+                assertFalse(out, a in out || note in out)
+            }
+        }
+    }
+
+    @Test fun aVetoedSpanCannotBeScoredOrStartAConflict() {
+        val other = "北峡木板的厚度是31毫米。"
+        for (feedback in listOf(false, true)) for (q in listOf(pair, "$qb；$qa")) {
+            val seen = mutableListOf<String>()
+            val out = requireNotNull(MemoryRecall.task(logs("$a$b\n$note", other, alternate), q,
+                tieScore = { seen.add(it); if (a in it) 999 else 0 }, applyFeedback = feedback, today = { day }))
+            assertEquals(seen.toString(), setOf(b, other, alternate), seen.toSet())
+            assertTrue(out, b in out && other in out && alternate in out && a !in out)
+            val which = if (q == pair) "第二项" else "第一项"
+            assertTrue(out, "${which}：记录的值可能冲突" in out && "缺少完整记录" !in out)
+        }
+    }
+
+    @Test fun fourQuestionsKeepOnlyProvedAndAdmittedSpansOfTheSameLine() {
+        val c = "星河玻璃的厚度是34毫米。"
+        val d = "青叶布料的厚度是45毫米。"
+        val q = "$pair；星河玻璃的厚度是多少？；青叶布料的厚度是多少？"
+        val veto = "星河玻璃的重量尚未记录。"
+        val out = requireNotNull(ask(q, "$b$a$c$d\n$note\n$veto"))
+        assertTrue(out, b in out && d in out && a !in out && c !in out)
+        assertTrue(out, "第一项缺少完整记录" in out && "第三项缺少完整记录" in out)
+        assertFalse(out, "第二项缺少完整记录" in out || "第四项缺少完整记录" in out)
+    }
+
+    @Test fun aCompletelyAdmissibleSharedLineStillDisplaysOnceVerbatim() {
+        val line = "$b$a"
+        val out = requireNotNull(ask(pair, "$line\n示例：$note"))
+        assertTrue(out, line in out && "缺少完整记录" !in out && note !in out)
+        assertEquals(out.indexOf(a), out.lastIndexOf(a))
+        assertEquals(out.indexOf(b), out.lastIndexOf(b))
+    }
+
     @Test fun eligibilityDoesNotLeakAcrossRecordsOrSuppressAnotherConflict() {
         val other = "北峡木板的厚度是31毫米。"
         val denied = "$a\n$alternate\n$b\n$note"

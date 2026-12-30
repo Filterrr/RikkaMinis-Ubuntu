@@ -329,15 +329,13 @@ internal object MemoryRecall {
             try {
                 forEachDailySection(file, 80 * 1024) { section ->
                     val source = scanSource(section, exclude, asOf, natural = true) ?: return@forEachDailySection
-                    // Eligibility is pure and side-specific. Evaluate it at the same
-                    // admission point, lazily, without skipping any witness updates
-                    // or letting an excluded span change how the row is rendered.
+                    // One eligibility decision per emitting side and record, never
+                    // shared across questions. Missing local witnesses fail closed.
                     val active = arrayOfNulls<Boolean>(witnesses.size)
-                    scan(source.reader(), name, emptyList(), null, plan, lens, witnesses) { hit ->
-                        val side = hit.side
-                        val allowed = active[side] ?: (witnesses[side]?.frame?.usable(source) == true)
-                            .also { active[side] = it }
-                        if (allowed) pools[side].accept(hit)
+                    fun admit(side: Int): Boolean = active[side] ?: (witnesses[side]?.frame?.usable(source) == true)
+                        .also { active[side] = it }
+                    scan(source.reader(), name, emptyList(), null, plan, lens, witnesses, ::admit) { hit ->
+                        pools[hit.side].accept(hit)
                     }
                 }
             } catch (_: java.io.IOException) { /* Other logs can still supply one or both sides. */ }
@@ -638,6 +636,7 @@ internal object MemoryRecall {
     private fun scan(reader: java.io.Reader, name: String, terms: List<Term>, anchors: Question?,
                      plan: RecallCoverage? = null, lens: RecallLens? = null,
                      witnesses: List<RecallLens?> = emptyList(),
+                     admitSide: ((Int) -> Boolean)? = null,
                      emit: (Hit) -> Unit) {
         var time = ""
         var row = 0L
@@ -691,6 +690,10 @@ internal object MemoryRecall {
             // identifiers and units. Keep keyword and literal search windows as-is.
             val list = if (lens == null && plan == null) window.toList() else listOf(line)
             fun consider(rank: Score, side: Int, proof: RecallEvidence.Proof? = null) {
+                // Inspect first to preserve request-local witness updates. Reject
+                // before collecting: a denied span must not help restore a whole
+                // row through another side, even for feedback scoring.
+                if (plan != null && admitSide?.invoke(side) != true) return
                 val hit = Hit(name, time, row, list, rank, side, proof)
                 // Each line is already an independent witness. A section may
                 // contain several; the bounded downstream pools still deduplicate.
