@@ -198,6 +198,53 @@ class ProjectRecordBindingInstrumentedTest {
         }
     }
 
+    @Test fun identityReapprovalCannotBecomeALabelAfterReopenAndFreshSelectionRestoresIt() = runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+        save(); val saved = read()
+        assertTrue(ProjectLessons.change(root, "A", saved, ProjectLessons.Change.Forget(saved.history.single()), storage = storage))
+        reopen()
+        val withdrawn = read()
+        val item = Lesson(LessonKind.ALIAS, "设计思路", "双轨方案")
+        assertFalse(ProjectLessons.change(root, "A", withdrawn, ProjectLessons.Change.Add(item), storage = storage))
+        assertEquals(withdrawn, read())
+        input = input.copy(text = "/learn alias 设计思路 = 双轨方案", revision = input.revision + 1)
+        val a = actions(); val first = (a.prepare(input, false) as ProjectResult.Show).dialog as ProjectDialog.Lessons
+        assertTrue(ProjectRecordBindings.requiresRecord(first.book, first.proposal!!.lesson))
+        assertEquals(ProjectResult.Notice.EXPIRED, a.learn(first, ProjectLessons.Change.Add(item)))
+        assertEquals(withdrawn, read())
+        val next = (a.prepare(input, false) as ProjectResult.Show).dialog as ProjectDialog.Lessons
+        val target = next.records.single { it.record.file == "2020-01-01.md" }
+        assertEquals(ProjectResult.Notice.LEARNED, a.learn(next, ProjectLessons.Change.Add(item), target.record.id))
+        reopen()
+        val rebound = read()
+        assertEquals(withdrawn.revokedBindings, rebound.revokedBindings)
+        assertEquals(target.record.id, (ProjectRecordBindings.resolve(rebound, "设计思路") as ProjectMemoryResolution.Bound).binding.recordId)
+        for (manual in listOf(false, true)) assertTrue(target.original in recall(manual).orEmpty())
+    }
+
+    @Test fun everyModeRechecksTheRoomSnapshotIncludingVirginNullVersion() = runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+        val virgin = read()
+        assertNull(virgin.version)
+        reopen()
+        assertTrue(ProjectRanking.stillCurrent(virgin, "A") { read() })
+        save()
+        val initial = read()
+        for (mode in RankingPolicy.entries) {
+            assertTrue(ProjectLessons.change(root, "A", read(), ProjectLessons.Change.Rank(mode), storage = storage))
+            val before = read()
+            assertTrue(ProjectRanking.stillCurrent(before, "A") { read() })
+            assertTrue(ProjectLessons.change(root, "A", before, ProjectLessons.Change.Forget(before.history.single()), storage = storage))
+            reopen()
+            assertFalse(ProjectRanking.stillCurrent(before, "A") { read() })
+            assertTrue(ProjectRanking.stillCurrent(read(), "A") { read() })
+            val text = "我说的设计思路是指初始方案"
+            input = input.copy(text = text, revision = input.revision + 1)
+            val a = actions(); val d = (a.prepare(input, false) as ProjectResult.Show).dialog as ProjectDialog.Lessons
+            val target = d.records.single { it.record.file == "2020-01-01.md" }
+            assertTrue(a.learn(d, ProjectLessons.Change.Add(d.proposal!!.lesson), target.record.id) is ProjectResult.Send)
+        }
+        assertEquals(initial.bindingTopics, read().bindingTopics)
+    }
+
     @Test fun revokedAuditWrongScopeAndCorruptionStayStoredButFailClosed() = runBlocking(kotlinx.coroutines.Dispatchers.IO) {
         save(); val saved = read()
         assertTrue(ProjectLessons.change(root, "A", saved, ProjectLessons.Change.Clear, storage = storage))

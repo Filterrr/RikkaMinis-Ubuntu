@@ -51,7 +51,7 @@ internal fun LessonsDialog(
     val book = state.book
     val proposal = state.proposal
     val requiresRecord = state.correction != null || proposal != null &&
-        com.openminis.app.conversation.CorrectionLink.needsRecord(proposal.lesson)
+        com.openminis.app.conversation.ProjectRecordBindings.requiresRecord(book, proposal.lesson)
     var pending by remember(state) { mutableStateOf<Change?>(null) }
     var recordId by remember(state) { mutableStateOf<String?>(null) }
     val selected = state.records.singleOrNull { it.record.id == recordId }
@@ -72,12 +72,13 @@ internal fun LessonsDialog(
                             if (requiresRecord) {
                                 if (prior != null) Text(stringResource(R.string.learn_correction_source, prior.text))
                                 else Text(state.input.text)
-                                Text(stringResource(R.string.learn_pick_record, state.records.size))
+                                Text(stringResource(if (proposal.sendCorrection) R.string.learn_pick_record_send
+                                    else R.string.learn_pick_record, state.records.size))
                             } else {
-                                Text("请选择：仅保存标签解释，或明确关联一条当前 ACTIVE 记忆。确认命名不等于激活或确认事实。")
-                                Text("来源审计（本次用户原话）：${state.input.text}")
+                                Text(stringResource(R.string.link_choice))
+                                Text(stringResource(R.string.link_source, state.input.text))
                                 TextButton(onClick = { recordId = null }, enabled = enabled) {
-                                    Text(if (recordId == null) "✓ 仅保存标签解释（不关联记录）" else "仅保存标签解释（不关联记录）")
+                                    Text((if (recordId == null) "✓ " else "") + stringResource(R.string.link_label_only))
                                 }
                             }
                             state.records.forEachIndexed { number, view ->
@@ -85,11 +86,11 @@ internal fun LessonsDialog(
                                     Text("${number + 1}. ${if (view.record.id == recordId) "✓ " else ""}${view.summary}\nrecordId=${view.record.id}")
                                 }
                             }
-                            if (state.records.isEmpty()) Text("当前没有可关联的 ACTIVE/current 记录；不会自动匹配标签。")
+                            if (state.records.isEmpty()) Text(stringResource(R.string.link_empty))
                             selected?.let { view ->
-                                Text("待确认关联：project=${state.book.projectId}\nrecordId=${view.record.id}\nscope=${view.record.scope}\nfingerprint=${view.record.fingerprint}\n${view.statusLabel}")
-                                Text("完整原文：\n${view.original}")
-                                Text("确认仅保存此记录身份与本次原话来源；记录变更、撤回、替代或失效后将明确不可用，不会改绑同名记录。")
+                                Text(stringResource(R.string.link_preview, state.book.projectId, view.record.id, view.record.scope, view.record.fingerprint, view.statusLabel))
+                                Text(stringResource(R.string.link_original, view.original))
+                                Text(stringResource(R.string.link_identity))
                             }
                         }
                         if (ProjectLessons.isFull(book)) Text(stringResource(R.string.learn_full))
@@ -121,8 +122,8 @@ internal fun LessonsDialog(
                                 Text(describeLesson(item))
                                 val approval = book.approvals.getOrNull(book.history.indexOfLast { it == item })
                                 approval?.binding?.let { binding ->
-                                    Text("记录关联：project=${binding.projectId}\nrecordId=${binding.recordId}\nscope=${binding.scope}\nfingerprint=${binding.fingerprint}\n用户原话：${binding.correction}")
-                                    Text("确认身份=${approval.confirmationId}\n原话消息=${approval.source ?: "尚未写入会话"}")
+                                    Text(stringResource(R.string.link_active, binding.projectId, binding.recordId, binding.scope, binding.fingerprint, binding.correction))
+                                    Text(stringResource(R.string.link_proof, approval.confirmationId, approval.source?.toString() ?: stringResource(R.string.link_no_source)))
                                 }
                             } else if (item.kind.correction) {
                                 Text(describeLesson(item))
@@ -136,15 +137,15 @@ internal fun LessonsDialog(
                             TextButton(onClick = { pending = Change.Forget(item) }, enabled = enabled) { Text(stringResource(R.string.learn_forget)) }
                         }
                         if (book.revokedBindings.isNotEmpty()) {
-                            Text("已撤回的记录关联审计（只读，不恢复授权）")
+                            Text(stringResource(R.string.link_audit))
                             for (row in book.revokedBindings.asReversed()) {
                                 val approval = row.approval
                                 val binding = checkNotNull(approval.binding)
-                                Text("已撤回：${row.lesson.topic} → ${row.lesson.value}\n" +
-                                    "project=${binding.projectId}\nrecordId=${binding.recordId}\nscope=${binding.scope}\n" +
-                                    "fingerprint=${binding.fingerprint}\n用户原话：${binding.correction}")
-                                Text("确认身份=${approval.confirmationId}\n原话消息=${approval.source ?: "未关联会话消息"}\n" +
-                                    "确认来源=${approval.trace ?: "无会话追踪"}")
+                                Text(stringResource(R.string.link_revoked, row.lesson.topic, row.lesson.value))
+                                Text(stringResource(R.string.link_active, binding.projectId, binding.recordId, binding.scope, binding.fingerprint, binding.correction))
+
+                                Text(stringResource(R.string.link_proof, approval.confirmationId, approval.source?.toString() ?: stringResource(R.string.link_no_source)))
+                                Text(stringResource(R.string.link_trace, approval.trace?.toString() ?: stringResource(R.string.link_no_trace)))
                             }
                         }
                         Text(stringResource(R.string.learn_stats_explain))
@@ -172,8 +173,9 @@ internal fun LessonsDialog(
             when {
                 proposal != null -> TextButton(onClick = { apply(Change.Add(proposal.lesson), recordId) }, enabled = enabled && !ProjectLessons.isFull(book) &&
                     (!requiresRecord || selected != null)) {
-                    if (requiresRecord) Text(stringResource(R.string.learn_bind_only))
-                    else if (selected != null) Text("确认关联此记录" + if (proposal.sendCorrection) "并发送" else "")
+                    if (requiresRecord) Text(stringResource(if (proposal.sendCorrection) R.string.reply_save_send
+                        else R.string.learn_bind_only))
+                    else if (selected != null) Text(stringResource(if (proposal.sendCorrection) R.string.link_and_send else R.string.learn_bind_only))
                     else Text(stringResource(if (proposal.sendCorrection) R.string.reply_save_send else R.string.reply_save))
                 }
                 choice != null -> TextButton(onClick = { apply(choice, null) }, enabled = enabled) { Text(stringResource(R.string.learn_confirm)) }

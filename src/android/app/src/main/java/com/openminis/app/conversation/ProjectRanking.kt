@@ -46,6 +46,32 @@ internal object ProjectRanking {
         }
     }
 
+    private data class FeedbackTask(val direct: String, val terminal: String?, val declaredMeaning: Boolean)
+
+    /** A label is not a record identity. Resolve the complete ORIGINAL graph before
+     * filtering votes: dropping an invalid newest edge would revive its predecessor. */
+    private fun feedbackTask(book: LessonBook, task: String): FeedbackTask? {
+        val fallback = cue(task) ?: return null
+        if (ProjectRecordBindings.resolve(book, task) != ProjectMemoryResolution.Unbound) return null
+        val aliases = (book.history + book.withdrawn).filter { it.kind == LessonKind.ALIAS }
+            .mapTo(mutableSetOf()) { key(it.topic) }
+        val known = aliases + book.history.filter { !it.kind.correction }.map { key(it.topic) }
+        val named = ProjectMeanings.requestKey(task, known)
+        val declared = named in aliases
+        val path = if (declared) ProjectMeanings.resolve(book, task) else null
+        // Legacy one-hop names remain readable, but are not fresh consent to
+        // propagate adaptive method votes. Every inherited hop needs a v4 approval.
+        val confirmed = if (path == null) emptySet() else confirmedIndices(book).toSet()
+        val terminal = path?.takeIf { rows -> rows.all { row ->
+            book.history.indexOfLast { it == row } in confirmed
+        } }?.last()?.value?.let(::topicKey)
+        return FeedbackTask(if (named in known) topicKey(named) else fallback, terminal, declared)
+    }
+
+    /** A blocked/weak explicit meaning must not be replaced by a strong analogy. */
+    internal fun permitsGeneralization(book: LessonBook, task: String): Boolean =
+        feedbackTask(book, task)?.declaredMeaning == false
+
     internal data class Evidence(val balance: Int, val conditions: String, val taskCount: Int)
 
     /** Rebuild from this project snapshot; no learned state survives undo or rollback.
@@ -53,7 +79,8 @@ internal object ProjectRanking {
      * a tag never upgrades the old single-topic compatibility path. */
     internal fun evidence(book: LessonBook, task: String): Map<String, Evidence> {
         if (book.ranking == RankingPolicy.BASELINE) return emptyMap()
-        val topic = cue(task) ?: return emptyMap()
+        val context = feedbackTask(book, task)?.takeUnless { it.declaredMeaning } ?: return emptyMap()
+        val topic = context.direct
         if (book.history.any { !it.kind.correction && topicKey(it.topic) == topic }) return emptyMap()
         val target = ProjectExperience.observation(topic)
         val host = if (target == null) legacyHost(topic) ?: return emptyMap() else null
@@ -105,11 +132,10 @@ internal object ProjectRanking {
     /** The prompt and candidate ranking use exactly the same independent approvals.
      * Management UI counters deliberately remain a view of all saved history. */
     internal fun exactFeedback(book: LessonBook, task: String): Map<String, RecordScore> {
-        val topic = cue(task) ?: return emptyMap()
+        val context = feedbackTask(book, task) ?: return emptyMap()
+        val topics = setOfNotNull(context.direct, context.terminal)
         val active = confirmed(book)
-        val alias = active.asReversed().firstOrNull { it.kind == LessonKind.ALIAS && topicKey(it.topic) == topic }
-            ?.let { topicKey(it.value) }
-        return active.filter { it.kind != LessonKind.ALIAS && topicKey(it.topic) in listOf(topic, alias) }
+        return active.filter { it.kind in setOf(LessonKind.OK, LessonKind.FAIL) && topicKey(it.topic) in topics }
             .groupBy { key(it.value) }.mapNotNull { (label, samples) ->
                 val ok = samples.count { it.kind == LessonKind.OK }
                 val score = RecordScore(ok, samples.size - ok)
@@ -119,19 +145,19 @@ internal object ProjectRanking {
 
     internal fun scores(book: LessonBook, task: String): Map<String, Int> {
         if (book.ranking == RankingPolicy.BASELINE) return emptyMap()
-        val topic = cue(task) ?: return emptyMap()
-        val active = confirmed(book)
-        val alias = active.asReversed().firstOrNull { it.kind == LessonKind.ALIAS && topicKey(it.topic) == topic }
-        if (alias == null && book.history.none { !it.kind.correction && topicKey(it.topic) == topic }) return analogous(book, task)
+        val context = feedbackTask(book, task) ?: return emptyMap()
+        if (!context.declaredMeaning && book.history.none { !it.kind.correction && topicKey(it.topic) == context.direct })
+            return analogous(book, task)
         return exactFeedback(book, task).mapValues { (_, score) -> score.ok - score.fail }
     }
 
-    /** Revalidate after suspension, before sending any visible feedback. A change
-     * invalidates the whole prepared request, including the ranking and recall.
-     * Comparing the whole immutable snapshot covers version ABA and unversioned samples. */
+    /** All modes still use meanings, bindings and withdrawal filters. Revalidate
+     * the entire snapshot after suspension; no stale prepared request may survive.
+     * An unchanged virgin book legitimately has no version. Equality also covers
+     * version ABA, tombstones and unversioned samples, not just the ranking flag. */
     internal suspend fun stillCurrent(book: LessonBook?, projectId: String?, reload: suspend () -> LessonBook?): Boolean {
-        if (book == null || book.ranking != RankingPolicy.FEEDBACK) return true
-        if (projectId == null || book.projectId != projectId || book.version == null) return false
+        if (book == null) return projectId == null
+        if (projectId == null || book.projectId != projectId) return false
         return book == reload()
     }
 

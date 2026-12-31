@@ -126,9 +126,10 @@ class RecordBindingTest {
         val fresh = seed("$label DECOY replacement", "2020-01-02")
         lifecycle(MemoryChange.Confirm(fresh.record.id)); lifecycle(MemoryChange.Supersede(fresh.record.id, old.record.id))
         unavailable()
-        assertTrue(ProjectLessons.change(root, "A", book(), ProjectLessons.Change.Add(Lesson(LessonKind.ALIAS, topic, "新方案"))))
+        val before = book()
+        assertFalse(ProjectLessons.change(root, "A", before, ProjectLessons.Change.Add(Lesson(LessonKind.ALIAS, topic, "新方案"))))
+        assertEquals(before, book())
         unavailable()
-        assertTrue(ProjectLessons.change(root, "A", book(), ProjectLessons.Change.Undo)); unavailable()
     }
 
     @Test fun withdrawalTombstonesSourceAndUndoRestoresOnlyUnrevokedPriorBinding() = runBlocking {
