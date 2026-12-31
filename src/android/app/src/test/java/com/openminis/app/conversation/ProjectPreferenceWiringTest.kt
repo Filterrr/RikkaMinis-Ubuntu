@@ -27,6 +27,11 @@ class ProjectPreferenceWiringTest {
         }
         for (locale in listOf("values", "values-zh")) {
             val strings = resources(locale)
+            val steps = Regex("AnalysisStep\\.([A-Z_]+) -> R\\.string\\.([a-z_]+)").findAll(ui)
+                .associate { it.groupValues[1] to it.groupValues[2] }
+            assertEquals(AnalysisStep.entries.map { it.name }.toSet(), steps.keys)
+            for (key in steps.values + listOf("analysis_order", "analysis_source_count", "learn_order", "learn_order_send", "learn_order_count", "learn_order_example"))
+                assertFalse("$locale/$key", strings[key].isNullOrBlank())
             for (key in entries.values) assertFalse("$locale/$key", strings[key].isNullOrBlank())
             for (choice in listOf(ReplyChoice.YESTERDAY_REVIEW, ReplyChoice.LATEST_REVIEW,
                 ReplyChoice.PRIMARY_SOURCES, ReplyChoice.REQUIREMENTS_FIRST)) {
@@ -38,9 +43,11 @@ class ProjectPreferenceWiringTest {
 
     @Test fun dialogShowsExactCandidateReplacementAndEachSavedValueBeforeApply() {
         val src = ProductionSources.read("ui/chat/ProjectActionDialogs.kt")
-        assertTrue(src.contains("R.string.reply_ask, stringResource(proposal.choice.label())"))
-        assertTrue(src.contains("R.string.reply_replace, stringResource(old.label())"))
-        assertTrue(src.contains("Text(stringResource(value.label())"))
+        assertTrue(src.contains("R.string.reply_ask, proposal.choice.displayLabel()"))
+        assertTrue(src.contains("R.string.reply_replace, old.displayLabel()"))
+        assertTrue(src.contains("Text(value.displayLabel())"))
+        assertTrue(src.contains("is ReplyChoice -> stringResource(label())"))
+        assertTrue(src.contains("is AnalysisOrder -> stringResource(R.string.analysis_order, localizedSteps"))
         assertTrue(src.contains("onClick = { apply(null) }"))
         assertTrue(src.contains("onClick = { apply(key) }"))
         assertTrue(src.contains("pending is ProjectDialog.Preferences) actions.dismiss(pending)"))

@@ -80,9 +80,9 @@ EOF
   "$P/conversation/ReferenceGate.kt" "$T/conversation/ReferenceGateTest.kt" \
   "$P/conversation/TaskRevision.kt" "$P/conversation/TaskPlan.kt" "$P/conversation/TaskFrame.kt" "$P/conversation/TaskCheckpoint.kt" "$P/conversation/TaskReceipts.kt" "$P/tools/TodoStore.kt" \
   "$P/conversation/TurnIntent.kt" "$P/conversation/TaskFocus.kt" "$P/ui/chat/ProjectPromptCache.kt" \
-  "$P/conversation/ProjectMemorySpace.kt" "$P/conversation/ProjectLessons.kt" "$P/conversation/ProjectMeanings.kt" "$P/conversation/ProjectRecordBindings.kt" "$P/conversation/ProjectRanking.kt" "$P/conversation/ProjectExperience.kt" "$T/conversation/ProjectExperienceTest.kt" "$T/conversation/ProjectCrossTaskExperienceTest.kt" "$T/conversation/ProjectAnalysisWorkflowTest.kt" "$P/conversation/OptionReference.kt" \
+  "$P/conversation/ProjectMemorySpace.kt" "$P/conversation/ProjectLessons.kt" "$P/conversation/ProjectMeanings.kt" "$P/conversation/ProjectRecordBindings.kt" "$P/conversation/ProjectRanking.kt" "$P/conversation/ProjectExperience.kt" "$T/conversation/ProjectExperienceTest.kt" "$T/conversation/ProjectCrossTaskExperienceTest.kt" "$T/conversation/ProjectAnalysisWorkflowTest.kt" "$T/conversation/AnalysisOrderTest.kt" "$P/conversation/OptionReference.kt" \
   "$T/conversation/ProjectMeaningInheritanceTest.kt" "$T/data/repository/ProjectMeaningRecallTest.kt" "$T/data/repository/RecordBindingTest.kt" "$T/data/repository/BindingRepairTest.kt" \
-  "$P/conversation/ProjectReplies.kt" "$P/conversation/ProjectPreferences.kt" "$P/conversation/ProjectActions.kt" "$T/conversation/ProjectPreferencesTest.kt" \
+  "$P/conversation/ProjectReplies.kt" "$P/conversation/ProjectPreferences.kt" "$P/conversation/ProjectActions.kt" "$P/conversation/AnalysisOrder.kt" "$P/conversation/AnalysisOrderMiner.kt" "$T/conversation/ProjectPreferencesTest.kt" \
   "$P/data/db/ProjectDao.kt" "$P/data/db/ProjectEntity.kt" "$P/conversation/ProjectResume.kt" \
   "$T/conversation/ProjectResumeTest.kt" "$T/conversation/ProjectResumeSqlTest.kt" \
   "$P/conversation/PendingTurnQueue.kt" "$P/ui/chat/SanitizeAgentHistory.kt" \
@@ -111,7 +111,7 @@ java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.
   com.openminis.app.workspace.MemoryRollupEngineTest com.openminis.app.workspace.MemoryRollupRunnerTest \
   com.openminis.app.backup.MemoryBackupTest \
   com.openminis.app.conversation.ProjectTrialTest \
-  com.openminis.app.conversation.ProjectLessonsTest com.openminis.app.conversation.OptionReferenceTest com.openminis.app.conversation.ProjectRankingRollbackTest com.openminis.app.conversation.ProjectExperienceTest com.openminis.app.conversation.ProjectCrossTaskExperienceTest com.openminis.app.conversation.ProjectAnalysisWorkflowTest \
+  com.openminis.app.conversation.ProjectLessonsTest com.openminis.app.conversation.OptionReferenceTest com.openminis.app.conversation.ProjectRankingRollbackTest com.openminis.app.conversation.ProjectExperienceTest com.openminis.app.conversation.ProjectCrossTaskExperienceTest com.openminis.app.conversation.ProjectAnalysisWorkflowTest com.openminis.app.conversation.AnalysisOrderTest \
   com.openminis.app.conversation.ProjectMeaningInheritanceTest com.openminis.app.data.repository.ProjectMeaningRecallTest com.openminis.app.data.repository.RecordBindingTest com.openminis.app.data.repository.BindingRepairTest \
   com.openminis.app.conversation.TaskClarificationTest com.openminis.app.conversation.ProjectFeedbackIsolationTest com.openminis.app.conversation.ProjectCorrectionGrammarTest \
   com.openminis.app.tools.SubagentMasterSwitchTest \

@@ -1144,6 +1144,7 @@ class ChatViewModel(
                 withMemory(input.scope) { it.listMemoryRecords() }.orEmpty()
             }.takeIf { memoryAllowed(input.scope) }.orEmpty()
         },
+        orderLookup = chatRepository.dao::analysisSources,
         lookup = lookup@{ input, order ->
             val scope = input.scope
             val id = scope.projectId ?: return@lookup null

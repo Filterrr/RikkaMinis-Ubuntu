@@ -67,6 +67,7 @@ class AppendMessageSortOrderRetryTest {
         override suspend fun childSessions(parentId: String): List<ChatSessionEntity> = emptyList()
         override suspend fun getSession(id: String): ChatSessionEntity? = null
         override suspend fun getMessage(id: String): MessageEntity? = null
+        override fun analysisSources(project: String, ids: List<String>) = emptyList<com.openminis.app.conversation.OrderSourceRow>()
         override suspend fun sessionsUpdatedSince(cutoff: Long): List<ChatSessionEntity> = emptyList()
         override suspend fun updateSessionTitle(id: String, title: String, updatedAt: Long) {}
         override suspend fun updateSessionTitleAndCategory(

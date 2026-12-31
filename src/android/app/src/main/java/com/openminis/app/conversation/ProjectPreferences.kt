@@ -16,7 +16,7 @@ internal data class PreferenceEvent(
     val eventId: String,
     val revision: String,
     val key: ReplyKey?,
-    val choice: ReplyChoice?,
+    val choice: ReplyValue?,
     val action: PreferenceAction,
     val createdAt: Long,
     val provenance: PreferenceProvenance,
@@ -61,7 +61,7 @@ internal data class PreferenceBook(val projectId: String, val revision: String, 
         return ReplyProfile(active.mapValues { it.value.choice!! }, revision, active.toMap())
     }
 
-    fun change(key: ReplyKey?, choice: ReplyChoice?, approval: PreferenceApproval): PreferenceBook {
+    fun change(key: ReplyKey?, choice: ReplyValue?, approval: PreferenceApproval): PreferenceBook {
         require(events.size < MAX_EVENTS && approval.scope.projectId == projectId)
         val next = UUID.randomUUID().toString()
         val event = PreferenceEvent(projectId, UUID.randomUUID().toString(), next, key, choice,

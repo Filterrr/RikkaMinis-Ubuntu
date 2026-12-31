@@ -19,7 +19,7 @@ import java.util.zip.CRC32
 
 internal enum class ReplyKey { FORMAT, LENGTH, LANGUAGE, EDIT, BUILD, DIAGNOSIS, STOCK_ANALYSIS, RESEARCH, PLANNING }
 
-internal enum class ReplyChoice(val key: ReplyKey) {
+internal enum class ReplyChoice(override val key: ReplyKey) : ReplyValue {
     TABLE(ReplyKey.FORMAT), LIST(ReplyKey.FORMAT),
     SHORT(ReplyKey.LENGTH), DETAILED(ReplyKey.LENGTH),
     CHINESE(ReplyKey.LANGUAGE), ENGLISH(ReplyKey.LANGUAGE),
@@ -60,41 +60,6 @@ private val wireChoices = mapOf(
     ReplyChoice.HISTORY_SOURCE_ASSESS to "g",
     ReplyChoice.SOURCE_HISTORY_ASSESS to "h",
 )
-
-// Ordered, closed data vocabulary. No user text, paths, commands or transcript data.
-private enum class AnalysisStep(val input: Regex, val hint: String, val label: String) {
-    HISTORY(Regex("(?:检查|查看|核对|看)(?:项目的?)?(?:历史版本|版本历史|版本记录)"), "check version history", "检查历史版本"),
-    SOURCE(Regex("(?:检查|查看|阅读|看)(?:项目的?)?(?:源码|源代码)"), "inspect source code", "查看源码"),
-    ASSESS(Regex("(?:判断|分析|定位)问题"), "assess the problem", "判断问题"),
-    MINIMAL(Regex("(?:提供|给出|提出)最小(?:修改|改动)方案"), "suggest a minimal change", "提供最小修改方案"),
-}
-
-private object ProjectAnalysis {
-    // Persist one atomic choice in the existing research slot, never one event per step.
-    val plans = mapOf(
-        ReplyChoice.HISTORY_ASSESS to listOf(AnalysisStep.HISTORY, AnalysisStep.ASSESS),
-        ReplyChoice.SOURCE_ASSESS to listOf(AnalysisStep.SOURCE, AnalysisStep.ASSESS),
-        ReplyChoice.HISTORY_SOURCE to listOf(AnalysisStep.HISTORY, AnalysisStep.SOURCE),
-        ReplyChoice.SOURCE_HISTORY to listOf(AnalysisStep.SOURCE, AnalysisStep.HISTORY),
-        ReplyChoice.HISTORY_ASSESS_MINIMAL to listOf(AnalysisStep.HISTORY, AnalysisStep.ASSESS, AnalysisStep.MINIMAL),
-        ReplyChoice.SOURCE_ASSESS_MINIMAL to listOf(AnalysisStep.SOURCE, AnalysisStep.ASSESS, AnalysisStep.MINIMAL),
-        ReplyChoice.HISTORY_SOURCE_ASSESS to listOf(AnalysisStep.HISTORY, AnalysisStep.SOURCE, AnalysisStep.ASSESS),
-        ReplyChoice.SOURCE_HISTORY_ASSESS to listOf(AnalysisStep.SOURCE, AnalysisStep.HISTORY, AnalysisStep.ASSESS),
-    )
-    private const val target = "(?:本|这个|当前|该)?(?:项目|工程)"
-    private val task = Regex("(?:这次|本次)?请?(?:帮我|帮忙)?(?:分析|研究|评估)(?:一下)?$target[。！!.]?")
-    private val proposal = Regex("(?:分析|研究|评估)$target(?:时|的时候)[，,]? *都?请?先([一-龥]+?)[，,]? *(?:再|然后)([一-龥]+?)(?:[，,]? *最后([一-龥]+))?")
-
-    fun matches(text: String) = text.length <= 96 && task.matches(text.trim())
-
-    fun parse(body: String): ReplyChoice? {
-        val parts = proposal.matchEntire(body)?.groupValues ?: return null
-        val steps = parts.drop(1).filter { it.isNotEmpty() }.map { part ->
-            AnalysisStep.entries.singleOrNull { it.input.matches(part) } ?: return null
-        }
-        return plans.entries.singleOrNull { it.value == steps }?.key
-    }
-}
 
 // Task scopes, not arbitrary saved instructions. No inferred scope from history or attachments.
 private object BusinessTask {
@@ -163,7 +128,7 @@ private object WorkflowTask {
 }
 
 internal data class ReplyProfile(
-    val values: Map<ReplyKey, ReplyChoice> = emptyMap(),
+    val values: Map<ReplyKey, ReplyValue> = emptyMap(),
     val version: String? = null,
     val provenance: Map<ReplyKey, PreferenceEvent> = emptyMap(),
 ) {
@@ -173,7 +138,7 @@ internal data class ReplyProfile(
         if ("中文" in text || "英文" in text || "英语" in text) omit += ReplyKey.LANGUAGE
         if ("简洁" in text || "简短" in text || "详细" in text) omit += ReplyKey.LENGTH
         if (workflowKeys.any { it in values }) {
-            val analysis = values[ReplyKey.RESEARCH] in ProjectAnalysis.plans
+            val analysis = ProjectAnalysis.steps(values[ReplyKey.RESEARCH]) != null
             val task = when {
                 !plainText -> null
                 analysis && ProjectAnalysis.matches(text) -> ReplyKey.RESEARCH
@@ -214,9 +179,10 @@ internal data class ReplyProfile(
                     ReplyChoice.HISTORY_ASSESS_MINIMAL,
                     ReplyChoice.SOURCE_ASSESS_MINIMAL,
                     ReplyChoice.HISTORY_SOURCE_ASSESS,
-                    ReplyChoice.SOURCE_HISTORY_ASSESS -> {
+                    ReplyChoice.SOURCE_HISTORY_ASSESS,
+                    is AnalysisOrder -> {
                         append(" Project analysis only. Preferred order: ")
-                        append(ProjectAnalysis.plans.getValue(choice).joinToString(" then ") { it.hint })
+                        append(checkNotNull(ProjectAnalysis.steps(choice)).joinToString(" then ") { it.hint })
                         append(". Use only already authorized material from this project; ask if unavailable.")
                         append(" No edits or automatic tool execution.")
                     }
@@ -227,9 +193,9 @@ internal data class ReplyProfile(
     }
 }
 
-internal data class ReplyProposal(val choice: ReplyChoice, val localOnly: Boolean) {
+internal data class ReplyProposal(val choice: ReplyValue, val localOnly: Boolean) {
     // Exactly what the one-shot button previews and sends, not the future-setting utterance.
-    val onceText: String? get() = ProjectAnalysis.plans[choice]?.let { steps ->
+    val onceText: String? get() = ProjectAnalysis.steps(choice)?.let { steps ->
         "仅本次只读分析当前项目：" + steps.joinToString(" → ") { it.label } +
             "。仅使用本项目已有授权资料，缺失请询问，不修改、不自动执行工具。"
     }
@@ -324,7 +290,7 @@ internal object ProjectReplies {
         }
 
     fun update(
-        root: File, projectId: String, expected: ReplyProfile, key: ReplyKey, value: ReplyChoice?,
+        root: File, projectId: String, expected: ReplyProfile, key: ReplyKey, value: ReplyValue?,
         storage: ReplyStorage? = null, approval: PreferenceApproval? = null,
         stillSupported: ((File) -> Boolean)? = null,
     ): Boolean {
@@ -392,17 +358,22 @@ internal object ProjectReplies {
     }
 
     // R1/R2 retain their exact encoding. R3 is bounded even with every slot populated.
-    private fun schema(values: Map<ReplyKey, ReplyChoice>): String = when {
+    private fun schema(values: Map<ReplyKey, ReplyValue>): String = when {
+        values[ReplyKey.RESEARCH] is AnalysisOrder -> "R4"
         businessKeys.any { it in values } -> "R3"
         legacyWorkflowKeys.any { it in values } -> "R2"
         else -> "R1"
     }
 
-    private fun encode(version: String, values: Map<ReplyKey, ReplyChoice>): ByteArray {
+    private fun encode(version: String, values: Map<ReplyKey, ReplyValue>): ByteArray {
         val schema = schema(values)
-        val keys = when (schema) { "R3" -> scopedKeys; "R2" -> extendedKeys; else -> replyKeys }
+        val keys = when (schema) { "R3", "R4" -> scopedKeys; "R2" -> extendedKeys; else -> replyKeys }
         val slots = keys.joinToString("|") { key ->
-            values[key]?.let { if (schema == "R3") wireChoices.getValue(it) else it.name } ?: "-"
+            when (val item = values[key]) {
+                is AnalysisOrder -> item.wireName
+                is ReplyChoice -> if (schema == "R3" || schema == "R4") wireChoices.getValue(item) else item.name
+                null -> "-"
+            }
         }
         val body = "$schema|$version|$slots"
         val checksum = CRC32().apply { update(body.toByteArray(Charsets.US_ASCII)) }.value
@@ -427,26 +398,26 @@ internal object ProjectReplies {
         val keys = when (fields.first()) {
             "R1" -> replyKeys
             "R2" -> extendedKeys
-            "R3" -> scopedKeys
+            "R3", "R4" -> scopedKeys
             else -> throw IOException("Unknown reply profile schema")
         }
         if (fields.size != keys.size + 3) throw IOException("Malformed reply profile")
         val version = UUID.fromString(fields[1]).toString()
-        val values = mutableMapOf<ReplyKey, ReplyChoice>()
+        val values = mutableMapOf<ReplyKey, ReplyValue>()
         for ((index, key) in keys.withIndex()) {
             val token = fields[index + 2]
             if (token == "-") continue
-            val choice = ReplyChoice.entries.firstOrNull {
-                it.key == key && (if (fields.first() == "R3") wireChoices[it] == token else it.name == token)
-            }
-                ?: throw IOException("Unknown reply preference or wrong slot")
+            val choice = (if (fields.first() == "R4" && key == ReplyKey.RESEARCH) AnalysisOrder.decode(token)
+                else ReplyChoice.entries.firstOrNull {
+                    it.key == key && (if (fields.first() == "R3" || fields.first() == "R4") wireChoices[it] == token else it.name == token)
+                }) ?: throw IOException("Unknown reply preference or wrong slot")
             values[key] = choice
         }
         if (!bytes.contentEquals(encode(version, values))) throw IOException("Corrupt reply profile")
         return ReplyProfile(Collections.unmodifiableMap(values), version)
     }
 
-    private fun save(path: Path, values: Map<ReplyKey, ReplyChoice>) {
+    private fun save(path: Path, values: Map<ReplyKey, ReplyValue>) {
         val data = ByteBuffer.wrap(encode(UUID.randomUUID().toString(), values))
         val temp = Files.createTempFile(path.parent, "project-replies-", ".tmp")
         try {

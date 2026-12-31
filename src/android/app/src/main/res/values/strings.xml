@@ -2793,6 +2793,16 @@
     <string name="reply_imported_source">Legacy import · %1$s · not a new confirmation</string>
     <string name="reply_confirmed_source">Confirmed locally · %1$s</string>
     <string name="reply_composer_source">Source: local composer approval (not a saved chat message)</string>
+    <string name="analysis_step_history">check version history</string>
+    <string name="analysis_step_source">inspect source code</string>
+    <string name="analysis_step_assess">assess the problem</string>
+    <string name="analysis_step_minimal">suggest a minimal change</string>
+    <string name="analysis_order">Project analysis only: %1$s</string>
+    <string name="analysis_source_count">Based on %1$d confirmed corrections in %2$d chats. Each adjacent pair appeared in at least two chats. Remove the saved preference separately in /prefs.</string>
+    <string name="learn_order">Project analysis correction: %1$s</string>
+    <string name="learn_order_send">Saving records this fragment and sends your message. Just once sends without recording. No preference changes yet. Use /prefs to check for an order. Preview and save recheck the linked messages locally.</string>
+    <string name="learn_order_count">Confirmed: %1$d. Linked to messages: %2$d. Forget removes this group, not chats or saved preferences.</string>
+    <string name="learn_order_example">Order correction example: 纠正一下，分析项目时先看源码，再判断问题。 Use /prefs after three confirmations, with each pair supported in two chats.</string>
     <string name="analysis_suggest">Check confirmed project feedback for an analysis order</string>
     <string name="analysis_no_suggestion">No matching consensus, or this preference was already managed. You can still set an order explicitly.</string>
     <string name="analysis_suggestion_count">Based on %1$d independent confirmations across %2$d task labels. Saving creates an independent preference. Remove it in /prefs.</string>

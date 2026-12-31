@@ -53,31 +53,6 @@ internal sealed interface ProjectResult {
     enum class Notice : ProjectResult { SAVED, REMOVED, UNCHANGED, EXPIRED, UNAVAILABLE, LEARNED, INVALID_LESSON, FULL, NO_SUGGESTION }
 }
 
-/** A local preview derived on demand, not a preference, tool instruction or implicit vote. */
-internal data class AnalysisSuggestion(val choice: ReplyChoice, val version: String, val approvals: Int, val tasks: Int) {
-    companion object {
-        private val task = Regex("分析项目 +(t[1-9][0-9]{0,2})", RegexOption.IGNORE_CASE)
-        fun extract(book: LessonBook, projectId: String): AnalysisSuggestion? {
-            if (book.projectId != projectId || book.version.isNullOrBlank()) return null
-            val relevant = ProjectRanking.confirmed(book).filter { it.kind != LessonKind.ALIAS }
-                .map { it to ProjectExperience.topicKey(it.topic) }
-                .filter { (_, topic) -> topic == "分析项目" || topic.startsWith("分析项目 ") }
-            if (relevant.any { (item, topic) -> item.kind != LessonKind.OK || !task.matches(topic) }) return null
-            val evidence = relevant.map { it.first }
-            if (evidence.size < 3) return null
-            val tasks = relevant.map { task.matchEntire(it.second)!!.groupValues[1] }.distinct()
-            if (tasks.size < 2) return null
-            val choices = evidence.map { item ->
-                val proposal = ProjectReplies.parse("以后分析项目时，${item.value}") ?: return null
-                if (proposal.onceText == null) return null
-                proposal.choice
-            }
-            val choice = choices.distinct().singleOrNull() ?: return null
-            return AnalysisSuggestion(choice, book.version, evidence.size, tasks.size)
-        }
-    }
-}
-
 /** Only the composer enters here. No tool, history replay or synthetic turn may learn settings. */
 internal class ProjectActions(
     private val root: () -> File,
@@ -86,6 +61,7 @@ internal class ProjectActions(
     private val lessonStorage: LessonStorage? = null,
     private val replyStorage: ReplyStorage? = null,
     private val bindingRecords: suspend (ProjectInput) -> List<com.openminis.app.data.repository.MemoryRecordView> = { emptyList() },
+    private val orderLookup: OrderLookup? = null,
     private val lookup: suspend (ProjectInput, ResumeOrder) -> ResumeTarget? = { _, _ -> null },
 ) {
     // Preserve the old five-positional-argument call as well as trailing lookup lambdas.
@@ -241,7 +217,7 @@ internal class ProjectActions(
             // A user can still explicitly set a fresh preference via the normal editor.
             if (replyStorage == null || lessonStorage == null || !ProjectReplies.canProposeResearch(root(), id, replyStorage, dialog.profile))
                 return@withContext null
-            AnalysisSuggestion.extract(ProjectLessons.read(root(), id, lessonStorage), id)
+            AnalysisSuggestion.extract(ProjectLessons.read(root(), id, lessonStorage), id, orderLookup)
         }
     }
 
@@ -282,7 +258,7 @@ internal class ProjectActions(
             // Re-check evidence and the preferences head before writing while
             // holding the same project lock used by Undo, Forget and Clear.
             val guard: ((File) -> Boolean)? = dialog.suggestion?.let { shown ->
-                { dir: File -> AnalysisSuggestion.extract(ProjectLessons.readLocked(dir, id, checkNotNull(lessonStorage)), id) == shown }
+                { dir: File -> AnalysisSuggestion.extract(ProjectLessons.readLocked(dir, id, checkNotNull(lessonStorage)), id, orderLookup) == shown }
             }
             ProjectReplies.update(root(), id, dialog.profile, slot, change?.choice, replyStorage,
                 PreferenceApproval(dialog.confirmationId, dialog.input.scope, dialog.input.revision, dialog.input.draft), guard)

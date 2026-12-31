@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.openminis.app.R
 import com.openminis.app.conversation.Lesson
+import com.openminis.app.conversation.ProjectAnalysis
 import com.openminis.app.conversation.LessonKind
 import com.openminis.app.conversation.ProjectDialog
 import com.openminis.app.conversation.ProjectLessons
@@ -24,11 +25,12 @@ import com.openminis.app.conversation.RankingPolicy
 import com.openminis.app.conversation.ProjectLessons.Change
 
 @Composable
-private fun describeLesson(item: Lesson): String = stringResource(when (item.kind) {
-    LessonKind.ALIAS -> R.string.learn_alias
-    LessonKind.OK -> R.string.learn_ok
-    LessonKind.FAIL -> R.string.learn_fail
-}, item.topic, item.value)
+private fun describeLesson(item: Lesson): String = when (item.kind) {
+    LessonKind.ALIAS -> stringResource(R.string.learn_alias, item.topic, item.value)
+    LessonKind.OK -> stringResource(R.string.learn_ok, item.topic, item.value)
+    LessonKind.FAIL -> stringResource(R.string.learn_fail, item.topic, item.value)
+    LessonKind.ORDER -> stringResource(R.string.learn_order, localizedSteps(checkNotNull(ProjectAnalysis.fragment(item.value))))
+}
 
 private fun RankingPolicy.label() = when (this) {
     RankingPolicy.BASELINE -> R.string.learn_rank_baseline
@@ -78,7 +80,11 @@ internal fun LessonsDialog(
                             }
                         }
                         if (ProjectLessons.isFull(book)) Text(stringResource(R.string.learn_full))
-                        Text(stringResource(if (proposal.sendCorrection) R.string.reply_send else R.string.learn_local))
+                        Text(stringResource(when {
+                            proposal.lesson.kind == LessonKind.ORDER -> R.string.learn_order_send
+                            proposal.sendCorrection -> R.string.reply_send
+                            else -> R.string.learn_local
+                        }))
                         if (proposal.sendCorrection) TextButton(onClick = once, enabled = enabled) { Text(stringResource(R.string.reply_once)) }
                     }
                     choice == Change.Clear -> Text(stringResource(R.string.learn_clear_ask))
@@ -92,6 +98,7 @@ internal fun LessonsDialog(
                     else -> {
                         TrialPanel(vm, state, enabled, dismiss)
                         Text(stringResource(R.string.learn_examples))
+                        Text(stringResource(R.string.learn_order_example))
                         if (book.history.isNotEmpty()) TextButton(onClick = { pending = Change.Undo }, enabled = enabled) { Text(stringResource(R.string.learn_undo)) }
                         for (item in book.active()) {
                             if (item.kind == LessonKind.ALIAS) {
@@ -101,6 +108,11 @@ internal fun LessonsDialog(
                                     Text("记录关联：project=${binding.projectId}\nrecordId=${binding.recordId}\nscope=${binding.scope}\nfingerprint=${binding.fingerprint}\n用户原话：${binding.correction}")
                                     Text("确认身份=${approval.confirmationId}\n原话消息=${approval.source ?: "尚未写入会话"}")
                                 }
+                            } else if (item.kind == LessonKind.ORDER) {
+                                Text(describeLesson(item))
+                                val rows = book.history.indices.filter { book.history[it] == item }
+                                val linked = rows.count { book.approvals[it]?.source != null }
+                                Text(stringResource(R.string.learn_order_count, rows.size, linked))
                             } else {
                                 val score = book.count(item)
                                 Text(stringResource(R.string.learn_counts, "${item.topic} · ${item.value}", score.ok, score.fail))

@@ -31,11 +31,33 @@ import com.openminis.app.conversation.ProjectLessons
 import com.openminis.app.conversation.ProjectDialog
 import com.openminis.app.conversation.ProjectInput
 import com.openminis.app.conversation.ProjectResult
+import com.openminis.app.conversation.AnalysisOrder
+import com.openminis.app.conversation.AnalysisStep
+import com.openminis.app.conversation.ProjectAnalysis
+import com.openminis.app.conversation.ReplyValue
 import com.openminis.app.conversation.ReplyChoice
 import com.openminis.app.conversation.ReplyKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
+@Composable
+internal fun localizedSteps(steps: List<AnalysisStep>): String {
+    val labels = mutableListOf<String>()
+    for (step in steps) labels += stringResource(when (step) {
+        AnalysisStep.HISTORY -> R.string.analysis_step_history
+        AnalysisStep.SOURCE -> R.string.analysis_step_source
+        AnalysisStep.ASSESS -> R.string.analysis_step_assess
+        AnalysisStep.MINIMAL -> R.string.analysis_step_minimal
+    })
+    return labels.joinToString(" → ")
+}
+
+@Composable
+private fun ReplyValue.displayLabel() = when (this) {
+    is ReplyChoice -> stringResource(label())
+    is AnalysisOrder -> stringResource(R.string.analysis_order, localizedSteps(checkNotNull(ProjectAnalysis.steps(this))))
+}
 
 private fun ReplyChoice.label() = when (this) {
     ReplyChoice.TABLE -> R.string.reply_table
@@ -303,7 +325,7 @@ private fun PreferenceDialog(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(stringResource(value.label()))
+                                Text(value.displayLabel())
                                 state.profile.provenance[key]?.let { event ->
                                     val time = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(event.createdAt))
                                     val imported = event.provenance == com.openminis.app.conversation.PreferenceProvenance.LEGACY_IMPORT
@@ -315,12 +337,13 @@ private fun PreferenceDialog(
                         }
                     }
                 } else {
-                    Text(stringResource(R.string.reply_ask, stringResource(proposal.choice.label())))
+                    Text(stringResource(R.string.reply_ask, proposal.choice.displayLabel()))
                     state.profile.values[proposal.choice.key]?.let { old ->
-                        Text(stringResource(R.string.reply_replace, stringResource(old.label())))
+                        Text(stringResource(R.string.reply_replace, old.displayLabel()))
                     }
                     state.suggestion?.let {
-                        Text(stringResource(R.string.analysis_suggestion_count, it.approvals, it.tasks))
+                        val reason = if (it.fromCorrections) R.string.analysis_source_count else R.string.analysis_suggestion_count
+                        Text(stringResource(reason, it.approvals, it.tasks))
                     }
                     val preview = proposal.onceText.takeIf { state.suggestion == null }
                     if (preview != null) Text(stringResource(R.string.reply_analysis_preview, preview))

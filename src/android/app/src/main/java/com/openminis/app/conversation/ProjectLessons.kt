@@ -16,11 +16,16 @@ import java.nio.file.StandardOpenOption.WRITE
 import java.util.UUID
 import java.util.zip.CRC32
 
-internal enum class LessonKind { ALIAS, OK, FAIL }
+// Wire ordinals 0..2 must remain unchanged. ORDER is neither an alias nor a method outcome.
+internal enum class LessonKind { ALIAS, OK, FAIL, ORDER }
 internal data class Lesson(val kind: LessonKind, val topic: String, val value: String) {
-    fun sameKey(other: Lesson) = topic == other.topic && if (kind == LessonKind.ALIAS) {
-        other.kind == LessonKind.ALIAS
-    } else other.kind != LessonKind.ALIAS && value == other.value
+    private val group get() = when (kind) {
+        LessonKind.ALIAS -> null
+        LessonKind.ORDER -> "order:$value"
+        else -> value // ':' is not allowed in method labels
+    }
+    val key get() = topic to group
+    fun sameKey(other: Lesson) = key == other.key
 }
 internal data class LessonProposal(val lesson: Lesson, val sendCorrection: Boolean)
 internal enum class LessonState { CONFIRMED, REVOKED }
@@ -120,10 +125,9 @@ internal data class LessonBook(
             revokedIds = revokedIds + removed.mapNotNull { approvals[it]?.confirmationId })
     }
 
-    fun active(): List<Lesson> = history.asReversed().distinctBy {
-        it.topic to if (it.kind == LessonKind.ALIAS) null else it.value
-    }
+    fun active(): List<Lesson> = history.asReversed().distinctBy { it.key }
     fun count(item: Lesson): RecordScore {
+        if (item.kind == LessonKind.ORDER) return RecordScore(0, 0)
         val all = history.filter(item::sameKey)
         val ok = all.count { it.kind == LessonKind.OK }
         return RecordScore(ok, all.size - ok)
@@ -214,12 +218,17 @@ internal object ProjectLessons {
     fun manage(text: String) = text.trim().let { it.equals("/learn", true) || it.equals("／learn", true) }
     private fun allowed(value: String, size: Int) = value.length in 2..size && value == value.trim() &&
         safe.matches(value) && !sensitive.containsMatchIn(ProjectMeanings.key(value))
-    internal fun valid(item: Lesson) = allowed(item.topic, 32) && allowed(item.value, 80) &&
+    internal fun valid(item: Lesson) = if (item.kind == LessonKind.ORDER)
+        item.topic == "分析项目" && ProjectAnalysis.fragment(item.value) != null
+    else allowed(item.topic, 32) && allowed(item.value, 80) &&
         (item.kind != LessonKind.ALIAS || ProjectMeanings.key(item.topic) != ProjectMeanings.key(item.value))
 
     fun parse(text: String): LessonProposal? {
         if (text.length > 180 || '\n' in text || '\r' in text) return null
         val line = text.trim().trimEnd('。', '！', '!')
+        ProjectAnalysis.correctionCode(line)?.let {
+            return LessonProposal(Lesson(LessonKind.ORDER, "分析项目", it), sendCorrection = true)
+        }
         val slash = explicit.matchEntire(line)?.groupValues
         val contrast = contrastedCorrection.matchEntire(line)?.groupValues
         // Do not let the plain 是指 regex turn 不是指 into a topic ending in 不.
@@ -339,8 +348,10 @@ internal object ProjectLessons {
                     // v3 ids are reserved for legacy migration, never a new approval.
                     if (token.version() != 4 || token.toString() != approval.confirmationId) return@mutate null
                     if (approval.source != null || approval.confirmationId in book.revokedIds || book.approvals.any { it?.confirmationId == approval.confirmationId }) return@mutate null
+                    if (change.item.kind == LessonKind.ORDER && !validOrderApproval(id, approval)) return@mutate null
                     if (approval.trace != null && (approval.trace.origin.projectId != id ||
-                        approval.trace.confirmationId != approval.confirmationId || change.item.kind != LessonKind.ALIAS)) return@mutate null
+                        approval.trace.confirmationId != approval.confirmationId ||
+                        change.item.kind !in setOf(LessonKind.ALIAS, LessonKind.ORDER))) return@mutate null
                     if (approval.binding != null && (change.item.kind != LessonKind.ALIAS || !approval.binding.valid(id) ||
                         parse(approval.binding.correction)?.lesson != change.item)) return@mutate null
                     val candidate = book.copy(history = book.history + change.item, approvals = book.approvals + approval,
@@ -391,6 +402,16 @@ internal object ProjectLessons {
         }
     }
 
+    internal fun validOrderApproval(id: String, approval: LessonApproval?): Boolean {
+        val trace = approval?.trace ?: return false
+        val origin = trace.origin
+        val token = runCatching { UUID.fromString(approval.confirmationId) }.getOrNull() ?: return false
+        return token.version() == 4 && token.toString() == approval.confirmationId && approval.binding == null &&
+            origin.projectId == id && origin.bindingRevision >= 0 && trace.confirmationId == approval.confirmationId &&
+            validSource(LessonSource(origin.sessionId, approval.confirmationId)) &&
+            approval.source?.let { validSource(it) && trace.draft == (it.sessionId != origin.sessionId) } != false
+    }
+
     internal fun validSource(source: LessonSource) = listOf(source.sessionId, source.messageId).all {
         it.length in 1..128 && it.none { c -> c.isWhitespace() || c.isISOControl() }
     }
@@ -423,14 +444,15 @@ internal object ProjectLessons {
         check(CRC32().apply { update(bytes, 0, size) }.value == ByteBuffer.wrap(bytes, size, 8).long)
         return DataInputStream(ByteArrayInputStream(bytes, 0, size)).use { stream ->
             val format = stream.readUTF()
-            check((if (room) format in setOf("L3", "L5", "L7", "L9") else format in setOf("L1", "L2", "L4", "L6", "L8")) && stream.readUTF() == id)
-            val audit = format == "L8" || format == "L9"
+            check((if (room) format in setOf("L3", "L5", "L7", "L9", "L11") else format in setOf("L1", "L2", "L4", "L6", "L8", "L10")) && stream.readUTF() == id)
+            val orders = format == "L10" || format == "L11"
+            val audit = orders || format == "L8" || format == "L9"
             val identity = audit || format == "L6" || format == "L7"
             val extended = identity || format == "L4" || format == "L5"
             fun flag() = stream.readUnsignedByte().also { check(it <= 1) } == 1
             fun source() = LessonSource(stream.readUTF(), stream.readUTF()).also { check(validSource(it)) }
             fun lesson() = Lesson(LessonKind.entries[stream.readUnsignedByte()], stream.readUTF(), stream.readUTF())
-                .also { check(valid(it)) }
+                .also { check(valid(it) && (orders || it.kind != LessonKind.ORDER)) }
             val version = stream.readUTF().let { if (room && it.isEmpty()) null else UUID.fromString(it).toString() }
             val consent = stream.readUTF().takeIf { it.isNotEmpty() }?.let { UUID.fromString(it).toString() }
             val history = List(stream.readUnsignedByte().also { check(it <= MAX_HISTORY) }) {
@@ -452,7 +474,7 @@ internal object ProjectLessons {
                 if (!flag()) return@List null
                 val token = UUID.fromString(stream.readUTF()).toString()
                 if (!flag()) return@List LessonApproval(token)
-                check(history[i].kind == LessonKind.ALIAS)
+                check(history[i].kind == LessonKind.ALIAS || history[i].kind == LessonKind.ORDER)
                 val origin = TurnScope(stream.readUTF(), id, stream.readLong())
                 val trace = LessonTrace(origin, flag(), token)
                 val linked = if (flag()) source() else null
@@ -491,7 +513,7 @@ internal object ProjectLessons {
             val decoded = legacy.copy(ranking = ranking, approvals = boundApprovals, bindingTopics = bindingTopics,
                 withdrawn = withdrawn, revokedSources = revoked, revokedIds = revokedIds,
                 restoredTerminalTopics = terminals, revokedBindings = revokedBindings)
-            check(validRevokedBindings(decoded)) { "Invalid revoked binding audit" }
+            check(validOrders(decoded) && validRevokedBindings(decoded)) { "Invalid revoked binding audit" }
             val tokens = approvals.mapNotNull { it?.confirmationId }
             val linked = approvals.mapNotNull { it?.source }
             check(stream.available() == 0 && tokens.distinct().size == tokens.size && linked.distinct().size == linked.size)
@@ -500,10 +522,15 @@ internal object ProjectLessons {
             decoded
         }
     }
+    private fun validOrders(book: LessonBook) = book.history.indices.all { i ->
+        val row = book.history[i]
+        row.kind != LessonKind.ORDER || valid(row) && validOrderApproval(book.projectId, book.approvals.getOrNull(i))
+    } && book.withdrawn.all { it.kind != LessonKind.ORDER || valid(it) }
+
     internal fun encode(book: LessonBook, room: Boolean = true): ByteArray {
         check(book.bindingTopics.size + book.history.size <= MAX_RECORDS &&
             book.bindingTopics.all(ProjectMeanings::validBindingTopic)) { "Invalid normalized binding topics" }
-        check(validRevokedBindings(book)) { "Invalid revoked binding audit" }
+        check(validOrders(book) && validRevokedBindings(book)) { "Invalid approval or revoked binding audit" }
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
             // Unchanged legacy snapshots must still round-trip byte-for-byte.
@@ -511,10 +538,19 @@ internal object ProjectLessons {
             // L4/L5 additionally retain explicit Undo terminal restoration.
             // L6/L7 add identity; L8/L9 append immutable revoked approval evidence.
             // Older readers reject these explicit versions, never silently drop audit.
-            val audit = book.revokedBindings.isNotEmpty()
+            // L10/L11 allow source-linked order fragments in the existing audit envelope.
+            val orders = book.history.any { it.kind == LessonKind.ORDER } || book.withdrawn.any { it.kind == LessonKind.ORDER }
+            val audit = orders || book.revokedBindings.isNotEmpty()
             val identity = audit || book.bindingTopics.isNotEmpty() || book.approvals.any { it?.binding != null }
             val extended = identity || book.restoredTerminalTopics.isNotEmpty() || !room && book.revokedIds.isNotEmpty()
-            out.writeUTF(if (audit) { if (room) "L9" else "L8" } else if (identity) { if (room) "L7" else "L6" } else if (room) { if (extended) "L5" else "L3" } else { if (extended) "L4" else "L2" }); out.writeUTF(book.projectId); out.writeUTF(book.version.orEmpty())
+            val format = when {
+                orders -> if (room) "L11" else "L10"
+                audit -> if (room) "L9" else "L8"
+                identity -> if (room) "L7" else "L6"
+                extended -> if (room) "L5" else "L4"
+                else -> if (room) "L3" else "L2"
+            }
+            out.writeUTF(format); out.writeUTF(book.projectId); out.writeUTF(book.version.orEmpty())
             out.writeUTF(book.consent.orEmpty()); out.writeByte(book.history.size)
             fun lesson(item: Lesson) {
                 out.writeByte(item.kind.ordinal); out.writeUTF(item.topic); out.writeUTF(item.value)
