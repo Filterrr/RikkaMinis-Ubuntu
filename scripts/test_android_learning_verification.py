@@ -100,13 +100,80 @@ class ManifestTests(unittest.TestCase):
 
     def test_apk_digest_matches_inspected_file(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "app-debug.apk"
+            path = Path(tmp) / "app-debug-androidTest.apk"
             with zipfile.ZipFile(path, "w") as apk:
                 apk.writestr("classes.dex", b"synthetic")
-            with patch.object(v, "command", return_value=manifest()):
-                info = v.inspect_apk(path, "apkanalyzer", False)
+            with patch.object(v, "command", return_value=manifest(True)):
+                info = v.inspect_apk(path, "apkanalyzer", True)
             self.assertEqual(info["sha256"], v.sha256(path))
             self.assertEqual(info["bytes"], path.stat().st_size)
+            self.assertEqual(info["native_libraries"], [])
+
+
+class NativePinTests(unittest.TestCase):
+    # The positive unit fixture is synthetic. No downloaded binary or patched APK
+    # is promoted to Android execution evidence by these host-only checks.
+    data = b"synthetic-fixed-graphics-library"
+
+    def pin(self):
+        return {**v.NATIVE_PIN, "library_bytes": len(self.data),
+                "library_sha256": hashlib.sha256(self.data).hexdigest()}
+
+    def apk(self, path, entries=None):
+        pin = self.pin()
+        entries = entries if entries is not None else {
+            pin["apk_entry"]: self.data, pin["version_entry"]: b"1.0.1\n"}
+        with zipfile.ZipFile(path, "w") as apk:
+            for name, data in entries.items():
+                apk.writestr(name, data)
+
+    def test_exact_synthetic_pin_is_recorded_with_upstream_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "app-debug.apk"; self.apk(path)
+            with patch.object(v, "NATIVE_PIN", self.pin()), patch.object(v, "command", return_value=manifest()):
+                info = v.inspect_apk(path, "unused", False)
+            self.assertEqual(info["native_libraries"][0]["sha256"], self.pin()["library_sha256"])
+            self.assertEqual(info["native_libraries"][0]["coordinate"], "androidx.graphics:graphics-path:1.0.1")
+            self.assertEqual(info["native_libraries"][0]["artifact_sha256"], v.NATIVE_PIN["artifact_sha256"])
+
+    def test_correct_filename_never_allows_wrong_bytes_or_version(self):
+        pin = self.pin()
+        for library, version in ((b"tampered", b"1.0.1"), (self.data, b"1.0.2"), (self.data + b"x", b"1.0.1")):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "app.apk"
+                self.apk(path, {pin["apk_entry"]: library, pin["version_entry"]: version})
+                with patch.object(v, "NATIVE_PIN", pin), self.assertRaises(v.VerificationError):
+                    v.inspect_apk(path, "unused", False)
+
+    def test_other_abis_extra_library_assets_and_missing_version_rejected(self):
+        pin = self.pin()
+        valid = {pin["apk_entry"]: self.data, pin["version_entry"]: b"1.0.1"}
+        cases = [dict(valid, **{name: self.data}) for name in (
+            "lib/arm64-v8a/libandroidx.graphics.path.so", "lib/x86_64/libother.so",
+            "res/raw/hidden.SO", "assets/model.bin")]
+        cases += [{pin["apk_entry"]: self.data}, {pin["version_entry"]: b"1.0.1"}, {}]
+        for entries in cases:
+            with self.subTest(entries=list(entries)), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "app.apk"; self.apk(path, entries)
+                with patch.object(v, "NATIVE_PIN", pin), self.assertRaises(v.VerificationError):
+                    v.inspect_apk(path, "unused", False)
+
+    def test_instrumentation_cannot_contain_even_the_pinned_library(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test.apk"; self.apk(path)
+            with patch.object(v, "NATIVE_PIN", self.pin()), self.assertRaises(v.VerificationError):
+                v.inspect_apk(path, "unused", True)
+
+    def test_duplicate_zip_entries_rejected(self):
+        import warnings
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test.apk"; self.apk(path)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                with zipfile.ZipFile(path, "a") as apk:
+                    apk.writestr(self.pin()["apk_entry"], self.data)
+            with patch.object(v, "NATIVE_PIN", self.pin()), self.assertRaises(v.VerificationError):
+                v.inspect_apk(path, "unused", False)
 
 
 class IsolationTests(unittest.TestCase):
@@ -203,6 +270,7 @@ class Checkout:
             "src/android/gradle/libs.versions.toml": "versions",
         }
         files["scripts/android-learning/expected-tests.json"] = (SCRIPTS / "expected-tests.json").read_text()
+        files["scripts/android-learning/graphics-path-1.0.1.json"] = (SCRIPTS / "graphics-path-1.0.1.json").read_text()
         for locale in ("values", "values-zh"):
             files[f"src/android/app/src/main/res/{locale}/strings.xml"] = "<resources/>"
         for name, text in files.items():
@@ -261,8 +329,18 @@ class SourceTests(unittest.TestCase):
                 self.assertEqual(str(uuid.UUID(frozen["run_id"])), frozen["run_id"])
                 for name in ("gradlew", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties", "gradle/libs.versions.toml"):
                     self.assertIn("src/android/" + name, frozen["inputs_sha256"])
+                self.assertIn("scripts/android-learning/graphics-path-1.0.1.json", frozen["inputs_sha256"])
                 staged = json.loads((checkout.reports / "staged-production.json").read_text())
                 self.assertEqual(staged["source_freeze_sha256"], v.sha256(checkout.reports / "source-inputs.json"))
+
+    def test_native_dependency_pin_cannot_change_after_freeze(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            c = Checkout(Path(tmp))
+            with c.patch():
+                c.ready()
+                (c.root / "scripts/android-learning/graphics-path-1.0.1.json").write_text("{}")
+                with self.assertRaises(v.VerificationError):
+                    source.validate_context(c.reports)
 
     def test_dirty_untracked_and_mismatched_commit_rejected_before_init(self):
         for dirty, sha in ((" M tracked", None), ("?? untracked", None), ("", "a"*40), ("", "main")):

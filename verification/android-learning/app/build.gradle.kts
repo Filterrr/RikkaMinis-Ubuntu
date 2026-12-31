@@ -47,6 +47,8 @@ android {
         versionCode = 1
         versionName = "offline-v35"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // This host must never become an install candidate for the ARM64 daily app.
+        ndk { abiFilters += "x86_64" }
     }
     buildFeatures { compose = true }
     compileOptions {

@@ -25,7 +25,13 @@ paths are `app/build/outputs/apk/debug/app-debug.apk` and
 `verification/android-learning`.
 
 Both artifacts must have exact standalone package identities, no INTERNET or
-network-state permission, no native libraries and no assets. The test APK must
+network-state permission and no assets. The target must contain exactly the
+fixed official x86_64 `graphics-path:1.0.1` JNI entry, version and SHA-256 recorded
+in `graphics-path-1.0.1.json`; no other native library/ABI is accepted. The test
+APK must contain no native library. This explicit correction replaces the first
+failed run's blanket zero-native rule: production Compose UI 1.9.1 needs the
+library even on API35, so neither stripping it nor changing Compose is honest
+production-dependency verification. The test APK must
 have the expected AndroidJUnitRunner targeting the standalone identity, and must
 be marked test-only. APK hashes and the expected-test manifest hash are pinned by
 preflight and rechecked immediately before installation. A UUID run ID, exact clean
@@ -87,6 +93,8 @@ ChatViewModel. Input/project mutation checks expire a retained fixture dialog;
 they do not verify real composer subscriptions, auto-dismiss, busy guarding,
 RESUMED-state dispatch or paused/destroyed-host behavior. Gradle dependency
 resolution and SDK downloads require CI network access; the
-built applications themselves must have no network permission. If a transitive
-Compose/AndroidX dependency introduces native `.so` files or assets, preflight
-will reject the APK rather than silently relaxing the boundary.
+built applications themselves must have no network permission. Any additional
+Compose/AndroidX native entry, changed pinned library/version, other ABI or assets
+still makes preflight reject the APK. The explicit dependency exception and exact
+official archive/source digests are documented in `docs/v35-android-verification.md`;
+the first failed run remains failed evidence, never relabeled after this revision.

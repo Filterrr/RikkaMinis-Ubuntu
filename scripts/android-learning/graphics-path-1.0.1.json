@@ -1,0 +1,14 @@
+{
+  "coordinate": "androidx.graphics:graphics-path:1.0.1",
+  "artifact_url": "https://dl.google.com/dl/android/maven2/androidx/graphics/graphics-path/1.0.1/graphics-path-1.0.1.aar",
+  "artifact_sha256": "8ca4032b6d79b351f0b59ad4b580eddbb9423e1652f7c958830687f1eee2ec03",
+  "source_url": "https://dl.google.com/dl/android/maven2/androidx/graphics/graphics-path/1.0.1/graphics-path-1.0.1-sources.jar",
+  "source_sha256": "9f1b5995b9577a8876525c3411ebb2a49f9ef0e875f6aec3059e807596dc6ca6",
+  "aar_entry": "jni/x86_64/libandroidx.graphics.path.so",
+  "apk_entry": "lib/x86_64/libandroidx.graphics.path.so",
+  "library_sha256": "4e56c996f13670e70082658de7880c4020eabf4f25e43387f88ed78a713fc9f0",
+  "library_bytes": 10760,
+  "version_entry": "META-INF/androidx.graphics_graphics-path.version",
+  "version": "1.0.1",
+  "reason": "Production Compose UI 1.9.1 uses PathIteratorImpl, whose static initializer loads this JNI library on API35 too. Only this exact official x86_64 dependency is permitted in the target APK; no native code is allowed in the instrumentation APK."
+}

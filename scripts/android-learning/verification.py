@@ -17,6 +17,7 @@ UI = "com.openminis.app.verification.LearningDialogInteractionTest"
 RESTART = "com.openminis.app.verification.LearningRestartTest"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 FORBIDDEN_PERMISSIONS = {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.CHANGE_NETWORK_STATE"}
+NATIVE_PIN = json.loads(Path(__file__).with_name("graphics-path-1.0.1.json").read_text())
 
 
 class VerificationError(RuntimeError):
@@ -60,14 +61,37 @@ def validate_manifest(xml: str, test: bool) -> dict:
     return {"package": expected, "permissions": sorted(permissions), "runner": RUNNER if test else None}
 
 
+def validate_apk_contents(apk: zipfile.ZipFile, test: bool) -> list[dict]:
+    """One pinned upstream graphics dependency, never a filename-only allowlist."""
+    names = apk.namelist()
+    require(len(names) == len(set(names)), "Duplicate APK entries forbidden")
+    require(apk.testzip() is None, "Corrupt APK entry")
+    require(not any(n.startswith("assets/") for n in names), "Native/full-app assets forbidden")
+    native = {n for n in names if n.startswith("lib/") or n.lower().endswith(".so")}
+    if test:
+        require(not native, "Instrumentation native libraries forbidden")
+        return []
+    pin = NATIVE_PIN
+    require(native == {pin["apk_entry"]}, "Only the pinned x86_64 graphics-path entry is allowed")
+    require(pin["version_entry"] in names and apk.read(pin["version_entry"]).decode("ascii").strip() == pin["version"],
+            "graphics-path dependency version mismatch")
+    library = apk.read(pin["apk_entry"])
+    digest = hashlib.sha256(library).hexdigest()
+    require(len(library) == pin["library_bytes"] and digest == pin["library_sha256"],
+            "graphics-path library differs from the fixed official AAR")
+    return [{"entry": pin["apk_entry"], "coordinate": pin["coordinate"],
+             "sha256": digest, "bytes": len(library),
+             "artifact_url": pin["artifact_url"], "artifact_sha256": pin["artifact_sha256"]}]
+
+
 def inspect_apk(path: Path, analyzer: str, test: bool) -> dict:
     check_path(path)
     require(path.is_file(), f"Missing APK: {path}")
     with zipfile.ZipFile(path) as apk:
-        require(not any(n.startswith("lib/") or n.lower().endswith(".so") for n in apk.namelist()), "Native libraries forbidden")
-        require(not any(n.startswith("assets/") for n in apk.namelist()), "Native/full-app assets forbidden")
+        native = validate_apk_contents(apk, test)
     info = validate_manifest(command([analyzer, "manifest", "print", str(path)]), test)
-    info.update({"file": path.name, "sha256": sha256(path), "bytes": path.stat().st_size})
+    info.update({"file": path.name, "sha256": sha256(path), "bytes": path.stat().st_size,
+                 "native_libraries": native})
     return info
 
 
