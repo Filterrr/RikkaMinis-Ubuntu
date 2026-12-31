@@ -44,9 +44,9 @@ private fun RankingPolicy.label() = when (this) {
 
 @Composable
 internal fun LessonsDialog(
-    vm: ChatViewModel,
     state: ProjectDialog.Lessons, enabled: Boolean, dismiss: () -> Unit,
     once: () -> Unit, apply: (Change, String?) -> Unit,
+    trialPanel: @Composable () -> Unit,
 ) {
     val book = state.book
     val proposal = state.proposal
@@ -111,7 +111,7 @@ internal fun LessonsDialog(
                         Text(stringResource(R.string.learn_stats_explain))
                     }
                     else -> {
-                        TrialPanel(vm, state, enabled, dismiss)
+                        trialPanel()
                         Text(stringResource(R.string.learn_examples))
                         Text(stringResource(R.string.learn_order_example))
                         Text(stringResource(R.string.style_example))
