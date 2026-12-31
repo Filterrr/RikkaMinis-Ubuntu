@@ -67,6 +67,17 @@ class InstrumentationTests(unittest.TestCase):
 
 
 class ManifestTests(unittest.TestCase):
+    def test_standalone_test_source_explicitly_marks_test_only(self):
+        path = SCRIPTS.parents[1] / "verification/android-learning/app/src/androidTest/AndroidManifest.xml"
+        root = v.ET.parse(path).getroot()
+        app = root.find("application")
+        self.assertIsNotNone(app)
+        self.assertEqual(app.get(v.ANDROID + "testOnly"), "true")
+        self.assertEqual(app.get(v.ANDROID + "allowBackup"), "false")
+        removed = {node.get(v.ANDROID + "name") for node in root.findall("uses-permission")
+                   if node.get("{http://schemas.android.com/tools}node") == "remove"}
+        self.assertEqual(removed, v.FORBIDDEN_PERMISSIONS)
+
     def test_two_correct_identities(self):
         self.assertEqual(v.validate_manifest(manifest(), False)["package"], v.TARGET)
         self.assertEqual(v.validate_manifest(manifest(True), True)["package"], v.TEST)
