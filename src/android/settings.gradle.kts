@@ -23,3 +23,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "Minis"
 include(":app")
+
+include(":shared-core")
+project(":shared-core").projectDir = file("../shared/core")
