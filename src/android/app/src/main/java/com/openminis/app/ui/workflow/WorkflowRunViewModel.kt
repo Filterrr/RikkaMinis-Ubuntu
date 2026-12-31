@@ -269,12 +269,19 @@ class WorkflowRunViewModel(
     private val db by lazy { AppDatabase.getInstance(context.applicationContext) }
 
     init {
-        refresh()
+        reload()
     }
 
     fun refresh() {
+        if (_state.value.busy || _state.value.loading) return
+        reload()
+    }
+
+    // Transition directly from writing to reading. Do not expose an idle
+    // snapshot of the old step while the database still has the old run.
+    private fun reload() {
+        _state.value = _state.value.copy(loading = true, busy = false, error = null)
         viewModelScope.launch {
-            _state.value = _state.value.copy(loading = true, error = null)
             val result = runCatching {
                 withContext(Dispatchers.IO) { load() }
             }
@@ -466,12 +473,10 @@ class WorkflowRunViewModel(
                     return@launch
                 }
                 is WorkflowModel.Advance.Done -> {
-                    _state.value = _state.value.copy(busy = false)
                     finishRun(null)
                     return@launch
                 }
                 is WorkflowModel.Advance.Blocked -> {
-                    _state.value = _state.value.copy(busy = false)
                     finishRun(next.reason)
                     return@launch
                 }
@@ -667,7 +672,6 @@ class WorkflowRunViewModel(
             val blocked = step.required && (result.execution != WorkflowModel.RunState.SUCCEEDED ||
                 result.acceptance == WorkflowModel.AcceptanceState.FAIL ||
                 result.acceptance == WorkflowModel.AcceptanceState.ERROR)
-            _state.value = _state.value.copy(busy = false)
             if (blocked) {
                 finishRun(
                     "步骤 ${step.id} 未通过：" + when {
@@ -677,8 +681,9 @@ class WorkflowRunViewModel(
                         else -> "验收 ERROR（没测成，不是不达标）"
                     },
                 )
+            } else {
+                reload()
             }
-            refresh()
         }
     }
 
@@ -688,11 +693,13 @@ class WorkflowRunViewModel(
         db.workflowDao().getRun(runId)?.let { definitionOf(it) }
     }
 
-    private fun finishRun(reason: String?) {
-        viewModelScope.launch {
+    // Await the write on the advancing coroutine. A second, earlier refresh
+    // could otherwise publish READY after the FAILED snapshot and strand the UI.
+    private suspend fun finishRun(reason: String?) {
+        try {
             withContext(Dispatchers.IO) {
                 val dao = db.workflowDao()
-                val run = dao.getRun(runId) ?: return@withContext
+                val run = checkNotNull(dao.getRun(runId)) { "运行记录不存在" }
                 val now = System.currentTimeMillis()
                 dao.updateRun(
                     id = runId,
@@ -707,8 +714,14 @@ class WorkflowRunViewModel(
                     lastError = reason,
                 )
             }
-            refresh()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLogger.warning(TAG, "terminal write failed id=$runId: ${e.javaClass.simpleName}")
+            _state.value = UiState(loading = false, error = "保存运行结果失败，请刷新后核对")
+            return
         }
+        reload()
     }
 
     fun approveManual(stepId: String) {
@@ -762,14 +775,16 @@ class WorkflowRunViewModel(
                     )
                 }
             }
-            _state.value = result.fold(
-                onSuccess = { _state.value.copy(busy = false, message = "已放行") },
+            result.fold(
+                onSuccess = {
+                    _state.value = _state.value.copy(message = "已放行")
+                    reload()
+                },
                 onFailure = {
                     AppLogger.warning(TAG, "approve failed: ${it.message}")
-                    _state.value.copy(busy = false, error = it.message ?: "放行失败")
+                    _state.value = _state.value.copy(busy = false, error = it.message ?: "放行失败")
                 },
             )
-            refresh()
         }
     }
 

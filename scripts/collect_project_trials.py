@@ -83,10 +83,16 @@ def validate(spec):
             require(type(t[key]) is int and t[key] in (0, 1), 'expected binary truth')
 
 
-def register(root, spec, acknowledge_manual=False):
+DECISIONS = 'first-decision-v1'
+
+
+def register(root, spec, acknowledge_manual=False, *, decisions=False):
     validate(spec)
     require(acknowledge_manual == (spec['data_kind'] == 'real'), 'declaration mismatch')
-    plan = encode(dict(spec=spec, registered_at=stamp(now()), study_id=uuid.uuid4().hex))
+    payload = dict(spec=spec, registered_at=stamp(now()), study_id=uuid.uuid4().hex)
+    if decisions:
+        payload['protocol'] = DECISIONS
+    plan = encode(payload)
     require(len(plan) <= MAX_PLAN, 'plan too large')
     root.mkdir(mode=0o700, exist_ok=False)
     put(root / 'plan.json', plan)
@@ -139,12 +145,32 @@ def schedule(tasks):
             yield pair, arm, task
 
 
-def walk(root, expected):
+def validate_decision(text, pair, arm, task):
+    """First attempt only. Local questions have no exposure or clock, even with a target."""
+    require(isinstance(text, str) and len(text) <= 96, 'decision row')
+    prefix, _, route = text.rpartition(',')
+    if route == 'request':
+        row = validate_row(prefix, pair, arm, task)
+    else:
+        require(route == 'local' and prefix ==
+                f"{pair},{arm},{task['ambiguous']},1,0,0,{task['has_target']},,", 'invalid local question')
+        row = dict(pair=str(pair), arm=arm, ambiguous=task['ambiguous'], asked=1, answered=0,
+                   corrected=0, has_target=task['has_target'], hit=None, first_text_ms='')
+    return dict(row, route=route)
+
+
+def walk(root, expected, *, decisions=False):
     raw = read_file(root, 'plan.json', MAX_PLAN)
     digest(expected)
     require(sha(raw) == expected, 'plan changed')
     plan = strict_json(raw)
-    exact(plan, {'study_id', 'registered_at', 'spec'}, 'plan')
+    keys = {'study_id', 'registered_at', 'spec'}
+    if decisions:
+        keys.add('protocol')
+    exact(plan, keys, 'plan')
+    if decisions:
+        require(plan['protocol'] == DECISIONS, 'wrong protocol')
+    parse = validate_decision if decisions else validate_row
     spec = plan['spec']
     validate(spec)
     require(isinstance(plan['study_id'], str) and re.fullmatch('[0-9a-f]{32}', plan['study_id']), 'study')
@@ -180,19 +206,23 @@ def walk(root, expected):
         require(saved['ticket_sha256'] == sha(ticket), 'changed ticket')
         after = utc(saved['finished_at'])
         require(since <= after <= min(since + MAX_RUN, registered + MAX_WINDOW), 'duration')
-        row = validate_row(saved['row'], pair, arm, task)
+        row = parse(saved['row'], pair, arm, task)
         require(not row['answered'] or row['first_text_ms'] <= (after-since).total_seconds()*1000, 'latency')
         item = dict(pair=pair, arm=arm, run_id=run, task_sha256=task['task_sha256'],
                     started_at=obj['started_at'], finished_at=saved['finished_at'],
                     conditions=spec['conditions'], rater=spec['rater'])
-        completed.append((item, saved['row'], metrics_for(row)))
+        metrics = metrics_for(row)
+        if decisions:
+            metrics['route'] = row['route']
+        completed.append((item, saved['row'], metrics))
     require(not files, 'unexpected local files')
     return plan, completed, None
 
 
-def step(root, expected, action, row=None):
+def step(root, expected, action, row=None, *, decisions=False):
+    parse = validate_decision if decisions else validate_row
     with locked(root):
-        plan, done, pending = walk(root, expected)
+        plan, done, pending = walk(root, expected, decisions=decisions)
         if pending is None:
             require(action == 'status', 'collection complete')
             return {'complete': True, 'rows': len(done)}
@@ -206,13 +236,13 @@ def step(root, expected, action, row=None):
                 put(root/start, encode(dict(meta, started_at=stamp(t), run_id=uuid.uuid4().hex)))
             else:
                 require(action == 'record' and ticket is not None, 'not started')
-                parsed = validate_row(row, meta['pair'], meta['arm'], task)
+                parsed = parse(row, meta['pair'], meta['arm'], task)
                 # Never invent a duration to accommodate an impossible reported latency.
                 finish = t.replace(microsecond=0)
                 require(finish-after <= MAX_RUN and (not parsed['answered'] or
                         parsed['first_text_ms'] <= (finish-after).total_seconds()*1000), 'invalid duration')
                 put(root/end, encode(dict(ticket_sha256=sha(ticket), finished_at=stamp(finish), row=row)))
-            _, done, pending = walk(root, expected)
+            _, done, pending = walk(root, expected, decisions=decisions)
         if not pending:
             return {'complete': True, 'rows': len(done)}
         meta, task, _, _, ticket, _ = pending

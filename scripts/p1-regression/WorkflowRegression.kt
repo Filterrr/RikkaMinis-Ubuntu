@@ -159,8 +159,27 @@ fun main() = runBlocking {
     gate.awaitState { it.commandApproval != null }
     check(calls == previousCalls && dao.attempts(cmdId).isEmpty())
     // This fixture has no Android toybox or cache. A missing binary must not be a PASS.
-    gate.answerCommandApproval(true)
-    gate.awaitState { it.run?.state == "FAILED" }
+    val committing = CompletableDeferred<Unit>()
+    val release = java.util.concurrent.CountDownLatch(1)
+    db.beforeFailedRun = {
+        committing.complete(Unit)
+        check(release.await(5, java.util.concurrent.TimeUnit.SECONDS))
+    }
+    try {
+        gate.answerCommandApproval(true)
+        withTimeout(5000) { committing.await() }
+        check(gate.state.value.busy) { "Terminal update is pending but the UI is already idle" }
+        gate.refresh()
+        gate.advanceOneStep()
+        check(gate.state.value.busy && !gate.state.value.loading && gate.state.value.commandApproval == null)
+    } finally {
+        db.beforeFailedRun = null
+        release.countDown()
+    }
+    val terminal = gate.awaitState { it.run?.state == "FAILED" }
+    check(terminal.next is WorkflowModel.Advance.Blocked && terminal.run!!.finishedAt != null)
+    check(dao.getRun(cmdId)!!.state == "FAILED" && dao.attempts(cmdId).size == 1)
+    println("PASS terminal write remains busy until persisted; refresh and duplicate clicks cannot race it")
     check(calls == previousCalls + 1 && dao.results(cmdId).single().verdict == "ERROR")
     println("PASS command checks require fresh approval, cancel writes nothing and missing utilities block the run")
     db.sql.close()

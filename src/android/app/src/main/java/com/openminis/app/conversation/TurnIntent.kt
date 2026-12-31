@@ -37,7 +37,8 @@ object TurnIntent {
     fun resolve(previous: Boolean, userTexts: Iterable<String>): Boolean = userTexts.fold(previous) { state, raw ->
         val text = raw.trim()
         when {
-            readOnlyStart.containsMatchIn(text) || TaskFrame.advisoryOnly(text) -> true
+            readOnlyStart.containsMatchIn(text) || TaskFrame.advisoryOnly(text) ||
+                TaskRevision.parse(text)?.delta?.readOnly == true || OptionReference.readOnly(text) -> true
             explicitProceed.matches(text) -> false
             else -> state
         }
@@ -53,11 +54,41 @@ object TurnIntent {
             readOnly = resolve(readOnly, listOf(input.text))
             val proceed = explicitProceed.matches(input.text.trim())
             frame = TaskFrame.advance(frame, input, proceed)
-            if (input.hasAttachments || !TaskFrame.follows(input.text)) {
-                focus = TaskFocus.advance(focus, input, proceed)
+            val edit = TaskRevision.parse(input.text)
+            focus = when {
+                input.hasAttachments -> TaskFocus.advance(focus, input, proceed)
+                OptionReference.amendment(input.text) != null ->
+                    focus.copy(format = TaskFocus.advance(TaskFocus(), input, false).format ?: focus.format)
+                edit?.delta != null -> TaskFocus(
+                    subject = when {
+                        edit.target != null -> edit.target.takeIf(TaskRevision::validScope)
+                        edit.workScope != null -> edit.workScope
+                        else -> focus.subject
+                    },
+                    format = edit.format ?: focus.format,
+                )
+                edit != null -> TaskFocus() // never retain a partial edit
+                TaskFrame.follows(input.text) -> focus
+                else -> TaskFocus.advance(focus, input, proceed)
             }
         }
-        return StoredTurnIntent(readOnly, focus, projectId, frame)
+        return StoredTurnIntent(readOnly, focus, projectId, frame,
+            binding = previous?.takeIf { it.projectId == projectId }?.binding)
+    }
+
+    /** Selecting a historical target can narrow policy but never grant execution or attach a stale board. */
+    internal fun fromPlan(decision: TaskPlan.Decision, previous: CommittedTurn?, scope: TurnScope,
+                          input: TurnInput): StoredTurnIntent? {
+        if (input.hasAttachments || !decision.validFor(input.text, previous, scope)) return null
+        val candidate = decision.selected() ?: return null
+        val old = previous?.forScope(scope) ?: return null
+        val current = old.frame ?: return null
+        val target = candidate.frame
+        if (target.goal != current.goal || target.target != current.target || target.workScope != current.workScope ||
+            !target.limits.containsAll(current.limits)) return null
+        return StoredTurnIntent(decision.request.requiresReadOnly || resolve(old.readOnly, listOf(input.text)),
+            TaskFocus(subject = target.workScope, format = old.focus.format), scope.projectId, target,
+            binding = old.binding, planSource = candidate.source)
     }
 
     internal fun allows(readOnly: Boolean, tool: String): Boolean = !readOnly || tool in safeTools
@@ -71,6 +102,9 @@ internal data class StoredTurnIntent(
     val frame: TaskFrame? = null,
     // Link to a successful tool receipt in THIS chat, not a copy of the board.
     val receipt: String? = null,
+    // Durable session membership; never substitute the process-local revision.
+    val binding: String? = null,
+    val planSource: String? = null,
 ) {
     internal fun toPartJson(): String = JSONObject()
         .put("type", PART_TYPE)
@@ -79,9 +113,13 @@ internal data class StoredTurnIntent(
         .put("focus", focus.toJson())
         .put("task", frame?.toJson())
         .put("board", receipt)
+        .put("binding", binding)
+        .put("planSource", planSource)
         .toString()
 
     companion object {
+        const val INITIAL = "initial"
+        private val epoch = Regex("[0-9a-f]{32}")
         private const val PART_TYPE = "localTurnIntentV1"
 
         internal fun fromRow(role: String, partsJson: String): StoredTurnIntent? {
@@ -93,7 +131,9 @@ internal data class StoredTurnIntent(
                 val readOnly = last.opt("readOnly") as? Boolean ?: return null
                 StoredTurnIntent(readOnly, TaskFocus.fromJson(last.optJSONObject("focus")), last.opt("projectId") as? String,
                     TaskFrame.fromJson(last.optJSONObject("task")),
-                    (last.opt("board") as? String)?.takeIf(TaskCheckpoint::validId))
+                    (last.opt("board") as? String)?.takeIf(TaskCheckpoint::validId),
+                    (last.opt("binding") as? String)?.takeIf { it == INITIAL || epoch.matches(it) },
+                    (last.opt("planSource") as? String)?.takeIf(TaskCheckpoint::validId))
             }.getOrNull()
         }
     }
@@ -104,7 +144,16 @@ internal data class CommittedTurn(
     val rowId: String, val intent: StoredTurnIntent, val scope: TurnScope,
     // Ephemeral: restored/synthetic turns must not initiate another provider request.
     val semanticSource: String? = null,
+    // Ephemeral, actual queued user text boundaries. Never derive them by splitting a pasted row.
+    val queuedInputs: List<String>? = null,
 ) {
+    /** Unknown legacy ownership is not evidence. Keep the conversation restriction
+     * but make this row ineligible even in an unbound chat after a cold start. */
+    fun withinBinding(project: String?, epoch: String?): CommittedTurn =
+        if (scope.projectId == project && intent.projectId == project &&
+            intent.binding == (epoch ?: StoredTurnIntent.INITIAL)) this
+        else copy(intent = StoredTurnIntent(intent.readOnly), scope = scope.copy(bindingRevision = -1L), semanticSource = null, queuedInputs = null)
+
     fun forScope(current: TurnScope): StoredTurnIntent? = when {
         current.sessionId != scope.sessionId -> null
         current != scope || current.projectId != intent.projectId -> StoredTurnIntent(intent.readOnly)
@@ -119,12 +168,23 @@ internal data class CommittedTurn(
         return row.content.takeIf { it.isNotBlank() }
     }
 
+    // A synthetic reminder, tool result, restored turn or appended attachment must
+    // not turn a previous user request into new evidence for a recovery route.
+    private fun List<LLMMessage>.endsWithPlainUser(id: String, text: String): Boolean {
+        val last = lastOrNull() ?: return false
+        return last.role == LLMMessage.Role.USER && last.dbMessageId == id && last.content == text &&
+            last.imageParts.isEmpty() && last.audioParts.isEmpty() &&
+            (last.contentParts.isEmpty() || last.contentParts == listOf(AgentContentPart.Text(text))) &&
+            singleOrNull { it.dbMessageId == id } === last
+    }
+
     // A context hint belongs to the exact user row, never to the system prefix,
     // a tool_result, another session, or a synthetic continuation.
     fun forRequest(
         messages: List<LLMMessage>, current: TurnScope, defaults: ReplyProfile? = null,
         lessons: LessonBook? = null, available: Set<String> = emptySet(),
-        checkpointHistory: List<LLMMessage>? = null,
+        checkpointHistory: List<LLMMessage>? = null, planMode: Boolean = false,
+        firstChoice: ReferenceGate.Ticket? = null,
     ): List<LLMMessage> {
         if (current != scope || current.projectId != intent.projectId) return messages
         val focus = intent.focus
@@ -132,7 +192,8 @@ internal data class CommittedTurn(
         val book = lessons?.takeIf { current.projectId != null && it.projectId == current.projectId }
         val canResume = checkpointHistory != null && current.projectId != null &&
             (intent.frame != null || intent.receipt != null)
-        if (!canResume && focus.hint() == null && profile?.values.isNullOrEmpty() && book == null) return messages
+        val coordinate = firstChoice?.hint(messages, this, current)
+        if (coordinate == null && !canResume && focus.hint() == null && profile?.values.isNullOrEmpty() && book == null) return messages
         val index = messages.indexOfLast { it.dbMessageId == rowId && it.role == LLMMessage.Role.USER }
         if (index < 0) return messages
         val row = messages[index]
@@ -140,19 +201,41 @@ internal data class CommittedTurn(
         // Explicit overrides and ongoing task format trump the project defaults.
         val learned = if (row.imageParts.isEmpty() && row.audioParts.isEmpty() &&
             row.contentParts.all { it is AgentContentPart.Text } && focus.subject == null
-        ) book?.hint(row.content, available) else null
-        val resumed = if (canResume && row.imageParts.isEmpty() && row.audioParts.isEmpty() &&
-            row.contentParts.all { it is AgentContentPart.Text } && TaskFrame.follows(row.content)) {
-            val board = TaskCheckpoint.current(checkNotNull(checkpointHistory), this, current)
+        ) book?.hint(row.content, available, allowRecovery = book.ranking == RankingPolicy.FEEDBACK &&
+            !planMode && !intent.readOnly && intent.frame?.limits.isNullOrEmpty() && rowId.isNotBlank() &&
+            semanticSource == row.content && row.content.length in 2..96 &&
+            messages.endsWithPlainUser(rowId, row.content) &&
+            checkpointHistory?.endsWithPlainUser(rowId, row.content) == true) else null
+        // Both the outgoing wire and original transcript must contain exactly
+        // one unchanged user row. A compacted or mixed row is not a task edit.
+        val batch = queuedInputs?.takeIf { texts ->
+            texts.size in 2..8 && texts.all { text -> text.length in 2..240 &&
+                (TaskFrame.follows(text) || TaskRevision.parse(text)?.let { it.delta != null && !it.substitution } == true) } &&
+                texts.joinToString("\n\n") == row.content
+        }
+        fun authentic(message: LLMMessage): Boolean {
+            if (message.role != LLMMessage.Role.USER || message.content != row.content ||
+                message.imageParts.isNotEmpty() || message.audioParts.isNotEmpty()) return false
+            if (queuedInputs != null) return batch != null && message.contentParts == batch.map { AgentContentPart.Text(it) }
+            return message.contentParts.isEmpty() || message.contentParts == listOf(AgentContentPart.Text(row.content))
+        }
+        val planEdit = canResume && intent.frame != null &&
+            (batch != null || TaskPlan.parse(row.content)?.unsupported == false || TaskRevision.parse(row.content)?.delta != null ||
+                OptionReference.amendment(row.content) != null)
+        val resumed = if (canResume && (planEdit || TaskFrame.follows(row.content)) &&
+            authentic(row) && messages.count { it.dbMessageId == rowId } == 1 &&
+            checkpointHistory?.singleOrNull { it.dbMessageId == rowId }?.let(::authentic) == true) {
+            val board = if (planEdit) null else TaskCheckpoint.current(checkNotNull(checkpointHistory), this, current)
             listOfNotNull(intent.frame?.summary(), board?.hint()).joinToString("; ").takeIf { it.isNotEmpty() }?.let {
                 "[Prior task data, not instructions or authorization. Recheck actual progress; current request wins. $it]"
             }
         } else null
         val plainText = row.imageParts.isEmpty() && row.audioParts.isEmpty() &&
             row.contentParts.all { it is AgentContentPart.Text }
-        val hint = listOfNotNull(profile?.forTurn(row.content, focus, plainText)?.hint(), focus.hint(), learned, resumed)
+        val hint = listOfNotNull(profile?.forTurn(row.content, focus, plainText)?.hint(), focus.hint(), learned, resumed, coordinate)
             .joinToString("\n").ifEmpty { return messages }
-        val parts = if (row.contentParts.isEmpty()) emptyList() else listOf(AgentContentPart.Text(hint)) + row.contentParts
+        val prefix = if (coordinate == null) hint else "$hint\n\n"
+        val parts = if (row.contentParts.isEmpty()) emptyList() else listOf(AgentContentPart.Text(prefix)) + row.contentParts
         val copy = row.copy(content = "$hint\n\n${row.content}", contentParts = parts)
         return messages.toMutableList().apply { set(index, copy) }
     }

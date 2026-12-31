@@ -57,6 +57,41 @@ class ProjectRecordBindingInstrumentedTest {
         assertEquals(MemoryConfirmation.UNCONFIRMED, repo().listMemoryRecords().first().record.confirmation)
         return result.lessonTrace to source
     }
+    @Test fun followUpSavesOriginalSourceAndIdentityTogetherAndCannotReviveAfterUndo() = runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+        val text = "你找错了，我说的设计思路是上次那份方案"
+        val state = TurnIntent.advance(null, listOf(TurnInput(text)), "A")!!.copy(binding = StoredTurnIntent.INITIAL)
+        val turn = CommittedTurn("source", state, input.scope, text)
+        val source = LessonSource(input.scope.sessionId, turn.rowId)
+        val raw = com.openminis.app.ui.chat.buildUserPartsJson(text, emptyList(), storedTurnIntent = state)
+        val row = CorrectionRow(source.messageId, source.sessionId, "user", raw, null)
+        input = input.copy(text = "以后这个项目就这么找", revision = 2)
+        fun composer() = ProjectActions({ root }, { input }, { "A" }, lessonStorage = storage,
+            bindingRecords = { repo().listMemoryRecords() }, correctionOwner = { turn },
+            correctionLookup = { _, _, _ -> listOf(row) })
+        val a = composer()
+        val d = (a.prepare(input, false) as ProjectResult.Show).dialog as ProjectDialog.Lessons
+        val target = d.records.single { it.record.file == "2020-01-01.md" }
+        assertTrue(read().history.isEmpty())
+        assertEquals(ProjectResult.Notice.LEARNED, a.learn(d, ProjectLessons.Change.Add(d.proposal!!.lesson), target.record.id))
+        reopen()
+        val saved = read(); val token = saved.approvals.single()!!
+        assertEquals(text, token.binding!!.correction); assertEquals(source, token.source)
+        assertEquals(d.confirmationId, token.confirmationId); assertTrue(token.binding!!.matches(target))
+        assertEquals(LessonState.CONFIRMED, saved.state(source))
+        input = input.copy(scope = TurnScope("another", "A", 2), revision = 3)
+        for (manual in listOf(false, true)) {
+            val body = recall(manual)!!
+            assertTrue(body, "完整初始记录" in body); assertFalse(body, "DECOY" in body)
+        }
+        assertTrue(ProjectLessons.change(root, "A", saved, ProjectLessons.Change.Undo, storage = storage))
+        reopen()
+        input = input.copy(scope = turn.scope, revision = 4)
+        assertEquals(LessonState.REVOKED, read().state(source))
+        assertEquals(token, read().revokedBindings.single().approval)
+        assertEquals(ProjectResult.Notice.NO_CORRECTION, composer().prepare(input, false))
+        for (manual in listOf(false, true)) assertTrue(recall(manual)!!.startsWith("Bound memory unavailable:"))
+    }
+
     @Test fun roomReopenBothReadPathsUseExactOldRecordAndWithdrawalRemainsUnavailable() = runBlocking(kotlinx.coroutines.Dispatchers.IO) {
         val (trace, source) = save(); val saved = read()
         assertTrue(db!!.lessons().get("A").isNotEmpty()); assertEquals(source, saved.approvals.single()!!.source)

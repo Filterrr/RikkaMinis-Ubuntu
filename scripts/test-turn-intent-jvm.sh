@@ -66,7 +66,7 @@ EOF
   "$T/data/repository/RecallSourceSafetyV19Test.kt" "$T/data/repository/RecallValidityV19Test.kt" \
   "$T/data/repository/MemoryRepositoryTest.kt" "$T/data/repository/MemoryRecallTest.kt" "$T/data/repository/HybridRecallTest.kt" "$T/data/repository/RecallEvidenceTest.kt" "$T/data/repository/RecallClaimTest.kt" "$T/data/repository/TaskMemoryV5Test.kt" "$T/data/repository/ProjectMemoryTest.kt" \
   "$T/workspace/MemoryRollupEngineTest.kt" "$T/workspace/MemoryRollupRunnerTest.kt" "$T/tools/MemoryUpstreamGuardTest.kt" \
-  "$P/conversation/ProjectTrial.kt" "$T/conversation/ProjectTrialTest.kt" \
+  "$P/conversation/ProjectTrial.kt" "$T/conversation/ProjectTrialTest.kt" "$T/conversation/TrialBoundaryTest.kt" "$T/conversation/TrialDecisionTest.kt" "$T/conversation/TrialGestureTest.kt" \
   "$T/conversation/ProjectLessonsTest.kt" "$T/conversation/OptionReferenceTest.kt" "$T/conversation/ProjectRankingRollbackTest.kt" \
   "$BUILD/Context.kt" scripts/test-stubs/RStub.kt "$P/tools/SubagentNameKey.kt" \
   "$BUILD/OAuth.kt" "$BUILD/Subagent.kt" "$P/backup/BackupFormat.kt" "$P/data/model/SubAgentDefinition.kt" \
@@ -77,11 +77,12 @@ EOF
   "$P/data/model/ContentPart.kt" "$P/data/model/AgentContentPart.kt" "$P/data/model/LLMMessage.kt" \
   "$P/data/SessionTitleSanitizer.kt" "$P/tools/SubagentModelResolver.kt" \
   "$P/ui/chat/ChatViewModelUtils.kt" "$P/ui/chat/ChatMessageJson.kt" "$P/ui/chat/ChatViewModelMessageParser.kt" \
-  "$P/conversation/TaskFrame.kt" "$P/conversation/TaskCheckpoint.kt" "$P/conversation/TaskReceipts.kt" "$P/tools/TodoStore.kt" \
+  "$P/conversation/ReferenceGate.kt" "$T/conversation/ReferenceGateTest.kt" "$T/conversation/ContextOptionTest.kt" \
+  "$P/conversation/TaskRevision.kt" "$P/conversation/TaskPlan.kt" "$P/conversation/TaskFrame.kt" "$P/conversation/TaskCheckpoint.kt" "$P/conversation/TaskReceipts.kt" "$P/tools/TodoStore.kt" \
   "$P/conversation/TurnIntent.kt" "$P/conversation/TaskFocus.kt" "$P/ui/chat/ProjectPromptCache.kt" \
-  "$P/conversation/ProjectMemorySpace.kt" "$P/conversation/ProjectLessons.kt" "$P/conversation/ProjectMeanings.kt" "$P/conversation/ProjectRecordBindings.kt" "$P/conversation/ProjectRanking.kt" "$P/conversation/ProjectExperience.kt" "$T/conversation/ProjectExperienceTest.kt" "$P/conversation/OptionReference.kt" \
+  "$P/conversation/ProjectMemorySpace.kt" "$P/conversation/ProjectLessons.kt" "$P/conversation/ProjectMeanings.kt" "$P/conversation/ProjectRecordBindings.kt" "$P/conversation/ProjectRanking.kt" "$P/conversation/ProjectExperience.kt" "$T/conversation/ProjectExperienceTest.kt" "$T/conversation/ProjectCrossTaskExperienceTest.kt" "$T/conversation/ProjectAnalysisWorkflowTest.kt" "$T/conversation/AnalysisOrderTest.kt" "$P/conversation/OptionReference.kt" \
   "$T/conversation/ProjectMeaningInheritanceTest.kt" "$T/data/repository/ProjectMeaningRecallTest.kt" "$T/data/repository/RecordBindingTest.kt" "$T/data/repository/BindingRepairTest.kt" \
-  "$P/conversation/ProjectReplies.kt" "$P/conversation/ProjectPreferences.kt" "$P/conversation/ProjectActions.kt" "$T/conversation/ProjectPreferencesTest.kt" \
+  "$P/conversation/ProjectReplies.kt" "$P/conversation/ProjectPreferences.kt" "$P/conversation/ProjectActions.kt" "$P/conversation/CorrectionLink.kt" "$P/conversation/AnalysisOrder.kt" "$P/conversation/AnalysisOrderMiner.kt" "$P/conversation/ProjectStyle.kt" "$T/conversation/ProjectStyleTest.kt" "$T/conversation/ProjectPreferencesTest.kt" \
   "$P/data/db/ProjectDao.kt" "$P/data/db/ProjectEntity.kt" "$P/conversation/ProjectResume.kt" \
   "$T/conversation/ProjectResumeTest.kt" "$T/conversation/ProjectResumeSqlTest.kt" \
   "$P/conversation/PendingTurnQueue.kt" "$P/ui/chat/SanitizeAgentHistory.kt" \
@@ -89,13 +90,15 @@ EOF
   "$T/ProductionSources.kt" "$T/conversation/TurnIntentTest.kt" "$T/ui/chat/ProjectPromptCacheTest.kt" \
   "$T/conversation/ProjectRepliesTest.kt" "$T/conversation/ProjectActionsTest.kt" \
   "$T/conversation/ProjectBusinessPreferencesTest.kt" "$T/conversation/ProjectBusinessPreferenceActionsTest.kt" "$T/conversation/ProjectPreferenceWiringTest.kt" \
-  "$T/conversation/TaskCheckpointTest.kt" "$T/conversation/TaskFocusTest.kt" "$T/conversation/PendingTurnQueueTest.kt" \
+  "$T/conversation/TaskAmendmentTest.kt" "$T/conversation/RevisionRiskTest.kt" "$T/conversation/TaskPlanTest.kt" "$T/conversation/TaskCheckpointTest.kt" "$T/conversation/TaskFocusTest.kt" "$T/conversation/PendingTurnQueueTest.kt" \
   "$P/conversation/SemanticTurnHint.kt" "$P/data/model/LLMStreamChunk.kt" "$T/conversation/SemanticTurnHintTest.kt" \
   "$T/ui/chat/ChatMessageJsonTest.kt" "$T/ui/chat/ChatViewModelMessageParserTest.kt" \
   "$T/agent/SystemPromptAssemblerTest.kt" "$T/agent/SystemPromptAssemblerWiringTest.kt" \
   "$T/agent/PlanModeGateTest.kt" "$T/agent/PlanModeWiringTest.kt" "$T/project/ProjectStoreTest.kt" \
   "$P/conversation/TaskClarification.kt" "$T/conversation/TaskClarificationTest.kt" \
-  "$T/conversation/ProjectFeedbackIsolationTest.kt" "$T/conversation/ProjectCorrectionGrammarTest.kt" \
+  "$P/conversation/ProjectRecovery.kt" "$T/conversation/ProjectRecoveryTest.kt" \
+  "$P/conversation/ProjectTransfer.kt" "$T/conversation/ProjectTransferTest.kt" \
+  "$T/conversation/ProjectFeedbackIsolationTest.kt" "$T/conversation/ProjectCorrectionGrammarTest.kt" "$T/conversation/CorrectionPhraseTest.kt" "$T/conversation/CorrectionLinkTest.kt" \
   "$T/tools/SubagentMasterSwitchTest.kt"
 # Match Gradle's test JVM, including coroutine stack-trace recovery.
 java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.runner.JUnitCore \
@@ -109,16 +112,19 @@ java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.
   com.openminis.app.data.repository.ProjectMemoryTest com.openminis.app.data.repository.MemoryLifecycleTest com.openminis.app.ui.chat.MemoryLifecycleStateTest com.openminis.app.tools.MemoryUpstreamGuardTest \
   com.openminis.app.workspace.MemoryRollupEngineTest com.openminis.app.workspace.MemoryRollupRunnerTest \
   com.openminis.app.backup.MemoryBackupTest \
-  com.openminis.app.conversation.ProjectTrialTest \
-  com.openminis.app.conversation.ProjectLessonsTest com.openminis.app.conversation.OptionReferenceTest com.openminis.app.conversation.ProjectRankingRollbackTest com.openminis.app.conversation.ProjectExperienceTest \
+  com.openminis.app.conversation.ProjectTrialTest com.openminis.app.conversation.TrialBoundaryTest com.openminis.app.conversation.TrialDecisionTest com.openminis.app.conversation.TrialGestureTest \
+  com.openminis.app.conversation.ProjectRecoveryTest \
+  com.openminis.app.conversation.ProjectTransferTest \
+  com.openminis.app.conversation.ProjectLessonsTest com.openminis.app.conversation.OptionReferenceTest com.openminis.app.conversation.ProjectRankingRollbackTest com.openminis.app.conversation.ProjectExperienceTest com.openminis.app.conversation.ProjectCrossTaskExperienceTest com.openminis.app.conversation.ProjectAnalysisWorkflowTest com.openminis.app.conversation.AnalysisOrderTest com.openminis.app.conversation.ProjectStyleTest \
   com.openminis.app.conversation.ProjectMeaningInheritanceTest com.openminis.app.data.repository.ProjectMeaningRecallTest com.openminis.app.data.repository.RecordBindingTest com.openminis.app.data.repository.BindingRepairTest \
-  com.openminis.app.conversation.TaskClarificationTest com.openminis.app.conversation.ProjectFeedbackIsolationTest com.openminis.app.conversation.ProjectCorrectionGrammarTest \
+  com.openminis.app.conversation.TaskClarificationTest com.openminis.app.conversation.ProjectFeedbackIsolationTest com.openminis.app.conversation.ProjectCorrectionGrammarTest com.openminis.app.conversation.CorrectionPhraseTest com.openminis.app.conversation.CorrectionLinkTest \
   com.openminis.app.tools.SubagentMasterSwitchTest \
   com.openminis.app.conversation.TurnIntentTest \
   com.openminis.app.conversation.ProjectResumeTest com.openminis.app.conversation.ProjectResumeSqlTest \
   com.openminis.app.conversation.ProjectRepliesTest com.openminis.app.conversation.ProjectActionsTest com.openminis.app.conversation.ProjectPreferencesTest \
   com.openminis.app.conversation.ProjectBusinessPreferencesTest com.openminis.app.conversation.ProjectBusinessPreferenceActionsTest com.openminis.app.conversation.ProjectPreferenceWiringTest \
-  com.openminis.app.conversation.TaskCheckpointTest com.openminis.app.conversation.TaskFocusTest com.openminis.app.conversation.SemanticTurnHintTest \
+  com.openminis.app.conversation.ReferenceGateTest com.openminis.app.conversation.ContextOptionTest \
+  com.openminis.app.conversation.TaskAmendmentTest com.openminis.app.conversation.RevisionRiskTest com.openminis.app.conversation.TaskPlanTest com.openminis.app.conversation.TaskCheckpointTest com.openminis.app.conversation.TaskFocusTest com.openminis.app.conversation.SemanticTurnHintTest \
   com.openminis.app.conversation.PendingTurnQueueTest \
   com.openminis.app.ui.chat.ProjectPromptCacheTest \
   com.openminis.app.ui.chat.ChatMessageJsonTest \

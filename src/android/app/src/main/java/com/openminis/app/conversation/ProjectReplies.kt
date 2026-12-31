@@ -19,13 +19,21 @@ import java.util.zip.CRC32
 
 internal enum class ReplyKey { FORMAT, LENGTH, LANGUAGE, EDIT, BUILD, DIAGNOSIS, STOCK_ANALYSIS, RESEARCH, PLANNING }
 
-internal enum class ReplyChoice(val key: ReplyKey) {
+internal enum class ReplyChoice(override val key: ReplyKey) : ReplyValue {
     TABLE(ReplyKey.FORMAT), LIST(ReplyKey.FORMAT),
     SHORT(ReplyKey.LENGTH), DETAILED(ReplyKey.LENGTH),
     CHINESE(ReplyKey.LANGUAGE), ENGLISH(ReplyKey.LANGUAGE),
     OWN_BRANCH(ReplyKey.EDIT), VERIFY_APK(ReplyKey.BUILD), SOURCE_FIRST(ReplyKey.DIAGNOSIS),
     YESTERDAY_REVIEW(ReplyKey.STOCK_ANALYSIS), LATEST_REVIEW(ReplyKey.STOCK_ANALYSIS),
     PRIMARY_SOURCES(ReplyKey.RESEARCH), REQUIREMENTS_FIRST(ReplyKey.PLANNING),
+    HISTORY_ASSESS(ReplyKey.RESEARCH),
+    SOURCE_ASSESS(ReplyKey.RESEARCH),
+    HISTORY_SOURCE(ReplyKey.RESEARCH),
+    SOURCE_HISTORY(ReplyKey.RESEARCH),
+    HISTORY_ASSESS_MINIMAL(ReplyKey.RESEARCH),
+    SOURCE_ASSESS_MINIMAL(ReplyKey.RESEARCH),
+    HISTORY_SOURCE_ASSESS(ReplyKey.RESEARCH),
+    SOURCE_HISTORY_ASSESS(ReplyKey.RESEARCH),
 }
 
 private val replyKeys = listOf(ReplyKey.FORMAT, ReplyKey.LENGTH, ReplyKey.LANGUAGE)
@@ -43,6 +51,14 @@ private val wireChoices = mapOf(
     ReplyChoice.OWN_BRANCH to "B", ReplyChoice.VERIFY_APK to "V", ReplyChoice.SOURCE_FIRST to "F",
     ReplyChoice.YESTERDAY_REVIEW to "Y", ReplyChoice.LATEST_REVIEW to "R",
     ReplyChoice.PRIMARY_SOURCES to "U", ReplyChoice.REQUIREMENTS_FIRST to "Q",
+    ReplyChoice.HISTORY_ASSESS to "a",
+    ReplyChoice.SOURCE_ASSESS to "b",
+    ReplyChoice.HISTORY_SOURCE to "c",
+    ReplyChoice.SOURCE_HISTORY to "d",
+    ReplyChoice.HISTORY_ASSESS_MINIMAL to "e",
+    ReplyChoice.SOURCE_ASSESS_MINIMAL to "f",
+    ReplyChoice.HISTORY_SOURCE_ASSESS to "g",
+    ReplyChoice.SOURCE_HISTORY_ASSESS to "h",
 )
 
 // Task scopes, not arbitrary saved instructions. No inferred scope from history or attachments.
@@ -111,18 +127,42 @@ private object WorkflowTask {
     }
 }
 
+/** Suppression only. Even a possible override is never permission to save a setting. */
+private object CurrentReply {
+    // Exclusive output requirements also rule out defaults in other slots, e.g.
+    // a detailed explanation or translated fields alongside a single JSON object.
+    val optOut = Regex(
+        "(?:不要|不用|别|忽略|不|取消)(?:再)?(?:套用|使用|用|按|遵循|照搬)?(?:本|当前|这个)?" +
+            "(?:项目|默认|之前|以往)?的?(?:回复)?偏好|ignore (?:my )?(?:reply )?preferences|" +
+            "(?:只|仅)(?:能|需|允许|要)?(?:输出|给出|回答|回复|返回|保留|发我|写出)|" +
+            "(?:输出|返回|给我|格式|写成|改成) *[:：]? *(?:一个|一份|一段|标准|纯|合法的?)? *(?:json|csv|xml|yaml)|" +
+            "(?:answer|return|respond|output) +only|(?:json|csv|xml|yaml) +only", RegexOption.IGNORE_CASE,
+    )
+    val format = Regex("表格|列表|分点|分条|逐条|列点|项目符号|条列|制表|段落|纯文本|自然段|不要排版|(?:输出|返回|只给|只要|只用|仅用|格式|写成|改成) *[:：]? *(?:json|csv|xml|yaml|markdown|代码|原文)|\\b(?:tables?|lists?|bullets?|bullet points?)\\b", RegexOption.IGNORE_CASE)
+    val language = Regex("中文|英文|英语|汉语|汉字|简体|繁体|日语|日文|韩语|法语|德语|西班牙语|翻译|双语|(?:用|换成|切换到|改成)[一-龥]{1,8}(?:语|文)(?:回答|回复|作答|输出|解释|说明|[。！!,，]|$)|\\b(?:english|chinese|japanese|korean|french|german|spanish|russian)\\b", RegexOption.IGNORE_CASE)
+    val length = Regex("简洁|简短|详细|简明|简要|精简|简略|简练|简答|简述|简说|长话短说|一句话|短一点|短点|展开讲|展开说|说细点|详说|详述|详解|只(?:给|说|要|看|写|输出)(?:出)?(?:结论|答案|重点|结果)|别啰嗦|不(?:用|要)?展开|[0-9一二三四五六七八九十百千两]+ *[字句]|\\b(?:concise|brief(?:ly)?|detailed|in detail|one sentence|short answer)\\b", RegexOption.IGNORE_CASE)
+}
+
 internal data class ReplyProfile(
-    val values: Map<ReplyKey, ReplyChoice> = emptyMap(),
+    val values: Map<ReplyKey, ReplyValue> = emptyMap(),
     val version: String? = null,
     val provenance: Map<ReplyKey, PreferenceEvent> = emptyMap(),
 ) {
     fun forTurn(text: String, focus: TaskFocus, plainText: Boolean = true): ReplyProfile {
         val omit = mutableSetOf<ReplyKey>()
-        if (focus.format != null || "表格" in text || "列表" in text) omit += ReplyKey.FORMAT
-        if ("中文" in text || "英文" in text || "英语" in text) omit += ReplyKey.LANGUAGE
-        if ("简洁" in text || "简短" in text || "详细" in text) omit += ReplyKey.LENGTH
+        if (values.isEmpty()) return this
+        // Do not scan unbounded pasted documents or add defaults over an unseen constraint.
+        if (text.length > 4096 || CurrentReply.optOut.containsMatchIn(text)) return copy(values = emptyMap())
+        if (focus.format != null || ReplyKey.FORMAT in values && CurrentReply.format.containsMatchIn(text)) omit += ReplyKey.FORMAT
+        if (ReplyKey.LANGUAGE in values && CurrentReply.language.containsMatchIn(text)) omit += ReplyKey.LANGUAGE
+        if (ReplyKey.LENGTH in values && CurrentReply.length.containsMatchIn(text)) omit += ReplyKey.LENGTH
         if (workflowKeys.any { it in values }) {
-            val task = if (plainText) WorkflowTask.match(text) ?: BusinessTask.match(text) else null
+            val analysis = ProjectAnalysis.steps(values[ReplyKey.RESEARCH]) != null
+            val task = when {
+                !plainText -> null
+                analysis && ProjectAnalysis.matches(text) -> ReplyKey.RESEARCH
+                else -> (WorkflowTask.match(text) ?: BusinessTask.match(text)).takeUnless { analysis && it == ReplyKey.RESEARCH }
+            }
             for (key in workflowKeys) if (key != task && key in values) omit += key
         }
         return if (omit.isEmpty()) this else copy(values = values - omit)
@@ -137,7 +177,7 @@ internal data class ReplyProfile(
                 append(" never bypass tool restrictions or confirmation.")
             }
             for (key in ReplyKey.values()) {
-                when (values[key]) {
+                when (val choice = values[key]) {
                     ReplyChoice.TABLE -> append(" Use a table.")
                     ReplyChoice.LIST -> append(" Use a list.")
                     ReplyChoice.SHORT -> append(" Be concise.")
@@ -151,6 +191,20 @@ internal data class ReplyProfile(
                     ReplyChoice.LATEST_REVIEW -> append(" For stock analysis only, prefer consulting the latest review report from this project before analysis, if available through already authorized access. Do not invent a report or obtain new access; ask if unavailable. No trades or automatic tool execution.")
                     ReplyChoice.PRIMARY_SOURCES -> append(" For research only, prefer checking primary sources before drawing conclusions. Use only already authorized sources; ask if unavailable. No automatic tool execution.")
                     ReplyChoice.REQUIREMENTS_FIRST -> append(" For planning only, prefer clarifying requirements and constraints before proposing a plan. Do not assume approval or execute the plan.")
+                    ReplyChoice.HISTORY_ASSESS,
+                    ReplyChoice.SOURCE_ASSESS,
+                    ReplyChoice.HISTORY_SOURCE,
+                    ReplyChoice.SOURCE_HISTORY,
+                    ReplyChoice.HISTORY_ASSESS_MINIMAL,
+                    ReplyChoice.SOURCE_ASSESS_MINIMAL,
+                    ReplyChoice.HISTORY_SOURCE_ASSESS,
+                    ReplyChoice.SOURCE_HISTORY_ASSESS,
+                    is AnalysisOrder -> {
+                        append(" Project analysis only. Preferred order: ")
+                        append(checkNotNull(ProjectAnalysis.steps(choice)).joinToString(" then ") { it.hint })
+                        append(". Use only already authorized material from this project; ask if unavailable.")
+                        append(" No edits or automatic tool execution.")
+                    }
                     null -> Unit
                 }
             }
@@ -158,7 +212,13 @@ internal data class ReplyProfile(
     }
 }
 
-internal data class ReplyProposal(val choice: ReplyChoice, val localOnly: Boolean)
+internal data class ReplyProposal(val choice: ReplyValue, val localOnly: Boolean) {
+    // Exactly what the one-shot button previews and sends, not the future-setting utterance.
+    val onceText: String? get() = ProjectAnalysis.steps(choice)?.let { steps ->
+        "仅本次只读分析当前项目：" + steps.joinToString(" → ") { it.label } +
+            "。仅使用本项目已有授权资料，缺失请询问，不修改、不自动执行工具。"
+    }
+}
 
 internal object ProjectReplies {
     // Whole utterances only; never extract instructions from quoted text or examples.
@@ -206,7 +266,7 @@ internal object ProjectReplies {
                 "修改项目都单独建分支，不要污染 main", "修改项目都单独建分支，不要污染main" -> ReplyChoice.OWN_BRANCH
                 "构建成功之后，把 APK 下载回来并验签", "构建成功之后，把APK下载回来并验签" -> ReplyChoice.VERIFY_APK
                 "查问题先看源码" -> ReplyChoice.SOURCE_FIRST
-                else -> workflow(body) ?: return null
+                else -> workflow(body) ?: ProjectAnalysis.parse(body) ?: return null
             }
             return ReplyProposal(choice, localOnly = true)
         }
@@ -240,16 +300,28 @@ internal object ProjectReplies {
             storage.snapshot(projectId, { PreferenceBook.imported(projectId, load(target(root, projectId))) }) { null }.profile()
         }
 
+    fun canPropose(root: File, projectId: String, storage: ReplyStorage, expected: ReplyProfile, key: ReplyKey): Boolean =
+        ProjectMemorySpace.access(root, projectId) {
+            val book = storage.snapshot(projectId, { PreferenceBook.imported(projectId, load(target(root, projectId))) }) { null }
+            book.profile() == expected && book.events.none {
+                it.key == key || it.action == PreferenceAction.CLEAR
+            }
+        }
+
     fun update(
-        root: File, projectId: String, expected: ReplyProfile, key: ReplyKey, value: ReplyChoice?,
+        root: File, projectId: String, expected: ReplyProfile, key: ReplyKey, value: ReplyValue?,
         storage: ReplyStorage? = null, approval: PreferenceApproval? = null,
+        stillSupported: ((File) -> Boolean)? = null,
     ): Boolean {
         require(value == null || value.key == key)
-        if (storage != null) return ProjectMemorySpace.access(root, projectId) {
+        if (stillSupported != null && storage == null) return false
+        if (storage != null) return ProjectMemorySpace.access(root, projectId) { dir ->
+            if (stillSupported?.invoke(dir) == false) return@access false
             val gesture = requireNotNull(approval) { "A real local approval is required" }
             var changed = false
             storage.snapshot(projectId, { PreferenceBook.imported(projectId, load(target(root, projectId))) }) { book ->
-                if (book.profile() != expected || book.events.any { it.approval?.confirmationId == gesture.confirmationId }) null
+                if (book.profile() != expected || book.events.any { it.approval?.confirmationId == gesture.confirmationId } ||
+                    stillSupported != null && book.events.any { it.key == key || it.action == PreferenceAction.CLEAR }) null
                 else book.change(key, value, gesture).also { changed = true }
             }
             changed
@@ -306,17 +378,22 @@ internal object ProjectReplies {
     }
 
     // R1/R2 retain their exact encoding. R3 is bounded even with every slot populated.
-    private fun schema(values: Map<ReplyKey, ReplyChoice>): String = when {
+    private fun schema(values: Map<ReplyKey, ReplyValue>): String = when {
+        values[ReplyKey.RESEARCH] is AnalysisOrder -> "R4"
         businessKeys.any { it in values } -> "R3"
         legacyWorkflowKeys.any { it in values } -> "R2"
         else -> "R1"
     }
 
-    private fun encode(version: String, values: Map<ReplyKey, ReplyChoice>): ByteArray {
+    private fun encode(version: String, values: Map<ReplyKey, ReplyValue>): ByteArray {
         val schema = schema(values)
-        val keys = when (schema) { "R3" -> scopedKeys; "R2" -> extendedKeys; else -> replyKeys }
+        val keys = when (schema) { "R3", "R4" -> scopedKeys; "R2" -> extendedKeys; else -> replyKeys }
         val slots = keys.joinToString("|") { key ->
-            values[key]?.let { if (schema == "R3") wireChoices.getValue(it) else it.name } ?: "-"
+            when (val item = values[key]) {
+                is AnalysisOrder -> item.wireName
+                is ReplyChoice -> if (schema == "R3" || schema == "R4") wireChoices.getValue(item) else item.name
+                null -> "-"
+            }
         }
         val body = "$schema|$version|$slots"
         val checksum = CRC32().apply { update(body.toByteArray(Charsets.US_ASCII)) }.value
@@ -341,26 +418,26 @@ internal object ProjectReplies {
         val keys = when (fields.first()) {
             "R1" -> replyKeys
             "R2" -> extendedKeys
-            "R3" -> scopedKeys
+            "R3", "R4" -> scopedKeys
             else -> throw IOException("Unknown reply profile schema")
         }
         if (fields.size != keys.size + 3) throw IOException("Malformed reply profile")
         val version = UUID.fromString(fields[1]).toString()
-        val values = mutableMapOf<ReplyKey, ReplyChoice>()
+        val values = mutableMapOf<ReplyKey, ReplyValue>()
         for ((index, key) in keys.withIndex()) {
             val token = fields[index + 2]
             if (token == "-") continue
-            val choice = ReplyChoice.entries.firstOrNull {
-                it.key == key && (if (fields.first() == "R3") wireChoices[it] == token else it.name == token)
-            }
-                ?: throw IOException("Unknown reply preference or wrong slot")
+            val choice = (if (fields.first() == "R4" && key == ReplyKey.RESEARCH) AnalysisOrder.decode(token)
+                else ReplyChoice.entries.firstOrNull {
+                    it.key == key && (if (fields.first() == "R3" || fields.first() == "R4") wireChoices[it] == token else it.name == token)
+                }) ?: throw IOException("Unknown reply preference or wrong slot")
             values[key] = choice
         }
         if (!bytes.contentEquals(encode(version, values))) throw IOException("Corrupt reply profile")
         return ReplyProfile(Collections.unmodifiableMap(values), version)
     }
 
-    private fun save(path: Path, values: Map<ReplyKey, ReplyChoice>) {
+    private fun save(path: Path, values: Map<ReplyKey, ReplyValue>) {
         val data = ByteBuffer.wrap(encode(UUID.randomUUID().toString(), values))
         val temp = Files.createTempFile(path.parent, "project-replies-", ".tmp")
         try {

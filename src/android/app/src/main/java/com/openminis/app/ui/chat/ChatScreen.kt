@@ -5774,9 +5774,18 @@ private fun ChatInputArea(
     val swipeHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
 
 
-    val sendNow: (String, com.openminis.app.conversation.LessonTrace?, Long) -> Unit = handler@{ rawText, trace, submittedAt ->
-        if (viewModel.clarifyBeforeSend(rawText)) return@handler
+    val sendNow: (String, com.openminis.app.conversation.LessonTrace?, Long, com.openminis.app.conversation.TaskPlan.Decision?,
+                  com.openminis.app.conversation.ProjectTrial.Ticket?) -> Unit = handler@{ rawText, trace, submittedAt, plan, measurement ->
+        if (viewModel.clarifyBeforeSend(rawText)) {
+            if (rawText.isNotBlank()) viewModel.localTrial(rawText, submittedAt, measurement)
+            return@handler
+        }
+        if (!viewModel.planReady(rawText, plan, beforeClear = true)) {
+            measurement?.let { viewModel.projectTrial.clear(it) }
+            return@handler
+        }
         if (viewModel.tryExecuteInputAsSlashCommand(rawText)) {
+            viewModel.projectTrial.abandonIfArmed(measurement)
             viewModel.setInputText("")
             keyboardController?.hide()
             focusManager.clearFocus()
@@ -5789,10 +5798,15 @@ private fun ChatInputArea(
         // AFTER the insert would wrongly read "scrolled into history" for a
         // bottom-anchored sender. Snapshot first, then act.
         val wasScrolledIntoHistory = !isNearBottom.value
+        val submission = viewModel.captureSubmission(rawText) ?: return@handler
         viewModel.setInputText("")
         keyboardController?.hide()
         focusManager.clearFocus()
-        viewModel.sendMessage(rawText, trace, submittedAt)
+        try {
+            viewModel.sendMessage(rawText, trace, submittedAt, plan, submission, measurement)
+        } finally {
+            viewModel.projectTrial.abandonIfArmed(measurement)
+        }
         noteSendForInputModePref()
         // [P2-scroll-user-send] The send re-engages follow ONLY if the user was
         // already at the bottom (wasScrolledIntoHistory==false) — sending does

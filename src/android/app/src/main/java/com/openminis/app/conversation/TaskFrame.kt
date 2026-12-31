@@ -6,6 +6,9 @@ import org.json.JSONObject
 internal data class TaskFrame(
     val goal: Goal, val target: String? = null, val limits: Set<Limit> = emptySet(),
     val outputs: Set<Output> = emptySet(), val version: String? = null, val revision: Int = 1,
+    val retention: PlanRetention? = null,
+    // A narrowed investigation is not a request to replace the task object.
+    val workScope: String? = null,
 ) {
     enum class Goal { EXPLAIN, DIAGNOSE, FIX, IMPLEMENT, OPTIMIZE, BUILD, TEST, REVIEW, PLAN }
     enum class Limit { KEEP_MAIN, KEEP_RELEASE, NO_PUSH, NO_INSTALL, TARGET_ONLY, SEPARATE_BRANCH }
@@ -15,11 +18,13 @@ internal data class TaskFrame(
         "goal=${goal.name}", target?.let { "target=$it" }, version?.let { "user_version=$it" },
         limits.takeIf { it.isNotEmpty() }?.joinToString("+", "limits="),
         outputs.takeIf { it.isNotEmpty() }?.joinToString("+", "outputs="), "revision=$revision",
+        workScope?.let { "current_scope_only=$it" },
+        retention?.let { "preserve=${it.feature.name} from user_version=${it.version}" },
     ).joinToString("; ")
 
     fun toJson(): JSONObject = JSONObject().put("goal", goal.name).put("target", target)
         .put("limits", limits.joinToString(",")).put("outputs", outputs.joinToString(","))
-        .put("version", version).put("rev", revision)
+        .put("version", version).put("rev", revision).put("preserve", retention?.json()).put("workScope", workScope)
 
     companion object {
         // No quoted examples, free-form instructions, paths, URLs, or environment values.
@@ -32,16 +37,15 @@ internal data class TaskFrame(
         private val direct = Regex("^(?:请|麻烦)?(?:帮我|帮忙)?(?:先|只|继续)?(?:基于[^，,。 ]{1,16}[，, ]*)?(?:把[^，,。]{1,36}?)?(怎么|如何|解释|说明|讨论|分析|检查|排查|定位|修复|解决|修改|实现|新增|重构|优化|构建|编译|打包|测试|验证|审查|评审|制定方案|给方案|只改)")
         private val answerOnly = Regex("^(?:请|麻烦)?(?:帮我)?(?:只给建议|只提建议|只做评审|只讨论|只解释|先别动手|只要方案|只需分析)(?:[，,。！!：: ]|$)")
         private val resumePlan = Regex("(?:请)?继续按(?:照)?(?:最初|原来|原|之前|上次)(?:的)?方案(?:中)?(?:还有哪些)?(?:尚未完成的部分|未完成的部分|剩余部分|剩下的部分|剩余任务|未完成项)(?:一一|逐项|继续)?(?:完成|做完|处理|实施)?")
-        private val newSubject = Regex("不是[^，,]{1,36}[，,]\\s*(?:而?是|改成|改为).{1,40}|(?:改为|改成|换成|只改|只动).{1,40}")
-        private val style = Regex("(?:请)?(?:改用|用|换成|改成|改为|输出为)(?:表格|列表)(?:回答|回复|展示|输出|说明|列出)?")
         private val part = Regex("[，,。；;\\n]+")
         private fun clean(text: String) = text.trim().trimEnd('。', '！', '!', '.')
         fun planContinuation(text: String) = text.length in 6..80 && resumePlan.matches(clean(text))
+        fun presentation(text: String) = text.length <= 96 && TaskFocus.presentation(clean(text)) != null
         fun advisoryOnly(text: String) = answerOnly.containsMatchIn(text)
         fun follows(text: String) = text.length in 2..96 && (planContinuation(text) || ProjectResume.parse(text) != null ||
             clean(text) in setOf("接着上次会话开干", "继续做完", "继续完成", "接着做", "继续剩下的", "继续完成剩下的部分", "按原计划继续"))
 
-        private fun validTarget(s: String) = label.matches(s) && !sensitive.containsMatchIn(s) &&
+        fun validTarget(s: String) = label.matches(s) && !sensitive.containsMatchIn(s) &&
             !s.equals("apk", true) && s !in setOf("这个模块", "那个模块", "之前的模块")
 
         fun fromJson(j: JSONObject?): TaskFrame? {
@@ -58,8 +62,11 @@ internal data class TaskFrame(
                 if (data.isEmpty()) return emptySet()
                 return data.split(',').mapTo(linkedSetOf()) { value -> allowed.find { it.name == value } ?: return null }
             }
+            val workScope = if (!j.has("workScope")) null else
+                (j.opt("workScope") as? String)?.takeIf(TaskRevision::validScope) ?: return null
             return TaskFrame(goal, target, slots("limits", Limit.entries) ?: return null,
-                slots("outputs", Output.entries) ?: return null, version, rev)
+                slots("outputs", Output.entries) ?: return null, version, rev,
+                if (j.has("preserve")) PlanRetention.decode(j.optJSONObject("preserve")) ?: return null else null, workScope)
         }
 
         private fun limits(s: String): Set<Limit> = buildSet {
@@ -80,38 +87,44 @@ internal data class TaskFrame(
             if ("测试结果" in s || "跑测试" in s) add(Output.TEST_RESULTS)
         }
 
+        fun goalFor(verb: String): Goal = when {
+            verb in setOf("解释", "说明", "怎么", "如何", "讨论") -> Goal.EXPLAIN
+            verb in setOf("分析", "检查", "排查", "定位") -> Goal.DIAGNOSE
+            verb in setOf("修复", "解决") -> Goal.FIX
+            verb in setOf("修改", "实现", "新增", "重构", "只改") -> Goal.IMPLEMENT
+            verb == "优化" -> Goal.OPTIMIZE
+            verb in setOf("构建", "编译", "打包") -> Goal.BUILD
+            verb in setOf("测试", "验证") -> Goal.TEST
+            verb in setOf("审查", "评审") -> Goal.REVIEW
+            else -> Goal.PLAN
+        }
+
         /** A correction is a revision, not permission. Unknown topics do not inherit the old goal. */
         fun advance(previous: TaskFrame?, input: TurnInput, proceed: Boolean): TaskFrame? {
             if (input.hasAttachments || input.text.length !in 2..480) return null
             val text = clean(input.text)
-            if (proceed || follows(text) || style.matches(text)) return previous
+            if (proceed || follows(text) || presentation(text)) return previous
             if (text.any { it in "`\"'“”‘’<>/\\{}[]$" } || sensitive.containsMatchIn(text)) return null
+            // Parse the whole edit first: no falling through to a module named V23,
+            // and no silently ignoring a second, conflicting deliverable clause.
+            val amendment = OptionReference.amendment(text)?.let { TaskRevision.Edit(null, it) }
+            (amendment ?: TaskRevision.parse(text))?.let { edit ->
+                if (previous != null) return edit.applyTo(previous)
+                // A fresh "只改 ..." can itself start a task, not borrow an old one.
+                if (edit.delta == null || !text.startsWith("只改") || edit.target == null) return null
+            }
             val phrases = part.split(text).map { it.trim() }.filter { it.isNotEmpty() }
             val compact = phrases.map { it.replace(" ", "").lowercase() }
             val constraints = compact.flatMapTo(linkedSetOf(), ::limits)
             val results = compact.flatMapTo(linkedSetOf(), ::products)
             val version = versionCue.find(text)?.groupValues?.get(1)?.takeIf(tag::matches)
-            val replacing = newSubject.matches(text)
-            val candidate = if (replacing && text.startsWith("不是")) phrases.last() else text
-            val target = (module.find(candidate) ?: named.find(candidate))?.groupValues?.get(1)?.takeIf(::validTarget)
+            val target = (module.find(text) ?: named.find(text))?.groupValues?.get(1)?.takeIf(::validTarget)
             val restrictive = compact.isNotEmpty() && compact.all { limits(it).isNotEmpty() && it.length <= 28 }
-            if (previous != null && (restrictive || replacing && (target != null || version != null))) {
-                val updated = previous.copy(target = target ?: previous.target, limits = previous.limits + constraints,
-                    version = version ?: previous.version)
-                return if (updated == previous) previous else updated.copy(revision = (previous.revision + 1).coerceAtMost(999))
+            if (previous != null && restrictive && target == null) {
+                return TaskRevision.Edit(null, TaskRevision.Delta(constraints, null, false)).applyTo(previous)
             }
             val verb = phrases.firstNotNullOfOrNull { direct.find(it)?.groupValues?.get(1) } ?: return null
-            val goal = when {
-                text.endsWith('?') || text.endsWith('？') || verb in setOf("解释", "说明", "怎么", "如何", "讨论") -> Goal.EXPLAIN
-                verb in setOf("分析", "检查", "排查", "定位") -> Goal.DIAGNOSE
-                verb in setOf("修复", "解决") -> Goal.FIX
-                verb in setOf("修改", "实现", "新增", "重构", "只改") -> Goal.IMPLEMENT
-                verb == "优化" -> Goal.OPTIMIZE
-                verb in setOf("构建", "编译", "打包") -> Goal.BUILD
-                verb in setOf("测试", "验证") -> Goal.TEST
-                verb in setOf("审查", "评审") -> Goal.REVIEW
-                else -> Goal.PLAN
-            }
+            val goal = if (text.endsWith('?') || text.endsWith('？')) Goal.EXPLAIN else goalFor(verb)
             if (target == null && constraints.isEmpty() && results.isEmpty() && version == null) return null
             return TaskFrame(goal, target, constraints, if (goal == Goal.EXPLAIN) emptySet() else results, version)
         }

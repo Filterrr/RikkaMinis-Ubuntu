@@ -88,7 +88,7 @@ internal class RoomReplyStorage(private val database: ProjectReplyDatabase) : Re
                 }
                 if (approval == null) check(row.sessionId == null && row.bindingRevision == null && row.composerRevision == null && row.draft == null)
                 PreferenceEvent(projectId, row.eventId, row.revision, row.preferenceKey?.let { persistedEnum<ReplyKey>(it) },
-                    row.choice?.let { persistedEnum<ReplyChoice>(it) }, persistedEnum<PreferenceAction>(row.action), row.createdAt,
+                    row.choice?.let(::readReplyValue), persistedEnum<PreferenceAction>(row.action), row.createdAt,
                     persistedEnum<PreferenceProvenance>(row.provenance), approval)
             }
             PreferenceBook(projectId, head.revision, events).also { book ->
@@ -124,11 +124,11 @@ internal class RoomReplyStorage(private val database: ProjectReplyDatabase) : Re
             ?: error("Unknown persisted preference enum; refusing fallback")
 
     private fun activeRows(book: PreferenceBook) = book.profile().provenance.map { (key, event) ->
-        ProjectReplyActive(book.projectId, key.name, event.choice!!.name, event.eventId)
+        ProjectReplyActive(book.projectId, key.name, event.choice!!.wireName, event.eventId)
     }
     private fun eventRows(book: PreferenceBook) = book.events.mapIndexed { index, event ->
         val a = event.approval
-        ProjectReplyEvent(event.eventId, book.projectId, index, event.revision, event.key?.name, event.choice?.name,
+        ProjectReplyEvent(event.eventId, book.projectId, index, event.revision, event.key?.name, event.choice?.wireName,
             event.action.name, event.createdAt, event.provenance.name, a?.confirmationId, a?.scope?.sessionId,
             a?.scope?.bindingRevision, a?.composerRevision, a?.draft)
     }

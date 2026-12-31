@@ -20,6 +20,7 @@ class AppDatabase private constructor() {
         sql.createStatement().use { st ->
             st.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY,title TEXT,category TEXT)")
             for(q in ProjectSchema.statements+ProjectSchema.v22Statements+ArtifactSchema.statements+WorkflowSchema.statements) st.execute(q)
+            st.execute(ProjectSchema.addBindingEpoch)
         }
     }
     private val project=proxy(ProjectDao::class.java)
@@ -47,8 +48,13 @@ class AppDatabase private constructor() {
             }
         })
     }
+    // The barrier runs before SQL and never changes the database response.
+    @Volatile var beforeFailedRun: (() -> Unit)? = null
     private fun <T> proxy(iface:Class<T>):T=iface.cast(Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)){ _,method,args ->
         if(method.name=="toString") return@newProxyInstance iface.name
+        if (iface == WorkflowDao::class.java && method.name == "updateRun" && args[1] == "FAILED") {
+            beforeFailedRun?.invoke()
+        }
         val insert=method.getAnnotation(Insert::class.java)
         val fn=method.kotlinFunction!!
         val bindings=mutableListOf<Any?>()

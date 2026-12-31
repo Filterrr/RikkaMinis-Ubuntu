@@ -92,6 +92,13 @@ interface ChatDao {
     @Query("SELECT * FROM messages WHERE id = :id")
     suspend fun getMessage(id: String): MessageEntity?
 
+    // Bounded projection for a user-requested preview. Synchronous on IO, never on the UI thread.
+    @Query(com.openminis.app.conversation.CorrectionRow.QUERY)
+    fun correctionRows(project: String, session: String, owner: String): List<com.openminis.app.conversation.CorrectionRow>
+
+    @Query(com.openminis.app.conversation.OrderSourceRow.QUERY)
+    fun analysisSources(project: String, ids: List<String>): List<com.openminis.app.conversation.OrderSourceRow>
+
     @Query("SELECT * FROM sessions WHERE updated_at >= :cutoff ORDER BY updated_at DESC")
     suspend fun sessionsUpdatedSince(cutoff: Long): List<ChatSessionEntity>
 

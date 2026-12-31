@@ -33,6 +33,10 @@ internal data class TaskFocus(val subject: String? = null, val format: Format? =
         private val constraintOnly = Regex("(?:请)?(?:先)?(?:只读|只分析|别改|不改|不要改|不要修改|不修改|不执行|不要执行)(?:代码|文件|命令)?")
         private val trailingPunctuation = charArrayOf('。', '.', '！', '!', '，', ',', ' ', '\n', '\r')
 
+        fun presentation(text: String): Format? = output.matchEntire(text)?.let {
+            if (it.groupValues[1] == "表格") Format.TABLE else Format.LIST
+        }
+
         fun fromJson(obj: JSONObject?): TaskFocus {
             val subject = (obj?.opt("subject") as? String)?.takeIf { label.matches(it) }
             val format = Format.entries.firstOrNull { it.name == obj?.opt("format") }
@@ -53,10 +57,10 @@ internal data class TaskFocus(val subject: String? = null, val format: Format? =
                 val phrase = part.trim()
                 if (phrase.isEmpty()) continue
                 val module = target.matchEntire(phrase)
-                val style = output.matchEntire(phrase)
+                val style = presentation(phrase)
                 when {
                     module != null -> subject = module.groupValues[1]
-                    style != null -> format = if (style.groupValues[1] == "表格") Format.TABLE else Format.LIST
+                    style != null -> format = style
                     !more.matches(phrase) && !constraintOnly.matches(phrase) -> followUp = false
                 }
             }

@@ -66,6 +66,69 @@ class ProjectLessonStorageInstrumentedTest {
         assertEquals(imported, read())
     }
 
+    @Test fun pairedHistoryIsRecomputedFromRoomAfterReopenUndoAndRollback() = runBlocking(Dispatchers.IO) {
+        val task = "Linux Python 报 ModuleNotFoundError"
+        val tools = setOf("file_glob", "file_read")
+        fun current(id: String = PROJECT) = read(id).hint(task, tools).orEmpty().contains("Paired project feedback")
+        fun add(item: Lesson) = assertTrue(change(read(), ProjectLessons.Change.Add(item), LessonApproval(UUID.randomUUID().toString())))
+        assertTrue(change(read(), ProjectLessons.Change.Rank(RankingPolicy.FEEDBACK)))
+        for (n in 1..3) {
+            val topic = "python linux module-missing t$n"
+            add(Lesson(LessonKind.FAIL, topic, "file_glob"))
+            reopen()
+            assertFalse(current())
+            add(Lesson(LessonKind.OK, topic, "file_read"))
+            reopen()
+            assertEquals(n == 3, current())
+        }
+        assertFalse(current("B"))
+        val last = read().history.last()
+        val token = read().approvals.last()!!.confirmationId
+        assertTrue(change(read(), ProjectLessons.Change.Undo))
+        reopen()
+        assertFalse(current())
+        assertFalse(change(read(), ProjectLessons.Change.Add(last), LessonApproval(token)))
+        add(last)
+        reopen()
+        assertTrue(current())
+        for (mode in listOf(RankingPolicy.SHADOW, RankingPolicy.BASELINE, RankingPolicy.FEEDBACK)) {
+            assertTrue(change(read(), ProjectLessons.Change.Rank(mode)))
+            reopen()
+            assertEquals(mode == RankingPolicy.FEEDBACK, current())
+        }
+        assertTrue(change(read(), ProjectLessons.Change.Forget(read().history.first())))
+        reopen()
+        assertFalse(current())
+        assertTrue(change(read(), ProjectLessons.Change.Clear))
+        reopen()
+        assertTrue(read().history.isEmpty()); assertFalse(current())
+    }
+
+    @Test fun legacyMigrationIdentifiesRowsButDoesNotCreateUserVotes() = runBlocking(Dispatchers.IO) {
+        val base = "apk arm64 host-arch"
+        val rows = listOf(1, 1, 2).map { Lesson(LessonKind.OK, "$base t$it", "github-ops") }
+        legacyFile().writeBytes(legacyBytes(LessonBook(PROJECT, VERSION, rows), "L1"))
+        val imported = read()
+        assertTrue(imported.approvals.all { UUID.fromString(it!!.confirmationId).version() == 3 })
+        assertTrue(change(imported, ProjectLessons.Change.Rank(RankingPolicy.FEEDBACK)))
+        reopen()
+        val query = "$base t9"
+        assertEquals(rows, read().history)
+        assertTrue(ProjectRanking.scores(read(), query).isEmpty())
+        for ((i, row) in rows.withIndex()) {
+            assertTrue(change(read(), ProjectLessons.Change.Add(row), LessonApproval(UUID.randomUUID().toString())))
+            reopen()
+            if (i < 2) {
+                assertTrue(ProjectRanking.scores(read(), query).isEmpty())
+                assertNull(read().hint(query, emptySet()))
+            }
+        }
+        assertEquals(mapOf("github-ops" to 3), ProjectRanking.scores(read(), query))
+        assertTrue(change(read(), ProjectLessons.Change.Undo))
+        reopen()
+        assertTrue(ProjectRanking.scores(read(), query).isEmpty())
+    }
+
     @Test
     fun importsL2AndPreservesWithdrawalsAndSettingsThroughChangesAndReopen() = runBlocking(Dispatchers.IO) {
         val trace = LessonTrace(TurnScope("active-session", PROJECT, 7L), false, CONFIRMATION)
@@ -228,6 +291,7 @@ class ProjectLessonStorageInstrumentedTest {
                     LessonKind.ALIAS -> 0
                     LessonKind.OK -> 1
                     LessonKind.FAIL -> 2
+                    LessonKind.ORDER, LessonKind.STYLE -> error("Legacy formats cannot encode corrections")
                 })
                 out.writeUTF(value.topic)
                 out.writeUTF(value.value)

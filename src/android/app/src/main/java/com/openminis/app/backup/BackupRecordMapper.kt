@@ -78,6 +78,9 @@ internal object BackupRecordMapper {
                 // 备份包里没有这个字段时读回 null —— 老备份按"不属于任何
                 // 项目"恢复，与升级前的行为一致。
                 projectId = s.str("projectId"),
+                // A restore cannot roll a re-bound local chat back to its first assignment.
+                bindingEpoch = if (existing != null && existing.projectId != s.str("projectId"))
+                    java.util.UUID.randomUUID().toString().replace("-", "") else existing?.bindingEpoch,
             ),
             isNew = existing == null,
         )

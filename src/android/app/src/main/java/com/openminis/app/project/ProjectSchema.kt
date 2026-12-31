@@ -54,6 +54,9 @@ object ProjectSchema {
     /** v22 迁移语句；测试按同一顺序执行。 */
     val v22Statements: List<String> = listOf(addProjectThinkingColumn)
 
+    /** v22 → v23. Old messages have no trustworthy assignment epoch. */
+    const val addBindingEpoch = "ALTER TABLE sessions ADD COLUMN binding_epoch TEXT"
+
     /** v17→v18 的迁移语句；测试也按同一顺序。 */
     val statements: List<String> = listOf(
         createTable,
