@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.openminis.app.R
 import com.openminis.app.conversation.ProjectActions
+import com.openminis.app.conversation.ProjectTrial
 import com.openminis.app.conversation.TaskPlan
 import com.openminis.app.conversation.ProjectLessons
 import com.openminis.app.conversation.ProjectDialog
@@ -98,7 +99,7 @@ private fun ReplyChoice.label() = when (this) {
 @Composable
 internal fun rememberProjectSubmit(
     vm: ChatViewModel,
-    send: (String, com.openminis.app.conversation.LessonTrace?, Long, TaskPlan.Decision?) -> Unit,
+    send: (String, com.openminis.app.conversation.LessonTrace?, Long, TaskPlan.Decision?, ProjectTrial.Ticket?) -> Unit,
     open: (String) -> Unit,
 ): (String, String?) -> Unit {
     val context = LocalContext.current
@@ -113,7 +114,8 @@ internal fun rememberProjectSubmit(
     fun clearIfSame(input: ProjectInput) {
         if (vm.projectInput() == input) vm.setInputText("")
     }
-    fun runAction(input: ProjectInput, expected: ProjectDialog?, operation: suspend () -> ProjectResult) {
+    fun runAction(input: ProjectInput, expected: ProjectDialog?, measurement: ProjectTrial.Ticket? = null,
+                  operation: suspend () -> ProjectResult) {
         if (busy || dialog !== expected) return
         val submittedAt = android.os.SystemClock.elapsedRealtime()
         busy = true
@@ -143,7 +145,7 @@ internal fun rememberProjectSubmit(
                         if (result.saved) notice(R.string.reply_saved)
                         if (result.learned) notice(R.string.learn_saved)
                         val once = (expected as? ProjectDialog.Preferences)?.proposal?.onceText
-                        sendNow(once ?: input.text, result.lessonTrace, submittedAt, null)
+                        sendNow(once ?: input.text, result.lessonTrace, submittedAt, null, measurement)
                     }
                     is ProjectResult.Notice -> {
                         val id = when (result) {
@@ -175,7 +177,7 @@ internal fun rememberProjectSubmit(
             } finally {
                 busy = false
             }
-        }
+        }.invokeOnCompletion { vm.projectTrial.abandonIfArmed(measurement) }
     }
     val pending = dialog
     fun dismiss() {
@@ -258,7 +260,7 @@ internal fun rememberProjectSubmit(
                         choices = result
                         vm.localTrial(input.text, submittedAt, measurement)
                     }
-                    else -> sendNow(input.text, null, submittedAt, result)
+                    else -> sendNow(input.text, null, submittedAt, result, measurement)
                 }
             } finally { busy = false }
         }.invokeOnCompletion { vm.projectTrial.abandonIfArmed(measurement) }
@@ -325,11 +327,17 @@ internal fun rememberProjectSubmit(
                 notice(R.string.reply_expired)
             } else resolve(input, submittedAt)
         } else if (menu == null && !ProjectActions.intercept(raw, vm.attachments.value.isNotEmpty())) {
-            sendNow(raw, null, submittedAt, null)
+            sendNow(raw, null, submittedAt, null, vm.projectTrial.armed())
         } else {
             val input = vm.projectInput()
-            if (input.text != raw) notice(R.string.reply_expired)
-            else runAction(input, null) { actions.prepare(input, menu == "prefs", lessonsMenu = menu == "learn") }
+            // Opening management to inspect/discard/export is not a task. If a task opens
+            // a confirmation instead of sending, its ticket ends with the preparation job.
+            val measurement = if (menu == null && !ProjectLessons.manage(raw) && !ProjectActions.isPrefs(raw))
+                vm.projectTrial.armed() else null
+            if (input.text != raw) {
+                vm.projectTrial.abandonIfArmed(measurement)
+                notice(R.string.reply_expired)
+            } else runAction(input, null, measurement) { actions.prepare(input, menu == "prefs", lessonsMenu = menu == "learn") }
         }
     }
 }

@@ -70,6 +70,19 @@ internal class ProjectTrial(private val now: () -> Long) {
         current.value = v.copy(stage = Stage.READY, local = true, asked = true)
     }
 
+    /** The composer snapshots the ticket before any suspend point. Matching a millisecond
+     * alone cannot establish ownership. Never store the raw text or the composer snapshot. */
+    @Synchronized fun submitManual(ticket: Ticket?, submittedAt: Long?, queue: Long,
+                                  before: ProjectInput?, after: ProjectInput, raw: String,
+                                  injected: Boolean, learning: Boolean, idle: Boolean): Ticket? {
+        if (ticket == null || armed() !== ticket) return null
+        val valid = before != null && !injected && !learning && idle && before.memoryOn && after.memoryOn &&
+            !before.hasAttachments && before.text == raw && raw.isNotBlank() &&
+            !raw.trimStart().startsWith('/') && !raw.trimStart().startsWith('／') &&
+            ReferenceGate.canRestore(before, after)
+        return submit(after.scope, submittedAt?.takeIf { valid }, queue)
+    }
+
     @Synchronized fun submit(scope: TurnScope, submittedAt: Long?, queue: Long): Ticket? {
         val v = live() ?: return null
         // Keep the first result if the operator immediately answers the local prompt.

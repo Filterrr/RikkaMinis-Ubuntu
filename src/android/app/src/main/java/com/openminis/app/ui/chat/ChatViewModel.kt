@@ -1158,7 +1158,8 @@ class ChatViewModel(
     internal fun localTrial(raw: String, at: Long, ticket: ProjectTrial.Ticket?) {
         if (ticket == null) return
         val input = projectInput()
-        val eligible = raw.isNotBlank() && raw == input.text && !raw.trimStart().startsWith('/') &&
+        val eligible = raw.isNotBlank() && raw == input.text &&
+            !raw.trimStart().startsWith('/') && !raw.trimStart().startsWith('／') &&
             idleForPlan() && input.memoryOn && !input.hasAttachments && !hasActiveWriters() &&
             !_hasInjectedShareContent.value && pendingReference == null
         projectTrial.localQuestion(ticket, input.scope, at, eligible)
@@ -8069,7 +8070,8 @@ class ChatViewModel(
     fun sendMessage(text: String) = sendMessage(text, null)
 
     internal fun sendMessage(text: String, lessonTrace: LessonTrace?, submittedAt: Long? = null,
-                             plan: TaskPlan.Decision? = null, submission: Submission? = null) {
+                             plan: TaskPlan.Decision? = null, submission: Submission? = null,
+                             measurement: ProjectTrial.Ticket? = null) {
         val trimmed = com.openminis.app.conversation.TaskClarification.normalize(text)
         // Local confirmations have no direct-send or queue fallback.
         if (com.openminis.app.conversation.CorrectionLink.requested(trimmed)) {
@@ -8168,6 +8170,7 @@ class ChatViewModel(
         // A fresh send supersedes any pending resume — mirror iOS which clears
         // canResume at the top of send().
         _canResume.value = false
+        val injected = _hasInjectedShareContent.value
         // T185: clear the share-injected flag the moment the user actually
         // sends. Without this, the "Move to…" capsule (gated on
         // hasInjectedShareContent) keeps floating over the user-message row
@@ -8184,10 +8187,13 @@ class ChatViewModel(
 
         val currentAttachments = _attachments.value
         val trialDraft = realSessionId.isEmpty()
-        val trial = projectTrial.submit(turnScope(), submittedAt?.takeIf {
-            _memoryEnabled.value && currentAttachments.isEmpty() && _editingMessageId.value == null &&
-                promptQueue.value.isEmpty() && !trimmed.startsWith('/')
-        }, userQueueRevision.get())
+        val trial = when {
+            submittedAt == null -> projectTrial.submit(turnScope(), null, userQueueRevision.get())
+            measurement == null -> null
+            else -> projectTrial.submitManual(measurement, submittedAt, userQueueRevision.get(),
+                submission?.input, projectInput(), text, injected, lessonTrace != null,
+                idleForPlan() && !hasActiveWriters() && pendingReference == null)
+        }
         clearAttachments()
 
         // T145: claim _isStreaming synchronously so a rapid second tap can't

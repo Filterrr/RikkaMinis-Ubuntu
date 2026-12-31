@@ -5774,8 +5774,8 @@ private fun ChatInputArea(
     val swipeHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
 
 
-    val sendNow: (String, com.openminis.app.conversation.LessonTrace?, Long, com.openminis.app.conversation.TaskPlan.Decision?) -> Unit = handler@{ rawText, trace, submittedAt, plan ->
-        val measurement = viewModel.projectTrial.armed()
+    val sendNow: (String, com.openminis.app.conversation.LessonTrace?, Long, com.openminis.app.conversation.TaskPlan.Decision?,
+                  com.openminis.app.conversation.ProjectTrial.Ticket?) -> Unit = handler@{ rawText, trace, submittedAt, plan, measurement ->
         if (viewModel.clarifyBeforeSend(rawText)) {
             if (rawText.isNotBlank()) viewModel.localTrial(rawText, submittedAt, measurement)
             return@handler
@@ -5785,6 +5785,7 @@ private fun ChatInputArea(
             return@handler
         }
         if (viewModel.tryExecuteInputAsSlashCommand(rawText)) {
+            viewModel.projectTrial.abandonIfArmed(measurement)
             viewModel.setInputText("")
             keyboardController?.hide()
             focusManager.clearFocus()
@@ -5802,7 +5803,7 @@ private fun ChatInputArea(
         keyboardController?.hide()
         focusManager.clearFocus()
         try {
-            viewModel.sendMessage(rawText, trace, submittedAt, plan, submission)
+            viewModel.sendMessage(rawText, trace, submittedAt, plan, submission, measurement)
         } finally {
             viewModel.projectTrial.abandonIfArmed(measurement)
         }
