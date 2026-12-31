@@ -6,10 +6,11 @@ base=${1:-}
 case ${2:-legacy} in
     legacy) source=TrialReplay.kt; entry=TrialReplayKt ;;
     decisions) source=DecisionReplay.kt; entry=DecisionReplayKt ;;
-    *) echo 'expected legacy or decisions' >&2; exit 2 ;;
+    methods) source=MethodReplay.kt; entry=MethodReplayKt ;;
+    *) echo 'expected legacy, decisions or methods' >&2; exit 2 ;;
 esac
 if [ "$#" -gt 2 ] || [ ! -f "$base" ]; then
-    echo 'usage: run.sh production-test.jar [legacy|decisions]' >&2; exit 2
+    echo 'usage: run.sh production-test.jar [legacy|decisions|methods]' >&2; exit 2
 fi
 base=$(realpath "$base")
 cd "$here"

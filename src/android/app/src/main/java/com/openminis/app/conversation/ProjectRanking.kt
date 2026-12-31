@@ -135,12 +135,52 @@ internal object ProjectRanking {
         return book == reload()
     }
 
+    // One hit may include several lines. An ambiguous note contributes NO tie-break
+    // in either direction: a warning about a failed method must not be demoted either.
+    // Do not strip the warning, reverse the score or change candidate eligibility.
+    private val uncertainNote = Regex(
+        "[?`'\"“”‘’「」『』<>]|~~~|不|未|勿|无法|无效|无用|无需|无须|无权|别用|别再|别使|别选|别采|禁|莫用|非推荐|拒绝|避免|停用|暂停|废弃|弃用|放弃|" +
+            "撤销|撤回|忽略|排除|过期|已删|删除|失效|失败|出错|错误|报错|故障|异常|不可用|" +
+            "警告|风险|慎用|慎重|谨慎|取消|反对|告警|有误|有问题|待定|淘汰|备选|疑问|过时|换掉|放下|改成|切至|阻止|改用|改为|替换|取代|回退|回滚|舍弃|切换|转为|换成|" +
+            "假如|假设|如果|要是|若|是否|能否|待验证|待确认|计划|可能|尝试|原话|引用|示例|仅供|例如|" +
+            "(?<![a-z0-9_])(?:no|not|never|none|dont|cannot|without|avoid|against|instead|skip|stop|" +
+            "unverified|obsolete|outdated|discarded|withdrawn|revoked|removed|disabled|unsupported|" +
+            "disable|remove|revert(?:ed)?|replace(?:d)?|switch(?:ed)?|rollback|ban(?:ned)?|forbidden|blocked|" +
+            "fail(?:s|ed|ure|ing)?|broken|error|wrong|warning|unsafe|pending|if|unless|maybe|might|could|reject(?:ed)?|invalid|bad|cancel(?:led|ed)?|deprecated|disallowed|" +
+            "example|quoted?|suppose|consider|try|either|versus|vs)(?![a-z0-9_])"
+    )
+    // Normalize whitespace only between Han characters when checking split
+    // warnings. Do not join unrelated English tokens or change label matching.
+    private val splitHan = Regex("(?<=[一-鿿])[\\s\\p{Z}]+(?=[一-鿿])")
+    private val beforeMethod = listOf("使用", "采用", "选用", "调用", "通过", "执行", "运行", "启用")
+    private val afterMethod = listOf("成功", "验证通过", "通过", "检查", "完成", "可用", "生效")
+    private const val separators = ",;:!()[]{}、。"
+
+    // The method grammar permits +, . and - inside identifiers, so a word boundary
+    // would count git twice in 'git-lfs'. Compact Chinese only joins known verbs.
+    private fun mentions(body: String, label: String): Boolean {
+        if (label.isBlank()) return false
+        var start = body.indexOf(label)
+        while (start >= 0) {
+            val end = start + label.length
+            val left = start == 0 || body[start - 1].isWhitespace() || body[start - 1] in separators ||
+                beforeMethod.any { body.startsWith(it, start - it.length) }
+            val right = end == body.length || body[end].isWhitespace() || body[end] in separators ||
+                body[end] == '.' && (end + 1 == body.length || body[end + 1].isWhitespace()) ||
+                afterMethod.any { body.startsWith(it, end) }
+            if (left && right) return true
+            start = body.indexOf(label, start + 1)
+        }
+        return false
+    }
+
     internal fun memoryScore(text: String, scores: Map<String, Int>): Int {
-        if (scores.isEmpty()) return 0
+        if (scores.isEmpty() || text.length > 4096) return 0
         val body = key(text)
-        return scores.entries.filter { (label, _) ->
-            Regex("(?<![a-z0-9_])${Regex.escape(label)}(?![a-z0-9_])").containsMatchIn(body)
-        }.sumOf { it.value }
+        if (body.length > 4096) return 0
+        val total = scores.entries.sumOf { (label, weight) -> if (mentions(body, label)) weight else 0 }
+        if (total == 0 || body.any { it.category == CharCategory.FORMAT || it.isISOControl() && !it.isWhitespace() }) return 0
+        return if (uncertainNote.containsMatchIn(splitHan.replace(body, ""))) 0 else total
     }
 
     fun <T> reorder(candidates: List<T>, book: LessonBook, task: String, label: (T) -> String,
