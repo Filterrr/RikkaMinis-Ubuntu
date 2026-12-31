@@ -2638,7 +2638,7 @@
     <string name="sysmsg_option_reference_clarify">你指的是哪一组、哪个选项？请加上主题或选项名。这条消息没有发送。</string>
     <string name="sysmsg_task_target_clarify">你指的是哪个模块、页面、组件或接口？给出名称或文件路径。这条消息没有发送，草稿已保留。</string>
     <string name="sysmsg_reference_impact">请直接写明要做什么、操作哪个对象，以及必要的目标位置。只说“那个”或编号不够明确。未发送。</string>
-    <string name="sysmsg_revision_conflict">没能同时确定这些改动。请只写一个版本和一组交付要求，用逗号分开；发布或删除等操作请单独说明。未发送。</string>
+    <string name="sysmsg_revision_conflict">没能同时确定这些改动。请用逗号分开各项改动，范围、目标、版本和交付要求各写一组；发布或删除等操作请单独说明。未发送。</string>
     <string name="sysmsg_revision_no_task">当前项目没有可接续的明确任务。请写明任务对象和版本。未发送。</string>
     <string name="sysmsg_reference_busy">当前上下文还不稳定。请等待回复结束、退出编辑或写明完整任务。未发送。</string>
     <string name="sysmsg_reference_replay">这条旧消息依赖当时的选项或任务。请在输入框里写明对象后重新发送。原对话未回退。</string>

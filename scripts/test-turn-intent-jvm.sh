@@ -90,7 +90,7 @@ EOF
   "$T/ProductionSources.kt" "$T/conversation/TurnIntentTest.kt" "$T/ui/chat/ProjectPromptCacheTest.kt" \
   "$T/conversation/ProjectRepliesTest.kt" "$T/conversation/ProjectActionsTest.kt" \
   "$T/conversation/ProjectBusinessPreferencesTest.kt" "$T/conversation/ProjectBusinessPreferenceActionsTest.kt" "$T/conversation/ProjectPreferenceWiringTest.kt" \
-  "$T/conversation/RevisionRiskTest.kt" "$T/conversation/TaskPlanTest.kt" "$T/conversation/TaskCheckpointTest.kt" "$T/conversation/TaskFocusTest.kt" "$T/conversation/PendingTurnQueueTest.kt" \
+  "$T/conversation/TaskAmendmentTest.kt" "$T/conversation/RevisionRiskTest.kt" "$T/conversation/TaskPlanTest.kt" "$T/conversation/TaskCheckpointTest.kt" "$T/conversation/TaskFocusTest.kt" "$T/conversation/PendingTurnQueueTest.kt" \
   "$P/conversation/SemanticTurnHint.kt" "$P/data/model/LLMStreamChunk.kt" "$T/conversation/SemanticTurnHintTest.kt" \
   "$T/ui/chat/ChatMessageJsonTest.kt" "$T/ui/chat/ChatViewModelMessageParserTest.kt" \
   "$T/agent/SystemPromptAssemblerTest.kt" "$T/agent/SystemPromptAssemblerWiringTest.kt" \
@@ -122,7 +122,7 @@ java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.
   com.openminis.app.conversation.ProjectRepliesTest com.openminis.app.conversation.ProjectActionsTest com.openminis.app.conversation.ProjectPreferencesTest \
   com.openminis.app.conversation.ProjectBusinessPreferencesTest com.openminis.app.conversation.ProjectBusinessPreferenceActionsTest com.openminis.app.conversation.ProjectPreferenceWiringTest \
   com.openminis.app.conversation.ReferenceGateTest \
-  com.openminis.app.conversation.RevisionRiskTest com.openminis.app.conversation.TaskPlanTest com.openminis.app.conversation.TaskCheckpointTest com.openminis.app.conversation.TaskFocusTest com.openminis.app.conversation.SemanticTurnHintTest \
+  com.openminis.app.conversation.TaskAmendmentTest com.openminis.app.conversation.RevisionRiskTest com.openminis.app.conversation.TaskPlanTest com.openminis.app.conversation.TaskCheckpointTest com.openminis.app.conversation.TaskFocusTest com.openminis.app.conversation.SemanticTurnHintTest \
   com.openminis.app.conversation.PendingTurnQueueTest \
   com.openminis.app.ui.chat.ProjectPromptCacheTest \
   com.openminis.app.ui.chat.ChatMessageJsonTest \

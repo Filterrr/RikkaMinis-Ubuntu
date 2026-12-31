@@ -15,7 +15,7 @@ internal object ReferenceGate {
         if (OptionReference.isReference(text)) return Kind.OPTION
         if (TaskPlan.parse(text) != null) return Kind.PLAN
         val edit = TaskRevision.parse(text) ?: return null
-        return if (edit.version != null || frame != null && edit.delta?.outputs != null) Kind.REVISION else null
+        return if (edit.relative || frame != null && edit.substitution) Kind.REVISION else null
     }
 
     /** A historical bubble cannot use a later answer (including its own) to
@@ -28,7 +28,7 @@ internal object ReferenceGate {
             else -> when {
                 OptionReference.resolve(text, emptyList()) == OptionReference.Resolution.HIGH_IMPACT -> Block.IMPACT
                 OptionReference.isReference(text) || TaskPlan.parse(text) != null -> Block.REPLAY
-                TaskRevision.parse(text)?.let { it.version != null || it.delta?.outputs != null } == true -> Block.REPLAY
+                TaskRevision.parse(text)?.substitution == true -> Block.REPLAY
                 else -> null
             }
         }

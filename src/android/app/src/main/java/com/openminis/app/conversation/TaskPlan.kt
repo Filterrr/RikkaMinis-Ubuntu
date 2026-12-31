@@ -113,6 +113,7 @@ internal object TaskPlan {
         val state = StoredTurnIntent.fromRow(row.role, row.partsJson) ?: return null
         val frame = state.frame ?: return null
         val target = frame.target ?: return null
+        if (frame.workScope != null && state.focus.subject != frame.workScope) return null
         if (state.binding != binding || state.projectId != project || unsafe.containsMatchIn(target) || !version.matches(frame.version ?: return null)) return null
         val clean = text.trim().trimEnd('。','！','!')
         // A derived frame is not another independent plan. Its user request,
@@ -130,6 +131,7 @@ internal object TaskPlan {
         (amendment ?: TaskRevision.parse(clean))?.let { edit ->
             val delta = edit.delta ?: return null
             if (delta.readOnly && !state.readOnly || edit.version != null && edit.version != frame.version) return null
+            if (edit.workScope != null && edit.workScope != frame.workScope) return null
             return Record(row.id, frame, false, text)
         }
         val clauses = separators.split(clean).map(String::trim)
@@ -218,7 +220,7 @@ internal object TaskPlan {
         if (choices.isEmpty() || next > 999) return emptyList()
         val retention = request.preserve?.let { PlanRetention(it, current.version ?: return emptyList()) }
         return choices.map { old ->
-            Candidate(old.id, old.frame.copy(limits = allowed, revision = next,
+            Candidate(old.id, old.frame.copy(limits = allowed, revision = next, workScope = current.workScope,
                 outputs = request.outputs ?: old.frame.outputs, retention = retention ?: old.frame.retention))
         }
     }
