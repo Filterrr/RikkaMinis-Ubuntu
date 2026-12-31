@@ -999,6 +999,7 @@ class ChatViewModel(
 
     // Only a normal, successful direct composer append can set this pointer. A
     // reload, edit, tool, queued batch or retry cannot recreate it by matching text.
+    @Volatile private var lastOption: ReferenceGate.Selection? = null
     @Volatile private var lastDirectCorrection: CommittedTurn? = null
 
     private fun correctionOwner(input: ProjectInput): CommittedTurn? {
@@ -1031,6 +1032,7 @@ class ChatViewModel(
             com.openminis.app.conversation.TaskFrame.follows(text) } == true
         val keepTask = scope.projectId != null && (followUp || resolved?.frame != null) && memoryAllowed(scope)
         if (reference != null && reference.kind != ReferenceGate.Kind.OPTION && !keepTask) throw StalePlan()
+        if (reference?.historical == true && (!memoryAllowed(scope) || lastOption?.selected !== prior)) throw StalePlan()
         val receipt = if (followUp && keepTask) {
             com.openminis.app.conversation.TaskCheckpoint.current(agentHistory, prior, scope)?.receipt
         } else null
@@ -1051,10 +1053,14 @@ class ChatViewModel(
                 if (loadPlan(plan.input) != plan || committedTurn !== prior) throw StalePlan()
             } else {
                 if (reference.kind == ReferenceGate.Kind.REVISION && !memoryAllowed(scope)) throw StalePlan()
+                if (reference.historical && (lastOption?.selected !== prior || !memoryAllowed(scope))) throw StalePlan()
                 val query = androidx.sqlite.db.SimpleSQLiteQuery(ReferenceGate.QUERY,
-                    arrayOf(sid, sid, reference.owner, ReferenceGate.MAX_ROWS + 2))
-                val rows = chatRepository.dao.runMessageSearchQuery(query).mapIndexed { index, row ->
-                    MessageEntity(row.id, row.sessionId, row.role, row.partsJson, row.createdAt, sortOrder = index)
+                    arrayOf(sid, sid, reference.anchor, ReferenceGate.MAX_ROWS + 2))
+                // ReferenceGate.QUERY projects the real unique sort_order in the unused
+                // timestamp slot of MessageSearchRow. Do not fabricate ordinal indices.
+                val rows = chatRepository.dao.runMessageSearchQuery(query).map { row ->
+                    if (row.createdAt !in 0L..Int.MAX_VALUE.toLong()) throw StalePlan()
+                    MessageEntity(row.id, row.sessionId, row.role, row.partsJson, 0L, sortOrder = row.createdAt.toInt())
                 }
                 if (!reference.accepts(rows)) throw StalePlan()
             }
@@ -3613,6 +3619,7 @@ class ChatViewModel(
     private fun toggleMemoryEnabled() {
         val newValue = !_memoryEnabled.value
         lastDirectCorrection = null
+        lastOption = null
         _memoryEnabled.value = newValue
         if (!newValue) {
             discardMemoryLifecycle()
@@ -6791,6 +6798,7 @@ class ChatViewModel(
         userQueueRevision.incrementAndGet()
         _messages.value = emptyList()
         agentHistory.clear()
+        lastOption = null
         committedTurn = null
         // [feat/main-agent-plan-mode] A cleared chat is a fresh start for the
         // user; leaving the read-only gate armed would make the next message
@@ -7989,12 +7997,13 @@ class ChatViewModel(
         val evidence = if (kind == ReferenceGate.Kind.OPTION) optionAnswers() else emptyList()
         val stable = _sessionLoaded.value && !hasActiveWriters() && !input.hasAttachments && !input.draft &&
             _editingMessageId.value == null && promptQueue.value.isEmpty()
-        val block = ReferenceGate.block(kind, normalized, input.scope, turn, stable, input.memoryOn, evidence)
+        val prior = if (kind == ReferenceGate.Kind.OPTION && OptionReference.historical(normalized)) lastOption else null
+        val block = ReferenceGate.block(kind, normalized, input.scope, turn, stable, input.memoryOn, evidence, prior)
         if (block != null || turn == null) {
             blockReference(block ?: ReferenceGate.Block.NO_TASK)
             return@synchronized null
         }
-        Submission(input, ReferenceGate.Ticket(kind, input.scope, turn.rowId, turn.intent, normalized, evidence))
+        Submission(input, ReferenceGate.Ticket(kind, input.scope, turn.rowId, turn.intent, normalized, evidence, prior))
     }
 
     internal fun clarifyOptionReference(text: String): Boolean =
@@ -8076,6 +8085,10 @@ class ChatViewModel(
             return
         }
         lastDirectCorrection = null
+        val mayLinkOption = submission != null && submission.input.memoryOn && submission.input.text.trim() == trimmed &&
+            submission.input.scope.projectId != null && !submission.input.hasAttachments && lessonTrace == null &&
+            !_hasInjectedShareContent.value && _editingMessageId.value == null && promptQueue.value.isEmpty() &&
+            ReferenceGate.canRestore(submission.input, projectInput())
         val mayLinkCorrection = submission != null && submission.input.text.trim() == trimmed &&
             submission.input.memoryOn && submission.input.scope.projectId != null &&
             ReferenceGate.canRestore(submission.input, projectInput()) && !submission.input.hasAttachments &&
@@ -8247,6 +8260,7 @@ class ChatViewModel(
             )
             trial?.let { projectTrial.bind(it, submittedScope, persistedScope, trialDraft, saved.row.id) }
             linkLearningSource(lessonTrace, persistedScope, saved.row.id)
+            lastOption = null
             saved.turn?.let { committedTurn = it }
             if (mayLinkCorrection && submission?.input?.scope == submittedScope && editingId == null &&
                 currentAttachments.isEmpty() && saved.turn?.semanticSource == trimmed && memoryAllowed(persistedScope) &&
@@ -8332,6 +8346,11 @@ class ChatViewModel(
                             fallbackProviders = fallbackProviders,
                             fallbackStrategy = activeFallbackStrategy,
                         )
+                        if (mayLinkOption && reference != null && reference.kind == ReferenceGate.Kind.OPTION &&
+                            saved.turn != null && !reference.historical &&
+                            memoryAllowed(persistedScope) && committedTurn === saved.turn && turnScope() == persistedScope) {
+                            lastOption = reference.selection(saved.turn)
+                        }
                         AppLogger.info(TAG_STREAM, "send runAgentLoop RETURN normal")
                         // Drain any prompts the user queued while this loop was running.
                         // Skipped on cancel: cancelled job won't reach here.
@@ -9977,6 +9996,7 @@ class ChatViewModel(
                     if (referencedTurn != null && (firstReferencePending || committedTurn?.rowId == referencedTurn.rowId)) {
                         val live = chatRepository.getSession(requestScope.sessionId)
                         if (live == null || referencedTurn.scope != requestScope || committedTurn != referencedTurn ||
+                            reference?.historical == true && (!memoryOn || live.memoryEnabled == 0) ||
                             live.memoryEnabled == 0 && referencedTurn.intent.frame != null ||
                             referencedTurn.intent.frame != null && (!memoryOn || defaults == null) ||
                             firstReferencePending && reference?.survives(history, referencedTurn.rowId) != true ||
@@ -10017,7 +10037,7 @@ class ChatViewModel(
                         messages = committed?.forRequest(history, requestScope, hints?.replies, hints?.lessons,
                             tools.mapTo(mutableSetOf()) { it.name },
                             checkpointHistory = agentHistory.takeIf { memoryOn && hints != null },
-                            planMode = planMode) ?: history,
+                            firstChoice = reference.takeIf { firstReferencePending }, planMode = planMode) ?: history,
                         systemPrompt = requestSystemPrompt,
                         maxTokens = dynamicMaxTokens(currentProvider, lastContextTokens),
                         temperature = null,
@@ -14002,6 +14022,7 @@ class ChatViewModel(
     private fun refreshProjectContext(projectId: String?): Deferred<Unit> = synchronized(projectRefreshLock) {
         // Remember draft ownership immediately, before ensureSession can run.
         if (pendingProjectId != projectId) {
+            lastOption = null
             projectBindingRevision++
             _projectChoiceRevision.value = projectBindingRevision
             discardMemoryLifecycle()

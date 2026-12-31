@@ -184,6 +184,7 @@ internal data class CommittedTurn(
         messages: List<LLMMessage>, current: TurnScope, defaults: ReplyProfile? = null,
         lessons: LessonBook? = null, available: Set<String> = emptySet(),
         checkpointHistory: List<LLMMessage>? = null, planMode: Boolean = false,
+        firstChoice: ReferenceGate.Ticket? = null,
     ): List<LLMMessage> {
         if (current != scope || current.projectId != intent.projectId) return messages
         val focus = intent.focus
@@ -191,7 +192,8 @@ internal data class CommittedTurn(
         val book = lessons?.takeIf { current.projectId != null && it.projectId == current.projectId }
         val canResume = checkpointHistory != null && current.projectId != null &&
             (intent.frame != null || intent.receipt != null)
-        if (!canResume && focus.hint() == null && profile?.values.isNullOrEmpty() && book == null) return messages
+        val coordinate = firstChoice?.hint(messages, this, current)
+        if (coordinate == null && !canResume && focus.hint() == null && profile?.values.isNullOrEmpty() && book == null) return messages
         val index = messages.indexOfLast { it.dbMessageId == rowId && it.role == LLMMessage.Role.USER }
         if (index < 0) return messages
         val row = messages[index]
@@ -230,9 +232,10 @@ internal data class CommittedTurn(
         } else null
         val plainText = row.imageParts.isEmpty() && row.audioParts.isEmpty() &&
             row.contentParts.all { it is AgentContentPart.Text }
-        val hint = listOfNotNull(profile?.forTurn(row.content, focus, plainText)?.hint(), focus.hint(), learned, resumed)
+        val hint = listOfNotNull(profile?.forTurn(row.content, focus, plainText)?.hint(), focus.hint(), learned, resumed, coordinate)
             .joinToString("\n").ifEmpty { return messages }
-        val parts = if (row.contentParts.isEmpty()) emptyList() else listOf(AgentContentPart.Text(hint)) + row.contentParts
+        val prefix = if (coordinate == null) hint else "$hint\n\n"
+        val parts = if (row.contentParts.isEmpty()) emptyList() else listOf(AgentContentPart.Text(prefix)) + row.contentParts
         val copy = row.copy(content = "$hint\n\n${row.content}", contentParts = parts)
         return messages.toMutableList().apply { set(index, copy) }
     }

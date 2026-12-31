@@ -84,11 +84,16 @@ class ProjectResumeSqlTest {
         exec("ALTER TABLE messages ADD COLUMN created_at INTEGER DEFAULT 0")
         exec("ALTER TABLE messages ADD COLUMN parts_json TEXT DEFAULT '[]'")
         exec("ALTER TABLE messages ADD COLUMN error_info TEXT")
+        val keys = mutableListOf<Long>()
         fun rows(owner: String): List<Pair<String, String>> = db.prepareStatement(ReferenceGate.QUERY).use { stmt ->
             stmt.setString(1, "first"); stmt.setString(2, "first"); stmt.setString(3, owner)
             stmt.setInt(4, ReferenceGate.MAX_ROWS + 2)
             stmt.executeQuery().use { rs -> buildList {
-                while (rs.next()) add(rs.getString("id") to rs.getString("parts_json"))
+                keys.clear()
+                while (rs.next()) {
+                    keys += rs.getLong("created_at") // ReferenceGate projection, NOT a timestamp
+                    add(rs.getString("id") to rs.getString("parts_json"))
+                }
             } }
         }
         assertTrue(rows("m-foreign").isEmpty())
@@ -99,6 +104,10 @@ class ProjectResumeSqlTest {
         assertEquals(ReferenceGate.MAX_ROWS + 2, all.size)
         assertEquals(listOf("m-first" to "[]", "a1" to "[]", "a2" to "", "a3" to ""), all.take(4))
         assertEquals(listOf("a29", "a30"), rows("a29").map { it.first })
+        assertEquals(listOf(29L, 30L), keys)
+        exec("UPDATE messages SET sort_order=109 WHERE id='a30'")
+        assertEquals(listOf("a29", "a30"), rows("a29").map { it.first })
+        assertEquals(listOf(29L, 109L), keys)
         exec("DELETE FROM messages WHERE id='m-first'")
         assertTrue(rows("m-first").isEmpty())
     }
