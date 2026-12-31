@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import android.view.KeyEvent
@@ -53,8 +54,10 @@ class LearningDialogInteractionTest {
         displayContext = rule.activity.createConfigurationContext(config)
         visible = dialog
         rule.setContent {
+            // Compose 1.9 stringResource reads LocalResources, not LocalContext.
             CompositionLocalProvider(LocalContext provides displayContext,
-                LocalConfiguration provides displayContext.resources.configuration) {
+                LocalConfiguration provides displayContext.resources.configuration,
+                LocalResources provides displayContext.resources) {
                 MaterialTheme {
                     val pending = visible
                     val scope = rememberCoroutineScope()
