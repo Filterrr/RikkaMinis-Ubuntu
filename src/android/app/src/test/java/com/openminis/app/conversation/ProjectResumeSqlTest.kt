@@ -80,6 +80,28 @@ class ProjectResumeSqlTest {
         assertTrue(query(false).isEmpty())
         assertTrue(query(true).isEmpty())
     }
+    @Test fun referencedSuffixStartsAtTheExactOwnerAndIncludesOverflow() {
+        exec("ALTER TABLE messages ADD COLUMN created_at INTEGER DEFAULT 0")
+        exec("ALTER TABLE messages ADD COLUMN parts_json TEXT DEFAULT '[]'")
+        exec("ALTER TABLE messages ADD COLUMN error_info TEXT")
+        fun rows(owner: String): List<Pair<String, String>> = db.prepareStatement(ReferenceGate.QUERY).use { stmt ->
+            stmt.setString(1, "first"); stmt.setString(2, "first"); stmt.setString(3, owner)
+            stmt.setInt(4, ReferenceGate.MAX_ROWS + 2)
+            stmt.executeQuery().use { rs -> buildList {
+                while (rs.next()) add(rs.getString("id") to rs.getString("parts_json"))
+            } }
+        }
+        assertTrue(rows("m-foreign").isEmpty())
+        for (i in 1..30) exec("INSERT INTO messages(id,session_id,sort_order,role) VALUES ('a$i','first',$i,'assistant')")
+        exec("UPDATE messages SET error_info='failed' WHERE id='a2'")
+        exec("UPDATE messages SET parts_json=zeroblob(65537) WHERE id='a3'")
+        val all = rows("m-first")
+        assertEquals(ReferenceGate.MAX_ROWS + 2, all.size)
+        assertEquals(listOf("m-first" to "[]", "a1" to "[]", "a2" to "", "a3" to ""), all.take(4))
+        assertEquals(listOf("a29", "a30"), rows("a29").map { it.first })
+        exec("DELETE FROM messages WHERE id='m-first'")
+        assertTrue(rows("m-first").isEmpty())
+    }
     @Test fun recheckAfterMoveDeleteAndTailChange() {
         exec("INSERT INTO messages VALUES ('tail','second',9,'assistant'), ('prior','second',4,'assistant')")
         assertEquals("tail", query().first().tailId)

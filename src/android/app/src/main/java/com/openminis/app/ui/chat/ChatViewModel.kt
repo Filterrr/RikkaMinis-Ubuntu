@@ -47,6 +47,8 @@ import com.openminis.app.conversation.CommittedTurn
 import com.openminis.app.conversation.LessonSource
 import com.openminis.app.conversation.LessonTrace
 import com.openminis.app.conversation.OptionReference
+import com.openminis.app.conversation.ReferenceGate
+import com.openminis.app.conversation.TaskClarification
 import com.openminis.app.conversation.TaskPlan
 import com.openminis.app.conversation.SemanticTurnHint
 import com.openminis.app.data.SemanticIntentPrefs
@@ -1000,26 +1002,29 @@ class ChatViewModel(
     private suspend fun appendUserTurn(
         sid: String, text: String, prepared: PreparedAttachments, inputs: List<TurnInput>,
         expectedScope: TurnScope? = null, plan: TaskPlan.Decision? = null,
+        reference: ReferenceGate.Ticket? = null,
     ): SavedUserTurn {
         val scope = turnScope()
-        if (plan != null && (expectedScope != scope || scope.sessionId != sid)) throw StalePlan()
+        if (reference != null && (expectedScope != scope || scope.sessionId != sid)) throw StalePlan()
         check((expectedScope == null || scope == expectedScope) && scope.sessionId == sid) { "Session changed while saving user turn" }
-        val session = checkNotNull(chatRepository.getSession(sid)) { "Session missing while saving turn" }
+        val session = chatRepository.getSession(sid)
+            ?: if (reference != null) throw StalePlan() else error("Session missing while saving turn")
         if (session.projectId != scope.projectId || turnScope() != scope) {
-            if (plan != null) throw StalePlan()
+            if (reference != null) throw StalePlan()
             error("Project changed while saving turn")
         }
         val prior = committedTurn?.withinBinding(session.projectId, session.bindingEpoch)
+        if (reference != null && !reference.matches(scope, prior, session.bindingEpoch, text)) throw StalePlan()
         val resolved = if (plan == null) TurnIntent.advance(prior?.forScope(scope), inputs, scope.projectId)
         else TurnIntent.fromPlan(plan, prior, scope, inputs.single()) ?: throw StalePlan()
         val followUp = inputs.singleOrNull()?.let { !it.hasAttachments && it.text == text &&
             com.openminis.app.conversation.TaskFrame.follows(text) } == true
         val keepTask = scope.projectId != null && (followUp || resolved?.frame != null) && memoryAllowed(scope)
-        if (plan != null && (!keepTask || loadPlan(plan.input) != plan || committedTurn !== prior)) throw StalePlan()
+        if (reference != null && reference.kind != ReferenceGate.Kind.OPTION && !keepTask) throw StalePlan()
         val receipt = if (followUp && keepTask) {
             com.openminis.app.conversation.TaskCheckpoint.current(agentHistory, prior, scope)?.receipt
         } else null
-        if (plan != null && (scope != turnScope() || !_memoryEnabled.value)) throw StalePlan()
+        if (reference != null && scope != turnScope()) throw StalePlan()
         check(scope == turnScope()) { "Project changed while saving a checkpoint" }
         val intent = resolved?.copy(frame = resolved.frame.takeIf { keepTask }, receipt = receipt,
             binding = session.bindingEpoch ?: com.openminis.app.conversation.StoredTurnIntent.INITIAL)
@@ -1027,8 +1032,28 @@ class ChatViewModel(
             text, prepared.mediaRefPartsJson, prepared.attachedFilesXml, intent,
             maxLength = ChatRepository.MAX_MESSAGE_PARTS_JSON_LENGTH,
         )
-        val saved = chatRepository.appendMessage(sid, "user", partsJson)
-        val semanticSource = inputs.singleOrNull()?.takeIf { plan == null && !it.hasAttachments && it.text == text }?.text
+        val saved = if (reference == null) chatRepository.appendMessage(sid, "user", partsJson)
+        else chatRepository.appendReferencedUser(sid, partsJson) {
+            val live = chatRepository.getSession(sid) ?: throw StalePlan()
+            if (live.projectId != scope.projectId || !reference.matches(turnScope(), committedTurn, live.bindingEpoch, text))
+                throw StalePlan()
+            if (plan != null) {
+                if (loadPlan(plan.input) != plan || committedTurn !== prior) throw StalePlan()
+            } else {
+                if (reference.kind == ReferenceGate.Kind.REVISION && !memoryAllowed(scope)) throw StalePlan()
+                val query = androidx.sqlite.db.SimpleSQLiteQuery(ReferenceGate.QUERY,
+                    arrayOf(sid, sid, reference.owner, ReferenceGate.MAX_ROWS + 2))
+                val rows = chatRepository.dao.runMessageSearchQuery(query).mapIndexed { index, row ->
+                    MessageEntity(row.id, row.sessionId, row.role, row.partsJson, row.createdAt, sortOrder = index)
+                }
+                if (!reference.accepts(rows)) throw StalePlan()
+            }
+            if (scope != turnScope() || committedTurn !== prior ||
+                reference.kind != ReferenceGate.Kind.OPTION && !_memoryEnabled.value) throw StalePlan()
+        }
+        val semanticSource = inputs.singleOrNull()?.takeIf {
+            reference == null && plan == null && !it.hasAttachments && it.text == text
+        }?.text
         return SavedUserTurn(saved, intent?.let { CommittedTurn(saved.id, it, scope, semanticSource) })
     }
 
@@ -6331,6 +6356,7 @@ class ChatViewModel(
     }
 
     fun selectGroup(groupId: String) {
+        if (_isStreaming.value && blockLatestReplay()) return
         _selectedGroupId.value = groupId
         _selectedGroupName.value = providerRepository.group(groupId)?.name ?: ""
         // [T-recovery] Explicit user selection clears all health state —
@@ -6356,6 +6382,7 @@ class ChatViewModel(
 
     /** Select a specific entry within a group (keeps group selected). */
     fun selectGroupEntry(groupId: String, entryId: String) {
+        if (_isStreaming.value && blockLatestReplay()) return
         _selectedGroupId.value = groupId
         _selectedGroupName.value = providerRepository.group(groupId)?.name ?: ""
         // [T-recovery] Explicit user pick overrides any recovery/cooldown
@@ -6445,6 +6472,7 @@ class ChatViewModel(
 
     /** Select a specific model entry (bypasses group selection). */
     fun selectEntry(entryId: String) {
+        if (_isStreaming.value && blockLatestReplay()) return
         val config = providerRepository.config.value
         val entry = config.modelEntries.find { it.id == entryId } ?: return
         val instance = providerRepository.instance(entry.providerInstanceId) ?: return
@@ -6914,6 +6942,9 @@ class ChatViewModel(
         // Only a real tool_use block anchors a block cut — its id is the
         // tool_use id we match against in agentHistory / parts_json.
         if (targetBlock.kind != "tool_use" || targetBlock.id.isBlank()) return false
+        val source = (asstIdx - 1 downTo 0).asSequence().map { messages[it] }
+            .firstOrNull { it.role == "user" && !it.isQueued }
+        if (source != null && blockReplay(source.content)) return false
         // [T-android-tool-autoscroll] Start-of-turn snap — see resume().
         _forceScrollToBottom.tryEmit(Unit)
         val targetToolUseId = targetBlock.id
@@ -7124,6 +7155,11 @@ class ChatViewModel(
 
     fun retryFromMessage(messageId: String) {
         if (_isStreaming.value) return
+        val messages = _messages.value
+        val index = messages.indexOfFirst { it.id == messageId }
+        if (index < 0) return
+        val message = messages[index]
+        if (message.role != "user" || !message.isQueued && blockReplay(message.content)) return
         _canResume.value = false
         // T7-A: 观察 —— 用户请求重试消息（开启新 run；旧 run 若已关闭则事件落空无害）
         t7Retry(
@@ -7136,13 +7172,8 @@ class ChatViewModel(
             maxAttempts = null,
             willRetry = true,
         )
-        val messages = _messages.value
-        val index = messages.indexOfFirst { it.id == messageId }
-        if (index < 0) return
-        val message = messages[index]
         // [T-android-tool-autoscroll] Start-of-turn snap — see resume().
         _forceScrollToBottom.tryEmit(Unit)
-        if (message.role != "user") return
         // A pending bubble has no DB row to roll back to. Route manual retry
         // through the same single-consumer path, including attachment-only turns.
         if (message.isQueued) {
@@ -7885,18 +7916,19 @@ class ChatViewModel(
                 val index = history.indexOfLast { it.id == turn.rowId || turn.rowId in it.sourceDbIds }
                 if (index < 0 || index >= end) end else index + 1
             }
-            val candidates = if (!_sessionLoaded.value) emptyList() else history.subList(anchor, end)
-                .asReversed().asSequence().take(24)
-                .filter { it.role == "assistant" && !it.isStreaming && !it.isAwaitingModelResponse &&
-                    !it.isCompactedHistory && !it.isInternalBridge && it.error == null && it.content.isNotBlank() }
-                .take(4).map { it.content }.toList().asReversed()
-            candidates
+            // Never clip the matching group out of view before resolving a choice.
+            if (!_sessionLoaded.value || end - anchor !in 1..ReferenceGate.MAX_ROWS) return@synchronized emptyList()
+            val suffix = history.subList(anchor, end)
+            if (suffix.any { it.role == "user" || it.isCompactedHistory || it.isStreaming ||
+                    it.isAwaitingModelResponse || it.error != null }) return@synchronized emptyList()
+            suffix.asSequence().filter { it.role == "assistant" && !it.isInternalBridge && it.content.isNotBlank() }
+                .take(5).map { it.content }.toList() // fifth answer makes the resolver reject overflow
         }
 
     internal data class OptionChoices(val input: ProjectInput, val owner: String?, val topics: List<String>)
 
     internal fun optionChoices(text: String): OptionChoices? {
-        if (!OptionReference.needsClarification(text.trim(), emptyList()) || _isStreaming.value ||
+        if (!OptionReference.isReference(text.trim()) || _isStreaming.value ||
             _isCompacting.value || _editingMessageId.value != null || promptQueue.value.isNotEmpty()) return null
         val input = projectInput()
         if (input.text != text || input.hasAttachments) return null
@@ -7904,10 +7936,57 @@ class ChatViewModel(
         return if (topics.isEmpty() || projectInput() != input) null else OptionChoices(input, committedTurn?.rowId, topics)
     }
 
-    internal fun clarifyOptionReference(text: String): Boolean {
-        val blocked = OptionReference.needsClarification(text, optionAnswers())
-        if (blocked) appendSystemInfo(context.getString(R.string.sysmsg_option_reference_clarify), "info")
-        return blocked
+    private fun blockReference(reason: ReferenceGate.Block): Boolean {
+        val id = when (reason) {
+            ReferenceGate.Block.IMPACT -> R.string.sysmsg_reference_impact
+            ReferenceGate.Block.CONFLICT -> R.string.sysmsg_revision_conflict
+            ReferenceGate.Block.NO_TASK -> R.string.sysmsg_revision_no_task
+            ReferenceGate.Block.BUSY -> R.string.sysmsg_reference_busy
+            ReferenceGate.Block.TOPIC -> R.string.sysmsg_option_reference_clarify
+            ReferenceGate.Block.REPLAY -> R.string.sysmsg_reference_replay
+        }
+        appendSystemInfo(context.getString(id), "info")
+        return true
+    }
+
+    private fun blockReplay(text: String): Boolean = ReferenceGate.replayBlock(text)?.let(::blockReference) == true
+
+    // The displayed user bubble is not yet present during the async save.
+    @Volatile private var pendingReference: ReferenceGate.Ticket? = null
+
+    private fun blockLatestReplay(): Boolean {
+        if (pendingReference != null) return blockReference(ReferenceGate.Block.BUSY)
+        val last = _messages.value.lastOrNull { it.role == "user" && !it.isQueued }
+        return last != null && blockReplay(last.content)
+    }
+
+    internal class Submission(val input: ProjectInput, val reference: ReferenceGate.Ticket?)
+
+    /** Capture on the UI thread before clearing. A later direct call must make
+     * its own snapshot, not borrow a stale popup or the current composer text. */
+    internal fun captureSubmission(text: String): Submission? = synchronized(projectRefreshLock) {
+        val input = projectInput()
+        val turn = committedTurn
+        val normalized = text.trim()
+        val kind = ReferenceGate.kind(normalized, turn?.intent?.frame) ?: return@synchronized Submission(input, null)
+        val evidence = if (kind == ReferenceGate.Kind.OPTION) optionAnswers() else emptyList()
+        val stable = _sessionLoaded.value && !hasActiveWriters() && !input.hasAttachments && !input.draft &&
+            _editingMessageId.value == null && promptQueue.value.isEmpty()
+        val block = ReferenceGate.block(kind, normalized, input.scope, turn, stable, input.memoryOn, evidence)
+        if (block != null || turn == null) {
+            blockReference(block ?: ReferenceGate.Block.NO_TASK)
+            return@synchronized null
+        }
+        Submission(input, ReferenceGate.Ticket(kind, input.scope, turn.rowId, turn.intent, normalized, evidence))
+    }
+
+    internal fun clarifyOptionReference(text: String): Boolean =
+        ReferenceGate.kind(text, committedTurn?.intent?.frame) != null && captureSubmission(text) == null
+
+    private fun restoreReferenceDraft(submission: Submission?) {
+        if (submission != null && ReferenceGate.canRestore(submission.input, projectInput())) {
+            setInputText(submission.input.text, caretOverride = submission.input.text.length)
+        }
     }
 
     /** True means keep the composer untouched. Both entry points pass raw text. */
@@ -7933,10 +8012,15 @@ class ChatViewModel(
                     busy = _isStreaming.value || _isCompacting.value || promptQueue.value.isNotEmpty(),
                     hasCurrentTarget = hasTarget,
                     hasConversation = hasConversation,
-                )) != null
+                ))
         }
-        if (missingTarget) {
-            appendSystemInfo(context.getString(R.string.sysmsg_task_target_clarify), "info")
+        if (missingTarget != null) {
+            val prompt = when (missingTarget) {
+                TaskClarification.Reason.HIGH_IMPACT -> R.string.sysmsg_reference_impact
+                TaskClarification.Reason.CONFLICTING_REVISION -> R.string.sysmsg_revision_conflict
+                TaskClarification.Reason.MISSING_TARGET -> R.string.sysmsg_task_target_clarify
+            }
+            appendSystemInfo(context.getString(prompt), "info")
             return true
         }
         return clarifyOptionReference(normalized)
@@ -7945,10 +8029,30 @@ class ChatViewModel(
     fun sendMessage(text: String) = sendMessage(text, null)
 
     internal fun sendMessage(text: String, lessonTrace: LessonTrace?, submittedAt: Long? = null,
-                             plan: TaskPlan.Decision? = null) {
+                             plan: TaskPlan.Decision? = null, submission: Submission? = null) {
         val trimmed = com.openminis.app.conversation.TaskClarification.normalize(text)
-        if (clarifyBeforeSend(text)) return
-        if (!planReady(text, plan, beforeClear = false)) return
+        val reference = if (submission?.reference != null) {
+            if (!ReferenceGate.canRestore(submission.input, projectInput()) ||
+                submission.reference.kind != ReferenceGate.kind(trimmed, committedTurn?.intent?.frame)) {
+                restoreReferenceDraft(submission)
+                appendSystemInfo(context.getString(R.string.sysmsg_reference_expired), "info")
+                return
+            }
+            if (clarifyBeforeSend(text) || !planReady(text, plan, beforeClear = false)) {
+                restoreReferenceDraft(submission)
+                return
+            }
+            submission.reference
+        } else {
+            if (clarifyBeforeSend(text)) return
+            if (!planReady(text, plan, beforeClear = false)) return
+            (captureSubmission(text) ?: return).reference
+        }
+        if (reference != null && (_isStreaming.value || _isCompacting.value || turnScope() != reference.scope)) {
+            restoreReferenceDraft(submission)
+            blockReference(ReferenceGate.Block.BUSY)
+            return
+        }
         // While streaming, enqueue instead of silently dropping (iOS: send vs enqueuePrompt).
         if (_isStreaming.value) {
             projectTrial.clear()
@@ -8032,6 +8136,7 @@ class ChatViewModel(
 
         // T145: claim _isStreaming synchronously so a rapid second tap can't
         // slip past the entry guard during DB/OAuth setup. See retryFromMessage.
+        pendingReference = reference
         AppLogger.info(TAG_STREAM, "send _isStreaming=true (sync, sid=$activeSessionId)")
         _isStreaming.value = true
 
@@ -8085,13 +8190,15 @@ class ChatViewModel(
             if (provider == null) {
                 // The composer was cleared by the UI before sendMessage().
                 withContext(Dispatchers.Main.immediate) {
-                    if (_inputText.value.isEmpty()) setInputText(text)
+                    if (reference != null) restoreReferenceDraft(submission)
+                    else if (_inputText.value.isEmpty()) setInputText(text)
                     _attachments.value = currentAttachments + _attachments.value
                     _error.value = "No provider configured"
                 }
                 return@launch
             }
             val submittedScope = turnScope()
+            if (reference != null && reference.scope != submittedScope) throw StalePlan()
             if (plan != null && !plan.validFor(trimmed, committedTurn, submittedScope)) throw StalePlan()
             val activeSessionId = ensureSession(route = route)
             val persistedScope = submittedScope.copy(sessionId = activeSessionId)
@@ -8107,7 +8214,7 @@ class ChatViewModel(
             // their name (rendered as a file tile) and are not persisted.
             val saved = appendUserTurn(
                 activeSessionId, trimmed, prepared, listOf(TurnInput(trimmed, currentAttachments.isNotEmpty())),
-                expectedScope = persistedScope, plan = plan,
+                expectedScope = persistedScope, plan = plan, reference = reference,
             )
             trial?.let { projectTrial.bind(it, submittedScope, persistedScope, trialDraft, saved.row.id) }
             linkLearningSource(lessonTrace, persistedScope, saved.row.id)
@@ -8123,6 +8230,7 @@ class ChatViewModel(
                 attachmentUris = prepared.nonImageUris,
             )
             _messages.update { it + userMsg }
+            if (pendingReference === reference) pendingReference = null
             val imageParts = prepared.imageParts
 
             // T132: build the user contentParts in iOS order — caption first
@@ -8184,6 +8292,8 @@ class ChatViewModel(
                         AppLogger.info(TAG_STREAM, "send runAgentLoop CALL")
                         runAgentLoop(
                             trial = trial,
+                            referencedTurn = saved.turn.takeIf { reference != null },
+                            reference = reference,
                             provider = provider,
                             fallbackProviders = fallbackProviders,
                             fallbackStrategy = activeFallbackStrategy,
@@ -8237,12 +8347,12 @@ class ChatViewModel(
             }
             } catch (_: StalePlan) {
                 withContext(Dispatchers.Main.immediate) {
-                    if (plan != null && turnScope() == plan.input.scope && composerRevision == plan.input.revision + 1 &&
-                        inputText.value.isEmpty()) setInputText(text)
-                    appendSystemInfo(context.getString(R.string.plan_reference_missing), "info")
+                    restoreReferenceDraft(submission)
+                    appendSystemInfo(context.getString(R.string.sysmsg_reference_expired), "info")
                 }
             } finally {
                 if (!streamLaunched) {
+                    if (pendingReference === reference) pendingReference = null
                     trial?.let { projectTrial.clear(it) }
                     AppLogger.info(TAG_STREAM, "send _isStreaming=false (setup aborted)")
                     _isStreaming.value = false
@@ -8461,6 +8571,7 @@ class ChatViewModel(
 
     fun retryLast() {
         if (_isStreaming.value) return
+        if (blockLatestReplay()) return
         // T-streaming-side-channel: belt-and-suspenders flush in case any
         // delta survived an earlier abnormal exit; retryLast is gated on
         // !isStreaming so this is normally a no-op.
@@ -9247,6 +9358,8 @@ class ChatViewModel(
     private suspend fun runAgentLoop(
         provider: LLMProvider,
         trial: ProjectTrial.Ticket? = null,
+        referencedTurn: CommittedTurn? = null,
+        reference: ReferenceGate.Ticket? = null,
         fallbackProviders: List<FallbackCandidate> = emptyList(),
         fallbackStrategy: com.openminis.app.data.model.FallbackStrategy = com.openminis.app.data.model.FallbackStrategy.default,
     ) {
@@ -9354,6 +9467,9 @@ class ChatViewModel(
         // args.
         val toolInputChunkRings: MutableMap<String, MutableList<String>> = mutableMapOf()
         var accumulatedText = ""
+        // A discarded, truncated attempt advances the loop counter without
+        // committing an answer. Its retry still needs the original evidence.
+        var firstReferencePending = referencedTurn != null
         var lastContextTokens = 0  // updated each turn from API usage
 
         // T94 fix 2: throttle text-delta UI updates to ~20fps (50ms).
@@ -9754,6 +9870,7 @@ class ChatViewModel(
                     val projectFragment = _projectFragment.value
                     currentCoroutineContext().ensureActive()
                     if (requestScope != turnScope()) continue
+                    val history = applyRequestImageBudget(effectiveAgentHistory())
                     val planMode = _planMode.value
                     val committed = committedTurn
                     val readOnly = committed?.forScope(requestScope)?.readOnly == true
@@ -9761,7 +9878,6 @@ class ChatViewModel(
                     val stamp = TurnDispatchStamp(requestScope, runId, readOnly, planMode, memoryOn, userQueueRevision.get(),
                         hints?.lessons?.consent.takeUnless { planMode || readOnly })
                     val tools = buildAgentTools(memoryOn, planMode).filter { TurnIntent.allows(readOnly, it.name) }
-                    val history = applyRequestImageBudget(effectiveAgentHistory())
                     val task = committed?.taskText(history, requestScope)
                     val book = hints?.lessons
                     var recallChanged: Boolean? = null
@@ -9822,6 +9938,28 @@ class ChatViewModel(
                     currentCoroutineContext().ensureActive()
                     if (turnScope() != requestScope || stamp.userQueueRevision != userQueueRevision.get() ||
                         (memoryOn && !memoryAllowed(requestScope)) || _planMode.value != planMode) continue
+                    // A project switch while waiting for a slot must not resend
+                    // a previously resolved ordinal under another membership.
+                    if (referencedTurn != null && (firstReferencePending || committedTurn?.rowId == referencedTurn.rowId)) {
+                        val live = chatRepository.getSession(requestScope.sessionId)
+                        if (live == null || referencedTurn.scope != requestScope || committedTurn != referencedTurn ||
+                            live.memoryEnabled == 0 && referencedTurn.intent.frame != null ||
+                            referencedTurn.intent.frame != null && (!memoryOn || defaults == null) ||
+                            firstReferencePending && reference?.survives(history, referencedTurn.rowId) != true ||
+                            referencedTurn.withinBinding(live.projectId, live.bindingEpoch) !== referencedTurn) {
+                            withContext(Dispatchers.Main.immediate) {
+                                updateAssistantMessage(assistantId, accumulatedText, false, allToolBlocks,
+                                    isAwaitingModelResponse = false)
+                                clearStreamFlushState(assistantId)
+                                appendSystemInfo(context.getString(R.string.sysmsg_reference_saved), "info")
+                            }
+                            // Use normal interruption cleanup, not provider retry/fallback.
+                            throw CancellationException("Referenced turn expired before dispatch")
+                        }
+                    }
+                    currentCoroutineContext().ensureActive()
+                    if (requestScope != turnScope() || stamp.userQueueRevision != userQueueRevision.get() ||
+                        _planMode.value != planMode || memoryOn && !_memoryEnabled.value) continue
                     if (activeRunBudget?.isExpired() == true) continue
                     val semantic = semanticHint?.takeIf { it.first == stamp && SemanticIntentPrefs.enabled(context) }?.second
                     if (hybrid && !HybridRecallPrefs.enabled(context)) continue
@@ -11051,6 +11189,8 @@ class ChatViewModel(
                 contentParts = assistantParts,
                 reasoningContent = turnReasoningContent,
             ))
+
+            firstReferencePending = false
 
             // T321: empty-turn diagnostic — fires when GPT-5.5 (or any other
             // provider) returns a turn with no visible text AND no tool calls.
@@ -15135,6 +15275,7 @@ class ChatViewModel(
      */
     fun resume() {
         if (_isStreaming.value || !_canResume.value) return
+        if (blockLatestReplay()) return
         val provider = currentProvider ?: run {
             _error.value = "No provider configured"
             return

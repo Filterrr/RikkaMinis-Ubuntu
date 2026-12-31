@@ -528,6 +528,15 @@ class ChatRepository(
     suspend fun updateLastAssistantError(sessionId: String, errorInfo: String?) =
         dao.updateLastAssistantError(sessionId, errorInfo)
 
+    /** Only for context-dependent user turns. Recheck the source and membership
+     * in the same Room transaction as the row and preview. No model or file I/O. */
+    internal suspend fun appendReferencedUser(
+        sessionId: String, partsJson: String, validate: suspend () -> Unit,
+    ): MessageEntity = checkNotNull(database).withTransaction {
+        validate()
+        appendMessage(sessionId, "user", partsJson)
+    }
+
     suspend fun appendMessage(
         sessionId: String,
         role: String,

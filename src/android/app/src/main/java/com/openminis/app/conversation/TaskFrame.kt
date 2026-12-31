@@ -39,6 +39,7 @@ internal data class TaskFrame(
         private val part = Regex("[，,。；;\\n]+")
         private fun clean(text: String) = text.trim().trimEnd('。', '！', '!', '.')
         fun planContinuation(text: String) = text.length in 6..80 && resumePlan.matches(clean(text))
+        fun presentation(text: String) = text.length <= 96 && style.matches(clean(text))
         fun advisoryOnly(text: String) = answerOnly.containsMatchIn(text)
         fun follows(text: String) = text.length in 2..96 && (planContinuation(text) || ProjectResume.parse(text) != null ||
             clean(text) in setOf("接着上次会话开干", "继续做完", "继续完成", "接着做", "继续剩下的", "继续完成剩下的部分", "按原计划继续"))
@@ -87,12 +88,19 @@ internal data class TaskFrame(
         fun advance(previous: TaskFrame?, input: TurnInput, proceed: Boolean): TaskFrame? {
             if (input.hasAttachments || input.text.length !in 2..480) return null
             val text = clean(input.text)
-            if (proceed || follows(text) || style.matches(text)) return previous
+            if (proceed || follows(text) || presentation(text)) return previous
             if (text.any { it in "`\"'“”‘’<>/\\{}[]$" } || sensitive.containsMatchIn(text)) return null
-            // A version-only edit is not a new English module named V23.
-            TaskPlan.revision(text)?.let { version ->
-                if (previous == null || previous.version == version) return previous
-                return previous.copy(version = version, revision = (previous.revision + 1).coerceAtMost(999))
+            // Parse the whole edit first: no falling through to a module named V23,
+            // and no silently ignoring a second, conflicting deliverable clause.
+            val amendment = OptionReference.amendment(text)?.let { TaskRevision.Edit(null, it) }
+            (amendment ?: TaskRevision.parse(text))?.let { edit ->
+                val delta = edit.delta ?: return null
+                val old = previous ?: return null
+                val updated = old.copy(version = edit.version ?: old.version, limits = old.limits + delta.limits,
+                    outputs = delta.outputs ?: old.outputs)
+                if (updated == old) return old
+                if (old.revision >= 999) return null
+                return updated.copy(revision = old.revision + 1)
             }
             val phrases = part.split(text).map { it.trim() }.filter { it.isNotEmpty() }
             val compact = phrases.map { it.replace(" ", "").lowercase() }

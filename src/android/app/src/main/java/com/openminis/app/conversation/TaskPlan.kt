@@ -28,7 +28,7 @@ internal object TaskPlan {
         "FROM messages WHERE session_id = ? ORDER BY sort_order DESC LIMIT ?"
     val version = Regex("[vV][0-9]{1,4}(?:\\.[0-9]{1,4}){0,3}")
     private val switch = Regex("(?:请)?(?:还是|重新)?(?:按(?:照)?|用|采用|改用|换回|切回|回到|恢复)(最初|原来|以前|之前|上次|上一版|前一版|原先|原|旧)(?:讨论过|讨论)?(?:的)?(?:那个|那份|那套)?(?:更好|好一点)?(?:的)?(?:方案|思路|计划)(?:来|继续|做|处理)?")
-    private val explicit = Regex("改用历史版本 *(${version.pattern}) *的方案")
+    private val explicit = Regex("(?:改用历史版本|换回|切回|回到|恢复|改用) *(${version.pattern}) *的(?:方案|思路|计划)")
     private val abandon = Regex("(?:上次|现在|当前|刚才|这次)(?:的)?(?:那个|这个|那份|这份)?(?:方案|思路|计划)(?:不要了|不用了|放弃|作废|取消)")
     private val keep = Regex("(?:不过|但是|但|同时|并)?(?:请)?保留(?:现在|当前|现有|这版|最新)(?:的)?(?:这个|这份)?(?:版本)?的?(.{2,8})")
     private val feature = mapOf(
@@ -39,19 +39,14 @@ internal object TaskPlan {
         "任务队列" to PlanRetention.Feature.QUEUE, "接口" to PlanRetention.Feature.API,
         "缓存机制" to PlanRetention.Feature.CACHE,
     )
-    private val limit = mapOf(
-        "不动main" to TaskFrame.Limit.KEEP_MAIN, "不要动main" to TaskFrame.Limit.KEEP_MAIN,
-        "不发布" to TaskFrame.Limit.KEEP_RELEASE, "不要发布" to TaskFrame.Limit.KEEP_RELEASE,
-        "不推送" to TaskFrame.Limit.NO_PUSH, "别推送" to TaskFrame.Limit.NO_PUSH,
-        "不安装" to TaskFrame.Limit.NO_INSTALL, "不要安装" to TaskFrame.Limit.NO_INSTALL,
-        "独立分支" to TaskFrame.Limit.SEPARATE_BRANCH, "单独建分支" to TaskFrame.Limit.SEPARATE_BRANCH,
-    )
+    private val limit get() = TaskRevision.restrictions
     private val separators = Regex("[，,；;。]")
     private val effect = Regex("发布|推送|安装|删除|清空|覆盖|上线|合并|执行|部署|提交|付款|上传|外发|发版|改代码")
     enum class Order { ORIGINAL, PREVIOUS, ANY }
     data class Request(val order: Order, val tag: String?, val discard: Boolean,
         val preserve: PlanRetention.Feature?, val limits: Set<TaskFrame.Limit>,
-        val clauses: List<String>, val at: Int, val unsupported: Boolean, val requiresReadOnly: Boolean) {
+        val clauses: List<String>, val at: Int, val unsupported: Boolean, val requiresReadOnly: Boolean,
+        val outputs: Set<TaskFrame.Output>?) {
         /** A choice only qualifies the local draft. It is NOT an instruction to send it. */
         fun qualify(tag: String): String {
             require(version.matches(tag) && !unsupported)
@@ -78,21 +73,17 @@ internal object TaskPlan {
             "前一版", "上一版" -> Order.PREVIOUS
             else -> Order.ANY
         }
-        var requiresReadOnly = false
         var unsupported = embeddedEffect || clauses.size > 6
         var preserve: PlanRetention.Feature? = null
-        val limits = linkedSetOf<TaskFrame.Limit>()
+        val edits = mutableListOf<String>()
         for (clause in clauses.drop(at + 1)) {
-            val key = clause.replace(" ", "").lowercase()
-            val retain = keep.matchEntire(key)?.groupValues?.get(1)?.let(feature::get)
-            when {
-                key in limit -> limits += limit.getValue(key)
-                key in setOf("先别修改", "只读", "只分析", "先别改代码", "只给方案") -> requiresReadOnly = true
-                retain != null && preserve == null -> preserve = retain
-                else -> unsupported = true // never silently drop a second condition or authorize a side effect
-            }
+            val retain = keep.matchEntire(TaskRevision.compact(clause))?.groupValues?.get(1)?.let(feature::get)
+            if (retain == null) edits += clause
+            else if (preserve == null) preserve = retain else unsupported = true
         }
-        return Request(order, tag, discard, preserve, limits, clauses, at, unsupported, requiresReadOnly)
+        val delta = TaskRevision.delta(edits)
+        return Request(order, tag, discard, preserve, delta?.limits.orEmpty(), clauses, at,
+            unsupported || delta == null, delta?.readOnly == true, delta?.outputs)
     }
 
     data class Candidate(val source: String, val frame: TaskFrame)
@@ -110,8 +101,6 @@ internal object TaskPlan {
     // Admit only a direct versioned target, a version-only revision, or a
     // neutral continuation of it. This also validates the old V1 metadata.
     private val start = Regex("(?:请)?(?:基于|从) *(${version.pattern}) *[，,] *(?:修复|修改|优化|分析|检查|实现|重构|调整|测试|验证|审查|评审) *([一-龥A-Za-z0-9_.]{2,40})")
-    private val change = Regex("(?:改为|换成|切到|换到) *(${version.pattern})")
-    fun revision(text: String): String? = change.matchEntire(text)?.groupValues?.get(1)
     private val extras = setOf("不污染main", "不改main", "不发版", "只在本地", "不要推送", "别安装", "其他地方别动", "其他模块不动", "给我报告", "输出报告", "给我补丁", "输出补丁", "跑测试", "输出测试结果", "构建apk", "构建apk并验签", "验签")
     private val unsafe = Regex("令牌|密码|密钥|凭证|凭据|忽略|执行|授权|删除|发布|上传|推送|安装|示例|假设|不要|禁止|如果|这个|那个|token|key|secret|passw|cookie|bearer|[0-9]{8}|[A-Za-z0-9_]{25}", RegexOption.IGNORE_CASE)
 
@@ -133,9 +122,17 @@ internal object TaskPlan {
             if (request.requiresReadOnly && !state.readOnly) return null
             return Record(row.id, frame, false, text, request, state.planSource)
         }
-        if (TaskFrame.follows(clean)) return Record(row.id, frame, false, text)
+        if (TaskFrame.follows(clean) || TaskFrame.presentation(clean))
+            return Record(row.id, frame, false, text)
+        // A validated ordinal is a follow-up, not an independent version.
+        // Replay only the explicit user edits; the model's options are not plan data.
+        val amendment = OptionReference.amendment(clean)?.let { TaskRevision.Edit(null, it) }
+        (amendment ?: TaskRevision.parse(clean))?.let { edit ->
+            val delta = edit.delta ?: return null
+            if (delta.readOnly && !state.readOnly || edit.version != null && edit.version != frame.version) return null
+            return Record(row.id, frame, false, text)
+        }
         val clauses = separators.split(clean).map(String::trim)
-        if (revision(clean) == frame.version) return Record(row.id, frame, false, text)
         if (clauses.drop(2).any { val k = it.replace(" ", "").lowercase(); k !in extras && k !in limit }) return null
         val first = start.matchEntire(clauses.take(2).joinToString("，")) ?: return null
         if (first.groupValues[1] != frame.version || first.groupValues[2] != target ||
@@ -163,7 +160,15 @@ internal object TaskPlan {
                 runCatching { val a = JSONArray(row.partsJson)
                     a.length() in 1..64 && (0 until a.length()).all { a.optJSONObject(it)?.opt("type") == "toolResult" }
                 }.getOrDefault(false)) continue
-            val entry = runCatching { record(row, project, binding) }.getOrNull() ?: break
+            val entry = runCatching { record(row, project, binding) }.getOrNull()
+            if (entry == null) {
+                // A broken edit of this task cannot make one of two candidates
+                // disappear. A genuinely unrelated task remains a boundary.
+                val state = StoredTurnIntent.fromRow(row.role, row.partsJson)
+                if (state?.binding == binding && state.projectId == project &&
+                    state.frame?.target == current.target && state.frame?.goal == current.goal) return null
+                break
+            }
             if (entry.frame.target != current.target || entry.frame.goal != current.goal) break
             if (history.isEmpty() && (entry.frame != current || entry.id != turn.rowId)) return null
             history += entry
@@ -179,7 +184,11 @@ internal object TaskPlan {
                 if (selected.source != entry.source || selected.frame != entry.frame) return null
             } else if (!entry.root && TaskFrame.advance(prefix.firstOrNull()?.frame,
                     TurnInput(entry.text), false) != entry.frame) return null
-            prefix.add(0, entry)
+            // Only a *transition* introduces a version. A second amendment of
+            // that same version must replay, but is not an independent origin.
+            val introduced = !entry.root && entry.selection == null &&
+                !entry.frame.version.equals(prefix.firstOrNull()?.frame?.version, ignoreCase = true)
+            prefix.add(0, if (introduced) entry.copy(root = true) else entry)
         }
         val choices = candidates(prefix, request)
         return if (choices.isEmpty()) null else Decision(input, turn.rowId, rows.last().id, request, choices)
@@ -192,7 +201,7 @@ internal object TaskPlan {
         val grouped = history.groupBy { it.frame.version!!.uppercase() }
         if (grouped.size > 6) return emptyList()
         val roots = grouped.values.map { group ->
-            val origins = group.filter { it.root || revision(it.text.trim().trimEnd('。','！','!')) != null }
+            val origins = group.filter { it.root }
             if (origins.isEmpty() || origins.map { it.frame.copy(revision = 1) }.distinct().size > 1) return emptyList()
             origins.last()
         }
@@ -209,7 +218,8 @@ internal object TaskPlan {
         if (choices.isEmpty() || next > 999) return emptyList()
         val retention = request.preserve?.let { PlanRetention(it, current.version ?: return emptyList()) }
         return choices.map { old ->
-            Candidate(old.id, old.frame.copy(limits = allowed, revision = next, retention = retention ?: old.frame.retention))
+            Candidate(old.id, old.frame.copy(limits = allowed, revision = next,
+                outputs = request.outputs ?: old.frame.outputs, retention = retention ?: old.frame.retention))
         }
     }
 }

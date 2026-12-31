@@ -2739,6 +2739,13 @@
     <string name="learn_full">History full (96). Forget old items via /learn first.</string>
     <string name="sysmsg_option_reference_clarify">Which set and option do you mean? Include its topic or name. Nothing was sent.</string>
     <string name="sysmsg_task_target_clarify">Which module, page, component or interface do you mean? Give its name or file path. Nothing was sent; your draft is kept.</string>
+    <string name="sysmsg_reference_impact">Name the action, exact object and destination if applicable. A pronoun or option number is not enough. Nothing was sent.</string>
+    <string name="sysmsg_revision_conflict">I could not combine those changes. Specify one version and one set of deliverables, separated by commas. Request actions like publishing or deleting separately. Nothing was sent.</string>
+    <string name="sysmsg_revision_no_task">No matching task is available in the current project. Specify the target and version. Nothing was sent.</string>
+    <string name="sysmsg_reference_busy">Wait for the current reply to finish, exit editing, or state the task explicitly. Nothing was sent.</string>
+    <string name="sysmsg_reference_replay">This message relied on earlier options or a prior task. Write the target explicitly in a new message. History was not rewound.</string>
+    <string name="sysmsg_reference_expired">Could not verify the earlier project, task or options. Review the request and send it again. Nothing was sent.</string>
+    <string name="sysmsg_reference_saved">The message was saved, but the project or context changed. Further requests stopped. Check the project and original options.</string>
     <string name="learn_rank_title">Feedback ranking: %1$s</string>
     <string name="learn_rank_baseline">Baseline (rollback)</string>
     <string name="learn_rank_shadow">Shadow comparison (unchanged results)</string>

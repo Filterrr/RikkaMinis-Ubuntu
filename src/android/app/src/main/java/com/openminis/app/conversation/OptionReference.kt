@@ -23,67 +23,140 @@ internal object OptionReference {
         "十" -> 10
         else -> null
     }
-    private data class Group(val heading: String?, val numbers: Set<Int>)
-    fun needsClarification(text: String, assistantAnswers: List<String>): Boolean {
-        if (text.length > 120 || '\n' in text || '\r' in text) return false
+    enum class Resolution { NOT_A_CHOICE, UNIQUE, ASK_TOPIC, HIGH_IMPACT, CONFLICT }
+    private data class Reference(val heading: String?, val index: Int, val dangerous: Boolean,
+        val edit: TaskRevision.Delta? = null)
+    private data class Group(val heading: String?, val risks: List<Boolean>)
+    private val separator = Regex("[，,；;。\\r\\n]+")
+    private val impact = Regex(
+        "删除|删掉|清空|清除|覆盖|移除|卸载|安装|推送|提交|发布|发版|发出去|发给|外发|上线|部署|合并|付款|支付|转账|上传|" +
+            "\\b(?:delete|remove|wipe|overwrite|uninstall|install|publish|deploy|push|merge|upload|send|pay|transfer)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+    private val gap = Regex("[ \\t　]+")
+    private fun risky(text: String): Boolean {
+        // A label can only *increase* caution. No option body is returned or executed.
+        if (text.length > 1500) return true
+        val key = gap.replace(text, "")
+        if (key in TaskRevision.restrictions || TaskRevision.adviceOnly(key)) return false
+        return impact.containsMatchIn(text) || impact.containsMatchIn(key)
+    }
+    private fun ordinalOf(text: String): Int? =
+        (chinese.matchEntire(text) ?: ordinal.matchEntire(text) ?: english.matchEntire(text))
+            ?.groupValues?.get(1)?.let(::number)
+
+    private fun reference(text: String): Reference? {
+        if (text.length !in 1..320) return null
         val phrase = text.trim().trimEnd('。', '！', '!', '？', '?', '.').trimEnd()
         val colon = phrase.indexOfAny(charArrayOf(':', '：'))
-        val qualifier = if (colon > 0) phrase.substring(0, colon).trim().takeIf(topic::matches) ?: return false else null
+        val qualifier = if (colon > 0) phrase.substring(0, colon).trim().takeIf(topic::matches) else null
         val choice = if (qualifier != null) phrase.substring(colon + 1).trim() else phrase
         val corrected = correction.matchEntire(choice)?.groupValues?.get(1) ?: choice
-        val index = (chinese.matchEntire(corrected) ?: ordinal.matchEntire(corrected) ?: english.matchEntire(corrected))
-            ?.groupValues?.get(1)?.let(::number) ?: return false
-        // Unknown evidence is never treated as proof of a unique group.
-        if (assistantAnswers.takeLast(4).any { it.length > 10_000 }) return true
-        val groups = assistantAnswers.takeLast(4).flatMap(::groups)
-        val matching = if (qualifier == null) groups else groups.filter { it.heading?.equals(qualifier, true) == true }
-        return matching.singleOrNull()?.numbers?.contains(index) != true
+        val clauses = separator.split(corrected).map(String::trim)
+        val first = clauses.first()
+        val index = ordinalOf(first)
+        if (index != null) {
+            val tail = clauses.drop(1)
+            val dangerous = tail.any(::risky)
+            val formats = tail.filter { TaskFrame.presentation(it) }
+            val edit = if (formats.size > 1) null else TaskRevision.delta(tail - formats.toSet())
+            return Reference(qualifier, index, dangerous, edit)
+        }
+        // Adjacent effect, e.g. 第二个并推送 or "use option 2 and publish".
+        // Do not reinterpret a mention such as “第二个文件” as a selection.
+        val prefix = sequenceOf(chinese, ordinal, english).mapNotNull { it.matchAt(first, 0) }
+            .maxByOrNull { it.value.length } ?: return null
+        val suffix = corrected.drop(prefix.value.length)
+        if (suffix.firstOrNull()?.isDigit() == true || !risky(suffix)) return null
+        return Reference(qualifier, number(prefix.groupValues[1]) ?: return null, true)
     }
+
+    // Only explicit user clauses can change the task. Never infer a target,
+    // version, or authorization from the selected answer or its heading.
+    fun amendment(text: String): TaskRevision.Delta? = reference(text)?.takeUnless { it.dangerous }?.edit
+    fun isReference(text: String) = reference(text) != null
+    fun readOnly(text: String) = reference(text)?.edit?.readOnly == true
+
+    fun resolve(text: String, answers: List<String>): Resolution {
+        val ref = reference(text) ?: return Resolution.NOT_A_CHOICE
+        if (ref.dangerous) return Resolution.HIGH_IMPACT
+        if (ref.edit == null) return Resolution.CONFLICT
+        val all = evidence(answers) ?: return Resolution.ASK_TOPIC
+        val matching = if (ref.heading == null) all else all.filter { it.heading?.equals(ref.heading, true) == true }
+        val chosen = matching.singleOrNull()?.risks?.getOrNull(ref.index - 1) ?: return Resolution.ASK_TOPIC
+        return if (chosen) Resolution.HIGH_IMPACT else Resolution.UNIQUE
+    }
+
+    fun needsClarification(text: String, assistantAnswers: List<String>): Boolean =
+        when (resolve(text, assistantAnswers)) {
+            Resolution.ASK_TOPIC, Resolution.HIGH_IMPACT, Resolution.CONFLICT -> true
+            else -> false
+        }
 
     // Only a known, uniquely addressable topic is safe to offer as draft text.
     // Never reflect arbitrary model-generated headings, option bodies or numbers.
     private val topics = setOf("打包", "发布", "测试", "构建", "界面", "性能", "存储", "记忆", "召回", "队列",
         "诊断", "调研", "分析", "方案", "设计", "build", "release", "testing", "storage", "memory", "design")
     fun choices(text: String, answers: List<String>): List<String> {
-        if (text.length !in 1..80 || ':' in text || '：' in text || !needsClarification(text, emptyList()) ||
-            answers.size > 4 || answers.any { it.length > 10_000 }) return emptyList()
-        val candidates = answers.flatMap(::groups)
+        if (text.length !in 1..80) return emptyList()
+        val ref = reference(text) ?: return emptyList()
+        if (ref.heading != null || ref.dangerous || ref.edit == null) return emptyList()
+        val candidates = evidence(answers) ?: return emptyList()
         if (candidates.size !in 2..6) return emptyList()
+        val seen = mutableSetOf<String>()
         return candidates.map { group ->
-            val heading = group.heading?.takeIf { it.lowercase() in topics } ?: return emptyList()
-            if (needsClarification("$heading：$text", answers)) return emptyList()
+            val heading = group.heading ?: return emptyList()
+            val key = heading.lowercase()
+            if (key !in topics || !seen.add(key) || group.risks.getOrNull(ref.index - 1) != false) return emptyList()
             heading
         }
     }
 
-    private fun groups(answer: String): List<Group> {
+    /** Ignore code and quotations as evidence. Incomplete lists and overflow are
+     * not a reason to pick the only other visible group. Never keep body text. */
+    private fun evidence(answers: List<String>): List<Group>? {
+        if (answers.size > 4 || answers.any { it.length > 10_000 }) return null
         val result = mutableListOf<Group>()
-        var heading: String? = null
-        val candidates = linkedSetOf<Int>()
-        var fence: Char? = null
-        fun finish() {
-            if (candidates.size > 1 && candidates.first() == 1) result += Group(heading, candidates.toSet())
-            candidates.clear()
-        }
-        for (raw in answer.lineSequence()) {
-            val trimmed = raw.trim()
-            if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
-                if (fence == null) fence = trimmed[0] else if (fence == trimmed[0]) fence = null
-                continue
+        for (answer in answers) {
+            var heading: String? = null
+            val flags = mutableListOf<Boolean>()
+            var fence: Char? = null
+            fun finish(): Boolean {
+                if (flags.isEmpty()) return true
+                if (flags.size < 2 || result.size >= 6) return false
+                result += Group(heading, flags.toList())
+                flags.clear()
+                return true
             }
-            if (fence != null || trimmed.startsWith('>') || trimmed.isBlank()) continue
-            val choice = (line.matchEntire(raw) ?: named.matchEntire(raw))?.groupValues?.get(1)?.let(::number)
-            if (choice != null) {
-                if (choice <= (candidates.lastOrNull() ?: 0)) finish()
-                candidates += choice
-            } else if (trimmed.startsWith('#') || trimmed.endsWith(':') || trimmed.endsWith('：')) {
-                finish()
-                heading = trimmed.trim('#', '*', ':', '：', ' ').takeIf(topic::matches)
-            } else if (candidates.isNotEmpty() && raw.firstOrNull()?.isWhitespace() != true) {
-                finish()
+            for (raw in answer.lineSequence()) {
+                val trimmed = raw.trim()
+                if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+                    if (fence == null) fence = trimmed[0] else if (fence == trimmed[0]) fence = null
+                    continue
+                }
+                if (trimmed.isBlank() || trimmed.startsWith('>')) continue
+                if (fence != null) {
+                    if (flags.isNotEmpty() && risky(trimmed)) flags[flags.lastIndex] = true
+                    continue
+                }
+                val choice = (line.matchEntire(raw) ?: named.matchEntire(raw))?.groupValues?.get(1)?.let(::number)
+                if (choice != null) {
+                    if (choice == 1 && !finish()) return null
+                    if (choice != flags.size + 1) return null
+                    flags += risky(trimmed)
+                } else if (flags.isNotEmpty() && raw.firstOrNull()?.isWhitespace() == true) {
+                    // A colon on an indented continuation is not another group.
+                    if (risky(trimmed)) flags[flags.lastIndex] = true
+                } else if (trimmed.startsWith('#') || trimmed.endsWith(':') || trimmed.endsWith('：')) {
+                    if (!finish()) return null
+                    heading = trimmed.trim('#', '*', ':', '：', ' ').takeIf(topic::matches)
+                } else if (flags.isNotEmpty()) {
+                    if (risky(trimmed)) flags[flags.lastIndex] = true
+                    if (raw.firstOrNull()?.isWhitespace() != true && !finish()) return null
+                }
             }
+            if (fence != null || !finish()) return null
         }
-        finish()
         return result
     }
 }

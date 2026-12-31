@@ -37,7 +37,8 @@ object TurnIntent {
     fun resolve(previous: Boolean, userTexts: Iterable<String>): Boolean = userTexts.fold(previous) { state, raw ->
         val text = raw.trim()
         when {
-            readOnlyStart.containsMatchIn(text) || TaskFrame.advisoryOnly(text) -> true
+            readOnlyStart.containsMatchIn(text) || TaskFrame.advisoryOnly(text) ||
+                TaskRevision.parse(text)?.delta?.readOnly == true || OptionReference.readOnly(text) -> true
             explicitProceed.matches(text) -> false
             else -> state
         }
@@ -53,7 +54,11 @@ object TurnIntent {
             readOnly = resolve(readOnly, listOf(input.text))
             val proceed = explicitProceed.matches(input.text.trim())
             frame = TaskFrame.advance(frame, input, proceed)
-            if (input.hasAttachments || !TaskFrame.follows(input.text)) {
+            val slotEdit = TaskRevision.parse(input.text)?.delta != null
+            if (!input.hasAttachments && OptionReference.amendment(input.text) != null) {
+                val format = TaskFocus.advance(TaskFocus(), input, false).format
+                if (format != null) focus = focus.copy(format = format)
+            } else if (input.hasAttachments || (!slotEdit && !TaskFrame.follows(input.text))) {
                 focus = TaskFocus.advance(focus, input, proceed)
             }
         }
@@ -173,7 +178,9 @@ internal data class CommittedTurn(
         val learned = if (row.imageParts.isEmpty() && row.audioParts.isEmpty() &&
             row.contentParts.all { it is AgentContentPart.Text } && focus.subject == null
         ) book?.hint(row.content, available) else null
-        val planEdit = canResume && TaskPlan.parse(row.content)?.unsupported == false && intent.frame != null &&
+        val planEdit = canResume && intent.frame != null &&
+            (TaskPlan.parse(row.content)?.unsupported == false || TaskRevision.parse(row.content)?.delta != null ||
+                OptionReference.amendment(row.content) != null) &&
             messages.count { it.dbMessageId == rowId } == 1 &&
             checkpointHistory?.singleOrNull { it.dbMessageId == rowId }?.let { original ->
                 original.role == LLMMessage.Role.USER && original.content == row.content &&

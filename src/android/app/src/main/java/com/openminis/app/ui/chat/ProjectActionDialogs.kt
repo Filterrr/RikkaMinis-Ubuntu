@@ -268,7 +268,9 @@ internal fun rememberProjectSubmit(
         if (busy || dialog != null || choices != null || options != null) return@submit
         val option = if (menu == null) vm.optionChoices(raw) else null
         if (option != null) options = option
-        else if (menu == null && TaskPlan.parse(raw) != null) {
+        else if (menu == null && TaskPlan.parse(raw)?.unsupported == true) {
+            notice(R.string.sysmsg_revision_conflict)
+        } else if (menu == null && TaskPlan.parse(raw) != null) {
             val input = vm.projectInput()
             if (raw != input.text) notice(R.string.reply_expired) else resolve(input, submittedAt)
         } else if (menu == null && !ProjectActions.intercept(raw, vm.attachments.value.isNotEmpty())) {

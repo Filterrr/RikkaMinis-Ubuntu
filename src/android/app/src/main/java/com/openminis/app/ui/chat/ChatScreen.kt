@@ -5790,10 +5790,11 @@ private fun ChatInputArea(
         // AFTER the insert would wrongly read "scrolled into history" for a
         // bottom-anchored sender. Snapshot first, then act.
         val wasScrolledIntoHistory = !isNearBottom.value
+        val submission = viewModel.captureSubmission(rawText) ?: return@handler
         viewModel.setInputText("")
         keyboardController?.hide()
         focusManager.clearFocus()
-        viewModel.sendMessage(rawText, trace, submittedAt, plan)
+        viewModel.sendMessage(rawText, trace, submittedAt, plan, submission)
         noteSendForInputModePref()
         // [P2-scroll-user-send] The send re-engages follow ONLY if the user was
         // already at the bottom (wasScrolledIntoHistory==false) — sending does
