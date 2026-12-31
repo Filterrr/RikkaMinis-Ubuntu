@@ -139,6 +139,8 @@ internal fun rememberProjectSubmit(
                             ProjectResult.Notice.LEARNED -> R.string.learn_saved
                             ProjectResult.Notice.FULL -> R.string.learn_full
                             ProjectResult.Notice.NO_SUGGESTION -> R.string.analysis_no_suggestion
+                            ProjectResult.Notice.NO_CORRECTION -> R.string.learn_no_correction
+                            ProjectResult.Notice.NO_RECORD -> R.string.learn_no_record
                             ProjectResult.Notice.INVALID_LESSON -> R.string.learn_invalid
                             ProjectResult.Notice.SAVED -> R.string.reply_saved
                             ProjectResult.Notice.REMOVED -> R.string.reply_removed

@@ -46,6 +46,8 @@ internal fun LessonsDialog(
 ) {
     val book = state.book
     val proposal = state.proposal
+    val requiresRecord = state.correction != null || proposal != null &&
+        com.openminis.app.conversation.CorrectionLink.needsRecord(proposal.lesson)
     var pending by remember(state) { mutableStateOf<Change?>(null) }
     var recordId by remember(state) { mutableStateOf<String?>(null) }
     val selected = state.records.singleOrNull { it.record.id == recordId }
@@ -62,10 +64,17 @@ internal fun LessonsDialog(
                         Text(describeLesson(proposal.lesson))
                         if (proposal.lesson.kind == LessonKind.ALIAS) {
                             book.active().firstOrNull(proposal.lesson::sameKey)?.let { Text(stringResource(R.string.learn_previous, it.value)) }
-                            Text("请选择：仅保存标签解释，或明确关联一条当前 ACTIVE 记忆。确认命名不等于激活或确认事实。")
-                            Text("来源审计（本次用户原话）：${state.input.text}")
-                            TextButton(onClick = { recordId = null }, enabled = enabled) {
-                                Text(if (recordId == null) "✓ 仅保存标签解释（不关联记录）" else "仅保存标签解释（不关联记录）")
+                            val prior = state.correction
+                            if (requiresRecord) {
+                                if (prior != null) Text(stringResource(R.string.learn_correction_source, prior.text))
+                                else Text(state.input.text)
+                                Text(stringResource(R.string.learn_pick_record, state.records.size))
+                            } else {
+                                Text("请选择：仅保存标签解释，或明确关联一条当前 ACTIVE 记忆。确认命名不等于激活或确认事实。")
+                                Text("来源审计（本次用户原话）：${state.input.text}")
+                                TextButton(onClick = { recordId = null }, enabled = enabled) {
+                                    Text(if (recordId == null) "✓ 仅保存标签解释（不关联记录）" else "仅保存标签解释（不关联记录）")
+                                }
                             }
                             state.records.forEachIndexed { number, view ->
                                 TextButton(onClick = { recordId = view.record.id }, enabled = enabled) {
@@ -155,8 +164,10 @@ internal fun LessonsDialog(
         },
         confirmButton = {
             when {
-                proposal != null -> TextButton(onClick = { apply(Change.Add(proposal.lesson), recordId) }, enabled = enabled && !ProjectLessons.isFull(book)) {
-                    if (selected != null) Text("确认关联此记录" + if (proposal.sendCorrection) "并发送" else "")
+                proposal != null -> TextButton(onClick = { apply(Change.Add(proposal.lesson), recordId) }, enabled = enabled && !ProjectLessons.isFull(book) &&
+                    (!requiresRecord || selected != null)) {
+                    if (requiresRecord) Text(stringResource(R.string.learn_bind_only))
+                    else if (selected != null) Text("确认关联此记录" + if (proposal.sendCorrection) "并发送" else "")
                     else Text(stringResource(if (proposal.sendCorrection) R.string.reply_save_send else R.string.reply_save))
                 }
                 choice != null -> TextButton(onClick = { apply(choice, null) }, enabled = enabled) { Text(stringResource(R.string.learn_confirm)) }

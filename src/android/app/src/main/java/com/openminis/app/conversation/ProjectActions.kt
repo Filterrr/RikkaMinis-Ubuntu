@@ -34,6 +34,7 @@ internal sealed interface ProjectDialog {
         val fromMenu: Boolean,
         val confirmationId: String = java.util.UUID.randomUUID().toString(),
         val records: List<com.openminis.app.data.repository.MemoryRecordView> = emptyList(),
+        val correction: CorrectionEvidence? = null,
     ) : ProjectDialog
 
     data class Preferences(
@@ -50,7 +51,7 @@ internal sealed interface ProjectResult {
     data class Show(val dialog: ProjectDialog) : ProjectResult
     data class Open(val sessionId: String) : ProjectResult
     data class Send(val saved: Boolean = false, val learned: Boolean = false, val lessonTrace: LessonTrace? = null) : ProjectResult
-    enum class Notice : ProjectResult { SAVED, REMOVED, UNCHANGED, EXPIRED, UNAVAILABLE, LEARNED, INVALID_LESSON, FULL, NO_SUGGESTION }
+    enum class Notice : ProjectResult { SAVED, REMOVED, UNCHANGED, EXPIRED, UNAVAILABLE, LEARNED, INVALID_LESSON, FULL, NO_SUGGESTION, NO_CORRECTION, NO_RECORD }
 }
 
 /** Only the composer enters here. No tool, history replay or synthetic turn may learn settings. */
@@ -62,6 +63,8 @@ internal class ProjectActions(
     private val replyStorage: ReplyStorage? = null,
     private val bindingRecords: suspend (ProjectInput) -> List<com.openminis.app.data.repository.MemoryRecordView> = { emptyList() },
     private val orderLookup: OrderLookup? = null,
+    private val correctionOwner: (ProjectInput) -> CommittedTurn? = { null },
+    private val correctionLookup: CorrectionLookup? = null,
     private val lookup: suspend (ProjectInput, ResumeOrder) -> ResumeTarget? = { _, _ -> null },
 ) {
     // Preserve the old five-positional-argument call as well as trailing lookup lambdas.
@@ -89,6 +92,7 @@ internal class ProjectActions(
         fun isPrefs(text: String) = text.trim().let { it.equals("/prefs", true) || it.equals("／prefs", true) }
 
         fun intercept(text: String, attachments: Boolean): Boolean = isPrefs(text) || ProjectLessons.command(text) ||
+            CorrectionLink.requested(text) ||
             (!attachments && (ProjectReplies.parse(text) != null || ProjectResume.parse(text) != null ||
                 ProjectLessons.parse(text) != null))
     }
@@ -99,7 +103,11 @@ internal class ProjectActions(
         pendingPreferences.set(null)
         if (lessonsMenu) return prepareLessons(input, null, fromMenu = true)
         if (!menu) {
+            if (CorrectionLink.requested(input.text)) return prepareCorrection(input)
             val proposal = if (!input.hasAttachments) ProjectLessons.parse(input.text) else null
+            // An anaphoric document is not a literal alias or authorization. Send the
+            // submitted correction normally, without touching the lesson database.
+            if (proposal?.sendCorrection == true && CorrectionLink.needsRecord(proposal.lesson)) return ProjectResult.Send()
             if (ProjectLessons.command(input.text) && !ProjectLessons.manage(input.text) && proposal == null) {
                 return ProjectResult.Notice.INVALID_LESSON
             }
@@ -136,7 +144,19 @@ internal class ProjectActions(
         return ProjectResult.Show(dialog)
     }
 
-    private suspend fun prepareLessons(input: ProjectInput, proposal: LessonProposal?, fromMenu: Boolean): ProjectResult {
+    private suspend fun prepareCorrection(input: ProjectInput): ProjectResult {
+        if (!input.memoryOn || input.scope.projectId == null) return ProjectResult.Notice.UNAVAILABLE
+        if (input.hasAttachments || input.draft || input.empty) return ProjectResult.Notice.NO_CORRECTION
+        val lookup = correctionLookup ?: return ProjectResult.Notice.NO_CORRECTION
+        val evidence = CorrectionLink.evidence(input, correctionOwner(input)) ?: return ProjectResult.Notice.NO_CORRECTION
+        if (activeProject(input) == null) return ProjectResult.Notice.UNAVAILABLE
+        if (!withContext(Dispatchers.IO) { evidence.live(lookup) } || input != current() ||
+            correctionOwner(input) !== evidence.owner) return expired
+        return prepareLessons(input, LessonProposal(evidence.lesson, sendCorrection = false), false, evidence)
+    }
+
+    private suspend fun prepareLessons(input: ProjectInput, proposal: LessonProposal?, fromMenu: Boolean,
+                                       correction: CorrectionEvidence? = null): ProjectResult {
         val id = input.scope.projectId
         val project = if (id != null && input.memoryOn) activeProject(input) else null
         if (input != current()) return expired
@@ -144,10 +164,16 @@ internal class ProjectActions(
             return if (proposal?.sendCorrection == true) ProjectResult.Send() else ProjectResult.Notice.UNAVAILABLE
         }
         val book = withContext(Dispatchers.IO) { ProjectLessons.read(root(), id, lessonStorage) }
+        if (correction != null && book.state(correction.source) != null) return ProjectResult.Notice.NO_CORRECTION
         val records = if (proposal?.lesson?.kind == LessonKind.ALIAS) bindingRecords(input).filter {
             it.effective && it.record.state == com.openminis.app.data.repository.MemoryState.ACTIVE && it.record.replacedBy == null
         } else emptyList()
-        val dialog = ProjectDialog.Lessons(input, project, book, proposal, fromMenu, records = records)
+        if (correction != null || proposal != null && CorrectionLink.needsRecord(proposal.lesson)) {
+            if (input != current() || correction != null && correctionOwner(input) !== correction.owner) return expired
+            if (records.isEmpty()) return ProjectResult.Notice.NO_RECORD
+            if (records.map { it.record.id }.distinct().size != records.size) return expired
+        }
+        val dialog = ProjectDialog.Lessons(input, project, book, proposal, fromMenu, records = records, correction = correction)
         if (!valid(dialog)) return expired
         pending.set(dialog)
         return ProjectResult.Show(dialog)
@@ -160,12 +186,18 @@ internal class ProjectActions(
 
     suspend fun learn(dialog: ProjectDialog.Lessons, change: ProjectLessons.Change, recordId: String? = null): ProjectResult {
         val proposal = dialog.proposal
+        val prior = dialog.correction
         val selected = if (recordId == null) null else {
             if (change !is ProjectLessons.Change.Add || proposal?.lesson?.kind != LessonKind.ALIAS) return expired
             dialog.records.singleOrNull { it.record.id == recordId } ?: return expired
         }
         if (change is ProjectLessons.Change.Add) {
-            if (proposal == null || change.item != proposal.lesson || ProjectLessons.parse(dialog.input.text) != proposal) return expired
+            if (proposal == null || change.item != proposal.lesson) return expired
+            if (prior == null) {
+                if (ProjectLessons.parse(dialog.input.text) != proposal ||
+                    CorrectionLink.needsRecord(proposal.lesson) && (proposal.sendCorrection || selected == null)) return expired
+            } else if (selected == null || proposal != LessonProposal(prior.lesson, false) ||
+                correctionOwner(dialog.input) !== prior.owner || CorrectionLink.evidence(dialog.input, prior.owner) != prior) return expired
         } else if (proposal != null) return expired
         val id = dialog.input.scope.projectId ?: return expired
         if (!valid(dialog) || !pending.compareAndSet(dialog, null)) return expired
@@ -176,7 +208,7 @@ internal class ProjectActions(
             }
             if (ProjectLessons.isFull(dialog.book)) return ProjectResult.Notice.FULL
         }
-        val trace = if (proposal?.sendCorrection == true) {
+        val trace = if (prior != null || proposal?.sendCorrection == true) {
             LessonTrace(dialog.input.scope, dialog.input.draft, dialog.confirmationId)
         } else null
         // Re-read exact identity after the real confirm gesture; do not use a label or id substring.
@@ -184,10 +216,14 @@ internal class ProjectActions(
             val fresh = bindingRecords(dialog.input).singleOrNull { it.record.id == before.record.id } ?: return expired
             if (fresh != before || !fresh.effective || fresh.record.state != com.openminis.app.data.repository.MemoryState.ACTIVE ||
                 fresh.record.replacedBy != null || !valid(dialog)) return expired
-            RecordBinding(id, fresh.record.id, fresh.record.scope, fresh.record.fingerprint, dialog.input.text)
+            RecordBinding(id, fresh.record.id, fresh.record.scope, fresh.record.fingerprint, prior?.text ?: dialog.input.text)
+        }
+        val checkSource = prior?.let {
+            CorrectionCommit(dialog.input, it, correctionOwner, correctionLookup ?: return expired)
         }
         val saved = withContext(Dispatchers.IO) {
-            ProjectLessons.change(root(), id, dialog.book, change, LessonApproval(dialog.confirmationId, trace, binding = binding), lessonStorage)
+            ProjectLessons.change(root(), id, dialog.book, change,
+                LessonApproval(dialog.confirmationId, trace, prior?.source, binding), lessonStorage, checkSource)
         }
         if (!saved) return expired
         if (proposal?.sendCorrection == true && valid(dialog)) return ProjectResult.Send(learned = true, lessonTrace = trace)

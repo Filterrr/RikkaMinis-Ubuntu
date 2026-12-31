@@ -144,13 +144,15 @@ internal data class CommittedTurn(
     val rowId: String, val intent: StoredTurnIntent, val scope: TurnScope,
     // Ephemeral: restored/synthetic turns must not initiate another provider request.
     val semanticSource: String? = null,
+    // Ephemeral, actual queued user text boundaries. Never derive them by splitting a pasted row.
+    val queuedInputs: List<String>? = null,
 ) {
     /** Unknown legacy ownership is not evidence. Keep the conversation restriction
      * but make this row ineligible even in an unbound chat after a cold start. */
     fun withinBinding(project: String?, epoch: String?): CommittedTurn =
         if (scope.projectId == project && intent.projectId == project &&
             intent.binding == (epoch ?: StoredTurnIntent.INITIAL)) this
-        else copy(intent = StoredTurnIntent(intent.readOnly), scope = scope.copy(bindingRevision = -1L), semanticSource = null)
+        else copy(intent = StoredTurnIntent(intent.readOnly), scope = scope.copy(bindingRevision = -1L), semanticSource = null, queuedInputs = null)
 
     fun forScope(current: TurnScope): StoredTurnIntent? = when {
         current.sessionId != scope.sessionId -> null
@@ -204,11 +206,19 @@ internal data class CommittedTurn(
             checkpointHistory?.endsWithPlainUser(rowId, row.content) == true) else null
         // Both the outgoing wire and original transcript must contain exactly
         // one unchanged user row. A compacted or mixed row is not a task edit.
-        fun authentic(message: LLMMessage): Boolean = message.role == LLMMessage.Role.USER &&
-            message.content == row.content && message.imageParts.isEmpty() && message.audioParts.isEmpty() &&
-            (message.contentParts.isEmpty() || message.contentParts == listOf(AgentContentPart.Text(row.content)))
+        val batch = queuedInputs?.takeIf { texts ->
+            texts.size in 2..8 && texts.all { text -> text.length in 2..240 &&
+                (TaskFrame.follows(text) || TaskRevision.parse(text)?.let { it.delta != null && !it.substitution } == true) } &&
+                texts.joinToString("\n\n") == row.content
+        }
+        fun authentic(message: LLMMessage): Boolean {
+            if (message.role != LLMMessage.Role.USER || message.content != row.content ||
+                message.imageParts.isNotEmpty() || message.audioParts.isNotEmpty()) return false
+            if (queuedInputs != null) return batch != null && message.contentParts == batch.map { AgentContentPart.Text(it) }
+            return message.contentParts.isEmpty() || message.contentParts == listOf(AgentContentPart.Text(row.content))
+        }
         val planEdit = canResume && intent.frame != null &&
-            (TaskPlan.parse(row.content)?.unsupported == false || TaskRevision.parse(row.content)?.delta != null ||
+            (batch != null || TaskPlan.parse(row.content)?.unsupported == false || TaskRevision.parse(row.content)?.delta != null ||
                 OptionReference.amendment(row.content) != null)
         val resumed = if (canResume && (planEdit || TaskFrame.follows(row.content)) &&
             authentic(row) && messages.count { it.dbMessageId == rowId } == 1 &&

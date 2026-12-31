@@ -80,6 +80,26 @@ class TaskAmendmentTest {
         }
     }
 
+    @Test fun trustedQueueBoundariesSurviveButPastedAndMixedBatchesAreNotEdits() {
+        val captions = listOf("只看记忆模块", "继续")
+        val text = captions.joinToString("\n\n")
+        val state = TurnIntent.advance(old, captions.map(::TurnInput), "p")!!
+        val wire = LLMMessage(LLMMessage.Role.USER, text, dbMessageId = "batch",
+            contentParts = captions.map { AgentContentPart.Text(it) })
+        fun summary(turn: CommittedTurn, row: LLMMessage = wire, original: LLMMessage = row): Boolean =
+            "user_version=V23" in turn.forRequest(listOf(row), s, checkpointHistory = listOf(original)).single().content
+        val plain = CommittedTurn("batch", state, s)
+        assertFalse(summary(plain))
+        val live = plain.copy(queuedInputs = captions)
+        assertTrue(summary(live))
+        assertFalse(summary(live, wire.copy(content = "只看记忆模块")))
+        assertFalse(summary(live, wire.copy(contentParts = emptyList())))
+        assertFalse(summary(live, original = wire.copy(contentParts = listOf(AgentContentPart.Text(text)))))
+        assertFalse(summary(live.copy(queuedInputs = captions.reversed())))
+        assertFalse(summary(live.copy(queuedInputs = listOf("只看记忆模块", "其他话题"))))
+        assertNull(live.withinBinding("p", "a".repeat(32)).queuedInputs)
+    }
+
     @Test fun oneCompositeChangeHasOneRevisionRegardlessOfClauseOrder() {
         val clauses = listOf("只看记忆模块", "用列表回答", "不动 main", "交付改为报告和测试结果", "切到 V24.2")
         fun check(prefix: List<String>, rest: List<String>) {

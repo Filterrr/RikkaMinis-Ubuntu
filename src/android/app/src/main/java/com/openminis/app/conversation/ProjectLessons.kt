@@ -247,9 +247,10 @@ internal object ProjectLessons {
         // same secret/content guard as both persisted ends of the association.
         if (contrast != null && !allowed(contrast[2].trim(), 80)) return null
         val fixed = (correction.matchEntire(line) ?: prefacedCorrection.matchEntire(line))?.groupValues
-        val fix = contrast?.let { it[1] to it[3] } ?: fixed?.let { it[1] to it[2] }
+        val colloquial = CorrectionLink.colloquial(line)
+        val fix = contrast?.let { it[1] to it[3] } ?: colloquial ?: fixed?.let { it[1] to it[2] }
         if (slash == null) {
-            val clauses = contrast?.drop(1) ?: fixed?.drop(1)
+            val clauses = contrast?.drop(1) ?: colloquial?.toList() ?: fixed?.drop(1)
                 ?: future.matchEntire(line)?.groupValues?.drop(1) ?: return null
             if (clauses.any { uncertainMeaning.containsMatchIn(it) }) return null
         }
@@ -340,7 +341,8 @@ internal object ProjectLessons {
         }
 
     fun change(root: File, id: String, expected: LessonBook, change: Change,
-               approval: LessonApproval = LessonApproval(UUID.randomUUID().toString()), storage: LessonStorage? = null): Boolean =
+               approval: LessonApproval = LessonApproval(UUID.randomUUID().toString()), storage: LessonStorage? = null,
+               correction: CorrectionCommit? = null): Boolean =
         mutate(root, id, storage, validate = { dir ->
             // This selected-file pin is conservative lifecycle preservation, not consent.
             // The sidecar and Room do not share a transaction: a later Room rollback may
@@ -353,10 +355,15 @@ internal object ProjectLessons {
             val next = when (change) {
                 is Change.Add -> {
                     if (isFull(book) || !valid(change.item)) return@mutate null
+                    if (CorrectionLink.needsRecord(change.item) && approval.binding == null) return@mutate null
                     val token = try { UUID.fromString(approval.confirmationId) } catch (_: IllegalArgumentException) { return@mutate null }
                     // v3 ids are reserved for legacy migration, never a new approval.
                     if (token.version() != 4 || token.toString() != approval.confirmationId) return@mutate null
-                    if (approval.source != null || approval.confirmationId in book.revokedIds || book.approvals.any { it?.confirmationId == approval.confirmationId }) return@mutate null
+                    if (approval.confirmationId in book.revokedIds || book.approvals.any { it?.confirmationId == approval.confirmationId }) return@mutate null
+                    // The prior user row already exists. Write its identity and the approved binding
+                    // in one snapshot, never leave an authorization waiting for a later linkSource().
+                    if ((approval.source != null) != (correction != null)) return@mutate null
+                    if (correction != null && !correction.valid(book, approval, change.item)) return@mutate null
                     if (change.item.kind == LessonKind.ORDER && !validOrderApproval(id, approval)) return@mutate null
                     if (approval.trace != null && (approval.trace.origin.projectId != id ||
                         approval.trace.confirmationId != approval.confirmationId ||

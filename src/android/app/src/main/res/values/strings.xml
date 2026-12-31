@@ -2812,4 +2812,9 @@
     <string name="plan_reference_choice">%1$s · %2$s</string>
     <string name="plan_reference_missing">Cannot safely match a plan. Check the project and specify the version and task separately. Nothing was sent.</string>
     <string name="option_topic_title">Which topic do you mean?</string>
+    <string name="learn_no_correction">No eligible correction from the previous turn. State the reference again in this project. Nothing was sent or saved.</string>
+    <string name="learn_no_record">This project has no eligible memory records. Nothing was saved or sent.</string>
+    <string name="learn_correction_source">Your previous correction: %1$s</string>
+    <string name="learn_pick_record">Which record did you mean? Choose one of %1$d records and review its original text. Confirmation saves the link in this project only and is not sent.</string>
+    <string name="learn_bind_only">Confirm record link</string>
 </resources>

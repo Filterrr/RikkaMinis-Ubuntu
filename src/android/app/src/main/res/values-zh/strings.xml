@@ -2710,4 +2710,9 @@
     <string name="plan_reference_choice">%1$s · %2$s</string>
     <string name="plan_reference_missing">没能安全确定历史方案。请核对项目，写明版本和任务；发布等操作请单独说明。未发送。</string>
     <string name="option_topic_title">你指的是哪组里的选项？</string>
+    <string name="learn_no_correction">没有可确认的上轮纠正。请在当前项目里重新说明你指的是哪份资料。未发送，也未保存。</string>
+    <string name="learn_no_record">本项目暂无可选的有效记忆。没有保存关联，也没有发送这句话。</string>
+    <string name="learn_correction_source">上轮你的原话：%1$s</string>
+    <string name="learn_pick_record">你指的是哪条记忆？共 %1$d 条可选。请选中一条，核对原文后确认。只在本项目保存关联，不发送这句确认。</string>
+    <string name="learn_bind_only">确认关联此记录</string>
 </resources>

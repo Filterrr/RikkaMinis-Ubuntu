@@ -852,7 +852,7 @@ class ChatViewModel(
      * the empty-session residue bug), so the store is its only durable copy.
      * Blanking the composer (manual clear or send) frees the draft slot.
      */
-    private var composerRevision = 0L
+    @Volatile private var composerRevision = 0L
     private var sessionComposerDraftEnabled = false
     @Volatile
     private var composerWriteJob: Deferred<Unit>? = null
@@ -996,6 +996,16 @@ class ChatViewModel(
     // Keep it independently of the model-facing history/compaction window.
     @Volatile
     private var committedTurn: CommittedTurn? = null
+
+    // Only a normal, successful direct composer append can set this pointer. A
+    // reload, edit, tool, queued batch or retry cannot recreate it by matching text.
+    @Volatile private var lastDirectCorrection: CommittedTurn? = null
+
+    private fun correctionOwner(input: ProjectInput): CommittedTurn? {
+        val owner = lastDirectCorrection ?: return null
+        return owner.takeIf { it === committedTurn && it.scope == input.scope && idleForPlan() &&
+            !hasActiveWriters() && input == projectInput() && !input.draft && !input.empty }
+    }
 
     private data class SavedUserTurn(val row: MessageEntity, val turn: CommittedTurn?)
 
@@ -1145,6 +1155,8 @@ class ChatViewModel(
             }.takeIf { memoryAllowed(input.scope) }.orEmpty()
         },
         orderLookup = chatRepository.dao::analysisSources,
+        correctionOwner = ::correctionOwner,
+        correctionLookup = chatRepository.dao::correctionRows,
         lookup = lookup@{ input, order ->
             val scope = input.scope
             val id = scope.projectId ?: return@lookup null
@@ -3600,6 +3612,7 @@ class ChatViewModel(
     /** Toggle automatic memory and its tools, persist to DB, and append a system-info message. */
     private fun toggleMemoryEnabled() {
         val newValue = !_memoryEnabled.value
+        lastDirectCorrection = null
         _memoryEnabled.value = newValue
         if (!newValue) {
             discardMemoryLifecycle()
@@ -7692,6 +7705,7 @@ class ChatViewModel(
         val parts: List<AgentContentPart>,
         val inputs: List<TurnInput>,
         val traces: List<LessonTrace>,
+        val plainUserCaptions: List<String>?,
     )
 
     // Mid-loop interruptions and end-of-loop drains must agree on what was saved.
@@ -7720,6 +7734,8 @@ class ChatViewModel(
                 sid, scope, queued.map { it.id }.toSet(), captions.joinToString("\n\n"), prepared, parts,
                 queued.filterNot { it.isSynthetic }.map { TurnInput(it.text, it.attachments.isNotEmpty()) },
                 queued.filterNot { it.isSynthetic }.mapNotNull { it.lessonTrace },
+                captions.takeIf { it.size in 2..8 && it.size == queued.size && attachments.isEmpty() &&
+                    queued.none { entry -> entry.isSynthetic || entry.lessonTrace != null } && it.all { text -> text.length in 2..240 } },
             )
         },
         persist = { batch ->
@@ -7729,7 +7745,7 @@ class ChatViewModel(
             }
         },
         publish = { batch, saved ->
-            saved.turn?.let { committedTurn = it }
+            saved.turn?.let { committedTurn = if (batch.plainUserCaptions == null) it else it.copy(queuedInputs = batch.plainUserCaptions) }
             ensureTrailingRoleAlternativeBeforeUserAppend()
             agentHistory.add(LLMMessage(
                 role = LLMMessage.Role.USER,
@@ -8032,6 +8048,11 @@ class ChatViewModel(
     internal fun sendMessage(text: String, lessonTrace: LessonTrace?, submittedAt: Long? = null,
                              plan: TaskPlan.Decision? = null, submission: Submission? = null) {
         val trimmed = com.openminis.app.conversation.TaskClarification.normalize(text)
+        // Local confirmations have no direct-send or queue fallback.
+        if (com.openminis.app.conversation.CorrectionLink.requested(trimmed)) {
+            appendSystemInfo(context.getString(R.string.learn_no_correction), "info")
+            return
+        }
         val reference = if (submission?.reference != null) {
             if (!ReferenceGate.canRestore(submission.input, projectInput()) ||
                 submission.reference.kind != ReferenceGate.kind(trimmed, committedTurn?.intent?.frame)) {
@@ -8054,6 +8075,13 @@ class ChatViewModel(
             blockReference(ReferenceGate.Block.BUSY)
             return
         }
+        lastDirectCorrection = null
+        val mayLinkCorrection = submission != null && submission.input.text.trim() == trimmed &&
+            submission.input.memoryOn && submission.input.scope.projectId != null &&
+            ReferenceGate.canRestore(submission.input, projectInput()) && !submission.input.hasAttachments &&
+            reference == null && plan == null && lessonTrace == null && _editingMessageId.value == null &&
+            !_hasInjectedShareContent.value && promptQueue.value.isEmpty() &&
+            ProjectLessons.parse(trimmed)?.let { it.sendCorrection && it.lesson.kind == com.openminis.app.conversation.LessonKind.ALIAS } == true
         // While streaming, enqueue instead of silently dropping (iOS: send vs enqueuePrompt).
         if (_isStreaming.value) {
             projectTrial.clear()
@@ -8220,6 +8248,11 @@ class ChatViewModel(
             trial?.let { projectTrial.bind(it, submittedScope, persistedScope, trialDraft, saved.row.id) }
             linkLearningSource(lessonTrace, persistedScope, saved.row.id)
             saved.turn?.let { committedTurn = it }
+            if (mayLinkCorrection && submission?.input?.scope == submittedScope && editingId == null &&
+                currentAttachments.isEmpty() && saved.turn?.semanticSource == trimmed && memoryAllowed(persistedScope) &&
+                saved.turn === committedTurn && turnScope() == persistedScope) {
+                lastDirectCorrection = saved.turn
+            }
             val persistedUser = saved.row
 
             val userMsg = ChatMessage(

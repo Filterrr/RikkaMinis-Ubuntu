@@ -93,6 +93,9 @@ interface ChatDao {
     suspend fun getMessage(id: String): MessageEntity?
 
     // Bounded projection for a user-requested preview. Synchronous on IO, never on the UI thread.
+    @Query(com.openminis.app.conversation.CorrectionRow.QUERY)
+    fun correctionRows(project: String, session: String, owner: String): List<com.openminis.app.conversation.CorrectionRow>
+
     @Query(com.openminis.app.conversation.OrderSourceRow.QUERY)
     fun analysisSources(project: String, ids: List<String>): List<com.openminis.app.conversation.OrderSourceRow>
 
