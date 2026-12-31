@@ -126,6 +126,15 @@ internal object ProjectRanking {
         return exactFeedback(book, task).mapValues { (_, score) -> score.ok - score.fail }
     }
 
+    /** Revalidate after suspension, before sending any visible feedback. A change
+     * invalidates the whole prepared request, including the ranking and recall.
+     * Comparing the whole immutable snapshot covers version ABA and unversioned samples. */
+    internal suspend fun stillCurrent(book: LessonBook?, projectId: String?, reload: suspend () -> LessonBook?): Boolean {
+        if (book == null || book.ranking != RankingPolicy.FEEDBACK) return true
+        if (projectId == null || book.projectId != projectId || book.version == null) return false
+        return book == reload()
+    }
+
     internal fun memoryScore(text: String, scores: Map<String, Int>): Int {
         if (scores.isEmpty()) return 0
         val body = key(text)

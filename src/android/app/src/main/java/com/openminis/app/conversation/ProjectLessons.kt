@@ -143,11 +143,12 @@ internal data class LessonBook(
     }
 
     /** A narrowly matching observation, never part of the saved transcript or tool policy. */
-    fun hint(text: String, available: Set<String>): String? {
+    fun hint(text: String, available: Set<String>, allowRecovery: Boolean = true): String? {
         val query = text.trim().trimEnd('。', '！', '!', '？', '?', '.').trim()
         if (query.length !in 2..96 || '\n' in query || '\r' in query || ProjectLessons.command(query)) return null
         val key = query.removePrefix("请").removePrefix("帮我").trim()
-        val path = if (ProjectRecordBindings.resolve(this, text) == ProjectMemoryResolution.Unbound) ProjectMeanings.resolve(this, text) else null
+        val unbound = ProjectRecordBindings.resolve(this, text) == ProjectMemoryResolution.Unbound
+        val path = if (unbound) ProjectMeanings.resolve(this, text) else null
         val alias = path?.last()
         val hints = mutableListOf<String>()
         if (path != null) {
@@ -162,7 +163,15 @@ internal data class LessonBook(
             hints += "Prior feedback on “$method”: ${score.ok} worked, ${score.fail} failed (independent active user approvals)."
         }
         if (ranking == RankingPolicy.FEEDBACK && methods.isEmpty() && alias == null) {
-            for ((method, evidence) in ProjectRanking.evidence(this, text).entries.sortedByDescending { it.value.balance }.take(3)) {
+            val analogies = ProjectRanking.evidence(this, text)
+            val pair = ProjectRecovery.find(this, text, analogies)
+            if (pair != null && unbound && allowRecovery && pair.failed in available && pair.worked in available) {
+                hints += pair.describe()
+            }
+            // Do not double count the pair, or reintroduce it as two recommendations
+            // when a route is missing from this request's actual filtered tool list.
+            val separate = if (pair == null) analogies else analogies - pair.failed - pair.worked
+            for ((method, evidence) in separate.entries.sortedByDescending { it.value.balance }.take(3)) {
                 val result = if (evidence.balance > 0) "worked" else "failed"
                 val scope = if (evidence.taskCount > 0) " across ${evidence.taskCount} distinct task topics" else ""
                 hints += "Similar ${evidence.conditions}: “$method” $result (${kotlin.math.abs(evidence.balance)} confirmations from independent user approvals$scope). Conditions must still apply; inspect the current failure before choosing a route."

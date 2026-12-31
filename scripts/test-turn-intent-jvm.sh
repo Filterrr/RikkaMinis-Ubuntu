@@ -96,6 +96,7 @@ EOF
   "$T/agent/SystemPromptAssemblerTest.kt" "$T/agent/SystemPromptAssemblerWiringTest.kt" \
   "$T/agent/PlanModeGateTest.kt" "$T/agent/PlanModeWiringTest.kt" "$T/project/ProjectStoreTest.kt" \
   "$P/conversation/TaskClarification.kt" "$T/conversation/TaskClarificationTest.kt" \
+  "$P/conversation/ProjectRecovery.kt" "$T/conversation/ProjectRecoveryTest.kt" \
   "$T/conversation/ProjectFeedbackIsolationTest.kt" "$T/conversation/ProjectCorrectionGrammarTest.kt" \
   "$T/tools/SubagentMasterSwitchTest.kt"
 # Match Gradle's test JVM, including coroutine stack-trace recovery.
@@ -111,6 +112,7 @@ java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.
   com.openminis.app.workspace.MemoryRollupEngineTest com.openminis.app.workspace.MemoryRollupRunnerTest \
   com.openminis.app.backup.MemoryBackupTest \
   com.openminis.app.conversation.ProjectTrialTest \
+  com.openminis.app.conversation.ProjectRecoveryTest \
   com.openminis.app.conversation.ProjectLessonsTest com.openminis.app.conversation.OptionReferenceTest com.openminis.app.conversation.ProjectRankingRollbackTest com.openminis.app.conversation.ProjectExperienceTest com.openminis.app.conversation.ProjectCrossTaskExperienceTest com.openminis.app.conversation.ProjectAnalysisWorkflowTest com.openminis.app.conversation.AnalysisOrderTest \
   com.openminis.app.conversation.ProjectMeaningInheritanceTest com.openminis.app.data.repository.ProjectMeaningRecallTest com.openminis.app.data.repository.RecordBindingTest com.openminis.app.data.repository.BindingRepairTest \
   com.openminis.app.conversation.TaskClarificationTest com.openminis.app.conversation.ProjectFeedbackIsolationTest com.openminis.app.conversation.ProjectCorrectionGrammarTest \

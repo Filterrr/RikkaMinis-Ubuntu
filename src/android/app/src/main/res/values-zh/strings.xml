@@ -2701,6 +2701,7 @@
     <string name="learn_order_send">确认会保存这段顺序并发送原话，不会直接改变偏好。仅本次只发送，不保存。你可以在 /prefs 主动提炼；预览和保存时会在本地核对已关联的原消息。</string>
     <string name="learn_order_count">已确认 %1$d 条，已关联消息 %2$d 条。忘记会移除这组纠正，不删除会话或已保存偏好。</string>
     <string name="learn_order_example">顺序纠正示例：纠正一下，分析项目时先看源码，再判断问题。至少三条确认且每个先后关系在两个会话中出现，才可在 /prefs 提炼。</string>
+    <string name="learn_recovery_example">记录同一次排查的两条反馈，例如：\n/learn fail web js static-empty t1 = web_fetch\n/learn ok web js static-empty t1 = browser_use\n每次排查用不同编号。至少三个编号的先后反馈一致，才可能在反馈试用中提示。只代表反馈顺序，不是执行记录或授权。</string>
     <string name="analysis_suggest">从已确认的项目反馈提炼分析顺序</string>
     <string name="analysis_no_suggestion">没有一致且足够的反馈，或已管理过这项偏好。可直接输入新的偏好。</string>
     <string name="analysis_suggestion_count">依据 %1$d 次独立确认，涉及 %2$d 个任务标签。保存后是独立偏好，需在 /prefs 撤销。</string>

@@ -99,6 +99,7 @@ internal fun LessonsDialog(
                         TrialPanel(vm, state, enabled, dismiss)
                         Text(stringResource(R.string.learn_examples))
                         Text(stringResource(R.string.learn_order_example))
+                        Text(stringResource(R.string.learn_recovery_example))
                         if (book.history.isNotEmpty()) TextButton(onClick = { pending = Change.Undo }, enabled = enabled) { Text(stringResource(R.string.learn_undo)) }
                         for (item in book.active()) {
                             if (item.kind == LessonKind.ALIAS) {

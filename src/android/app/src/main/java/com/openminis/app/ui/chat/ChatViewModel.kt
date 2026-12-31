@@ -9958,8 +9958,13 @@ class ChatViewModel(
                             throw CancellationException("Referenced turn expired before dispatch")
                         }
                     }
+                    // Another chat in this project may have withdrawn approvals while
+                    // preparing recall or advice. Discard the entire stale preparation.
+                    if (!ProjectRanking.stillCurrent(book, requestScope.projectId) {
+                            projectDefaults(requestScope)?.lessons
+                        }) continue
                     currentCoroutineContext().ensureActive()
-                    if (requestScope != turnScope() || stamp.userQueueRevision != userQueueRevision.get() ||
+                    if (requestScope != turnScope() || committedTurn !== committed || stamp.userQueueRevision != userQueueRevision.get() ||
                         _planMode.value != planMode || memoryOn && !_memoryEnabled.value) continue
                     if (activeRunBudget?.isExpired() == true) continue
                     val semantic = semanticHint?.takeIf { it.first == stamp && SemanticIntentPrefs.enabled(context) }?.second
@@ -9978,7 +9983,8 @@ class ChatViewModel(
                         provider = currentProvider,
                         messages = committed?.forRequest(history, requestScope, hints?.replies, hints?.lessons,
                             tools.mapTo(mutableSetOf()) { it.name },
-                            checkpointHistory = agentHistory.takeIf { memoryOn && hints != null }) ?: history,
+                            checkpointHistory = agentHistory.takeIf { memoryOn && hints != null },
+                            planMode = planMode) ?: history,
                         systemPrompt = requestSystemPrompt,
                         maxTokens = dynamicMaxTokens(currentProvider, lastContextTokens),
                         temperature = null,

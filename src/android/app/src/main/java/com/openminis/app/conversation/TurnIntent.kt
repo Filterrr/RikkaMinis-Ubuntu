@@ -156,12 +156,22 @@ internal data class CommittedTurn(
         return row.content.takeIf { it.isNotBlank() }
     }
 
+    // A synthetic reminder, tool result, restored turn or appended attachment must
+    // not turn a previous user request into new evidence for a recovery route.
+    private fun List<LLMMessage>.endsWithPlainUser(id: String, text: String): Boolean {
+        val last = lastOrNull() ?: return false
+        return last.role == LLMMessage.Role.USER && last.dbMessageId == id && last.content == text &&
+            last.imageParts.isEmpty() && last.audioParts.isEmpty() &&
+            (last.contentParts.isEmpty() || last.contentParts == listOf(AgentContentPart.Text(text))) &&
+            singleOrNull { it.dbMessageId == id } === last
+    }
+
     // A context hint belongs to the exact user row, never to the system prefix,
     // a tool_result, another session, or a synthetic continuation.
     fun forRequest(
         messages: List<LLMMessage>, current: TurnScope, defaults: ReplyProfile? = null,
         lessons: LessonBook? = null, available: Set<String> = emptySet(),
-        checkpointHistory: List<LLMMessage>? = null,
+        checkpointHistory: List<LLMMessage>? = null, planMode: Boolean = false,
     ): List<LLMMessage> {
         if (current != scope || current.projectId != intent.projectId) return messages
         val focus = intent.focus
@@ -177,7 +187,11 @@ internal data class CommittedTurn(
         // Explicit overrides and ongoing task format trump the project defaults.
         val learned = if (row.imageParts.isEmpty() && row.audioParts.isEmpty() &&
             row.contentParts.all { it is AgentContentPart.Text } && focus.subject == null
-        ) book?.hint(row.content, available) else null
+        ) book?.hint(row.content, available, allowRecovery = book.ranking == RankingPolicy.FEEDBACK &&
+            !planMode && !intent.readOnly && intent.frame?.limits.isNullOrEmpty() && rowId.isNotBlank() &&
+            semanticSource == row.content && row.content.length in 2..96 &&
+            messages.endsWithPlainUser(rowId, row.content) &&
+            checkpointHistory?.endsWithPlainUser(rowId, row.content) == true) else null
         val planEdit = canResume && intent.frame != null &&
             (TaskPlan.parse(row.content)?.unsupported == false || TaskRevision.parse(row.content)?.delta != null ||
                 OptionReference.amendment(row.content) != null) &&

@@ -2803,6 +2803,7 @@
     <string name="learn_order_send">Saving records this fragment and sends your message. Just once sends without recording. No preference changes yet. Use /prefs to check for an order. Preview and save recheck the linked messages locally.</string>
     <string name="learn_order_count">Confirmed: %1$d. Linked to messages: %2$d. Forget removes this group, not chats or saved preferences.</string>
     <string name="learn_order_example">Order correction example: 纠正一下，分析项目时先看源码，再判断问题。 Use /prefs after three confirmations, with each pair supported in two chats.</string>
+    <string name="learn_recovery_example">Example for one troubleshooting task:\n/learn fail web js static-empty t1 = web_fetch\n/learn ok web js static-empty t1 = browser_use\nUse a different tag for each task. Feedback mode can show a pattern after three tags agree. This is feedback order, not an execution record or permission.</string>
     <string name="analysis_suggest">Check confirmed project feedback for an analysis order</string>
     <string name="analysis_no_suggestion">No matching consensus, or this preference was already managed. You can still set an order explicitly.</string>
     <string name="analysis_suggestion_count">Based on %1$d independent confirmations across %2$d task labels. Saving creates an independent preference. Remove it in /prefs.</string>

@@ -66,6 +66,44 @@ class ProjectLessonStorageInstrumentedTest {
         assertEquals(imported, read())
     }
 
+    @Test fun pairedHistoryIsRecomputedFromRoomAfterReopenUndoAndRollback() = runBlocking(Dispatchers.IO) {
+        val task = "Linux Python 报 ModuleNotFoundError"
+        val tools = setOf("file_glob", "file_read")
+        fun current(id: String = PROJECT) = read(id).hint(task, tools).orEmpty().contains("Paired project feedback")
+        fun add(item: Lesson) = assertTrue(change(read(), ProjectLessons.Change.Add(item), LessonApproval(UUID.randomUUID().toString())))
+        assertTrue(change(read(), ProjectLessons.Change.Rank(RankingPolicy.FEEDBACK)))
+        for (n in 1..3) {
+            val topic = "python linux module-missing t$n"
+            add(Lesson(LessonKind.FAIL, topic, "file_glob"))
+            reopen()
+            assertFalse(current())
+            add(Lesson(LessonKind.OK, topic, "file_read"))
+            reopen()
+            assertEquals(n == 3, current())
+        }
+        assertFalse(current("B"))
+        val last = read().history.last()
+        val token = read().approvals.last()!!.confirmationId
+        assertTrue(change(read(), ProjectLessons.Change.Undo))
+        reopen()
+        assertFalse(current())
+        assertFalse(change(read(), ProjectLessons.Change.Add(last), LessonApproval(token)))
+        add(last)
+        reopen()
+        assertTrue(current())
+        for (mode in listOf(RankingPolicy.SHADOW, RankingPolicy.BASELINE, RankingPolicy.FEEDBACK)) {
+            assertTrue(change(read(), ProjectLessons.Change.Rank(mode)))
+            reopen()
+            assertEquals(mode == RankingPolicy.FEEDBACK, current())
+        }
+        assertTrue(change(read(), ProjectLessons.Change.Forget(read().history.first())))
+        reopen()
+        assertFalse(current())
+        assertTrue(change(read(), ProjectLessons.Change.Clear))
+        reopen()
+        assertTrue(read().history.isEmpty()); assertFalse(current())
+    }
+
     @Test fun legacyMigrationIdentifiesRowsButDoesNotCreateUserVotes() = runBlocking(Dispatchers.IO) {
         val base = "apk arm64 host-arch"
         val rows = listOf(1, 1, 2).map { Lesson(LessonKind.OK, "$base t$it", "github-ops") }
