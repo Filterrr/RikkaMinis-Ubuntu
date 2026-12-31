@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import com.openminis.app.R
 import com.openminis.app.conversation.Lesson
 import com.openminis.app.conversation.ProjectAnalysis
+import com.openminis.app.conversation.StyleScene
+import com.openminis.app.conversation.ProjectStyle
 import com.openminis.app.conversation.LessonKind
 import com.openminis.app.conversation.ProjectDialog
 import com.openminis.app.conversation.ProjectLessons
@@ -29,6 +31,8 @@ private fun describeLesson(item: Lesson): String = when (item.kind) {
     LessonKind.ALIAS -> stringResource(R.string.learn_alias, item.topic, item.value)
     LessonKind.OK -> stringResource(R.string.learn_ok, item.topic, item.value)
     LessonKind.FAIL -> stringResource(R.string.learn_fail, item.topic, item.value)
+    LessonKind.STYLE -> stringResource(R.string.style_lesson,
+        StyleScene.entries.single { it.topic == item.topic }.sceneLabel(), checkNotNull(ProjectStyle.choice(item)).displayLabel())
     LessonKind.ORDER -> stringResource(R.string.learn_order, localizedSteps(checkNotNull(ProjectAnalysis.fragment(item.value))))
 }
 
@@ -90,6 +94,7 @@ internal fun LessonsDialog(
                         }
                         if (ProjectLessons.isFull(book)) Text(stringResource(R.string.learn_full))
                         Text(stringResource(when {
+                            proposal.lesson.kind == LessonKind.STYLE -> R.string.style_send
                             proposal.lesson.kind == LessonKind.ORDER -> R.string.learn_order_send
                             proposal.sendCorrection -> R.string.reply_send
                             else -> R.string.learn_local
@@ -108,6 +113,7 @@ internal fun LessonsDialog(
                         TrialPanel(vm, state, enabled, dismiss)
                         Text(stringResource(R.string.learn_examples))
                         Text(stringResource(R.string.learn_order_example))
+                        Text(stringResource(R.string.style_example))
                         Text(stringResource(R.string.learn_recovery_example))
                         if (book.history.isNotEmpty()) TextButton(onClick = { pending = Change.Undo }, enabled = enabled) { Text(stringResource(R.string.learn_undo)) }
                         for (item in book.active()) {
@@ -118,7 +124,7 @@ internal fun LessonsDialog(
                                     Text("记录关联：project=${binding.projectId}\nrecordId=${binding.recordId}\nscope=${binding.scope}\nfingerprint=${binding.fingerprint}\n用户原话：${binding.correction}")
                                     Text("确认身份=${approval.confirmationId}\n原话消息=${approval.source ?: "尚未写入会话"}")
                                 }
-                            } else if (item.kind == LessonKind.ORDER) {
+                            } else if (item.kind.correction) {
                                 Text(describeLesson(item))
                                 val rows = book.history.indices.filter { book.history[it] == item }
                                 val linked = rows.count { book.approvals[it]?.source != null }

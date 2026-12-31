@@ -36,7 +36,7 @@ internal object ProjectRecovery {
         val active = ProjectRanking.confirmedIndices(book).toSet()
         val tasks = mutableMapOf<String, MutableList<Lesson>>()
         for ((index, lesson) in book.history.withIndex()) {
-            if (lesson.kind == LessonKind.ORDER) continue
+            if (lesson.kind.correction) continue
             val observed = ProjectExperience.observation(lesson.topic)
             if (observed == null) {
                 if (ProjectExperience.couldOverlap(lesson.topic, target.conditions)) return null

@@ -30,7 +30,7 @@ internal object ProjectRanking {
     /** A stored row is not a new independent user confirmation. Ambiguous duplicate
      * ids and withdrawn sources cannot cast votes, even for an exact topic. */
     internal fun confirmed(book: LessonBook): List<Lesson> =
-        confirmedIndices(book).map { book.history[it] }.filter { it.kind != LessonKind.ORDER }
+        confirmedIndices(book).map { book.history[it] }.filter { !it.kind.correction }
 
     internal fun confirmedIndices(book: LessonBook): List<Int> {
         val counts = book.approvals.mapNotNull { it?.confirmationId }.groupingBy { it }.eachCount()
@@ -54,7 +54,7 @@ internal object ProjectRanking {
     internal fun evidence(book: LessonBook, task: String): Map<String, Evidence> {
         if (book.ranking == RankingPolicy.BASELINE) return emptyMap()
         val topic = cue(task) ?: return emptyMap()
-        if (book.history.any { it.kind != LessonKind.ORDER && topicKey(it.topic) == topic }) return emptyMap()
+        if (book.history.any { !it.kind.correction && topicKey(it.topic) == topic }) return emptyMap()
         val target = ProjectExperience.observation(topic)
         val host = if (target == null) legacyHost(topic) ?: return emptyMap() else null
         val description = target?.conditions?.describe() ?: "local APK build failures on the same architecture"
@@ -122,7 +122,7 @@ internal object ProjectRanking {
         val topic = cue(task) ?: return emptyMap()
         val active = confirmed(book)
         val alias = active.asReversed().firstOrNull { it.kind == LessonKind.ALIAS && topicKey(it.topic) == topic }
-        if (alias == null && book.history.none { it.kind != LessonKind.ORDER && topicKey(it.topic) == topic }) return analogous(book, task)
+        if (alias == null && book.history.none { !it.kind.correction && topicKey(it.topic) == topic }) return analogous(book, task)
         return exactFeedback(book, task).mapValues { (_, score) -> score.ok - score.fail }
     }
 

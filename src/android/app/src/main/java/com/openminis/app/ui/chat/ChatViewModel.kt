@@ -10013,8 +10013,13 @@ class ChatViewModel(
                     }
                     // Another chat in this project may have withdrawn approvals while
                     // preparing recall or advice. Discard the entire stale preparation.
+                    // A different chat may also have removed a saved preference. Check its
+                    // version after asynchronous preparation even in baseline or shadow.
+                    val preparedReplies = hints?.replies?.takeIf { it.values.isNotEmpty() }
+                    val rechecked = if (preparedReplies != null) projectDefaults(requestScope) else null
+                    if (preparedReplies != null && rechecked?.replies != preparedReplies) continue
                     if (!ProjectRanking.stillCurrent(book, requestScope.projectId) {
-                            projectDefaults(requestScope)?.lessons
+                            if (preparedReplies != null) rechecked?.lessons else projectDefaults(requestScope)?.lessons
                         }) continue
                     currentCoroutineContext().ensureActive()
                     if (requestScope != turnScope() || committedTurn !== committed || stamp.userQueueRevision != userQueueRevision.get() ||

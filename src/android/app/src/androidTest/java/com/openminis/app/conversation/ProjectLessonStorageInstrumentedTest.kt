@@ -291,7 +291,7 @@ class ProjectLessonStorageInstrumentedTest {
                     LessonKind.ALIAS -> 0
                     LessonKind.OK -> 1
                     LessonKind.FAIL -> 2
-                    LessonKind.ORDER -> error("Legacy formats cannot encode order corrections")
+                    LessonKind.ORDER, LessonKind.STYLE -> error("Legacy formats cannot encode corrections")
                 })
                 out.writeUTF(value.topic)
                 out.writeUTF(value.value)

@@ -78,6 +78,76 @@ class ProjectPreferenceLifecycleInstrumentedTest {
 
     private fun profile(project: String = "A") = ProjectReplies.read(root, project, counted)
 
+    @Test fun styleNeedsAnIndependentConfirmationAndTheSameLiveRowsAcrossRoomReopens() = runBlocking(Dispatchers.IO) {
+        val sources = mutableListOf<OrderSourceRow>()
+        fun owner() = ProjectActions({ root }, { input }, { it.scope.projectId },
+            lessonStorage = RoomLessonStorage(feedback), replyStorage = counted,
+            orderLookup = { id, ids -> sources.filter { id == "A" && it.messageId in ids } })
+        var controller = owner()
+        suspend fun add(scene: String, chat: String, reply: String = "用列表回答") {
+            next("纠正一下，${scene}时$reply", session = chat)
+            input = input.copy(draft = false, empty = false)
+            val evidence = (controller.prepare(input, false) as ProjectResult.Show).dialog as ProjectDialog.Lessons
+            val row = checkNotNull(evidence.proposal).lesson
+            val send = controller.learn(evidence, ProjectLessons.Change.Add(row)) as ProjectResult.Send
+            assertTrue(send.learned)
+            assertTrue(profile().values.isEmpty())
+            val link = LessonSource(chat, java.util.UUID.randomUUID().toString())
+            assertTrue(ProjectLessons.linkSource(root, checkNotNull(send.lessonTrace), link, storage = RoomLessonStorage(feedback)))
+            val parts = com.openminis.app.ui.chat.buildUserPartsJson(input.text, emptyList(), storedTurnIntent =
+                StoredTurnIntent(false, projectId = "A", binding = StoredTurnIntent.INITIAL))
+            sources += OrderSourceRow(chat, link.messageId, parts, null)
+        }
+        suspend fun propose(key: ReplyKey = ReplyKey.FORMAT) = controller.suggest(dialog(controller), key)
+        suspend fun preview(): ProjectDialog.Preferences {
+            val pending = (propose() as ProjectResult.Show).dialog as ProjectDialog.Preferences
+            assertEquals(ReplyChoice.LIST, pending.style!!.choice)
+            assertNull(pending.suggestion)
+            assertTrue(pending.proposal!!.localOnly)
+            assertTrue(profile().values.isEmpty())
+            return pending
+        }
+        add("分析项目", "one"); add("调研", "two"); add("制定方案", "three"); add("排查问题", "four")
+        reopen(); controller = owner()
+        next("/prefs", "B", "other")
+        assertEquals(ProjectResult.Notice.NO_SUGGESTION, propose())
+        next("/prefs", session = "five")
+        assertEquals(ProjectResult.Notice.NO_SUGGESTION, propose(ReplyKey.LENGTH))
+        assertEquals(ProjectResult.Notice.NO_SUGGESTION, propose(ReplyKey.RESEARCH))
+        val hidden = sources.removeAt(0)
+        val old = preview()
+        assertEquals(3, old.style!!.approvals)
+        sources.removeAt(0); sources += hidden // Same version, same number of votes, different rows
+        assertEquals(ProjectResult.Notice.EXPIRED, controller.apply(old))
+        val stale = preview()
+        val store = RoomLessonStorage(feedback)
+        val book = ProjectLessons.read(root, "A", store)
+        assertTrue(ProjectLessons.change(root, "A", book, ProjectLessons.Change.Undo, storage = store))
+        assertEquals(ProjectResult.Notice.EXPIRED, controller.apply(stale))
+        assertEquals(ProjectResult.Notice.NO_SUGGESTION, propose())
+        add("编译 APK", "six")
+        next("/prefs", session = "five")
+        val cancelled = preview(); controller.dismiss(cancelled)
+        assertEquals(ProjectResult.Notice.EXPIRED, controller.apply(cancelled))
+        val pending = preview()
+        assertEquals(ProjectResult.Notice.EXPIRED, controller.sendOnce(pending))
+        assertEquals(ProjectResult.Notice.EXPIRED, controller.apply(pending.copy()))
+        assertEquals(ProjectResult.Notice.SAVED, controller.apply(pending))
+        assertEquals(ProjectResult.Notice.EXPIRED, controller.apply(pending))
+        reopen(); controller = owner()
+        val result = profile()
+        assertEquals(mapOf(ReplyKey.FORMAT to ReplyChoice.LIST), result.values)
+        assertEquals(pending.confirmationId, result.provenance.getValue(ReplyKey.FORMAT).approval!!.confirmationId)
+        assertNull(result.forTurn("这次只输出 JSON", TaskFocus()).hint())
+        assertTrue("Use a list." in result.forTurn("评估项目", TaskFocus()).hint()!!)
+        assertTrue(profile("B").values.isEmpty())
+        assertEquals(ProjectResult.Notice.REMOVED, controller.apply(dialog(controller), ReplyKey.FORMAT))
+        reopen(); controller = owner()
+        assertEquals(ProjectResult.Notice.NO_SUGGESTION, propose())
+        assertTrue(profile().values.isEmpty())
+        assertEquals(listOf("LEGACY_IMPORT", "SET", "REMOVE"), database.replies().events("A").map { it.action })
+    }
+
     @Test fun partialUserCorrectionsNeedLiveDistinctMessagesAndAnIndependentApproval() = runBlocking(Dispatchers.IO) {
         // Two generated Room databases and a controlled chat projection. The SQL itself
         // is executed against a separate SQLite fixture in AnalysisOrderTest.

@@ -34,6 +34,8 @@ import com.openminis.app.conversation.ProjectResult
 import com.openminis.app.conversation.AnalysisOrder
 import com.openminis.app.conversation.AnalysisStep
 import com.openminis.app.conversation.ProjectAnalysis
+import com.openminis.app.conversation.ProjectStyle
+import com.openminis.app.conversation.StyleScene
 import com.openminis.app.conversation.ReplyValue
 import com.openminis.app.conversation.ReplyChoice
 import com.openminis.app.conversation.ReplyKey
@@ -54,7 +56,16 @@ internal fun localizedSteps(steps: List<AnalysisStep>): String {
 }
 
 @Composable
-private fun ReplyValue.displayLabel() = when (this) {
+internal fun StyleScene.sceneLabel() = stringResource(when (this) {
+    StyleScene.ANALYSIS -> R.string.style_analysis
+    StyleScene.RESEARCH -> R.string.style_research
+    StyleScene.PLANNING -> R.string.style_planning
+    StyleScene.DIAGNOSIS -> R.string.style_diagnosis
+    StyleScene.BUILD -> R.string.style_build
+})
+
+@Composable
+internal fun ReplyValue.displayLabel() = when (this) {
     is ReplyChoice -> stringResource(label())
     is AnalysisOrder -> stringResource(R.string.analysis_order, localizedSteps(checkNotNull(ProjectAnalysis.steps(this))))
 }
@@ -191,7 +202,7 @@ internal fun rememberProjectSubmit(
         is ProjectDialog.Preferences -> PreferenceDialog(
             pending, !busy, ::dismiss,
             once = { runAction(pending.input, pending) { actions.sendOnce(pending) } },
-            suggest = { runAction(pending.input, pending) { actions.suggest(pending) } },
+            suggest = { slot -> runAction(pending.input, pending) { actions.suggest(pending, slot) } },
             apply = { key -> runAction(pending.input, pending) { actions.apply(pending, key) } },
         )
         null -> Unit
@@ -310,7 +321,7 @@ internal fun rememberProjectSubmit(
 @Composable
 private fun PreferenceDialog(
     state: ProjectDialog.Preferences, enabled: Boolean, dismiss: () -> Unit,
-    once: () -> Unit, suggest: () -> Unit, apply: (ReplyKey?) -> Unit,
+    once: () -> Unit, suggest: (ReplyKey) -> Unit, apply: (ReplyKey?) -> Unit,
 ) {
     val proposal = state.proposal
     AlertDialog(
@@ -320,8 +331,21 @@ private fun PreferenceDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (proposal == null) {
                     Text(stringResource(if (state.profile.values.isEmpty()) R.string.reply_empty else R.string.reply_explain))
-                    if (ProjectActions.isPrefs(state.input.text) && !state.input.hasAttachments && ReplyKey.RESEARCH !in state.profile.values) {
-                        TextButton(onClick = suggest, enabled = enabled) { Text(stringResource(R.string.analysis_suggest)) }
+                    if (ProjectActions.isPrefs(state.input.text) && !state.input.hasAttachments) {
+                        if (ReplyKey.RESEARCH !in state.profile.values) {
+                            TextButton(onClick = { suggest(ReplyKey.RESEARCH) }, enabled = enabled) { Text(stringResource(R.string.analysis_suggest)) }
+                        }
+                        val openSlots = ProjectStyle.slots.filterNot { it in state.profile.values }
+                        if (openSlots.isNotEmpty()) Text(stringResource(R.string.style_check))
+                        for (slot in openSlots) {
+                            val label = when (slot) {
+                                ReplyKey.FORMAT -> R.string.style_format
+                                ReplyKey.LENGTH -> R.string.style_length
+                                ReplyKey.LANGUAGE -> R.string.style_language
+                                else -> continue
+                            }
+                            TextButton(onClick = { suggest(slot) }, enabled = enabled) { Text(stringResource(label)) }
+                        }
                     }
                     state.profile.values.forEach { (key, value) ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -347,7 +371,12 @@ private fun PreferenceDialog(
                         val reason = if (it.fromCorrections) R.string.analysis_source_count else R.string.analysis_suggestion_count
                         Text(stringResource(reason, it.approvals, it.tasks))
                     }
-                    val preview = proposal.onceText.takeIf { state.suggestion == null }
+                    state.style?.let { preview ->
+                        val labels = mutableListOf<String>()
+                        for (scene in preview.scenes) labels += scene.sceneLabel()
+                        Text(stringResource(R.string.style_source, preview.approvals, preview.chats, labels.joinToString(" · ")))
+                    }
+                    val preview = proposal.onceText.takeIf { state.suggestion == null && state.style == null }
                     if (preview != null) Text(stringResource(R.string.reply_analysis_preview, preview))
                     else Text(stringResource(if (proposal.localOnly) R.string.reply_local else R.string.reply_send))
                     if (!proposal.localOnly || preview != null) {

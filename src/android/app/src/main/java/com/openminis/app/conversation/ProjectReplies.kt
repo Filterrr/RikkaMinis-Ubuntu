@@ -127,6 +127,22 @@ private object WorkflowTask {
     }
 }
 
+/** Suppression only. Even a possible override is never permission to save a setting. */
+private object CurrentReply {
+    // Exclusive output requirements also rule out defaults in other slots, e.g.
+    // a detailed explanation or translated fields alongside a single JSON object.
+    val optOut = Regex(
+        "(?:不要|不用|别|忽略|不|取消)(?:再)?(?:套用|使用|用|按|遵循|照搬)?(?:本|当前|这个)?" +
+            "(?:项目|默认|之前|以往)?的?(?:回复)?偏好|ignore (?:my )?(?:reply )?preferences|" +
+            "(?:只|仅)(?:能|需|允许|要)?(?:输出|给出|回答|回复|返回|保留|发我|写出)|" +
+            "(?:输出|返回|给我|格式|写成|改成) *[:：]? *(?:一个|一份|一段|标准|纯|合法的?)? *(?:json|csv|xml|yaml)|" +
+            "(?:answer|return|respond|output) +only|(?:json|csv|xml|yaml) +only", RegexOption.IGNORE_CASE,
+    )
+    val format = Regex("表格|列表|分点|分条|逐条|列点|项目符号|条列|制表|段落|纯文本|自然段|不要排版|(?:输出|返回|只给|只要|只用|仅用|格式|写成|改成) *[:：]? *(?:json|csv|xml|yaml|markdown|代码|原文)|\\b(?:tables?|lists?|bullets?|bullet points?)\\b", RegexOption.IGNORE_CASE)
+    val language = Regex("中文|英文|英语|汉语|汉字|简体|繁体|日语|日文|韩语|法语|德语|西班牙语|翻译|双语|(?:用|换成|切换到|改成)[一-龥]{1,8}(?:语|文)(?:回答|回复|作答|输出|解释|说明|[。！!,，]|$)|\\b(?:english|chinese|japanese|korean|french|german|spanish|russian)\\b", RegexOption.IGNORE_CASE)
+    val length = Regex("简洁|简短|详细|简明|简要|精简|简略|简练|简答|简述|简说|长话短说|一句话|短一点|短点|展开讲|展开说|说细点|详说|详述|详解|只(?:给|说|要|看|写|输出)(?:出)?(?:结论|答案|重点|结果)|别啰嗦|不(?:用|要)?展开|[0-9一二三四五六七八九十百千两]+ *[字句]|\\b(?:concise|brief(?:ly)?|detailed|in detail|one sentence|short answer)\\b", RegexOption.IGNORE_CASE)
+}
+
 internal data class ReplyProfile(
     val values: Map<ReplyKey, ReplyValue> = emptyMap(),
     val version: String? = null,
@@ -134,9 +150,12 @@ internal data class ReplyProfile(
 ) {
     fun forTurn(text: String, focus: TaskFocus, plainText: Boolean = true): ReplyProfile {
         val omit = mutableSetOf<ReplyKey>()
-        if (focus.format != null || "表格" in text || "列表" in text) omit += ReplyKey.FORMAT
-        if ("中文" in text || "英文" in text || "英语" in text) omit += ReplyKey.LANGUAGE
-        if ("简洁" in text || "简短" in text || "详细" in text) omit += ReplyKey.LENGTH
+        if (values.isEmpty()) return this
+        // Do not scan unbounded pasted documents or add defaults over an unseen constraint.
+        if (text.length > 4096 || CurrentReply.optOut.containsMatchIn(text)) return copy(values = emptyMap())
+        if (focus.format != null || ReplyKey.FORMAT in values && CurrentReply.format.containsMatchIn(text)) omit += ReplyKey.FORMAT
+        if (ReplyKey.LANGUAGE in values && CurrentReply.language.containsMatchIn(text)) omit += ReplyKey.LANGUAGE
+        if (ReplyKey.LENGTH in values && CurrentReply.length.containsMatchIn(text)) omit += ReplyKey.LENGTH
         if (workflowKeys.any { it in values }) {
             val analysis = ProjectAnalysis.steps(values[ReplyKey.RESEARCH]) != null
             val task = when {
@@ -281,11 +300,11 @@ internal object ProjectReplies {
             storage.snapshot(projectId, { PreferenceBook.imported(projectId, load(target(root, projectId))) }) { null }.profile()
         }
 
-    fun canProposeResearch(root: File, projectId: String, storage: ReplyStorage, expected: ReplyProfile): Boolean =
+    fun canPropose(root: File, projectId: String, storage: ReplyStorage, expected: ReplyProfile, key: ReplyKey): Boolean =
         ProjectMemorySpace.access(root, projectId) {
             val book = storage.snapshot(projectId, { PreferenceBook.imported(projectId, load(target(root, projectId))) }) { null }
             book.profile() == expected && book.events.none {
-                it.key == ReplyKey.RESEARCH || it.action == PreferenceAction.CLEAR
+                it.key == key || it.action == PreferenceAction.CLEAR
             }
         }
 
@@ -301,7 +320,8 @@ internal object ProjectReplies {
             val gesture = requireNotNull(approval) { "A real local approval is required" }
             var changed = false
             storage.snapshot(projectId, { PreferenceBook.imported(projectId, load(target(root, projectId))) }) { book ->
-                if (book.profile() != expected || book.events.any { it.approval?.confirmationId == gesture.confirmationId }) null
+                if (book.profile() != expected || book.events.any { it.approval?.confirmationId == gesture.confirmationId } ||
+                    stillSupported != null && book.events.any { it.key == key || it.action == PreferenceAction.CLEAR }) null
                 else book.change(key, value, gesture).also { changed = true }
             }
             changed
