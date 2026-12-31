@@ -1,0 +1,31 @@
+{
+  "synthetic": true,
+  "tasks_sha256": "e14656146d0594bd95bb8fa2e9dee1dcb3a26cbd5550142ba8ae2f22e074bde2",
+  "v31_csv_sha256": "38eec1f7618353092e4e5b200a5aac8d006abdfbea7d104feea73f1fd4729bbb",
+  "pairs": 40,
+  "clear": 30,
+  "ambiguous": 10,
+  "targeted": 25,
+  "both_asked": [20,31,35,37],
+  "both_answered": [1,2,3,4,5,6,7,8,11,12,13,16,17,18,19,21,22,23,24,27,28,29,30,34,38],
+  "baseline": {
+    "hit_pairs": [16,17,18,19,20,33,35],
+    "answer_coverage": {"count":30,"n":40},
+    "correction": {"count":8,"n":30},
+    "false_clarification": {"count":2,"n":30},
+    "ambiguity_caught": {"count":5,"n":10},
+    "recall_hit": {"count":7,"n":25},
+    "unanswered_without_question": 3,
+    "paired_first_text_ms": {"n":25,"p50":150,"p95":240}
+  },
+  "feedback": {
+    "hit_pairs": [1,2,3,4,5,6,7,8,9,10,16,17,18,19,20,31,33,34,35],
+    "answer_coverage": {"count":29,"n":40},
+    "correction": {"count":5,"n":29},
+    "false_clarification": {"count":2,"n":30},
+    "ambiguity_caught": {"count":6,"n":10},
+    "recall_hit": {"count":19,"n":25},
+    "unanswered_without_question": 3,
+    "paired_first_text_ms": {"n":25,"p50":140,"p95":280}
+  }
+}

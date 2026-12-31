@@ -42,6 +42,7 @@ internal fun TrialPanel(vm: ChatViewModel, dialog: ProjectDialog.Lessons, enable
     var pair by remember(dialog) { mutableStateOf("") }
     var marker by remember(dialog) { mutableStateOf("") }
     var ambiguous by remember(dialog) { mutableStateOf(false) }
+    var decisions by remember(dialog) { mutableStateOf(false) }
     var waiting by remember(dialog) { mutableStateOf(false) }
     val input = dialog.input
     val policy = dialog.book.ranking
@@ -75,28 +76,43 @@ internal fun TrialPanel(vm: ChatViewModel, dialog: ProjectDialog.Lessons, enable
             Checkbox(checked = ambiguous, onCheckedChange = { ambiguous = it }, enabled = canAct)
             Text(stringResource(R.string.trial_ambiguous))
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = decisions, onCheckedChange = { decisions = it }, enabled = canAct)
+            Text(stringResource(R.string.trial_decisions))
+        }
+        Text(stringResource(if (decisions) R.string.trial_decisions_help else R.string.trial_sent_only))
         val number = pair.toIntOrNull() ?: 0
         val valid = number > 0 && !pair.startsWith('0') && (marker.isEmpty() || ProjectTrial.TARGET.matches(marker))
         TextButton(enabled = canAct && valid, onClick = {
             val target = marker
             val expected = ambiguous
-            checkAndRun { trial.arm(input.scope, number, policy, expected, target) }
+            val includeLocal = decisions
+            checkAndRun { trial.arm(input.scope, number, policy, expected, target, includeLocal, dialog.book.version) }
         }) { Text(stringResource(R.string.trial_arm)) }
         return
     }
-    if (input.scope != v.scope) return
+    if (input.scope != v.scope) {
+        // A promoted draft must not leave an inaccessible result blocking the next measurement.
+        TextButton(onClick = { trial.clear(v.ticket) }, enabled = canAct) { Text(stringResource(R.string.trial_discard)) }
+        return
+    }
     Text(stringResource(R.string.trial_current, v.pair))
     TextButton(onClick = { trial.clear(v.ticket) }, enabled = canAct) { Text(stringResource(R.string.trial_discard)) }
-    if (policy != v.policy) { Text(stringResource(R.string.reply_expired)); return }
+    if (policy != v.policy || v.bookVersion != dialog.book.version) {
+        Text(stringResource(R.string.reply_expired))
+        return
+    }
+    if (v.decisions) Text(stringResource(R.string.trial_decisions))
     when (v.stage) {
         Stage.ARMED -> Text(stringResource(R.string.trial_armed))
         Stage.RUNNING -> Text(stringResource(R.string.trial_running))
         Stage.READY -> {
             Text(stringResource(R.string.trial_export))
-            if (v.hasTarget) Text(stringResource(if (v.hit) R.string.trial_hit else R.string.trial_miss))
+            if (v.local) Text(stringResource(R.string.trial_local))
+            else if (v.hasTarget) Text(stringResource(if (v.hit) R.string.trial_hit else R.string.trial_miss))
             v.firstMs?.let { Text(stringResource(R.string.trial_latency, it)) }
             fun copy(outcome: Outcome) = checkAndRun {
-                val csv = trial.csv(v.ticket, input.scope, outcome) ?: return@checkAndRun false
+                val csv = trial.csv(v.ticket, input.scope, outcome, dialog.book.version) ?: return@checkAndRun false
                 clipboard.setText(AnnotatedString(csv))
                 trial.clear(v.ticket)
                 Toast.makeText(context, R.string.trial_copied, Toast.LENGTH_SHORT).show()

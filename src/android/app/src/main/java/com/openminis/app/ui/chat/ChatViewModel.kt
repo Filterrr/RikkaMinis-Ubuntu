@@ -1147,9 +1147,21 @@ class ChatViewModel(
         return try {
             val id = input.scope.projectId ?: return false
             val book = withContext(Dispatchers.IO) { ProjectLessons.read(context.noBackupFilesDir, id, lessonStorage) }
-            book.ranking == dialog.book.ranking && activeReplyProject(input.scope, input.draft) == dialog.project &&
+            book.ranking == dialog.book.ranking && book.version == dialog.book.version &&
+                activeReplyProject(input.scope, input.draft) == dialog.project &&
                 input == projectInput() && !_isStreaming.value
         } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+    }
+
+    /** Composer-only hook. No store reads, provider calls, implicit labels or draft writes.
+     * At export trialAllowed rechecks the current binding, memory and feedback revision. */
+    internal fun localTrial(raw: String, at: Long, ticket: ProjectTrial.Ticket?) {
+        if (ticket == null) return
+        val input = projectInput()
+        val eligible = raw.isNotBlank() && raw == input.text && !raw.trimStart().startsWith('/') &&
+            idleForPlan() && input.memoryOn && !input.hasAttachments && !hasActiveWriters() &&
+            !_hasInjectedShareContent.value && pendingReference == null
+        projectTrial.localQuestion(ticket, input.scope, at, eligible)
     }
 
     internal fun newProjectActions() = ProjectActions(
@@ -8000,6 +8012,8 @@ class ChatViewModel(
         val prior = if (kind == ReferenceGate.Kind.OPTION && OptionReference.historical(normalized)) lastOption else null
         val block = ReferenceGate.block(kind, normalized, input.scope, turn, stable, input.memoryOn, evidence, prior)
         if (block != null || turn == null) {
+            // A busy guard (including a draft without a stable binding) is not a question.
+            if (block == ReferenceGate.Block.BUSY) projectTrial.abandonIfArmed(projectTrial.armed())
             blockReference(block ?: ReferenceGate.Block.NO_TASK)
             return@synchronized null
         }
@@ -10035,7 +10049,7 @@ class ChatViewModel(
                     if (trial != null) {
                         trialFirstBody = null
                         projectTrial.request(trial, requestScope, committed?.rowId, stamp.userQueueRevision,
-                            book?.ranking, recall)
+                            book?.ranking, recall, book?.version)
                     }
                     streamChatTurnOffloaded(
                         provider = currentProvider,

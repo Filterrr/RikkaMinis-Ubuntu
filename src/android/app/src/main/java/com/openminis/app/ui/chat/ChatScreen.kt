@@ -5775,8 +5775,15 @@ private fun ChatInputArea(
 
 
     val sendNow: (String, com.openminis.app.conversation.LessonTrace?, Long, com.openminis.app.conversation.TaskPlan.Decision?) -> Unit = handler@{ rawText, trace, submittedAt, plan ->
-        if (viewModel.clarifyBeforeSend(rawText)) return@handler
-        if (!viewModel.planReady(rawText, plan, beforeClear = true)) return@handler
+        val measurement = viewModel.projectTrial.armed()
+        if (viewModel.clarifyBeforeSend(rawText)) {
+            if (rawText.isNotBlank()) viewModel.localTrial(rawText, submittedAt, measurement)
+            return@handler
+        }
+        if (!viewModel.planReady(rawText, plan, beforeClear = true)) {
+            measurement?.let { viewModel.projectTrial.clear(it) }
+            return@handler
+        }
         if (viewModel.tryExecuteInputAsSlashCommand(rawText)) {
             viewModel.setInputText("")
             keyboardController?.hide()
@@ -5794,7 +5801,11 @@ private fun ChatInputArea(
         viewModel.setInputText("")
         keyboardController?.hide()
         focusManager.clearFocus()
-        viewModel.sendMessage(rawText, trace, submittedAt, plan, submission)
+        try {
+            viewModel.sendMessage(rawText, trace, submittedAt, plan, submission)
+        } finally {
+            viewModel.projectTrial.abandonIfArmed(measurement)
+        }
         noteSendForInputModePref()
         // [P2-scroll-user-send] The send re-engages follow ONLY if the user was
         // already at the bottom (wasScrolledIntoHistory==false) — sending does

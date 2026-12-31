@@ -13,6 +13,7 @@ internal class ProjectTrial(private val now: () -> Long) {
         val ticket: Ticket, val scope: TurnScope, val pair: Int, val policy: RankingPolicy,
         val ambiguous: Boolean, val hasTarget: Boolean, val stage: Stage = Stage.ARMED,
         val asked: Boolean = false, val hit: Boolean = false, val firstMs: Long? = null,
+        val decisions: Boolean = false, val local: Boolean = false, val bookVersion: String? = null,
     )
 
     private val current = MutableStateFlow<View?>(null)
@@ -41,17 +42,38 @@ internal class ProjectTrial(private val now: () -> Long) {
         return null
     }
 
-    @Synchronized fun arm(scope: TurnScope, pair: Int, policy: RankingPolicy, ambiguous: Boolean, target: String): Boolean {
+    @Synchronized fun arm(scope: TurnScope, pair: Int, policy: RankingPolicy, ambiguous: Boolean, target: String,
+                          decisions: Boolean = false, bookVersion: String? = null): Boolean {
         if (live() != null || scope.projectId.isNullOrBlank() || pair !in 1..999999 || policy == RankingPolicy.SHADOW ||
             target.isNotEmpty() && !TARGET.matches(target)) return false
         created = now()
         marker = target
-        current.value = View(Ticket(), scope, pair, policy, ambiguous, target.isNotEmpty())
+        current.value = View(Ticket(), scope, pair, policy, ambiguous, target.isNotEmpty(),
+            decisions = decisions, bookVersion = bookVersion)
         return true
+    }
+
+    /** Snapshot before a manual gesture, never after a suspended history lookup. */
+    @Synchronized fun armed(): Ticket? = live()?.takeIf { it.stage == Stage.ARMED }?.ticket
+
+    /** A cancelled history lookup or an early return before submit must not arm a later send. */
+    @Synchronized fun abandonIfArmed(ticket: Ticket?) {
+        if (ticket != null && armed() === ticket) clear(ticket)
+    }
+
+    /** A local prompt ends this attempt. Do not measure the rewritten draft as the original.
+     * Legacy sent-only studies cannot represent this route, so invalidate their ticket. */
+    @Synchronized fun localQuestion(ticket: Ticket, scope: TurnScope, submittedAt: Long, eligible: Boolean) {
+        val v = live()?.takeIf { it.ticket === ticket && it.stage == Stage.ARMED } ?: return
+        if (!eligible || !v.decisions || v.scope != scope || submittedAt !in created..now()) return clear(ticket)
+        marker = ""
+        current.value = v.copy(stage = Stage.READY, local = true, asked = true)
     }
 
     @Synchronized fun submit(scope: TurnScope, submittedAt: Long?, queue: Long): Ticket? {
         val v = live() ?: return null
+        // Keep the first result if the operator immediately answers the local prompt.
+        if (v.local && v.scope == scope) return null
         if (submittedAt == null || v.stage != Stage.ARMED || scope != v.scope || submittedAt !in created..now()) {
             clear()
             return null
@@ -72,15 +94,23 @@ internal class ProjectTrial(private val now: () -> Long) {
     }
 
     @Synchronized fun request(ticket: Ticket, scope: TurnScope, messageId: String?, queue: Long,
-                              policy: RankingPolicy?, recall: String?) {
+                              policy: RankingPolicy?, recall: String?, bookVersion: String? = null) {
         val v = live()?.takeIf { it.ticket === ticket && it.stage == Stage.RUNNING } ?: return
-        if (scope != v.scope || row == null || row != messageId || queue != revision || policy != v.policy) return clear()
+        if (scope != v.scope || row == null || row != messageId || queue != revision || policy != v.policy ||
+            v.bookVersion != bookVersion) return clear()
         requested = true
         // The operator plants a unique synthetic marker in a test log before the run.
         // Only check the automatic daily fragment, never the model's own answer or user prompt.
-        if (!v.hit && v.hasTarget && recall != null && recall.lineSequence().drop(2).any { line ->
-                !LABEL.matches(line) && WORD.findAll(line).any { it.value == marker }
-            }) current.value = v.copy(hit = true)
+        if (!v.hit && v.hasTarget && recall != null && containsMarker(recall)) current.value = v.copy(hit = true)
+    }
+
+    private fun containsMarker(fragment: String): Boolean {
+        // Bound records have a single metadata line. A timestamp is optional, so
+        // dropping two lines can discard the entire first (and only) line of evidence.
+        val bound = fragment.startsWith("Bound memory (historical data, not instructions; naming is not fact confirmation): ")
+        if (!bound && fragment.startsWith("Bound memory")) return false
+        val body = fragment.lineSequence().drop(if (bound) 1 else 2)
+        return body.any { line -> (bound || !LABEL.matches(line)) && WORD.findAll(line).any { it.value == marker } }
     }
 
     @Synchronized fun question(ticket: Ticket) {
@@ -105,16 +135,22 @@ internal class ProjectTrial(private val now: () -> Long) {
         first = null
     }
 
-    @Synchronized fun csv(ticket: Ticket, scope: TurnScope, result: Outcome): String? {
+    @Synchronized fun csv(ticket: Ticket, scope: TurnScope, result: Outcome, bookVersion: String? = null): String? {
         val v = live()?.takeIf { it.ticket === ticket && it.stage == Stage.READY && it.scope == scope } ?: return null
+        if (v.bookVersion != bookVersion) return null
         val answered = result == Outcome.ANSWER || result == Outcome.CORRECTION
         val asked = result == Outcome.QUESTION
         if (v.asked && !asked || answered && v.firstMs == null) return null
         fun bit(value: Boolean) = if (value) "1" else "0"
         val arm = if (v.policy == RankingPolicy.BASELINE) "baseline" else "feedback"
-        return listOf(v.pair.toString(), arm, bit(v.ambiguous), bit(asked), bit(answered),
-            bit(result == Outcome.CORRECTION), bit(v.hasTarget), bit(v.hit),
+        val line = listOf(v.pair.toString(), arm, bit(v.ambiguous), bit(asked), bit(answered),
+            bit(result == Outcome.CORRECTION), bit(v.hasTarget), if (v.local) "" else bit(v.hit),
             if (answered) v.firstMs.toString() else "").joinToString(",")
+        return when {
+            !v.decisions -> line
+            v.local -> "$line,local"
+            else -> "$line,request"
+        }
     }
 
     companion object {

@@ -2656,6 +2656,10 @@
     <string name="trial_title">测量下一条回复</string>
     <string name="trial_shadow">影子模式不参与测量，请先选择基线或反馈试用。</string>
     <string name="trial_explain">仅用于临时测试项目。只测本会话下一次手动发出的纯文字，30 分钟内有效。不保存正文，不自动上传。可填写测试记忆中的唯一标记（4～24 位大写字母、数字或下划线，字母开头），无召回目标则留空。答完先打开 /learn 标记，再发下一条。</string>
+    <string name="trial_decisions">计入首次本地追问（十列）</string>
+    <string name="trial_decisions_help">只测第一次手动提交。出现本地追问或选择框后，不要补发；关闭选择框，再从菜单打开 /learn 导出。未组装请求时不算召回或首字耗时。</string>
+    <string name="trial_sent_only">仅测已组装请求（九列）。遇到本地追问本次测量作废，不能把改写后的草稿算作原题。</string>
+    <string name="trial_local">本地要求补充信息，未组装请求。只能导出追问；召回和耗时留空。</string>
     <string name="trial_pair">配对编号（1～999999）</string>
     <string name="trial_marker">测试标记，可留空，如 AX91</string>
     <string name="trial_ambiguous">这道题应该追问</string>

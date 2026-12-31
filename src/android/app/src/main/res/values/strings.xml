@@ -2758,6 +2758,10 @@
     <string name="trial_title">Measure one reply</string>
     <string name="trial_shadow">Shadow mode is not a test arm. Select baseline or feedback first.</string>
     <string name="trial_explain">Temporary test projects only. Measures one manual text send in this chat. In memory for 30 minutes; no transcript or automatic upload. Use a unique synthetic marker from a test note (4–24 uppercase letters, digits or underscores, starting with a letter), or leave blank for no target. Open /learn after the reply, before sending again.</string>
+    <string name="trial_decisions">Include initial local clarification (10 columns)</string>
+    <string name="trial_decisions_help">Measure the first manual attempt. After a local question or picker, dismiss it and open /learn from the menu before resending. No request means no recall or latency observation.</string>
+    <string name="trial_sent_only">Request only (9 columns). A local clarification invalidates this measurement. Do not submit the revised draft as the original task.</string>
+    <string name="trial_local">Local clarification, no request prepared. Only a question can be exported. Recall and latency are blank.</string>
     <string name="trial_pair">Pair number (1–999999)</string>
     <string name="trial_marker">Optional test marker, e.g. AX91</string>
     <string name="trial_ambiguous">Should ask me to clarify</string>

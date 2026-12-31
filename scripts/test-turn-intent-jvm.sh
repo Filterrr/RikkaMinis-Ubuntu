@@ -66,7 +66,7 @@ EOF
   "$T/data/repository/RecallSourceSafetyV19Test.kt" "$T/data/repository/RecallValidityV19Test.kt" \
   "$T/data/repository/MemoryRepositoryTest.kt" "$T/data/repository/MemoryRecallTest.kt" "$T/data/repository/HybridRecallTest.kt" "$T/data/repository/RecallEvidenceTest.kt" "$T/data/repository/RecallClaimTest.kt" "$T/data/repository/TaskMemoryV5Test.kt" "$T/data/repository/ProjectMemoryTest.kt" \
   "$T/workspace/MemoryRollupEngineTest.kt" "$T/workspace/MemoryRollupRunnerTest.kt" "$T/tools/MemoryUpstreamGuardTest.kt" \
-  "$P/conversation/ProjectTrial.kt" "$T/conversation/ProjectTrialTest.kt" \
+  "$P/conversation/ProjectTrial.kt" "$T/conversation/ProjectTrialTest.kt" "$T/conversation/TrialBoundaryTest.kt" "$T/conversation/TrialDecisionTest.kt" \
   "$T/conversation/ProjectLessonsTest.kt" "$T/conversation/OptionReferenceTest.kt" "$T/conversation/ProjectRankingRollbackTest.kt" \
   "$BUILD/Context.kt" scripts/test-stubs/RStub.kt "$P/tools/SubagentNameKey.kt" \
   "$BUILD/OAuth.kt" "$BUILD/Subagent.kt" "$P/backup/BackupFormat.kt" "$P/data/model/SubAgentDefinition.kt" \
@@ -112,7 +112,7 @@ java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.
   com.openminis.app.data.repository.ProjectMemoryTest com.openminis.app.data.repository.MemoryLifecycleTest com.openminis.app.ui.chat.MemoryLifecycleStateTest com.openminis.app.tools.MemoryUpstreamGuardTest \
   com.openminis.app.workspace.MemoryRollupEngineTest com.openminis.app.workspace.MemoryRollupRunnerTest \
   com.openminis.app.backup.MemoryBackupTest \
-  com.openminis.app.conversation.ProjectTrialTest \
+  com.openminis.app.conversation.ProjectTrialTest com.openminis.app.conversation.TrialBoundaryTest com.openminis.app.conversation.TrialDecisionTest \
   com.openminis.app.conversation.ProjectRecoveryTest \
   com.openminis.app.conversation.ProjectTransferTest \
   com.openminis.app.conversation.ProjectLessonsTest com.openminis.app.conversation.OptionReferenceTest com.openminis.app.conversation.ProjectRankingRollbackTest com.openminis.app.conversation.ProjectExperienceTest com.openminis.app.conversation.ProjectCrossTaskExperienceTest com.openminis.app.conversation.ProjectAnalysisWorkflowTest com.openminis.app.conversation.AnalysisOrderTest com.openminis.app.conversation.ProjectStyleTest \
