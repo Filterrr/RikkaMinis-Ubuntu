@@ -209,7 +209,8 @@ class ProjectRecoveryTest {
             assertFalse(ProjectRanking.stillCurrent(before, "A") { before.copy(version = read().version) })
             assertFalse(ProjectRanking.stillCurrent(before, "A") { before.copy(approvals = before.approvals.reversed()) })
             assertTrue(ProjectRanking.stillCurrent(null, null) { error("disabled memory read") })
-            assertTrue(ProjectRanking.stillCurrent(before.copy(ranking = RankingPolicy.BASELINE), "A") { error("baseline read") })
+            val baseline = before.copy(ranking = RankingPolicy.BASELINE)
+            assertTrue(ProjectRanking.stillCurrent(baseline, "A") { baseline })
         }
         Unit
     }

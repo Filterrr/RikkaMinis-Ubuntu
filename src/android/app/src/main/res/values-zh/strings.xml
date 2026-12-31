@@ -2731,5 +2731,21 @@
     <string name="learn_no_record">本项目暂无可选的有效记忆。没有保存关联，也没有发送这句话。</string>
     <string name="learn_correction_source">上轮你的原话：%1$s</string>
     <string name="learn_pick_record">你指的是哪条记忆？共 %1$d 条可选。请选中一条，核对原文后确认。只在本项目保存关联，不发送这句确认。</string>
+    <string name="learn_pick_record_send">这个名称曾关联过记忆。请从 %1$d 条记录中选择一条并核对原文。“保存并发送”会在本项目保存关联，并向模型发送你的纠正原话。“仅本次发送”不保存关联。</string>
     <string name="learn_bind_only">确认关联此记录</string>
+    <string name="link_choice">可仅保存标签解释，也可关联一条当前有效的记忆。命名不等于激活记录或确认事实。</string>
+    <string name="link_source">来源审计（本次用户原话）：%1$s</string>
+    <string name="link_label_only">仅保存标签解释（不关联记录）</string>
+    <string name="link_empty">当前没有可关联的有效记录；不会自动匹配标签。</string>
+    <string name="link_preview">待确认关联：project=%1$s\nrecordId=%2$s\nscope=%3$s\nfingerprint=%4$s\n%5$s</string>
+    <string name="link_original">完整原文：\n%1$s</string>
+    <string name="link_identity">关联会保存记录身份和原话来源。记录变更、撤回、替代或失效后，关联将不可用，不会改绑同名记录。</string>
+    <string name="link_active">记录关联：project=%1$s\nrecordId=%2$s\nscope=%3$s\nfingerprint=%4$s\n用户原话：%5$s</string>
+    <string name="link_proof">确认身份：%1$s\n原话消息：%2$s</string>
+    <string name="link_no_source">未关联会话消息</string>
+    <string name="link_audit">已撤回的记录关联审计（只读，不恢复授权）</string>
+    <string name="link_revoked">已撤回：%1$s → %2$s</string>
+    <string name="link_trace">确认来源：%1$s</string>
+    <string name="link_no_trace">无会话追踪</string>
+    <string name="link_and_send">确认关联此记录并发送纠正原话</string>
 </resources>

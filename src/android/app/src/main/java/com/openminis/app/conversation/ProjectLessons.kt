@@ -67,6 +67,9 @@ internal class LessonWithdrawalFilter(book: LessonBook?) {
 /** Query expansion and withdrawals come from the same project-local snapshot. */
 internal class ProjectRecallPolicy(private val book: LessonBook?) {
     private val withdrawn = LessonWithdrawalFilter(book)
+    // A later successful read cannot authorize a request whose first read failed.
+    fun matchesSnapshot(expected: LessonBook?, projectId: String): Boolean =
+        expected != null && expected.projectId == projectId && book == expected
     fun canonical(query: String): String? = if (resolution(query) == ProjectMemoryResolution.Unbound) book?.aliasFor(query)?.value else null
     fun resolution(query: String): ProjectMemoryResolution = ProjectRecordBindings.resolve(book, query)
     fun excludes(text: String): Boolean = withdrawn.suppresses(text)
@@ -165,7 +168,7 @@ internal data class LessonBook(
         for ((method, score) in methods.entries.sortedByDescending { it.value.score }.take(3)) {
             hints += "Prior feedback on “$method”: ${score.ok} worked, ${score.fail} failed (independent active user approvals)."
         }
-        if (ranking == RankingPolicy.FEEDBACK && methods.isEmpty() && alias == null) {
+        if (ranking == RankingPolicy.FEEDBACK && methods.isEmpty() && alias == null && ProjectRanking.permitsGeneralization(this, text)) {
             val analogies = ProjectRanking.evidence(this, text)
             if (unbound && allowRecovery && analogies.isEmpty()) {
                 ProjectTransfer.hint(this, text, available)?.let { hints += it }
@@ -183,7 +186,8 @@ internal data class LessonBook(
                 hints += "Similar ${evidence.conditions}: “$method” $result (${kotlin.math.abs(evidence.balance)} confirmations from independent user approvals$scope). Conditions must still apply; inspect the current failure before choosing a route."
             }
         }
-        if (ranking == RankingPolicy.FEEDBACK && consent != null && available.containsAll(ProjectLessons.services) &&
+        if (ranking == RankingPolicy.FEEDBACK && unbound && ProjectRanking.permitsGeneralization(this, text) &&
+            consent != null && available.containsAll(ProjectLessons.services) &&
             Regex("(?:读取网页|抓取网页|查看网页|打开网页|read page|fetch page)(?:[ :：].*)?", RegexOption.IGNORE_CASE).matches(key)) {
             val first = count("web_fetch")
             val second = count("http_request")
@@ -364,7 +368,7 @@ internal object ProjectLessons {
             val next = when (change) {
                 is Change.Add -> {
                     if (isFull(book) || !valid(change.item)) return@mutate null
-                    if (CorrectionLink.needsRecord(change.item) && approval.binding == null) return@mutate null
+                    if (ProjectRecordBindings.requiresRecord(book, change.item) && approval.binding == null) return@mutate null
                     val token = try { UUID.fromString(approval.confirmationId) } catch (_: IllegalArgumentException) { return@mutate null }
                     // v3 ids are reserved for legacy migration, never a new approval.
                     if (token.version() != 4 || token.toString() != approval.confirmationId) return@mutate null

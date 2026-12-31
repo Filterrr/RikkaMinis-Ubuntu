@@ -1,0 +1,21 @@
+{
+  "com.openminis.app.verification.LearningDialogInteractionTest": [
+    "localAliasSavesOnlyTheExplicitlySelectedRecord",
+    "naturalCorrectionSendOnceNeverWritesTheLessonBook",
+    "saveAndSendReturnsOnlyACapturedSendEventWithTheOriginalTrace",
+    "withdrawnTopicCannotSaveALabelAndCancelDoesNotLearn",
+    "freshReapprovalUsesANewRecordAndKeepsTheRevokedAudit",
+    "changedRecordBetweenPreviewAndConfirmCannotCommit",
+    "editingComposerExpiresTheVisibleApproval",
+    "switchingProjectsExpiresTheVisibleApprovalWithoutWritingEitherProject",
+    "disabledDialogCannotConfirmSelectOrCancel",
+    "englishWithdrawalAuditAndTwoStepForgetAreRendered",
+    "chineseRequiredRecordExplanationAndConfirmAreLocalized",
+    "reapprovalSendOnceStillWorksWithoutSelectingAndCannotReplay"
+  ],
+  "com.openminis.app.verification.LearningRestartTest": [
+    "seedState",
+    "verifyAfterProcessRestart",
+    "verifyRevokedAfterProcessRestart"
+  ]
+}

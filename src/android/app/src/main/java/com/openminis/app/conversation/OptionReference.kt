@@ -5,7 +5,7 @@ internal object OptionReference {
     private val chinese = Regex("(?:请)?(?:那就|就)?(?:选|选择|用|采用|执行|按|走)(?:用)?\\s*(?:第\\s*)?(10|[1-9]|[一二两三四五六七八九十])(?:个|项|号)?(?:方案|选项|做法)?(?:来|做|执行)?")
     // Accept a complete bare choice or a whole correction, not arbitrary mentions of a number.
     private val ordinal = Regex("第\\s*(10|[1-9]|[一二两三四五六七八九十])\\s*(?:个|项|号)(?:方案|选项|做法)?")
-    private val correction = Regex("(?:我说的是|(?:不是第\\s*(?:10|[1-9]|[一二两三四五六七八九十])\\s*(?:个|项|号)(?:方案|选项|做法)?\\s*[,，]\\s*)而?是)\\s*(.+)")
+    private val correction = Regex("(?:我说的是|不是(第\\s*(?:10|[1-9]|[一二两三四五六七八九十])\\s*(?:个|项|号)(?:方案|选项|做法)?|前者|后者)\\s*[,，]\\s*而?是)\\s*(.+)")
     private val english = Regex("(?:please\\s+)?(?:use|pick|choose|go with|run)\\s+(?:the\\s+)?(?:option\\s+|plan\\s+)?(10|[1-9]|first|second|third|fourth|fifth)(?:\\s+(?:option|plan|one))?", RegexOption.IGNORE_CASE)
     private val line = Regex("^\\s*(?:[-*]\\s+)?(?:\\*\\*)?(?:(?:方案|选项|option|plan)\\s*)?(10|[1-9]|[一二三四五六七八九十])\\s*[.、:：)）]\\s*\\S.*$", RegexOption.IGNORE_CASE)
     private val named = Regex("^\\s*(?:[-*]\\s+)?(?:\\*\\*)?(?:方案|选项|option|plan)\\s*(10|[1-9]|[一二三四五六七八九十])(?:\\s+|\\*\\*).+$", RegexOption.IGNORE_CASE)
@@ -42,7 +42,6 @@ internal object OptionReference {
             "(?:方案|选项)?(?:来|吧)?|(?:please +)?(?:pick |use |choose |go with )?(?:the )?" +
             "(former|latter|last one|other one|same one)", RegexOption.IGNORE_CASE)
     private val alternatives = Regex("(?:选|用)?(?:前者|后者)(?:或|还是|和|或者|、)(?:前者|后者)")
-    private val contrast = Regex("不是(前者|后者)\\s*[,，]\\s*而?是\\s*(.+)")
     private fun pointer(match: MatchResult): Pointer {
         val key = match.groupValues[1].ifEmpty { match.groupValues[3] }.lowercase()
         return when (key) {
@@ -54,7 +53,7 @@ internal object OptionReference {
         }
     }
     private data class Reference(val heading: String?, val pointer: Pointer, val dangerous: Boolean,
-        val edit: TaskRevision.Delta? = null)
+        val edit: TaskRevision.Delta? = null, val rejected: Pointer? = null)
     private data class Group(val heading: String?, val risks: List<Boolean>)
     private val separator = Regex("[，,；;。\\r\\n]+")
     private val impact = Regex(
@@ -83,8 +82,11 @@ internal object OptionReference {
         val natural = phrase.substringBefore('的', "").takeIf { it.lowercase() in topics }
         val qualifier = if (colon > 0) phrase.substring(0, colon).trim().takeIf(topic::matches) else natural
         val choice = if (qualifier != null) phrase.substring(if (colon > 0) colon + 1 else qualifier.length + 1).trim() else phrase
-        val opposing = contrast.matchEntire(choice)?.groupValues
-        val corrected = opposing?.get(2) ?: correction.matchEntire(choice)?.groupValues?.get(1) ?: choice
+        val opposing = correction.matchEntire(choice)?.groupValues
+        val rejected = opposing?.get(1)?.takeIf { it.isNotEmpty() }?.let { denied ->
+            ordinalOf(denied)?.let { Pointer(Relation.ORDINAL, it) } ?: relative.matchEntire(denied)?.let(::pointer)
+        }
+        val corrected = opposing?.get(2) ?: choice
         val clauses = separator.split(corrected).map(String::trim)
         val first = clauses.first()
         if (alternatives.matches(first)) return Reference(qualifier, Pointer(Relation.FORMER), clauses.drop(1).any(::risky))
@@ -94,8 +96,14 @@ internal object OptionReference {
             val dangerous = tail.any(::risky)
             val formats = tail.filter { TaskFrame.presentation(it) }
             val edit = if (formats.size > 1) null else TaskRevision.delta(tail - formats.toSet())
-            val valid = opposing == null || selected.kind == if (opposing[1] == "前者") Relation.LATTER else Relation.FORMER
-            return Reference(qualifier, selected, dangerous, edit.takeIf { valid })
+            // Preserve both explicit ends. Equality is already a conflict without
+            // a list; mixed ordinal/relative references are checked again against it.
+            fun Pointer.fixed(): Int? = when (kind) {
+                Relation.ORDINAL -> n; Relation.FORMER -> 1; Relation.LATTER -> 2; else -> null
+            }
+            val valid = rejected == null || rejected != selected &&
+                (rejected.fixed() == null || rejected.fixed() != selected.fixed())
+            return Reference(qualifier, selected, dangerous, edit.takeIf { valid }, rejected)
         }
         // Adjacent effect, e.g. 第二个并推送 or "use option 2 and publish".
         // Do not reinterpret a mention such as “第二个文件” as a selection.
@@ -135,6 +143,10 @@ internal object OptionReference {
         } ?: return ask
         val risks = all[position].risks
         val item = ref.pointer.index(risks.size, prior?.item) ?: return ask
+        ref.rejected?.let { denied ->
+            val excluded = denied.index(risks.size, prior?.item) ?: return ask
+            if (excluded == item) return Decision(Resolution.CONFLICT)
+        }
         if (risks[item - 1]) return Decision(Resolution.HIGH_IMPACT)
         return Decision(Resolution.UNIQUE, Coordinate(position + 1, item, risks.size))
     }

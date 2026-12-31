@@ -9,7 +9,7 @@ import org.junit.Test
 /** Source drift guards only: not a Compose/device or live-DB integration test. */
 class ProjectPreferenceWiringTest {
     @Test fun allChoicesHaveExplicitLocalizedUiLabelsAndTaskScopes() {
-        val ui = ProductionSources.read("ui/chat/ProjectActionDialogs.kt")
+        val ui = ProductionSources.read("ui/chat/ProjectLessonLabels.kt")
         val labelBlock = ui.substringAfter("private fun ReplyChoice.label() = when (this) {").substringBefore("\n}")
         val entries = Regex("ReplyChoice\\.([A-Z_]+) -> R\\.string\\.([a-z_]+)")
             .findAll(labelBlock).associate { it.groupValues[1] to it.groupValues[2] }
@@ -46,8 +46,9 @@ class ProjectPreferenceWiringTest {
         assertTrue(src.contains("R.string.reply_ask, proposal.choice.displayLabel()"))
         assertTrue(src.contains("R.string.reply_replace, old.displayLabel()"))
         assertTrue(src.contains("Text(value.displayLabel())"))
-        assertTrue(src.contains("is ReplyChoice -> stringResource(label())"))
-        assertTrue(src.contains("is AnalysisOrder -> stringResource(R.string.analysis_order, localizedSteps"))
+        val labels = ProductionSources.read("ui/chat/ProjectLessonLabels.kt")
+        assertTrue(labels.contains("is ReplyChoice -> stringResource(label())"))
+        assertTrue(labels.contains("is AnalysisOrder -> stringResource(R.string.analysis_order, localizedSteps"))
         assertTrue(src.contains("onClick = { apply(null) }"))
         assertTrue(src.contains("onClick = { apply(key) }"))
         assertTrue(src.contains("pending is ProjectDialog.Preferences) actions.dismiss(pending)"))
