@@ -156,12 +156,28 @@ class FullChatGuards(unittest.TestCase):
             # Small host fixtures, never compiled or substituted for production files.
             for i in range(501):
                 (folder / f'input{i}.txt').write_text(str(i))
+            shared = root / 'src/shared/core/src/main/kotlin'
+            shared.mkdir(parents=True)
+            (shared / 'SharedInput.kt').write_text('package synthetic\nclass SharedInput\n')
             git('add', '.')
             git('commit', '-qm', 'synthetic tracked host fixtures')
             actual = source.ROOT
             with patch.object(source, 'ROOT', root), patch.dict(os.environ, {'GITHUB_SHA': git('rev-parse', 'HEAD')}):
                 frozen = source.snapshot()
-                self.assertEqual(501, len(frozen['inputs_sha256']))
+                self.assertEqual(502, len(frozen['inputs_sha256']))
+                self.assertIn('src/shared/core/src/main/kotlin/SharedInput.kt', frozen['inputs_sha256'])
+                # Shared-core is now a real app compiler input, so ignored Kotlin,
+                # Java and resource files must not escape the exact source freeze.
+                for relative in ('src/shared/core/src/main/kotlin/ignored.kt',
+                                 'src/shared/core/src/main/java/ignored.java',
+                                 'src/shared/core/src/main/resources/ignored.txt'):
+                    unexpected = root / relative
+                    unexpected.parent.mkdir(parents=True, exist_ok=True)
+                    unexpected.write_text('ignored shared compiler input')
+                    (root / '.git/info/exclude').write_text('/' + relative + '\n')
+                    with self.subTest(relative=relative), self.assertRaisesRegex(RuntimeError, 'Untracked compiler input'):
+                        source.snapshot()
+                    unexpected.unlink()
                 (folder / 'ignored.kt').write_text('ignored host fixture')
                 # Even an ignored unexpected compiler input must be rejected.
                 (root / '.git/info/exclude').write_text('ignored.kt\n')

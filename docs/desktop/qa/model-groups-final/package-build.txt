@@ -1,0 +1,18 @@
+
+> rikka-minis-desktop@0.1.0 pack
+> node scripts/check.cjs && electron-builder --dir --publish never --linux --arm64
+
+  • electron-builder  version=26.18.0 os=6.6.30-android15-8-g013ec21bba94-abogki383916444-4k
+  • loaded configuration  file=package.json ("build" field)
+  • skipped dependencies rebuild  reason=npmRebuild is set to false
+  • packaging       platform=linux arch=arm64 electron=45.8.3 appOutDir=dist/linux-arm64-unpacked
+  • downloaded      label=electron progress=100%
+  • downloaded electron zip extracted successfully  output=/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/dist/linux-arm64-unpacked
+  • searching for node modules  pm=npm searchDir=/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop
+  • no node modules found in collection, trying next search directory  pm=npm searchDir=/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop
+  • searching for node modules  pm=traversal searchDir=/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop
+  • using manual traversal of node_modules to build dependency tree
+  • no node modules found in collection, trying next search directory  pm=traversal searchDir=/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop
+  • no node modules returned while searching directories  searchDirectories=[""]
+  • Cannot detect repository by .git/config. Please specify "repository" in the package.json (https://docs.npmjs.com/files/package.json#repository).
+Please see https://electron.build/publish

@@ -72,7 +72,7 @@ EOF
   "$BUILD/Context.kt" scripts/test-stubs/RStub.kt "$P/tools/SubagentNameKey.kt" \
   "$BUILD/OAuth.kt" "$BUILD/Subagent.kt" "$P/backup/BackupFormat.kt" "$P/data/model/SubAgentDefinition.kt" \
   "$BUILD/Compose.kt" scripts/test-stubs/AppLoggerStub.kt "$P/agent/ToolLoopDetector.kt" "$P/tools/SubagentOrchestrationTools.kt" \
-  "$P/data/model/AgentToolDefinition.kt" "$P/data/model/LLMUsage.kt" "$P/data/model/LLMModel.kt" "$P/data/model/ThinkingLevel.kt" \
+  "$P/data/model/AgentToolDefinition.kt" "$P/data/model/LLMUsage.kt" "src/shared/core/src/main/kotlin/com/openminis/app/data/model/LLMModel.kt" "src/shared/core/src/main/kotlin/com/openminis/app/data/model/ThinkingLevel.kt" \
   "$P/data/model/ModelContextWindowHeuristic.kt" "$P/data/model/ProviderCredentialMeta.kt" "$P/data/model/ProviderConfig.kt" "$P/provider/workbuddy/WorkBuddyConstants.kt" \
   "$BUILD/Room.kt" scripts/p1-regression/LessonRoomStub.kt scripts/p1-regression/ReplyRoomStub.kt "$P/data/db/MessageEntity.kt" "$P/data/db/ChatSessionEntity.kt" \
   "$P/data/model/ContentPart.kt" "$P/data/model/AgentContentPart.kt" "$P/data/model/LLMMessage.kt" \
@@ -87,6 +87,9 @@ EOF
   "$P/data/db/ProjectDao.kt" "$P/data/db/ProjectEntity.kt" "$P/conversation/ProjectResume.kt" \
   "$T/conversation/ProjectResumeTest.kt" "$T/conversation/ProjectResumeSqlTest.kt" \
   "$P/conversation/PendingTurnQueue.kt" "$P/ui/chat/SanitizeAgentHistory.kt" \
+  "src/shared/core/src/main/kotlin/com/openminis/core/PromptContext.kt" \
+  "src/shared/core/src/test/kotlin/com/openminis/core/PromptContextTest.kt" \
+  "$T/agent/PromptContextCompatibilityTest.kt" \
   "$P/agent/SystemPromptAssembler.kt" "$P/agent/PlanModeGate.kt" \
   "$T/ProductionSources.kt" "$T/conversation/TurnIntentTest.kt" "$T/ui/chat/ProjectPromptCacheTest.kt" \
   "$T/conversation/ProjectRepliesTest.kt" "$T/conversation/ProjectActionsTest.kt" \
@@ -133,6 +136,8 @@ java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.
   com.openminis.app.ui.chat.ProjectPromptCacheTest \
   com.openminis.app.ui.chat.ChatMessageJsonTest \
   com.openminis.app.ui.chat.ChatViewModelMessageParserTest \
+  com.openminis.core.PromptContextTest \
+  com.openminis.app.agent.PromptContextCompatibilityTest \
   com.openminis.app.agent.SystemPromptAssemblerTest \
   com.openminis.app.agent.SystemPromptAssemblerWiringTest \
   com.openminis.app.agent.PlanModeGateTest \

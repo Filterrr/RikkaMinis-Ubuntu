@@ -1,0 +1,12 @@
+{
+  "expectFixed": true,
+  "identityPreserved": true,
+  "memberQualified": true,
+  "defaultQualified": true,
+  "costQualified": true,
+  "messageAdmissionStatus": 200,
+  "error": null,
+  "serviceJars": {
+    "shared-core.jar": "828e238768956dd1668a828e1d5e0283166985cd867975343ed127c795b78df0"
+  }
+}

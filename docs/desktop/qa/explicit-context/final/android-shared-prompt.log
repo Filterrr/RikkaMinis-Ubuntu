@@ -1,0 +1,9 @@
+cwd: .
+command: python3 /var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/continuation-evidence/test_android_prompt_context.py
+JUnit version 4.13.2
+......................
+Time: 0.098
+
+OK (22 tests)
+
+PASS Android production assembler + shared engine; compatibility exhausts 2187 combinations in both memory modes

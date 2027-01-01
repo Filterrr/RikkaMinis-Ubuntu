@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.SubagentServiceTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2027-01-01T02:35:33" hostname="localhost" time="7.019">
+  <properties/>
+  <testcase name="realIsolatedTextRequestAndReadOnlyTranscriptWithUsage" classname="com.rikkaminis.desktop.SubagentServiceTest" time="0.735"/>
+  <testcase name="roleThinkingAndModelPrecedenceAndBudgetUseSmallerCeiling" classname="com.rikkaminis.desktop.SubagentServiceTest" time="0.421"/>
+  <testcase name="concurrentRetriesAdmitExactlyOnceAndRejectDifferentOptions" classname="com.rikkaminis.desktop.SubagentServiceTest" time="0.374"/>
+  <testcase name="stopWhileWaitingHeadersDoesNotStopOtherChildOrParent" classname="com.rikkaminis.desktop.SubagentServiceTest" time="0.671"/>
+  <testcase name="crashRecoveryInterruptsWithoutResubmissionAndKeepsLinkage" classname="com.rikkaminis.desktop.SubagentServiceTest" time="0.092"/>
+  <testcase name="providerEndpointChangeMustNotSendReplacementCredentialToSnapshotEndpoint" classname="com.rikkaminis.desktop.SubagentServiceTest" time="0.484"/>
+  <testcase name="invalidAdmissionAndStorageFailureDoNotLeaveGhostChildren" classname="com.rikkaminis.desktop.SubagentServiceTest" time="1.307"/>
+  <testcase name="concurrencyCapRejectsWithoutQueueOrGhostAndReleasesSlot" classname="com.rikkaminis.desktop.SubagentServiceTest" time="0.922"/>
+  <testcase name="timeoutAfterVisibleTextPreservesPartialAndNeverFallsBack" classname="com.rikkaminis.desktop.SubagentServiceTest" time="1.465"/>
+  <testcase name="groupFallbackAndRolePromptAreFrozenAtAdmission" classname="com.rikkaminis.desktop.SubagentServiceTest" time="0.542"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

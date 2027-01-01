@@ -3,6 +3,13 @@ package com.openminis.app.data.routing
 import com.openminis.app.data.model.ModelEntry
 import com.openminis.app.data.model.ModelGroup
 import com.openminis.app.data.model.RoutingStrategy
+import com.openminis.core.GroupRouting
+
+private fun RoutingStrategy.toShared(): GroupRouting.Strategy = when (this) {
+    RoutingStrategy.fallback -> GroupRouting.Strategy.FALLBACK
+    RoutingStrategy.loadBalance -> GroupRouting.Strategy.LOAD_BALANCE
+    RoutingStrategy.cheapestFirst -> GroupRouting.Strategy.CHEAPEST_FIRST
+}
 
 /**
  * Pure-JVM group routing engine — decides "which member to use now" and "in
@@ -13,11 +20,7 @@ import com.openminis.app.data.model.RoutingStrategy
  * deterministically. ChatViewModel instantiates one (like ToolFailureHook) and
  * delegates its inline routing decisions here.
  *
- * Phase 1: pure extraction of the decisions that used to live inline in
- * ChatViewModel (`resolveProviderFromGroup` / `buildFallbackProviders`) —
- * zero behavior change. The health map is consulted but never populated yet,
- * so [isUsable] always returns true. Phase 2 wires [recordResult] into the
- * loop's error classification and the health gate becomes real.
+ * [GroupRouting] owns ordering; this adapter owns health and credentials.
  */
 class GroupRouter(
     /** Clock in epoch-millis (default: System.currentTimeMillis). */
@@ -45,6 +48,15 @@ class GroupRouter(
     fun routeId(entryId: String, keyIndex: Int): String =
         if (keyIndex <= 0) entryId else "$entryId#$keyIndex"
 
+    // Endpoint failures must not overwrite credential 0 (the bare entry id).
+    private fun endpointRouteId(entryId: String): String = "$entryId#endpoint"
+
+    /** Record endpoint-wide 5xx failures, or close its circuit after success. */
+    fun recordEndpointResult(entryId: String, outcome: RouteOutcome) {
+        require(outcome == RouteOutcome.ServerError || outcome == RouteOutcome.Success)
+        recordResult(endpointRouteId(entryId), outcome)
+    }
+
     // ── selection ──────────────────────────────────────────────────────────
 
     /**
@@ -59,6 +71,8 @@ class GroupRouter(
      *   now-degraded group
      * @param stickyEntryId last-used entry — the loadBalance rotation anchor
      *   (rotates one step past it); ignored by the other strategies
+     * @param keyCountOf live credential count per member; defaults to the legacy
+     *   single-key contract when the caller does not provide instance metadata
      * @return the chosen entry id, or null when [members] is empty or none is
      *   currently usable
      */
@@ -67,22 +81,15 @@ class GroupRouter(
         members: List<ModelEntry>,
         preferredEntryId: String? = null,
         stickyEntryId: String? = null,
-    ): String? {
-        if (members.isEmpty()) return null
-        val usable = members.filter { isUsable(it.id) }
-        if (usable.isEmpty()) return null
-        return when {
-            preferredEntryId != null ->
-                usable.firstOrNull { it.id == preferredEntryId }?.id ?: usable.first().id
-            group.strategy == RoutingStrategy.cheapestFirst ->
-                usable.minWithOrNull(compareBy<ModelEntry> { it.costTier ?: Int.MAX_VALUE })!!.id
-            group.strategy == RoutingStrategy.loadBalance -> {
-                val lastIdx = usable.indexOfFirst { it.id == stickyEntryId }
-                usable[(lastIdx + 1) % usable.size].id
-            }
-            else -> usable.first().id
-        }
-    }
+        keyCountOf: (ModelEntry) -> Int = { 1 },
+    ): String? = GroupRouting.select(
+        strategy = group.strategy.toShared(),
+        members = members.mapNotNull {
+            if (isEntryUsable(it.id, keyCountOf(it))) GroupRouting.Member(it.id, it.costTier) else null
+        },
+        preferredId = preferredEntryId,
+        stickyId = stickyEntryId,
+    )
 
     /**
      * Ordered fallback candidates for [group]: starts from the member AFTER
@@ -110,29 +117,14 @@ class GroupRouter(
         primaryModelId: String,
         modelIdOf: (String) -> String?,
         costTierOf: (String) -> Int? = { null },
-    ): List<String> {
-        val members = group.memberEntryIds
-        // [T-recovery] cheapestFirst: fall back in ascending cost order
-        // (cheapest first, unannotated = most expensive), skipping the
-        // currently-active member — a failure demotes only the active one,
-        // the rest of the chain keeps its cost order.
-        if (group.strategy == RoutingStrategy.cheapestFirst) {
-            return members
-                .filter { it != activeEntryId }
-                .sortedBy { costTierOf(it) ?: Int.MAX_VALUE }
-        }
-        val currentIdx = if (activeEntryId != null && members.contains(activeEntryId)) {
-            members.indexOf(activeEntryId)
-        } else {
-            members.indexOfFirst { modelIdOf(it) == primaryModelId }
-        }
-        val order = mutableListOf<String>()
-        for (offset in 1 until members.size) {
-            val idx = if (currentIdx >= 0) (currentIdx + offset) % members.size else offset
-            order.add(members[idx])
-        }
-        return order
-    }
+    ): List<String> = GroupRouting.fallbackOrder(
+        strategy = group.strategy.toShared(),
+        memberIds = group.memberEntryIds,
+        activeId = activeEntryId,
+        primaryModelId = primaryModelId,
+        modelIdOf = modelIdOf,
+        costTierOf = costTierOf,
+    )
 
     // ── health ─────────────────────────────────────────────────────────────
 
@@ -379,10 +371,15 @@ class GroupRouter(
         return usable + demoted
     }
 
-    /** True when ANY credential of [entryId] may be used now. */
+    /** An open endpoint circuit wins; otherwise ANY healthy credential suffices. */
     fun isEntryUsable(entryId: String, keyCount: Int): Boolean {
-        if (keyCount <= 1) return isUsable(entryId)
+        if (keyCount <= 0) return false
         val now = clock()
+        if (health[endpointRouteId(entryId)]?.isUsable(now) == false) return false
+        // Preserve legacy callers that recorded endpoint 5xx on the bare id.
+        // Unlike auth/quota/429, an OpenCircuit is never credential-scoped.
+        val legacyCircuit = health[entryId] as? MemberHealth.OpenCircuit
+        if (legacyCircuit?.isUsable(now) == false) return false
         return (0 until keyCount).any { health[routeId(entryId, it)]?.isUsable(now) ?: true }
     }
 
@@ -398,7 +395,11 @@ class GroupRouter(
     }
 
     /** True when the member may be selected now (no entry = healthy). */
-    fun isUsable(entryId: String): Boolean = health[entryId]?.isUsable(clock()) ?: true
+    fun isUsable(entryId: String): Boolean {
+        val now = clock()
+        return (health[endpointRouteId(entryId)]?.isUsable(now) ?: true) &&
+            (health[entryId]?.isUsable(now) ?: true)
+    }
 
     /** Current health of a member (no entry = healthy). */
     fun healthOf(entryId: String): MemberHealth = health[entryId] ?: MemberHealth.Healthy

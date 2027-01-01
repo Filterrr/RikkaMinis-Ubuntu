@@ -1,4 +1,4 @@
-# V37 · real composer integrity (work in progress)
+# V37 · real composer integrity and bounded offline verification
 
 ## Defect in the actual ChatScreen path
 
@@ -31,10 +31,10 @@ caps, ordered Room writes, and explicit caret intent remain.
   synchronous revision/text ordering, external cancellation and live-text sends.
 - Existing P1 real-method draft/SQLite tests include the actual new effect helper,
   not a replacement queue. These are not the full ChatViewModel/Android runtime.
-- A dedicated full-chat offline variant is being implemented independently to
-  compile/render the actual complete ChatScreen, ChatViewModel and production
-  adapter against real Room with synthetic data. No runtime success is declared
-  until an actual API35 emulator archive is checked.
+- A dedicated full-chat offline variant compiles/renders the actual complete
+  ChatScreen, ChatViewModel and production adapter against real Room with synthetic
+  data. The checked API35 emulator runs below establish only their recorded
+  offline methods, not arbitrary production startup, provider or device coverage.
 
 ## Continuation fixes and retained first failures
 
@@ -131,6 +131,46 @@ and rejection of the old captured-text call. The same complete 13-method class
 then passed. No production source or original eight instrumented method body is
 changed for this correction. A fresh commit must repeat both remote workflows;
 the failed full-App run is retained and must never be labeled delivered.
+
+## Frozen pre-merge acceptance and complete APK delivery
+
+The sixth full-chat run [53211862129](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/runs/53211862129)
+passed the same eight original methods at commit
+`a78930dcf4f9932fea7a52a4225d117b18d08498`, tree
+`755e6f1a05a766f36da0646dfaaa4b225ddacc38`. Its 129128202-byte original archive
+SHA-256 is `f46966959b363f572b0e0b842f9f9cebcad83959df88ae9ed4cd95a26ed4cdd1`.
+An independent local evidence replay rechecked 1840 Git inputs, 34 evidence-file
+hashes, eight raw instrumentation methods, eight screenshots and per-method
+UUID/nonce witnesses, final zero-permission manifests and both v2 signatures.
+The local continuous engineering gate also passed 13/13 stages with unchanged
+inputs: JVM 1026, API35 Robolectric 718 and generated Room/SQLite 47. These sets
+overlap and must not be summed.
+
+The same commit's complete release-variant APK
+[build #829 / run 53211865761](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/runs/53211865761)
+completed successfully. The original artifact digest, full unit-test/P1/compile
+logs, R8 task, package/version/arm64 ABI, bundled assets and v2 signature were
+checked locally. The APK is 108917013 bytes; SHA-256
+`0d13b937b93711c5dac3d2e892143d703d50faa2664c7928a1be4f7bc315d5d1`.
+Its signer matches build #816. Isolated host/test activities and thread probes
+are absent from its DEX. Release staging/publication were skipped; neither this
+APK nor the verification pair was installed on the physical device.
+
+## Synchronizing this PR with the newer shared-core main
+
+After that frozen acceptance, main advanced to `f27a4fbc` with the desktop/shared
+workspace. This branch merges that main without rewriting either history. The
+only textual merge conflict was the P1 source-list relocation: the resolution
+keeps main's offline `--check-sources` and canonical shared ThinkingLevel while
+retaining the actual `ComposerInputEffects` dependency. Existing shared modules,
+desktop sources and the unified build workflow are not reverted.
+
+The full-chat source freeze already inventories tracked `src/shared` inputs; its
+unexpected compiler-input scan now also rejects ignored/untracked shared-core
+Kotlin, Java and resources, with negative regression coverage. New head/merge
+verification results belong to their own commit and CI run. The pre-merge
+numbers/APK above are historical evidence, not acceptance of the updated tree;
+never relabel them as a rerun after main synchronization.
 
 No live model request, user credentials, phone install, default setting or main /
 Release mutation belongs to this work. Four-metric real effectiveness remains

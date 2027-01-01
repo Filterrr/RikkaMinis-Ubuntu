@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.openminis.core.McpResourcePolicyTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2027-01-01T07:26:58" hostname="localhost" time="0.036">
+  <properties/>
+  <testcase name="toolNamesAreAnExactAllowlist" classname="com.openminis.core.McpResourcePolicyTest" time="0.004"/>
+  <testcase name="uriLimitIsUtf8BytesNotCharacterCount" classname="com.openminis.core.McpResourcePolicyTest" time="0.02"/>
+  <testcase name="acceptsAbsoluteCustomResourceSchemesWithoutNetworkUrlRestrictions" classname="com.openminis.core.McpResourcePolicyTest" time="0.0"/>
+  <testcase name="rejectsRelativeBlankMalformedAndWhitespaceUris" classname="com.openminis.core.McpResourcePolicyTest" time="0.001"/>
+  <testcase name="serverIdsAreNonblankBoundedUtf8AndNotNormalized" classname="com.openminis.core.McpResourcePolicyTest" time="0.001"/>
+  <testcase name="listHasExactlyOneKeyAndReadHasExactlyTwo" classname="com.openminis.core.McpResourcePolicyTest" time="0.001"/>
+  <testcase name="everyArgumentRejectsNonStringJsonValues" classname="com.openminis.core.McpResourcePolicyTest" time="0.0"/>
+  <testcase name="rejectsMalformedUnicodeInEveryStringArgument" classname="com.openminis.core.McpResourcePolicyTest" time="0.001"/>
+  <testcase name="definitionsContainOnlyResourceToolsAndExactStringArguments" classname="com.openminis.core.McpResourcePolicyTest" time="0.001"/>
+  <testcase name="rejectsAllC0AndC1ControlsInIdsAndUris" classname="com.openminis.core.McpResourcePolicyTest" time="0.004"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

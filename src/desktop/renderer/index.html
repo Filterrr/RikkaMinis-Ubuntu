@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RikkaMinis · Desktop</title>
+<link rel="icon" href="assets/app-icon.png"><link rel="stylesheet" href="reference.css"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="settings.css">
+</head>
+<body>
+<div id="app" class="desktop-app">
+  <header class="titlebar">
+    <div class="title-brand"><img src="assets/app-icon.png" alt=""><span>RikkaMinis</span><span class="title-separator">/</span><span class="title-context">个人工作台</span><span class="desktop-tag">DESKTOP</span></div>
+    <button class="command-search" id="search-command"><i data-icon="search"></i><span>搜索会话、文件或命令…</span><kbd>Ctrl K</kbd></button>
+    <div class="window-actions"><button class="icon-button" id="theme-toggle" title="切换日夜主题"><i data-icon="sun"></i></button><span class="window-divider"></span><button class="window-control" title="最小化"><i data-icon="minus"></i></button><button class="window-control" title="最大化"><i data-icon="maximize"></i></button><button class="window-control close" title="关闭"><i data-icon="x"></i></button></div>
+  </header>
+  <div class="app-body">
+    <aside class="sidebar">
+      <div class="sidebar-wordmark"><img src="assets/app-icon.png" alt="RikkaMinis 图标"><div><strong>RikkaMinis<span class="brand-period">.</span></strong><small>YOUR AI WORKSPACE</small></div><button class="icon-button collapse-sidebar" title="收起导航"><i data-icon="panel-left"></i></button></div>
+      <button class="new-chat" data-action="new-chat"><i data-icon="plus"></i><span>开启新对话</span><kbd>Ctrl N</kbd></button>
+      <nav class="main-navigation">
+        <button class="nav-item" data-screen="chat"><i data-icon="messages"></i><span>对话</span><span class="nav-count">18</span></button>
+        <button class="nav-item" data-action="agents"><i data-icon="bot"></i><span>子智能体</span><span class="running-mark"></span></button>
+        <button class="nav-item" data-action="tools"><i data-icon="blocks"></i><span>技能与工具</span></button>
+        <button class="nav-item" data-action="schedule"><i data-icon="clock"></i><span>定时任务</span></button>
+        <button class="nav-item" data-action="workflow"><i data-icon="workflow"></i><span>工作流</span></button>
+      </nav>
+      <div class="sidebar-section-heading"><span>项目空间</span><button class="icon-button" data-action="project" title="新建项目"><i data-icon="plus"></i></button></div>
+      <div class="project-list"><button class="project-item selected" data-screen="chat"><i data-icon="folder-open"></i><span>Desktop 设计</span><span>6</span></button><button class="project-item" data-action="project"><i data-icon="folder"></i><span>资料与研究</span><span>4</span></button><button class="project-item" data-action="project"><i data-icon="folder"></i><span>日常工作</span><span>8</span></button></div>
+      <div class="sidebar-section-heading conversations-heading"><span>最近会话</span><button class="icon-button" data-action="search" title="搜索会话"><i data-icon="search"></i></button></div>
+      <div class="conversation-list"><span class="date-label">今天</span><button class="conversation-item selected" data-screen="chat"><span class="selected-dot"></span><strong>桌面端界面设计</strong><small>延续瓷羽，重新组织工作空间</small><time>14:35</time></button><button class="conversation-item" data-action="conversation"><strong>把零散资料整理成知识库</strong><small>已生成 3 份整理结果</small></button><button class="conversation-item" data-action="conversation"><strong>Ubuntu 开发环境配置</strong><small>Python、Git 与常用工具</small></button><span class="date-label yesterday">昨天</span><button class="conversation-item" data-action="conversation"><strong>多智能体协作方案</strong><small>调研、实现与验校</small></button></div>
+      <div class="sidebar-bottom"><div class="environment-card"><div class="environment-icon"><i data-icon="terminal"></i></div><div><strong>Ubuntu 24.04</strong><small><b class="status-dot"></b>工具环境就绪</small></div><i data-icon="chevron-right"></i></div><button class="sidebar-settings" data-screen="settings"><i data-icon="settings"></i><span>设置</span><kbd>Ctrl ,</kbd></button></div>
+    </aside>
+    <main id="main-view" class="main-view"></main>
+  </div>
+  <footer class="statusbar"><div><b class="status-dot"></b><span>本地工作区</span><span class="footer-divider">/</span><i data-icon="folder"></i><span>Desktop 设计</span></div><div><span class="sample-label">概念设计 · 示例数据</span><span class="footer-divider">/</span><span>Porcelain Feather</span><button id="screen-switch" title="切换效果图"><i data-icon="layout"></i><span>切换场景</span></button></div></footer>
+</div>
+<div class="modal-overlay" id="command-modal" hidden><div class="command-modal"><div class="command-input-wrap"><i data-icon="search"></i><input id="global-search" placeholder="跳转到界面或查找命令…"><kbd>Esc</kbd></div><span class="modal-label">设计原型 · 快速跳转</span><button data-screen="chat"><i data-icon="messages"></i><span>日间 · 对话工作台</span><kbd>1</kbd></button><button data-screen="artifact"><i data-icon="file-text"></i><span>夜间 · 文件与终端</span><kbd>2</kbd></button><button data-screen="settings"><i data-icon="settings"></i><span>设置 · 服务商与模型</span><kbd>3</kbd></button><p>这是可交互的 UI 设计稿，不会连接模型服务或修改真实配置。</p></div></div>
+<div id="dialog-root"></div><div id="toast" class="toast" role="status"></div>
+<script src="reference-ui.js"></script><script src="settings.js"></script><script src="app.js"></script>
+</body></html>

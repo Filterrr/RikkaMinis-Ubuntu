@@ -1,0 +1,1481 @@
+{
+  "schema": 1,
+  "passed": true,
+  "createdBeforeCompilation": true,
+  "startedAt": 1798766320.9828885,
+  "productionInputsBefore": [
+    {
+      "path": "LICENSE",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 35149,
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    {
+      "path": "src/desktop/build.gradle.kts",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 121,
+      "sha256": "a042683617b68483fd8fa8047fb1ac591ea8e555f13eac85c7323ef7c8aacd40"
+    },
+    {
+      "path": "src/desktop/electron/main.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 5566,
+      "sha256": "7adafea5ad84821eecad0d37ef08964770c32307954ef5dcabb08755aa216f8d"
+    },
+    {
+      "path": "src/desktop/electron/policy.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 3182,
+      "sha256": "17b56f4914fe612cf85e1ae0d45435b8495ea2379f00eb6e5f7d07154c616aa6"
+    },
+    {
+      "path": "src/desktop/electron/preload.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 739,
+      "sha256": "c1986d6e930d4a079b43985fdd69cabd9c53288045b1281a3e980008402ba99e"
+    },
+    {
+      "path": "src/desktop/electron/service.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 4502,
+      "sha256": "48e54931c1f2bfa8ff5490934ff2b346088e542db99bd3c873b38ea9b15f5728"
+    },
+    {
+      "path": "src/desktop/gradle/wrapper/gradle-wrapper.jar",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 43583,
+      "sha256": "2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046"
+    },
+    {
+      "path": "src/desktop/gradle/wrapper/gradle-wrapper.properties",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 253,
+      "sha256": "d7010368a34c1c06df2bae1a85d8b24c39b2499c74ac892fc7e66d005dbd7b8a"
+    },
+    {
+      "path": "src/desktop/gradle.properties",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 151,
+      "sha256": "2dc7dd31a0d9de843a63f4b9bd7be7f333e76136d8f3753662d9cf69ff486b48"
+    },
+    {
+      "path": "src/desktop/gradlew",
+      "mode": "0o700",
+      "type": "file",
+      "bytes": 8762,
+      "sha256": "a3648413b47ef77af21d5ebc36c687c7d103aaef3e17f33de7d4f080a6f300a3"
+    },
+    {
+      "path": "src/desktop/gradlew.bat",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 2872,
+      "sha256": "2209f919a22528af59a2af2ad97e8d056cca18e39f7d87aa3fd549a73b180150"
+    },
+    {
+      "path": "src/desktop/package-lock.json",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 128748,
+      "sha256": "18a6bee74670548e0754dcc60887343887e9356acd422f28f3cb5daeaecef08c"
+    },
+    {
+      "path": "src/desktop/package.json",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 2147,
+      "sha256": "eb64fc9d27f73ab621511237f85af4518032a64e0822c8b4f92e4de2ce1e5392"
+    },
+    {
+      "path": "src/desktop/renderer/app.css",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 12452,
+      "sha256": "385fb9c0a5df88c95abee330fab6f4fa41ff91cf7a085892ff7d3e571eaa2c1b"
+    },
+    {
+      "path": "src/desktop/renderer/app.js",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 77237,
+      "sha256": "365a18ec6ada52f3151ffcb1767e4bed0aad43a8d243e4772a2383a80ae12e14"
+    },
+    {
+      "path": "src/desktop/renderer/assets/FONT-LICENSE.txt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 4301,
+      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+    },
+    {
+      "path": "src/desktop/renderer/assets/MinisSans.woff2",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 135928,
+      "sha256": "3439c6efc1b084de351dee027b6ad65bed0dcd557e38bebcc4337a8e19bcb381"
+    },
+    {
+      "path": "src/desktop/renderer/assets/MinisSerif.woff2",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 178684,
+      "sha256": "443d05fb4e64824bdf94308f3a6ca3a1ee66bfd0e8987c15e9e7bcde23e932a9"
+    },
+    {
+      "path": "src/desktop/renderer/assets/NotoSansSC-Regular.otf",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 8331336,
+      "sha256": "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9"
+    },
+    {
+      "path": "src/desktop/renderer/assets/NotoSerifSC-Regular.otf",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 11625800,
+      "sha256": "e8f396decc1f0963a016a989c3d8852e863d1350996f573860a80767c83a1cd3"
+    },
+    {
+      "path": "src/desktop/renderer/assets/app-icon.png",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 92406,
+      "sha256": "3cf5fe6e0ec94641631dd84ef536cf833cf9594db4c7ac43bb364b074b4ca7cd"
+    },
+    {
+      "path": "src/desktop/renderer/assets/gull.png",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 79407,
+      "sha256": "69527b8dac0e27c231b206fbcab48cdf5be84c9b02a122a62fa67f4dd1175487"
+    },
+    {
+      "path": "src/desktop/renderer/index.html",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 6247,
+      "sha256": "6f69593e18ce49b0dcbb19da496ec27ae69bf005fdd92f38dcdfc271e4a301fa"
+    },
+    {
+      "path": "src/desktop/renderer/reference-ui.js",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 29476,
+      "sha256": "f0dc31ffa0c63789b8e2411d88393a302fad32682a32cd80d71a201a5ac65f45"
+    },
+    {
+      "path": "src/desktop/renderer/reference.css",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 41146,
+      "sha256": "65e2d0fad2275d9ed2bb2735a81edd80c2bf780d471c3b49e085d9aaf20eb024"
+    },
+    {
+      "path": "src/desktop/renderer/settings.css",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 2101,
+      "sha256": "c4d9d6848028db35ccfb8e38f44a4ba02662df013be1f5a545baadad24da4d62"
+    },
+    {
+      "path": "src/desktop/renderer/settings.js",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 39906,
+      "sha256": "4a47da1a1d8d02488c7bc56c36be117bb2a4a2b7fe97883ab68461eee5973ade"
+    },
+    {
+      "path": "src/desktop/renderer/tokens.css",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 685,
+      "sha256": "e8ece05c5bd8a1c4337f13615e5b96820226d32dd3b0dfd7924b95785a1bd80c"
+    },
+    {
+      "path": "src/desktop/resources/BUILD.md",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 3174,
+      "sha256": "7791e0c8eb623a3f8955c895d89d2f36fb59eb3232233a669d6a2b6c1f7eb774"
+    },
+    {
+      "path": "src/desktop/resources/icon.icns",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 749120,
+      "sha256": "86487561bf3420af20cd3c656c9ea8d9936c40fcba234bc5a135102e6cde95d1"
+    },
+    {
+      "path": "src/desktop/resources/icon.ico",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 43520,
+      "sha256": "c3ce74dd326bea0d0405c51218569417468baa442b97cc8073c613a5ed369afb"
+    },
+    {
+      "path": "src/desktop/resources/icon.png",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 92406,
+      "sha256": "3cf5fe6e0ec94641631dd84ef536cf833cf9594db4c7ac43bb364b074b4ca7cd"
+    },
+    {
+      "path": "src/desktop/scripts/check.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 653,
+      "sha256": "51d75d0a7624026ba876a6fd72146da70d1171ae764a1852bbad9e5e60434486"
+    },
+    {
+      "path": "src/desktop/scripts/runtime.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 1109,
+      "sha256": "f7d093021d5f503a53d614dd81441aa8cb3c582bd43dfe73d4a7f4d5205e359f"
+    },
+    {
+      "path": "src/desktop/service/build.gradle.kts",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 416,
+      "sha256": "350cfe783875e94a8fac9b2246846d6e075a1f44e72187a264585c289291c6be"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/DesktopSubagents.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 7402,
+      "sha256": "0b4189b39afe1de6a08c1e29a67bb3b4cf3b2dc5efe1b7df0d4ea33ac7ed1fcc"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/ExplicitContext.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 5599,
+      "sha256": "9353c1ced9d9c7080c80c3f82b5ad591a639796882e60a7be2ed7b815aad642e"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/GroupTargets.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 3761,
+      "sha256": "57012ef7f8caa1945435f4e807faea220eb8f7ec980b2eab241119997f1122f0"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/Main.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 12458,
+      "sha256": "8b336de08d61daf3daebd2457fd0547f1598d05f8dbf067bc682dd076774d4a0"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/ModelGroups.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 4614,
+      "sha256": "f7fcdbeb511892cc2588e5f503b45b1c2fc0ff502059ba34862bfcac0cfac62c"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/Store.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 12553,
+      "sha256": "c86cd590026799a0f18eca140217dc13c8db0aff3f59fc1bddea638ef6ac67b2"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/Upstream.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 21455,
+      "sha256": "c4c45ba20f7070a981cfff5ad247d323f0cb6a65704743979f698b5d24890e82"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/WorkspaceFiles.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 6780,
+      "sha256": "f75f063b0965d6a48ad5a99519eb0abe6fe737107ad021424ec859b1a2ea807a"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/WorkspaceTransfer.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 24449,
+      "sha256": "c422266ddbbfc9a8f3fdde74fc5cf25d6cd64fed72759bf3eb17a4c094570d92"
+    },
+    {
+      "path": "src/desktop/settings.gradle.kts",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 273,
+      "sha256": "0885cb488c6b982c8d3646c932b7c36f34cf55cdd74025fc56bfbf7a3577eaa4"
+    },
+    {
+      "path": "src/shared/core/build.gradle.kts",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 225,
+      "sha256": "fbe75dc93a77566dfba5a39ceb8539d04d7ce9c621b9d45044ed687267db8b2a"
+    },
+    {
+      "path": "src/shared/core/src/main/kotlin/com/openminis/app/data/model/LLMModel.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 18334,
+      "sha256": "368587ec4f34a97bc26571837909b24c9db5112f43c120d863c8ba343f156fd0"
+    },
+    {
+      "path": "src/shared/core/src/main/kotlin/com/openminis/app/data/model/ThinkingLevel.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 4751,
+      "sha256": "cd81a7bb8eec08513be1341808e2e6ca50273694d7156aee44657dc02af123a0"
+    },
+    {
+      "path": "src/shared/core/src/main/kotlin/com/openminis/app/tools/SubagentBudgetClock.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 5437,
+      "sha256": "ab380fb211faecb31c7e56ddf1bf23a1ed4680362f42d95c3bb5a3e2b4ca9d71"
+    },
+    {
+      "path": "src/shared/core/src/main/kotlin/com/openminis/app/tools/SubagentRoleLimits.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 4167,
+      "sha256": "c35deb270d12afc990f0716a20881ec3a8c44d29ed179c6add52197f1c2649dd"
+    },
+    {
+      "path": "src/shared/core/src/main/kotlin/com/openminis/core/GroupRouting.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 2017,
+      "sha256": "1fa2686210ad4cef335f134a4619a9d128ad24eaae0c8d6be75cec05eb28ba0b"
+    },
+    {
+      "path": "src/shared/core/src/main/kotlin/com/openminis/core/PromptContext.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 621,
+      "sha256": "b5899cc7446771a1c67a5480a9814ba0b9f83306ebc57d9293cb81b77aa821c8"
+    },
+    {
+      "path": "src/shared/core/src/main/kotlin/com/openminis/core/ProviderProtocol.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 6384,
+      "sha256": "db883cbb7cc27afb7c79bb6297b3754b49b1de83bd8c34f5274afd03ecb7631a"
+    },
+    {
+      "path": "src/shared/core/src/main/kotlin/com/openminis/core/design/PorcelainTokens.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 4573,
+      "sha256": "7644742c294192caefacbdf25d7b2a979437386dc802d2728cbb3abd16604f58"
+    }
+  ],
+  "acceptanceInputsBefore": [
+    {
+      "path": "scripts/desktop_acceptance.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 7643,
+      "sha256": "9e76e81baf5750e979119478930e18b1febabb03218dd582fc3b50e4e6b65457"
+    },
+    {
+      "path": "scripts/desktop_delivery.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 36089,
+      "sha256": "9b4d05408e0cb94ced18939223109b3e623ae0d26059536c4ddaf950d0fd41af"
+    },
+    {
+      "path": "scripts/test_shared_prompt_context.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 2342,
+      "sha256": "581f7dfcea5d8d54db4992c48babb9eded750fe0df00d70a1c9bbc8ae90636ff"
+    },
+    {
+      "path": "src/desktop/scripts/check.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 653,
+      "sha256": "51d75d0a7624026ba876a6fd72146da70d1171ae764a1852bbad9e5e60434486"
+    },
+    {
+      "path": "src/desktop/scripts/host.test.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 7488,
+      "sha256": "8abda20f4715899751197ced206c67685c51b05e63102b86855f78edb2963931"
+    },
+    {
+      "path": "src/desktop/scripts/icons.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 529,
+      "sha256": "678cc28648b8eddb3add3914c356b80dc0b93988a8c724b6edf63d2bc03b2ea7"
+    },
+    {
+      "path": "src/desktop/scripts/runtime.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 1109,
+      "sha256": "f7d093021d5f503a53d614dd81441aa8cb3c582bd43dfe73d4a7f4d5205e359f"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/BackupTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 10992,
+      "sha256": "8daf1c93ef94ce5bf66e81d9918d24c8cd91c4588aa8450f98df0b98d8ed8008"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/ContextServiceTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 16588,
+      "sha256": "694acc4395edf03947aa9c97813502cdb5a93703b54edd36163a53736eb800a1"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/ExplicitContextTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 7542,
+      "sha256": "867e64ed19b187af81213bafffafc982d71f1b85cefe9d29d1b974502eba7a74"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/GroupBackupTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 17467,
+      "sha256": "798ff9eec8c0dbb6e260f4a46d10c07930a568748aa0507d54dc3c5f6b27b997"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/GroupRoutingServiceTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 22042,
+      "sha256": "c777dc98b01dd54e160cab8f509a160a117b674df2b3138d7c769845859ebdbc"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/ProviderTransactionTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 12267,
+      "sha256": "5ec4c85485956ff215ea5f86476c499ed950fce046600e5ebafae1816a52eb65"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/ServiceTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 11473,
+      "sha256": "31adc66d5635123b62b6d49d01f0ae44c2acf97fefe0f2c236d0b665e809accc"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/SubagentBackupTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 23420,
+      "sha256": "fadffde1fd658528c16b2140587da16f14285a81eefaf7b8ee68ab26bec046d9"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/SubagentServiceTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 21369,
+      "sha256": "5611c6438996c0ac84af4324a89c33d1603bd795c847665aab61f05c19ca4c11"
+    },
+    {
+      "path": "src/desktop/tests/acceptance.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 11289,
+      "sha256": "3bff33b7e3d93ea2a36ace238a0f0f2e80266c64b67961cdf841df5a459a0980"
+    },
+    {
+      "path": "src/desktop/tests/context-ui.test.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 16231,
+      "sha256": "b02fa874ad88d6b67a2cd949de5b29e2ac8f4517fee23e8ae7deb44ea7e341c2"
+    },
+    {
+      "path": "src/desktop/tests/diff_regions.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 1083,
+      "sha256": "420deded452cd219a8d979ac489386f4e24d129fd3a57086cf9bc65d59a7e01d"
+    },
+    {
+      "path": "src/desktop/tests/draft-isolation.test.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 22285,
+      "sha256": "83614db19134b053cdc3f16451426d9b49ff505b992b36a2f8af33bebd5cc7b7"
+    },
+    {
+      "path": "src/desktop/tests/group-picker.test.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 8312,
+      "sha256": "802204df200407aebec23d2ed0838af405315b2695b4d57ea947443913678277"
+    },
+    {
+      "path": "src/desktop/tests/native_context.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 11449,
+      "sha256": "8b9bb62339a0ee011721f3b965f9e331aef587370e60f5a290fa21fae19e91ea"
+    },
+    {
+      "path": "src/desktop/tests/native_drafts.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 20639,
+      "sha256": "58acf1ec5402b65b08d3b39dce7a623bee17508c561d9f5ed48818129adecff9"
+    },
+    {
+      "path": "src/desktop/tests/native_groups.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 15721,
+      "sha256": "4947b666a022025679020ae711cf5759862466b94fd2b426d3ecbb9a08abf2a0"
+    },
+    {
+      "path": "src/desktop/tests/native_smoke.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 18755,
+      "sha256": "aeca60741cb6b3be6e655afcf19a1b27b3234ffa316239090a1c2b570519ba27"
+    },
+    {
+      "path": "src/desktop/tests/native_subagents.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 12322,
+      "sha256": "ceb0653c9160305b3a762a1c9441d46509ec12f170dc5a49922a0d9448423473"
+    },
+    {
+      "path": "src/desktop/tests/package_smoke.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 6432,
+      "sha256": "7b16717208d9c39c402ce4c75525b9822a587a8a624d3196cec5aa6b722e011c"
+    },
+    {
+      "path": "src/desktop/tests/settings.test.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 14608,
+      "sha256": "e55103822d50380e41a63400bb8cf6bcf045b235a12c79cc68e895391d5d3bfa"
+    },
+    {
+      "path": "src/desktop/tests/subagent-ui.test.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 11383,
+      "sha256": "92e377b96331a515a4806dafc80d1c8bf7f1f29c5e69570c25dba713e018c51c"
+    },
+    {
+      "path": "src/desktop/tests/test_package_smoke.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 8108,
+      "sha256": "4879830c1b244ed1bf9e79d1fc5fb53223e569d8e6bccb11597b148c87126814"
+    },
+    {
+      "path": "src/desktop/tests/visual_smoke.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 1248,
+      "sha256": "187ec427e8129fde22bd0250cb0f37fcaf89ccfade0c9e2da47b67fdceeb7bd6"
+    },
+    {
+      "path": "src/shared/core/src/test/kotlin/com/openminis/app/tools/SubagentBudgetClockTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 4132,
+      "sha256": "f113cc8d303f367d1e71848a25a4f58a18163a5045d7fd3fafbee1fbfca98974"
+    },
+    {
+      "path": "src/shared/core/src/test/kotlin/com/openminis/app/tools/SubagentBudgetRealtimeTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 2395,
+      "sha256": "257d784446e6dd3cb6bd36a5032cb4bfdf12860d0324dc17cd8924fd6fa986da"
+    },
+    {
+      "path": "src/shared/core/src/test/kotlin/com/openminis/app/tools/SubagentHumanWaitBudgetTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 911,
+      "sha256": "5841052ed4a9cebdb03e3f2ff068fe0aeb694e956fdd4ec80002b8af7138d58a"
+    },
+    {
+      "path": "src/shared/core/src/test/kotlin/com/openminis/app/tools/SubagentRoleLimitsTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 3379,
+      "sha256": "701b43ca122c602cafa50f1f04ff4d2b42df0ed91a849c8eccda9feb601dabcf"
+    },
+    {
+      "path": "src/shared/core/src/test/kotlin/com/openminis/core/CoreTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 2618,
+      "sha256": "f7e74e439fe9ad0c7bfc810d229e63427e6858f8cbf4c9385015f7eae5ba8776"
+    },
+    {
+      "path": "src/shared/core/src/test/kotlin/com/openminis/core/GroupRoutingTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 3008,
+      "sha256": "b16b6ba1441085cbf956aece5c26841bf3cda03c8b2208a15c6d522c3d61284b"
+    },
+    {
+      "path": "src/shared/core/src/test/kotlin/com/openminis/core/PromptContextTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 2002,
+      "sha256": "2d4a70c40392a9468cf6e767d2fba952f516ba4f3c46a3c098c009d485817344"
+    },
+    {
+      "path": "src/shared/core/src/test/kotlin/com/openminis/core/StreamCompletionTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 1376,
+      "sha256": "80b6bda76d1e9f530f4540aee4c51c4ebb6c41e492d52655302f5a5c35053dbf"
+    },
+    {
+      "path": "tests/test_desktop_delivery.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 17348,
+      "sha256": "c30afbf625eb3c23a1b7bf26c4f8c45b5e6204219c97084f564e384126ceb999"
+    }
+  ],
+  "stages": [
+    {
+      "stage": "kotlin",
+      "resultSHA256": "69a2fc99e79fc03c37c795990cd0d8d037aaf169c2d41dd70bb443a10cfde747",
+      "productionInputsUnchanged": true,
+      "acceptanceInputsUnchanged": true
+    },
+    {
+      "stage": "regression",
+      "resultSHA256": "cabfa9c99f9126a46468ef403e854a0f944361e141d2be1b4c40fcad8e9cd549",
+      "productionInputsUnchanged": true,
+      "acceptanceInputsUnchanged": true
+    },
+    {
+      "stage": "native",
+      "resultSHA256": "90ad52a0fdaab0c7c0a460ce8d60d097a79a74d3752c9960bcb388c253822b9f",
+      "productionInputsUnchanged": true,
+      "acceptanceInputsUnchanged": true
+    },
+    {
+      "stage": "package",
+      "resultSHA256": "acd21a31d61d0d2abb01b13686d574050eb6b371c497788da00f28301c8be32d",
+      "productionInputsUnchanged": true,
+      "acceptanceInputsUnchanged": true
+    }
+  ],
+  "noSandboxExplicit": true,
+  "installedJarsAfterCompilation": [
+    {
+      "path": "annotations-13.0.jar",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 17536,
+      "sha256": "ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478"
+    },
+    {
+      "path": "kotlin-stdlib-2.1.0.jar",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 1690048,
+      "sha256": "d6f91b7b0f306cca299fec74fb7c34e4874d6f5ec5b925a0b4de21901e119c3f"
+    },
+    {
+      "path": "kotlinx-serialization-core-jvm-1.7.3.jar",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 390987,
+      "sha256": "f0adde45864144475385cf4aa7e0b7feb27f61fcf9472665ed98cc971b06b1eb"
+    },
+    {
+      "path": "kotlinx-serialization-json-jvm-1.7.3.jar",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 270553,
+      "sha256": "b1e9138499ed8d20375edda3f2b1c95f3103a258eff6af9edc5ea07100f2b29c"
+    },
+    {
+      "path": "service.jar",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 147068,
+      "sha256": "527868bf18900dfc10c4913472db857d09a55ef85c240d2a50678350cb1edf12"
+    },
+    {
+      "path": "shared-core.jar",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 70049,
+      "sha256": "853053bc9b7afaf425fe607b1f855f318e102e6ce73d67f83efcf24ebc5b3a26"
+    }
+  ],
+  "productionInputsAfter": [
+    {
+      "path": "LICENSE",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 35149,
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    {
+      "path": "src/desktop/build.gradle.kts",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 121,
+      "sha256": "a042683617b68483fd8fa8047fb1ac591ea8e555f13eac85c7323ef7c8aacd40"
+    },
+    {
+      "path": "src/desktop/electron/main.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 5566,
+      "sha256": "7adafea5ad84821eecad0d37ef08964770c32307954ef5dcabb08755aa216f8d"
+    },
+    {
+      "path": "src/desktop/electron/policy.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 3182,
+      "sha256": "17b56f4914fe612cf85e1ae0d45435b8495ea2379f00eb6e5f7d07154c616aa6"
+    },
+    {
+      "path": "src/desktop/electron/preload.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 739,
+      "sha256": "c1986d6e930d4a079b43985fdd69cabd9c53288045b1281a3e980008402ba99e"
+    },
+    {
+      "path": "src/desktop/electron/service.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 4502,
+      "sha256": "48e54931c1f2bfa8ff5490934ff2b346088e542db99bd3c873b38ea9b15f5728"
+    },
+    {
+      "path": "src/desktop/gradle/wrapper/gradle-wrapper.jar",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 43583,
+      "sha256": "2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046"
+    },
+    {
+      "path": "src/desktop/gradle/wrapper/gradle-wrapper.properties",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 253,
+      "sha256": "d7010368a34c1c06df2bae1a85d8b24c39b2499c74ac892fc7e66d005dbd7b8a"
+    },
+    {
+      "path": "src/desktop/gradle.properties",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 151,
+      "sha256": "2dc7dd31a0d9de843a63f4b9bd7be7f333e76136d8f3753662d9cf69ff486b48"
+    },
+    {
+      "path": "src/desktop/gradlew",
+      "mode": "0o700",
+      "type": "file",
+      "bytes": 8762,
+      "sha256": "a3648413b47ef77af21d5ebc36c687c7d103aaef3e17f33de7d4f080a6f300a3"
+    },
+    {
+      "path": "src/desktop/gradlew.bat",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 2872,
+      "sha256": "2209f919a22528af59a2af2ad97e8d056cca18e39f7d87aa3fd549a73b180150"
+    },
+    {
+      "path": "src/desktop/package-lock.json",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 128748,
+      "sha256": "18a6bee74670548e0754dcc60887343887e9356acd422f28f3cb5daeaecef08c"
+    },
+    {
+      "path": "src/desktop/package.json",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 2147,
+      "sha256": "eb64fc9d27f73ab621511237f85af4518032a64e0822c8b4f92e4de2ce1e5392"
+    },
+    {
+      "path": "src/desktop/renderer/app.css",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 12452,
+      "sha256": "385fb9c0a5df88c95abee330fab6f4fa41ff91cf7a085892ff7d3e571eaa2c1b"
+    },
+    {
+      "path": "src/desktop/renderer/app.js",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 77237,
+      "sha256": "365a18ec6ada52f3151ffcb1767e4bed0aad43a8d243e4772a2383a80ae12e14"
+    },
+    {
+      "path": "src/desktop/renderer/assets/FONT-LICENSE.txt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 4301,
+      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+    },
+    {
+      "path": "src/desktop/renderer/assets/MinisSans.woff2",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 135928,
+      "sha256": "3439c6efc1b084de351dee027b6ad65bed0dcd557e38bebcc4337a8e19bcb381"
+    },
+    {
+      "path": "src/desktop/renderer/assets/MinisSerif.woff2",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 178684,
+      "sha256": "443d05fb4e64824bdf94308f3a6ca3a1ee66bfd0e8987c15e9e7bcde23e932a9"
+    },
+    {
+      "path": "src/desktop/renderer/assets/NotoSansSC-Regular.otf",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 8331336,
+      "sha256": "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9"
+    },
+    {
+      "path": "src/desktop/renderer/assets/NotoSerifSC-Regular.otf",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 11625800,
+      "sha256": "e8f396decc1f0963a016a989c3d8852e863d1350996f573860a80767c83a1cd3"
+    },
+    {
+      "path": "src/desktop/renderer/assets/app-icon.png",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 92406,
+      "sha256": "3cf5fe6e0ec94641631dd84ef536cf833cf9594db4c7ac43bb364b074b4ca7cd"
+    },
+    {
+      "path": "src/desktop/renderer/assets/gull.png",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 79407,
+      "sha256": "69527b8dac0e27c231b206fbcab48cdf5be84c9b02a122a62fa67f4dd1175487"
+    },
+    {
+      "path": "src/desktop/renderer/index.html",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 6247,
+      "sha256": "6f69593e18ce49b0dcbb19da496ec27ae69bf005fdd92f38dcdfc271e4a301fa"
+    },
+    {
+      "path": "src/desktop/renderer/reference-ui.js",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 29476,
+      "sha256": "f0dc31ffa0c63789b8e2411d88393a302fad32682a32cd80d71a201a5ac65f45"
+    },
+    {
+      "path": "src/desktop/renderer/reference.css",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 41146,
+      "sha256": "65e2d0fad2275d9ed2bb2735a81edd80c2bf780d471c3b49e085d9aaf20eb024"
+    },
+    {
+      "path": "src/desktop/renderer/settings.css",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 2101,
+      "sha256": "c4d9d6848028db35ccfb8e38f44a4ba02662df013be1f5a545baadad24da4d62"
+    },
+    {
+      "path": "src/desktop/renderer/settings.js",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 39906,
+      "sha256": "4a47da1a1d8d02488c7bc56c36be117bb2a4a2b7fe97883ab68461eee5973ade"
+    },
+    {
+      "path": "src/desktop/renderer/tokens.css",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 685,
+      "sha256": "e8ece05c5bd8a1c4337f13615e5b96820226d32dd3b0dfd7924b95785a1bd80c"
+    },
+    {
+      "path": "src/desktop/resources/BUILD.md",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 3174,
+      "sha256": "7791e0c8eb623a3f8955c895d89d2f36fb59eb3232233a669d6a2b6c1f7eb774"
+    },
+    {
+      "path": "src/desktop/resources/icon.icns",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 749120,
+      "sha256": "86487561bf3420af20cd3c656c9ea8d9936c40fcba234bc5a135102e6cde95d1"
+    },
+    {
+      "path": "src/desktop/resources/icon.ico",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 43520,
+      "sha256": "c3ce74dd326bea0d0405c51218569417468baa442b97cc8073c613a5ed369afb"
+    },
+    {
+      "path": "src/desktop/resources/icon.png",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 92406,
+      "sha256": "3cf5fe6e0ec94641631dd84ef536cf833cf9594db4c7ac43bb364b074b4ca7cd"
+    },
+    {
+      "path": "src/desktop/scripts/check.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 653,
+      "sha256": "51d75d0a7624026ba876a6fd72146da70d1171ae764a1852bbad9e5e60434486"
+    },
+    {
+      "path": "src/desktop/scripts/runtime.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 1109,
+      "sha256": "f7d093021d5f503a53d614dd81441aa8cb3c582bd43dfe73d4a7f4d5205e359f"
+    },
+    {
+      "path": "src/desktop/service/build.gradle.kts",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 416,
+      "sha256": "350cfe783875e94a8fac9b2246846d6e075a1f44e72187a264585c289291c6be"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/DesktopSubagents.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 7402,
+      "sha256": "0b4189b39afe1de6a08c1e29a67bb3b4cf3b2dc5efe1b7df0d4ea33ac7ed1fcc"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/ExplicitContext.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 5599,
+      "sha256": "9353c1ced9d9c7080c80c3f82b5ad591a639796882e60a7be2ed7b815aad642e"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/GroupTargets.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 3761,
+      "sha256": "57012ef7f8caa1945435f4e807faea220eb8f7ec980b2eab241119997f1122f0"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/Main.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 12458,
+      "sha256": "8b336de08d61daf3daebd2457fd0547f1598d05f8dbf067bc682dd076774d4a0"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/ModelGroups.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 4614,
+      "sha256": "f7fcdbeb511892cc2588e5f503b45b1c2fc0ff502059ba34862bfcac0cfac62c"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/Store.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 12553,
+      "sha256": "c86cd590026799a0f18eca140217dc13c8db0aff3f59fc1bddea638ef6ac67b2"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/Upstream.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 21455,
+      "sha256": "c4c45ba20f7070a981cfff5ad247d323f0cb6a65704743979f698b5d24890e82"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/WorkspaceFiles.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 6780,
+      "sha256": "f75f063b0965d6a48ad5a99519eb0abe6fe737107ad021424ec859b1a2ea807a"
+    },
+    {
+      "path": "src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/WorkspaceTransfer.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 24449,
+      "sha256": "c422266ddbbfc9a8f3fdde74fc5cf25d6cd64fed72759bf3eb17a4c094570d92"
+    },
+    {
+      "path": "src/desktop/settings.gradle.kts",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 273,
+      "sha256": "0885cb488c6b982c8d3646c932b7c36f34cf55cdd74025fc56bfbf7a3577eaa4"
+    },
+    {
+      "path": "src/shared/core/build.gradle.kts",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 225,
+      "sha256": "fbe75dc93a77566dfba5a39ceb8539d04d7ce9c621b9d45044ed687267db8b2a"
+    },
+    {
+      "path": "src/shared/core/src/main/kotlin/com/openminis/app/data/model/LLMModel.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 18334,
+      "sha256": "368587ec4f34a97bc26571837909b24c9db5112f43c120d863c8ba343f156fd0"
+    },
+    {
+      "path": "src/shared/core/src/main/kotlin/com/openminis/app/data/model/ThinkingLevel.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 4751,
+      "sha256": "cd81a7bb8eec08513be1341808e2e6ca50273694d7156aee44657dc02af123a0"
+    },
+    {
+      "path": "src/shared/core/src/main/kotlin/com/openminis/app/tools/SubagentBudgetClock.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 5437,
+      "sha256": "ab380fb211faecb31c7e56ddf1bf23a1ed4680362f42d95c3bb5a3e2b4ca9d71"
+    },
+    {
+      "path": "src/shared/core/src/main/kotlin/com/openminis/app/tools/SubagentRoleLimits.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 4167,
+      "sha256": "c35deb270d12afc990f0716a20881ec3a8c44d29ed179c6add52197f1c2649dd"
+    },
+    {
+      "path": "src/shared/core/src/main/kotlin/com/openminis/core/GroupRouting.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 2017,
+      "sha256": "1fa2686210ad4cef335f134a4619a9d128ad24eaae0c8d6be75cec05eb28ba0b"
+    },
+    {
+      "path": "src/shared/core/src/main/kotlin/com/openminis/core/PromptContext.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 621,
+      "sha256": "b5899cc7446771a1c67a5480a9814ba0b9f83306ebc57d9293cb81b77aa821c8"
+    },
+    {
+      "path": "src/shared/core/src/main/kotlin/com/openminis/core/ProviderProtocol.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 6384,
+      "sha256": "db883cbb7cc27afb7c79bb6297b3754b49b1de83bd8c34f5274afd03ecb7631a"
+    },
+    {
+      "path": "src/shared/core/src/main/kotlin/com/openminis/core/design/PorcelainTokens.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 4573,
+      "sha256": "7644742c294192caefacbdf25d7b2a979437386dc802d2728cbb3abd16604f58"
+    }
+  ],
+  "acceptanceInputsAfter": [
+    {
+      "path": "scripts/desktop_acceptance.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 7643,
+      "sha256": "9e76e81baf5750e979119478930e18b1febabb03218dd582fc3b50e4e6b65457"
+    },
+    {
+      "path": "scripts/desktop_delivery.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 36089,
+      "sha256": "9b4d05408e0cb94ced18939223109b3e623ae0d26059536c4ddaf950d0fd41af"
+    },
+    {
+      "path": "scripts/test_shared_prompt_context.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 2342,
+      "sha256": "581f7dfcea5d8d54db4992c48babb9eded750fe0df00d70a1c9bbc8ae90636ff"
+    },
+    {
+      "path": "src/desktop/scripts/check.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 653,
+      "sha256": "51d75d0a7624026ba876a6fd72146da70d1171ae764a1852bbad9e5e60434486"
+    },
+    {
+      "path": "src/desktop/scripts/host.test.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 7488,
+      "sha256": "8abda20f4715899751197ced206c67685c51b05e63102b86855f78edb2963931"
+    },
+    {
+      "path": "src/desktop/scripts/icons.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 529,
+      "sha256": "678cc28648b8eddb3add3914c356b80dc0b93988a8c724b6edf63d2bc03b2ea7"
+    },
+    {
+      "path": "src/desktop/scripts/runtime.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 1109,
+      "sha256": "f7d093021d5f503a53d614dd81441aa8cb3c582bd43dfe73d4a7f4d5205e359f"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/BackupTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 10992,
+      "sha256": "8daf1c93ef94ce5bf66e81d9918d24c8cd91c4588aa8450f98df0b98d8ed8008"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/ContextServiceTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 16588,
+      "sha256": "694acc4395edf03947aa9c97813502cdb5a93703b54edd36163a53736eb800a1"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/ExplicitContextTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 7542,
+      "sha256": "867e64ed19b187af81213bafffafc982d71f1b85cefe9d29d1b974502eba7a74"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/GroupBackupTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 17467,
+      "sha256": "798ff9eec8c0dbb6e260f4a46d10c07930a568748aa0507d54dc3c5f6b27b997"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/GroupRoutingServiceTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 22042,
+      "sha256": "c777dc98b01dd54e160cab8f509a160a117b674df2b3138d7c769845859ebdbc"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/ProviderTransactionTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 12267,
+      "sha256": "5ec4c85485956ff215ea5f86476c499ed950fce046600e5ebafae1816a52eb65"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/ServiceTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 11473,
+      "sha256": "31adc66d5635123b62b6d49d01f0ae44c2acf97fefe0f2c236d0b665e809accc"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/SubagentBackupTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 23420,
+      "sha256": "fadffde1fd658528c16b2140587da16f14285a81eefaf7b8ee68ab26bec046d9"
+    },
+    {
+      "path": "src/desktop/service/src/test/kotlin/com/rikkaminis/desktop/SubagentServiceTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 21369,
+      "sha256": "5611c6438996c0ac84af4324a89c33d1603bd795c847665aab61f05c19ca4c11"
+    },
+    {
+      "path": "src/desktop/tests/acceptance.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 11289,
+      "sha256": "3bff33b7e3d93ea2a36ace238a0f0f2e80266c64b67961cdf841df5a459a0980"
+    },
+    {
+      "path": "src/desktop/tests/context-ui.test.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 16231,
+      "sha256": "b02fa874ad88d6b67a2cd949de5b29e2ac8f4517fee23e8ae7deb44ea7e341c2"
+    },
+    {
+      "path": "src/desktop/tests/diff_regions.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 1083,
+      "sha256": "420deded452cd219a8d979ac489386f4e24d129fd3a57086cf9bc65d59a7e01d"
+    },
+    {
+      "path": "src/desktop/tests/draft-isolation.test.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 22285,
+      "sha256": "83614db19134b053cdc3f16451426d9b49ff505b992b36a2f8af33bebd5cc7b7"
+    },
+    {
+      "path": "src/desktop/tests/group-picker.test.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 8312,
+      "sha256": "802204df200407aebec23d2ed0838af405315b2695b4d57ea947443913678277"
+    },
+    {
+      "path": "src/desktop/tests/native_context.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 11449,
+      "sha256": "8b9bb62339a0ee011721f3b965f9e331aef587370e60f5a290fa21fae19e91ea"
+    },
+    {
+      "path": "src/desktop/tests/native_drafts.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 20639,
+      "sha256": "58acf1ec5402b65b08d3b39dce7a623bee17508c561d9f5ed48818129adecff9"
+    },
+    {
+      "path": "src/desktop/tests/native_groups.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 15721,
+      "sha256": "4947b666a022025679020ae711cf5759862466b94fd2b426d3ecbb9a08abf2a0"
+    },
+    {
+      "path": "src/desktop/tests/native_smoke.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 18755,
+      "sha256": "aeca60741cb6b3be6e655afcf19a1b27b3234ffa316239090a1c2b570519ba27"
+    },
+    {
+      "path": "src/desktop/tests/native_subagents.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 12322,
+      "sha256": "ceb0653c9160305b3a762a1c9441d46509ec12f170dc5a49922a0d9448423473"
+    },
+    {
+      "path": "src/desktop/tests/package_smoke.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 6432,
+      "sha256": "7b16717208d9c39c402ce4c75525b9822a587a8a624d3196cec5aa6b722e011c"
+    },
+    {
+      "path": "src/desktop/tests/settings.test.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 14608,
+      "sha256": "e55103822d50380e41a63400bb8cf6bcf045b235a12c79cc68e895391d5d3bfa"
+    },
+    {
+      "path": "src/desktop/tests/subagent-ui.test.cjs",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 11383,
+      "sha256": "92e377b96331a515a4806dafc80d1c8bf7f1f29c5e69570c25dba713e018c51c"
+    },
+    {
+      "path": "src/desktop/tests/test_package_smoke.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 8108,
+      "sha256": "4879830c1b244ed1bf9e79d1fc5fb53223e569d8e6bccb11597b148c87126814"
+    },
+    {
+      "path": "src/desktop/tests/visual_smoke.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 1248,
+      "sha256": "187ec427e8129fde22bd0250cb0f37fcaf89ccfade0c9e2da47b67fdceeb7bd6"
+    },
+    {
+      "path": "src/shared/core/src/test/kotlin/com/openminis/app/tools/SubagentBudgetClockTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 4132,
+      "sha256": "f113cc8d303f367d1e71848a25a4f58a18163a5045d7fd3fafbee1fbfca98974"
+    },
+    {
+      "path": "src/shared/core/src/test/kotlin/com/openminis/app/tools/SubagentBudgetRealtimeTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 2395,
+      "sha256": "257d784446e6dd3cb6bd36a5032cb4bfdf12860d0324dc17cd8924fd6fa986da"
+    },
+    {
+      "path": "src/shared/core/src/test/kotlin/com/openminis/app/tools/SubagentHumanWaitBudgetTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 911,
+      "sha256": "5841052ed4a9cebdb03e3f2ff068fe0aeb694e956fdd4ec80002b8af7138d58a"
+    },
+    {
+      "path": "src/shared/core/src/test/kotlin/com/openminis/app/tools/SubagentRoleLimitsTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 3379,
+      "sha256": "701b43ca122c602cafa50f1f04ff4d2b42df0ed91a849c8eccda9feb601dabcf"
+    },
+    {
+      "path": "src/shared/core/src/test/kotlin/com/openminis/core/CoreTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 2618,
+      "sha256": "f7e74e439fe9ad0c7bfc810d229e63427e6858f8cbf4c9385015f7eae5ba8776"
+    },
+    {
+      "path": "src/shared/core/src/test/kotlin/com/openminis/core/GroupRoutingTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 3008,
+      "sha256": "b16b6ba1441085cbf956aece5c26841bf3cda03c8b2208a15c6d522c3d61284b"
+    },
+    {
+      "path": "src/shared/core/src/test/kotlin/com/openminis/core/PromptContextTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 2002,
+      "sha256": "2d4a70c40392a9468cf6e767d2fba952f516ba4f3c46a3c098c009d485817344"
+    },
+    {
+      "path": "src/shared/core/src/test/kotlin/com/openminis/core/StreamCompletionTest.kt",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 1376,
+      "sha256": "80b6bda76d1e9f530f4540aee4c51c4ebb6c41e492d52655302f5a5c35053dbf"
+    },
+    {
+      "path": "tests/test_desktop_delivery.py",
+      "mode": "0o600",
+      "type": "file",
+      "bytes": 17348,
+      "sha256": "c30afbf625eb3c23a1b7bf26c4f8c45b5e6204219c97084f564e384126ceb999"
+    }
+  ],
+  "completedAt": 1798766663.6234295,
+  "appAsarSHA256": "741d77eb1e99620c1c9b46973a23dffb35a2d32449fc7cec4ce4defd935f8329",
+  "packageJars": [
+    {
+      "path": "annotations-13.0.jar",
+      "mode": "0o644",
+      "type": "file",
+      "bytes": 17536,
+      "sha256": "ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478"
+    },
+    {
+      "path": "kotlin-stdlib-2.1.0.jar",
+      "mode": "0o644",
+      "type": "file",
+      "bytes": 1690048,
+      "sha256": "d6f91b7b0f306cca299fec74fb7c34e4874d6f5ec5b925a0b4de21901e119c3f"
+    },
+    {
+      "path": "kotlinx-serialization-core-jvm-1.7.3.jar",
+      "mode": "0o644",
+      "type": "file",
+      "bytes": 390987,
+      "sha256": "f0adde45864144475385cf4aa7e0b7feb27f61fcf9472665ed98cc971b06b1eb"
+    },
+    {
+      "path": "kotlinx-serialization-json-jvm-1.7.3.jar",
+      "mode": "0o644",
+      "type": "file",
+      "bytes": 270553,
+      "sha256": "b1e9138499ed8d20375edda3f2b1c95f3103a258eff6af9edc5ea07100f2b29c"
+    },
+    {
+      "path": "service.jar",
+      "mode": "0o644",
+      "type": "file",
+      "bytes": 147068,
+      "sha256": "527868bf18900dfc10c4913472db857d09a55ef85c240d2a50678350cb1edf12"
+    },
+    {
+      "path": "shared-core.jar",
+      "mode": "0o644",
+      "type": "file",
+      "bytes": 70049,
+      "sha256": "853053bc9b7afaf425fe607b1f855f318e102e6ce73d67f83efcf24ebc5b3a26"
+    }
+  ],
+  "packageJavaSHA256": "f0ca577d8469862a3d79f09f178939178bb4287e1e361e5f66e59a1fa1584ab3",
+  "packageExecutableSHA256": "0dca064c81722c82fa847d252c7585e3852c3568aad1fbb1c22a60cbd5147d93",
+  "jarModeNormalizations": [
+    {
+      "path": "annotations-13.0.jar",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "kotlin-stdlib-2.1.0.jar",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "kotlinx-serialization-core-jvm-1.7.3.jar",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "kotlinx-serialization-json-jvm-1.7.3.jar",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "service.jar",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "shared-core.jar",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    }
+  ]
+}

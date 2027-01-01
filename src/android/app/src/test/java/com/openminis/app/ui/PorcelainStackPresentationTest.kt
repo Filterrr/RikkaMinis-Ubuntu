@@ -1,6 +1,7 @@
 package com.openminis.app.ui
 
 import com.openminis.app.ProductionSources
+import com.openminis.core.design.PorcelainTokens
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.pow
@@ -155,9 +156,17 @@ class PorcelainStackPresentationTest {
     @Test fun actualPaletteStatusTextPassesAaOnRowAndTintedHeaderSurfaces() {
         val palette = code(ProductionSources.read("ui/theme/PorcelainPalette.kt"))
         fun token(name: String): List<Double> {
-            val hex = Regex("val $name = Color\\(0xFF([0-9A-Fa-f]{6})\\)")
+            val argument = Regex("val $name = Color\\(([^)]+)\\)")
                 .find(palette)?.groupValues?.get(1) ?: error("Missing color token $name")
-            return rgb(hex)
+            val literal = Regex("0xFF([0-9A-Fa-f]{6})").matchEntire(argument)?.groupValues?.get(1)
+            if (literal != null) return rgb(literal)
+            require(argument.startsWith("PorcelainTokens.")) { "Unsupported color token $name: $argument" }
+            // Read the canonical compiled Long, including semantic aliases such as moonAuxiliary.
+            val field = PorcelainTokens::class.java.getField(argument.substringAfter('.'))
+            require(field.type == java.lang.Long.TYPE) { "Non-ARGB shared color token $name" }
+            val argb = field.getLong(null)
+            require((argb ushr 24) == 0xFFL) { "Status contrast requires an opaque token: $name" }
+            return rgb((argb and 0xFFFFFFL).toString(16).padStart(6, '0'))
         }
         fun color(block: String, field: String): List<Double> {
             val value = Regex("\\b$field = ([^,\\n]+)").find(block)?.groupValues?.get(1)

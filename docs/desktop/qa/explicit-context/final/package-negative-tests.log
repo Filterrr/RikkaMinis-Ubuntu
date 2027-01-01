@@ -1,0 +1,16 @@
+cwd: .
+command: python3 -m unittest discover -s src/desktop/tests -p test_package_smoke.py -v
+test_fat_app_requires_java_for_all_architectures (test_package_smoke.PackageSmoke.test_fat_app_requires_java_for_all_architectures) ... ok
+test_missing_asar_and_corrupt_jar_fail (test_package_smoke.PackageSmoke.test_missing_asar_and_corrupt_jar_fail) ... ok
+test_missing_service_main_fails (test_package_smoke.PackageSmoke.test_missing_service_main_fails) ... ok
+test_missing_shared_library_fails (test_package_smoke.PackageSmoke.test_missing_shared_library_fails) ... ok
+test_supported_layouts_and_binary_headers (test_package_smoke.PackageSmoke.test_supported_layouts_and_binary_headers) ... ok
+test_unrecognized_binary_formats_fail (test_package_smoke.PackageSmoke.test_unrecognized_binary_formats_fail) ... ok
+test_wrong_app_platform_even_with_matching_java_fails (test_package_smoke.PackageSmoke.test_wrong_app_platform_even_with_matching_java_fails) ... ok
+test_wrong_java_architecture_fails (test_package_smoke.PackageSmoke.test_wrong_java_architecture_fails) ... ok
+test_wrong_java_platform_with_same_architecture_fails (test_package_smoke.PackageSmoke.test_wrong_java_platform_with_same_architecture_fails) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.210s
+
+OK

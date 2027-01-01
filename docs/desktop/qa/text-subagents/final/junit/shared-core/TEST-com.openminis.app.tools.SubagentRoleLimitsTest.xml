@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.openminis.app.tools.SubagentRoleLimitsTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-31T23:20:57" hostname="localhost" time="0.014">
+  <properties/>
+  <testcase name="role allowlist narrows the skill allowlist" classname="com.openminis.app.tools.SubagentRoleLimitsTest" time="0.007"/>
+  <testcase name="negative values never become unlimited by accident" classname="com.openminis.app.tools.SubagentRoleLimitsTest" time="0.001"/>
+  <testcase name="no role budget leaves the caller's estimate alone" classname="com.openminis.app.tools.SubagentRoleLimitsTest" time="0.0"/>
+  <testcase name="describe summarises the effective scope" classname="com.openminis.app.tools.SubagentRoleLimitsTest" time="0.004"/>
+  <testcase name="an empty role list means no opinion, not no tools" classname="com.openminis.app.tools.SubagentRoleLimitsTest" time="0.0"/>
+  <testcase name="all layers unrestricted stays unrestricted" classname="com.openminis.app.tools.SubagentRoleLimitsTest" time="0.0"/>
+  <testcase name="roles have no cumulative token restriction API" classname="com.openminis.app.tools.SubagentRoleLimitsTest" time="0.0"/>
+  <testcase name="a role budget applies when the caller supplied none" classname="com.openminis.app.tools.SubagentRoleLimitsTest" time="0.0"/>
+  <testcase name="describe says runtime default when nothing is pinned" classname="com.openminis.app.tools.SubagentRoleLimitsTest" time="0.0"/>
+  <testcase name="minutes clamp takes the smaller of the two" classname="com.openminis.app.tools.SubagentRoleLimitsTest" time="0.0"/>
+  <testcase name="role allowlist without a skill allowlist becomes the allowlist" classname="com.openminis.app.tools.SubagentRoleLimitsTest" time="0.0"/>
+  <testcase name="denials union and role can only add" classname="com.openminis.app.tools.SubagentRoleLimitsTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,35 @@
+cwd: .
+command: /usr/bin/python3 -m unittest discover -s tests -p test_acceptance_process.py -v
+test_runner_exception_and_post_step_drift_are_failed_reports (test_acceptance_process.DesktopEntryTests.test_runner_exception_and_post_step_drift_are_failed_reports) ... START native-final
+{'name': 'native-final', 'command': ['/usr/bin/python3', 'tests/native_smoke.py', '--groups', '--subagents', '--context', '--output', '/tmp/tmp113we3cg/evidence/native'], 'cwd': 'src/desktop', 'exitCode': 125, 'timedOut': False, 'cleanupComplete': False, 'error': {'type': 'RuntimeError', 'message': 'synthetic cleanup failure'}, 'log': 'native-final.log', 'logSHA256': '43926a13679337033d0df7d9c94185d96677f8d9d2a371b55735b7cacf38bcb1', 'elapsedSeconds': 0.0}
+START native-final
+{'name': 'native-final', 'command': ['/usr/bin/python3', 'tests/native_smoke.py', '--groups', '--subagents', '--context', '--output', '/tmp/tmpt36gyfyv/evidence/native'], 'cwd': 'src/desktop', 'exitCode': 0, 'timedOut': False, 'remainingPIDs': [], 'cleanupErrors': [], 'cleanupComplete': True, 'log': 'native-final.log', 'logSHA256': 'd9ebf01409d25b6735ac22084f0c300fe74893d148637d5cadfe19213ae5013a', 'elapsedSeconds': 0.0}
+ok
+test_timeout_is_recorded_and_not_overwritten (test_acceptance_process.DesktopEntryTests.test_timeout_is_recorded_and_not_overwritten) ... START native-final
+{'name': 'native-final', 'command': ['/usr/bin/python3', 'tests/native_smoke.py', '--groups', '--subagents', '--context', '--output', '/tmp/tmp9fowuxs4/evidence/native'], 'cwd': 'src/desktop', 'exitCode': 124, 'timedOut': True, 'remainingPIDs': [], 'cleanupErrors': [], 'cleanupComplete': True, 'cleanupDeadlineExceeded': False, 'tracking': 'linux-subreaper-proc', 'elapsedSeconds': 0.34, 'log': 'native-final.log', 'logSHA256': 'fixture-digest'}
+ok
+test_dirty_source_is_hard_failure (test_acceptance_process.ExtractedEntryTests.test_dirty_source_is_hard_failure) ... ok
+test_helper_is_resolved_from_extracted_source (test_acceptance_process.ExtractedEntryTests.test_helper_is_resolved_from_extracted_source) ... ok
+test_timeout_writes_failed_step (test_acceptance_process.ExtractedEntryTests.test_timeout_writes_failed_step) ... EXTRACTED CHECK timeout
+ok
+test_cleanup_deadline_cannot_pass_after_final_fork_disappears (test_acceptance_process.ProcessTests.test_cleanup_deadline_cannot_pass_after_final_fork_disappears) ... ok
+test_cleanup_scan_exception_is_reported_and_cleanup_continues (test_acceptance_process.ProcessTests.test_cleanup_scan_exception_is_reported_and_cleanup_continues) ... ok
+test_command_exception_output (test_acceptance_process.ProcessTests.test_command_exception_output) ... ok
+test_independent_sessions_cleanup_all_exit_paths (test_acceptance_process.ProcessTests.test_independent_sessions_cleanup_all_exit_paths) ... ok
+test_monitor_exception_still_cleans_command (test_acceptance_process.ProcessTests.test_monitor_exception_still_cleans_command) ... ok
+test_no_pidfd_support_does_not_launch_command (test_acceptance_process.ProcessTests.test_no_pidfd_support_does_not_launch_command) ... ok
+test_non_linux_fallback (test_acceptance_process.ProcessTests.test_non_linux_fallback) ... ok
+test_nonzero (test_acceptance_process.ProcessTests.test_nonzero) ... ok
+test_pid_reuse_inside_owned_tree_is_rediscovered (test_acceptance_process.ProcessTests.test_pid_reuse_inside_owned_tree_is_rediscovered) ... ok
+test_pid_reuse_is_not_signalled (test_acceptance_process.ProcessTests.test_pid_reuse_is_not_signalled) ... ok
+test_recycled_owned_pid_replaces_pidfd_once (test_acceptance_process.ProcessTests.test_recycled_owned_pid_replaces_pidfd_once) ... ok
+test_reject_unbounded_timeouts (test_acceptance_process.ProcessTests.test_reject_unbounded_timeouts) ... ok
+test_spawn_exception (test_acceptance_process.ProcessTests.test_spawn_exception) ... ok
+test_success_and_complete_large_output (test_acceptance_process.ProcessTests.test_success_and_complete_large_output) ... ok
+test_timeout_runs_finally (test_acceptance_process.ProcessTests.test_timeout_runs_finally) ... ok
+test_unrelated_same_group_survives (test_acceptance_process.ProcessTests.test_unrelated_same_group_survives) ... ok
+
+----------------------------------------------------------------------
+Ran 21 tests in 18.102s
+
+OK

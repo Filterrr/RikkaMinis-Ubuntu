@@ -1,0 +1,10 @@
+node_modules/
+dist/
+artifacts/
+package-check/
+runtime/
+.gradle/
+.kotlin/
+build/
+__pycache__/
+*.pyc

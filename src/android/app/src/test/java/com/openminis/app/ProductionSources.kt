@@ -36,17 +36,30 @@ object ProductionSources {
         return null
     }
 
-    /** Read one production file by its path relative to `com/openminis/app`. */
+    private fun sharedRoot(): File? {
+        var dir: File? = File("").absoluteFile
+        while (dir != null) {
+            val shared = File(dir, "src/shared/core/src/main/kotlin/com/openminis/app")
+            if (shared.isDirectory) return shared
+            dir = dir.parentFile
+        }
+        return null
+    }
+
+    /** Read an Android source, or its canonical shared source after extraction. */
     fun read(relPath: String): String {
         val root = mainRoot() ?: error("production source root not found from ${File("").absolutePath}")
-        val f = File(root, relPath)
+        val android = File(root, relPath)
+        val f = if (android.isFile) android else sharedRoot()?.let { File(it, relPath) } ?: android
         require(f.isFile) { "production source missing: ${f.absolutePath}" }
         return f.readText()
     }
 
-    /** Every `.kt` file under `src/main`, for whole-tree symbol scans. */
+    /** Production Kotlin sources, including extracted helpers; never build outputs. */
     fun allKotlinFiles(): List<File> {
         val root = mainRoot() ?: error("production source root not found")
-        return root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        return listOfNotNull(root, sharedRoot()).flatMap { sourceRoot ->
+            sourceRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        }
     }
 }

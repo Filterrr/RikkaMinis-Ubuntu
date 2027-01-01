@@ -1,0 +1,18 @@
+{
+  "syntheticLoopbackOnly": true,
+  "credentialMirrorBlocked": true,
+  "patchStatus": 500,
+  "connectionTestStatus": 200,
+  "hits": [
+    {
+      "endpoint": "original",
+      "replacementCredential": true,
+      "originalCredential": false
+    }
+  ],
+  "credentialNotInAPIState": true,
+  "journalPending": false,
+  "replacementCredentialReachedOriginalEndpoint": true,
+  "expectedVulnerable": true,
+  "passed": true
+}

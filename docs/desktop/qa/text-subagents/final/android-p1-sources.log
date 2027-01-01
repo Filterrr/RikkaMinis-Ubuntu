@@ -1,0 +1,3 @@
+cwd: .
+command: python3 scripts/p1-regression/run.py --check-sources
+PASS P1 production inputs: 49 files, including shared ThinkingLevel.kt

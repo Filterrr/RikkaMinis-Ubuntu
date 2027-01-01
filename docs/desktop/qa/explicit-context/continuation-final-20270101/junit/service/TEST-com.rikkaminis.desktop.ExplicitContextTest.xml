@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.ExplicitContextTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2027-01-01T02:31:50" hostname="localhost" time="0.222">
+  <properties/>
+  <testcase name="malformedReferencesAreStrictlyRejectedWithoutStateChanges" classname="com.rikkaminis.desktop.ExplicitContextTest" time="0.016"/>
+  <testcase name="missingDisabledAndMalformedLegacyItemsFailBeforeUse" classname="com.rikkaminis.desktop.ExplicitContextTest" time="0.031"/>
+  <testcase name="previewOrderFullTextAndVersionAreStableIncludingUnicodeAndQuotes" classname="com.rikkaminis.desktop.ExplicitContextTest" time="0.023"/>
+  <testcase name="crossKindIdentityAndOnlyReviewedTextAffectRevision" classname="com.rikkaminis.desktop.ExplicitContextTest" time="0.027"/>
+  <testcase name="utf8ItemAndEncodedTotalLimitsRejectRatherThanTruncate" classname="com.rikkaminis.desktop.ExplicitContextTest" time="0.082"/>
+  <testcase name="staleTextTitleAndEnabledChangesRequireAnotherExplicitPreview" classname="com.rikkaminis.desktop.ExplicitContextTest" time="0.023"/>
+  <testcase name="noSelectionIsByteIdenticalAndPreviewDoesNotMutate" classname="com.rikkaminis.desktop.ExplicitContextTest" time="0.016"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

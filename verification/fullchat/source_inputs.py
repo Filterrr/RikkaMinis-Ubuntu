@@ -59,7 +59,9 @@ def snapshot():
         frozen[name] = hashlib.sha256(data).hexdigest()
     # Ignored extra sources must not be silently compiled into the full-chat claim.
     for folder in ('src/android/app/src/main/java', 'src/android/app/src/main/res',
-                   'src/android/app/src/verification', 'src/android/app/src/androidTestVerification'):
+                   'src/android/app/src/verification', 'src/android/app/src/androidTestVerification',
+                   'src/shared/core/src/main/kotlin', 'src/shared/core/src/main/java',
+                   'src/shared/core/src/main/resources'):
         for path in (ROOT / folder).rglob('*'):
             require(not path.is_symlink(), 'Symlink compiler input')
             if path.is_file():

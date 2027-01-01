@@ -1,0 +1,43 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.11.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :service:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :shared-core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :shared-core:compileKotlin UP-TO-DATE
+> Task :shared-core:compileJava NO-SOURCE
+> Task :shared-core:processResources NO-SOURCE
+> Task :shared-core:classes UP-TO-DATE
+> Task :shared-core:jar
+> Task :service:compileKotlin UP-TO-DATE
+> Task :service:compileJava NO-SOURCE
+> Task :service:processResources NO-SOURCE
+> Task :service:classes UP-TO-DATE
+> Task :service:jar
+> Task :service:compileTestKotlin
+> Task :service:compileTestJava NO-SOURCE
+> Task :service:processTestResources NO-SOURCE
+> Task :service:testClasses UP-TO-DATE
+
+> Task :service:test
+
+ProviderTransactionTest > restartWithBlockedWorkspaceMirrorKeepsCommittedVersionAndCanSaveToJournal FAILED
+    java.nio.file.FileSystemException at ProviderTransactionTest.kt:164
+
+ProviderTransactionTest > restartWithBlockedCredentialMirrorKeepsCommittedVersionAndCanSaveToJournal FAILED
+    java.nio.file.FileSystemException at ProviderTransactionTest.kt:164
+
+2 tests completed, 2 failed
+
+> Task :service:test FAILED
+w: Detected multiple Kotlin daemon sessions at 
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':service:test'.
+> There were failing tests. See the report at: file:///var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/service/build/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights.
+
+BUILD FAILED in 21s
+6 actionable tasks: 4 executed, 2 up-to-date

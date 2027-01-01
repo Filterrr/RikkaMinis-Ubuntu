@@ -1,16 +1,48 @@
-name: Build RikkaMinis Android APK
+name: Build RikkaMinis
+run-name: Build ${{ inputs.target || 'all' }} · ${{ github.ref_name }}
 
 on:
   push:
     branches: [ main ]
     paths:
       - 'src/android/**'
+      - 'src/desktop/**'
       - 'src/shared/**'
+      - 'assets/launcher-p2/**'
+      - 'scripts/test_unified_build_workflow.py'
+      - 'scripts/test_android_learning_verification.py'
+      - 'scripts/android-learning/**'
+      - 'verification/android-learning/**'
+      - 'scripts/generate_desktop_tokens.py'
+      - 'scripts/check_shared_core.py'
+      - 'scripts/test_shared_regression_inputs.py'
+      - 'scripts/test_shared_group_routing.py'
+      - 'scripts/test_shared_execution.py'
+      - 'scripts/test_shared_prompt_context.py'
+      - 'scripts/test_shared_tools.py'
+      - 'scripts/test_shared_palette.py'
+      - 'scripts/desktop_delivery.py'
+      - 'scripts/desktop_acceptance.py'
+      - 'scripts/desktop_extracted.py'
+      - 'scripts/acceptance_process.py'
+      - 'tests/test_desktop_delivery.py'
+      - 'tests/test_acceptance_process.py'
+      - 'scripts/p1-regression/**'
+      - 'scripts/run_subagent_tests.sh'
+      - 'scripts/test-turn-intent-jvm.sh'
+      - 'scripts/subagent-no-token-regression/**'
       - 'deps/**'
       - 'scripts/check_bundled_download_tools.py'
       - 'scripts/test_bundled_download_tools.py'
       - '.github/workflows/build-apk.yml'
   workflow_dispatch:
+    inputs:
+      target:
+        description: 'all builds Android APK and Windows/Linux/macOS Desktop in this run'
+        type: choice
+        required: false
+        default: all
+        options: [all, mobile, desktop]
 
 # [audit-RC6] Serialize overlapping builds of the SAME ref. The release path
 # replaces the rolling android-latest asset in place (same tag every build), so
@@ -20,7 +52,8 @@ on:
 # (here: every run of this workflow, keyed on the branch/tag being built) plus
 # cancel-in-progress drops the stale one so only the newest completes.
 concurrency:
-  group: build-apk-${{ github.ref }}
+  # Desktop-only dispatches must not cancel an in-flight APK release.
+  group: ${{ inputs.target == 'desktop' && 'build-desktop' || 'build-apk' }}-${{ github.ref }}
   cancel-in-progress: true
 
 # The release optimizer and the full test suite each get their own runner.
@@ -29,7 +62,25 @@ permissions:
   contents: read
 
 jobs:
+  workflow-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          python3 scripts/test_unified_build_workflow.py
+          python3 scripts/test_shared_regression_inputs.py
+          python3 -m unittest discover -s scripts -p 'test_android_learning_verification.py'
+          python3 -m unittest discover -s src/desktop/tests -p 'test_package_smoke.py'
+          python3 -m unittest discover -s tests -p 'test_desktop_delivery.py'
+          python3 -m unittest discover -s tests -p 'test_acceptance_process.py'
+          python3 scripts/generate_desktop_tokens.py --check
+          python3 scripts/check_shared_core.py
+
   prepare:
+    needs: workflow-check
+    if: inputs.target != 'desktop'
     runs-on: ubuntu-latest
     outputs:
       archive: ${{ steps.bundle.outputs.archive }}
@@ -264,7 +315,7 @@ jobs:
       - name: Run unit tests (full suite)
         run: |
           cd src/android
-          ./gradlew testReleaseUnitTest --stacktrace
+          ./gradlew :shared-core:test testReleaseUnitTest --stacktrace
 
       # Deterministic races use the actual editor/workflow ViewModels and DAO
       # SQL with isolated Android/provider fixtures; no live account or device data.
@@ -531,3 +582,148 @@ jobs:
           files: ${{ steps.stage.outputs.asset }}
           prerelease: true
           make_latest: "true"
+
+  desktop:
+    name: Desktop ${{ matrix.platform }}-${{ matrix.arch }} (unsigned)
+    needs: workflow-check
+    if: inputs.target != 'mobile'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            platform: win
+            arch: x64
+            targets: nsis zip
+            extensions: exe zip
+            unpacked: dist/win-unpacked
+          - runner: ubuntu-24.04
+            platform: linux
+            arch: x64
+            targets: AppImage deb zip
+            extensions: AppImage deb zip
+            unpacked: dist/linux-unpacked
+          - runner: macos-15
+            platform: mac
+            arch: arm64
+            targets: dmg zip
+            extensions: dmg zip
+            unpacked: dist/mac-arm64/RikkaMinis.app
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: src/desktop
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          architecture: ${{ matrix.arch }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/desktop/package-lock.json
+      - name: Check native runner architecture
+        run: node -e "require('node:assert/strict').equal(process.arch, '${{ matrix.arch }}')"
+      - name: Install Linux packaging dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-0t64 libfuse2t64 xz-utils
+      - name: Test shared core and JVM service, install distribution
+        run: |
+          set -o pipefail
+          bash ./gradlew --no-daemon --stacktrace :shared-core:test :service:test :service:installDist 2>&1 | tee gradle-test.log
+      - name: Verify Android routing adapter against the shared engine (no Android SDK)
+        run: python ../../scripts/test_shared_group_routing.py
+      - name: Verify Android execution budget call sites against shared helpers (no Android SDK)
+        run: python ../../scripts/test_shared_execution.py
+      - name: Verify Android prompt assembler against shared PromptContext (no Android SDK)
+        run: python ../../scripts/test_shared_prompt_context.py
+      - name: Verify shared tools protocol without platform sources (no Android SDK)
+        run: python ../../scripts/test_shared_tools.py
+      - name: Verify Android stack contrast with canonical shared palette (no Android SDK)
+        run: python ../../scripts/test_shared_palette.py
+      - name: Install locked dependencies and test host and settings
+        run: |
+          set -o pipefail
+          npm ci
+          npm test 2>&1 | tee host-test.log
+          node tests/settings.test.cjs renderer/settings.js 2>&1 | tee settings-test.log
+      - name: Build native jlink runtime and package with electron-builder
+        run: |
+          npm run runtime
+          ./runtime/bin/java -version
+          # package.json's dist script already sets electron-builder --publish never.
+          npm run dist -- --${{ matrix.platform }} ${{ matrix.targets }} --${{ matrix.arch }}
+      - name: Verify unpacked app, service and bundled JVM (static only)
+        run: |
+          set -o pipefail
+          python tests/package_smoke.py --unpacked '${{ matrix.unpacked }}' --output package-check --static-only 2>&1 | tee package-test.log
+      - name: Require every format and verify SHA256SUMS
+        env:
+          EXTENSIONS: ${{ matrix.extensions }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const {createHash} = require('node:crypto');
+          const {pipeline} = require('node:stream/promises');
+          const assert = require('node:assert/strict');
+          async function digest(file) {
+            const hash = createHash('sha256');
+            await pipeline(fs.createReadStream(file), hash);
+            return hash.digest('hex');
+          }
+          async function stage() {
+            fs.mkdirSync('artifacts');
+            const entries = fs.readdirSync('dist', {withFileTypes: true});
+            const lines = [];
+            for (const ext of process.env.EXTENSIONS.split(' ')) {
+              const matches = entries.filter(e => e.isFile() && e.name.endsWith('.' + ext));
+              assert.equal(matches.length, 1, `Expected one .${ext} package`);
+              const name = matches[0].name;
+              assert.match(name, /^[A-Za-z0-9][A-Za-z0-9._-]+$/);
+              const source = `dist/${name}`;
+              assert.ok(fs.statSync(source).size > 0, `Empty ${name}`);
+              lines.push(`${await digest(source)}  ${name}`);
+              fs.copyFileSync(source, `artifacts/${name}`);
+            }
+            const manifest = 'artifacts/SHA256SUMS';
+            fs.writeFileSync(manifest, lines.join('\n') + '\n');
+            for (const line of fs.readFileSync(manifest, 'utf8').trim().split('\n')) {
+              const [expected, name] = line.split('  ');
+              assert.equal(await digest(`artifacts/${name}`), expected, name);
+              console.log(line);
+            }
+          }
+          stage().catch(error => { console.error(error); process.exitCode = 1; });
+          NODE
+      - name: Upload verified unsigned Desktop packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: RikkaMinis-desktop-${{ matrix.platform }}-${{ matrix.arch }}-unsigned
+          path: src/desktop/artifacts/
+          if-no-files-found: error
+          compression-level: 0
+      - name: Preserve available test evidence on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-tests-${{ matrix.platform }}-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: |
+            src/desktop/*-test.log
+            src/desktop/package-check/
+            src/desktop/service/build/test-results/test/*.xml
+            src/desktop/service/build/reports/tests/test/
+            src/shared/core/build/test-results/test/*.xml
+            src/shared/core/build/reports/tests/test/
+          retention-days: 7
+          if-no-files-found: warn
