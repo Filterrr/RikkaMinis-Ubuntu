@@ -30,6 +30,8 @@ npm run runtime
 
 使用干净签出，保留 `src/desktop/gradle/wrapper`、锁文件及已生成的 PNG/ICO/ICNS。Windows 用 Git Bash；Ubuntu 24.04 需要 `libgtk-3-0t64 libfuse2t64 xz-utils`。`runtime` 用当前 JDK 的 jlink 生成，不能复用其他平台的目录。`dist` 先检查服务和图标，再以 `--publish never` 调用 electron-builder。
 
+共享 JVM 离线入口优先使用上述 wrapper 步骤已缓存的 **项目固定 Gradle 分发**，不能被 runner 自带的 `GRADLE_HOME` 覆盖。仅当该变量指向同版本、且包含完整 compiler / serialization / JUnit / Hamcrest JAR 时才可作为备用；不下载依赖、不静默借其他版本。`test_shared_regression_inputs.py` 覆盖全局版本错配、缺 JUnit、含空格路径及多个缓存候选。
+
 | Runner | 命令 | Artifact 后缀 | 包格式 |
 | --- | --- | --- | --- |
 | `windows-2022` | `npm run dist -- --win nsis zip --x64` | `win-x64-unsigned` | NSIS `.exe`、ZIP |

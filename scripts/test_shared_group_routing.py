@@ -28,17 +28,25 @@ class ModelEntry(val providerInstanceId: String, val baseModel: LLMModel, val uu
 
 
 def gradle_lib():
-    if os.environ.get('GRADLE_HOME'):
-        return Path(os.environ['GRADLE_HOME']) / 'lib'
     props = ROOT / 'src/android/gradle/wrapper/gradle-wrapper.properties'
     dist = re.search(r'/(gradle-[\d.]+)-(bin|all)\.zip', props.read_text())
     if not dist:
-        raise SystemExit('Unknown wrapper distribution; set GRADLE_HOME')
-    cache = Path(os.environ.get('GRADLE_USER_HOME', Path.home() / '.gradle'))
-    for lib in (cache / 'wrapper/dists').glob(f'{dist[1]}-{dist[2]}/*/{dist[1]}/lib'):
-        if lib.is_dir():
+        raise SystemExit('Unknown wrapper distribution; use the project wrapper')
+    # Hosted runners may export GRADLE_HOME for an unrelated preinstalled version.
+    # The earlier wrapper step, not that global installation, supplies this harness.
+    cache = Path(os.environ.get('GRADLE_USER_HOME') or Path.home() / '.gradle')
+    candidates = sorted((cache / 'wrapper/dists').glob(f'{dist[1]}-{dist[2]}/*/{dist[1]}/lib'))
+    if os.environ.get('GRADLE_HOME'):
+        candidates.append(Path(os.environ['GRADLE_HOME']) / 'lib')
+    required = (f'{dist[1].replace("gradle-", "gradle-launcher-", 1)}.jar',
+                'kotlin-compiler-embeddable-[0-9]*.jar', 'kotlin-stdlib-[0-9]*.jar',
+                'kotlinx-serialization-core-jvm-[0-9]*.jar', 'junit-[0-9]*.jar',
+                'hamcrest-core-[0-9]*.jar')
+    for lib in candidates:
+        if lib.is_dir() and all(any(lib.glob(pattern)) for pattern in required):
             return lib
-    raise SystemExit('Cache the wrapper with (cd src/android && ./gradlew --version) or set GRADLE_HOME')
+    raise SystemExit('Cache the project wrapper with (cd src/desktop && bash ./gradlew --version); '
+                     'GRADLE_HOME is usable only for the same complete project distribution')
 
 
 def main():

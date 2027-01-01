@@ -2,6 +2,8 @@
 import ast
 import importlib.util
 from pathlib import Path
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -239,6 +241,72 @@ class SharedRegressionInputs(unittest.TestCase):
                         and isinstance(node.func.value, ast.Name) and node.func.value.id == 'production'
                         and node.func.attr == 'append' and node.lineno > check_line]
         self.assertEqual(late_appends, [], 'Production files bypass offline preflight')
+
+
+class GradleHarnessDistribution(unittest.TestCase):
+    """Runner globals cannot silently select a different Kotlin/JUnit harness."""
+    def setUp(self):
+        from unittest.mock import patch
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.base = Path(self.temporary.name)
+        self.cache = self.base / 'user home with spaces'
+        self.global_home = self.base / 'preinstalled-gradle'
+        self.environment = patch.dict(os.environ, {'GRADLE_USER_HOME': str(self.cache),
+                                                   'GRADLE_HOME': str(self.global_home)})
+        self.environment.start()
+        self.addCleanup(self.environment.stop)
+        spec = importlib.util.spec_from_file_location('routing_harness_under_test', ROOT / 'scripts/test_shared_group_routing.py')
+        self.harness = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.harness)
+        props = (ROOT / 'src/android/gradle/wrapper/gradle-wrapper.properties').read_text()
+        dist = re.search(r'/(gradle-[\d.]+)-(bin|all)\.zip', props)
+        self.distribution, self.kind = dist[1], dist[2]
+
+    def fill(self, home, *, wrong_version=False, incomplete=False):
+        lib = home / 'lib'
+        lib.mkdir(parents=True, exist_ok=True)
+        version = '9.9.3' if wrong_version else self.distribution.removeprefix('gradle-')
+        names = [f'gradle-launcher-{version}.jar', 'kotlin-compiler-embeddable-2.0.20.jar',
+                 'kotlin-stdlib-2.0.20.jar', 'kotlinx-serialization-core-jvm-1.6.2.jar',
+                 'junit-4.13.2.jar', 'hamcrest-core-1.3.jar']
+        for name in names:
+            if not (incomplete and name.startswith('junit-')):
+                (lib / name).touch()
+        return lib
+
+    def cached(self, key='wrapper-hash', **kwargs):
+        home = self.cache / 'wrapper/dists' / f'{self.distribution}-{self.kind}' / key / self.distribution
+        return self.fill(home, **kwargs)
+
+    def test_wrapper_cache_wins_over_preinstalled_runner_gradle(self):
+        self.fill(self.global_home, wrong_version=True)
+        expected = self.cached()
+        self.assertEqual(self.harness.gradle_lib(), expected)
+
+    def test_complete_same_version_gradle_home_remains_supported(self):
+        expected = self.fill(self.global_home)
+        self.assertEqual(self.harness.gradle_lib(), expected)
+
+    def test_other_gradle_version_without_wrapper_cache_is_rejected(self):
+        self.fill(self.global_home, wrong_version=True)
+        with self.assertRaisesRegex(SystemExit, 'Cache the project wrapper'):
+            self.harness.gradle_lib()
+
+    def test_missing_junit_is_not_accepted_as_a_complete_cache(self):
+        self.cached(incomplete=True)
+        with self.assertRaisesRegex(SystemExit, 'Cache the project wrapper'):
+            self.harness.gradle_lib()
+
+    def test_incomplete_candidate_does_not_hide_later_complete_cache(self):
+        self.cached('a-incomplete', incomplete=True)
+        expected = self.cached('z-complete')
+        self.assertEqual(self.harness.gradle_lib(), expected)
+
+    def test_wrapper_cache_wins_even_over_valid_gradle_home(self):
+        self.fill(self.global_home)
+        expected = self.cached()
+        self.assertEqual(self.harness.gradle_lib(), expected)
 
 
 if __name__ == '__main__':
