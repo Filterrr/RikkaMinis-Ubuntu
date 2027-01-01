@@ -108,6 +108,30 @@ JSON witnesses and checked by the runner. The real owner debounce still uses the
 original wall-time wait. Host checks are not API35 runtime proof: the candidate
 requires a fresh full eight-method passing archive before acceptance.
 
+Fifth full-chat CI `53208548215`, commit `a1789170`, passed all eight
+original methods. The 129136648-byte archive SHA-256 is
+`778ee867b9570eab4c6de2074a683725a208ed10b360c27d5c7e0320bf907f14`.
+Local independent replay of the evidence checks bound 1840 Git inputs, 34 report
+hashes, raw method start/pass events, all screenshot/witness challenges, manifests
+and both v2 signatures. A separate read-only review reproduced the narrow checks;
+it did not rerun the emulator. JUnit is derived from the same raw instrumentation,
+and the thread witness is a host composition probe, not instrumentation in every
+production UI continuation. No phone installation was performed by local review;
+CI did install the isolated pair on its ephemeral emulator.
+
+The first full-App candidate `53210049386` (#828) then correctly failed its
+full unit-test gate: 6297 reported cases, one failure and eleven skipped cases.
+`PorcelainLayoutWiringTest` still required the pre-V37 captured-text expression
+`performSendOrEnqueue(inputText)`, contrary to the already device-tested live-owner
+send path. The exact original Kotlin test was compiled locally and reproduced the
+same line-153 failure (13 methods, one failure). Only this stale source guard is
+updated: enabled/indication/clip/no-long-click checks remain, with additional
+checks requiring live-owner lookup, effect flushing, production adapter wiring,
+and rejection of the old captured-text call. The same complete 13-method class
+then passed. No production source or original eight instrumented method body is
+changed for this correction. A fresh commit must repeat both remote workflows;
+the failed full-App run is retained and must never be labeled delivered.
+
 No live model request, user credentials, phone install, default setting or main /
 Release mutation belongs to this work. Four-metric real effectiveness remains
 outside synthetic verification. The offline full-chat variant will intentionally
