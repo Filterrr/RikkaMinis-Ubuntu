@@ -74,6 +74,28 @@ class FullChatOfflineTest {
     }
 
     private fun editor() = rule.onNodeWithTag("chat-composer")
+    private fun mark(stage: String) {
+        android.util.Log.i("FullChatVerification", "${testName.methodName}: $stage")
+    }
+    private fun <T : Function<Boolean>> uiAction(
+        node: SemanticsNodeInteraction,
+        key: androidx.compose.ui.semantics.SemanticsPropertyKey<androidx.compose.ui.semantics.AccessibilityAction<T>>,
+        block: (T) -> Unit,
+    ) {
+        mark("fetch ${key.name}")
+        val semantics = node.fetchSemanticsNode()
+        mark("idle ${key.name}")
+        rule.runOnIdle {
+            // Even performSemanticsAction's requireSemantics reads live config on
+            // the test thread in Compose 1.9.1. Keep ALL config reads on Main.
+            mark("invoke ${key.name}")
+            block(checkNotNull(semantics.config[key].action))
+            mark("invoked ${key.name}")
+        }
+        mark("returned ${key.name}")
+    }
+    private fun editInOneUiTurn(block: ((AnnotatedString) -> Boolean) -> Unit) =
+        uiAction(editor(), SemanticsActions.SetText, block)
     private fun text(value: String) { editor().performTextReplacement(value); rule.waitForIdle() }
     private fun send(value: String) {
         text(value)
@@ -129,7 +151,7 @@ class FullChatOfflineTest {
 
     @Test fun sameTurnImeBurstThenShortEditCannotBeOverwrittenByDelayedEffects() {
         val before = vm.projectInput().revision
-        editor().performSemanticsAction(SemanticsActions.SetText) { edit ->
+        editInOneUiTurn { edit ->
             assertTrue(edit(AnnotatedString("synthetic long composing text ".repeat(20))))
             assertTrue(edit(AnnotatedString("short")))
             assertEquals("short", vm.inputText.value)
@@ -147,7 +169,7 @@ class FullChatOfflineTest {
         // original delayed-long-edit bug still resurrects text after this clear.
         text("existing synthetic draft")
         val before = vm.projectInput().revision
-        editor().performSemanticsAction(SemanticsActions.SetText) { edit ->
+        editInOneUiTurn { edit ->
             assertTrue(edit(AnnotatedString("synthetic long composing text ".repeat(20))))
             assertTrue(edit(AnnotatedString("")))
             assertEquals("", vm.inputText.value)
@@ -162,12 +184,12 @@ class FullChatOfflineTest {
     @Test fun approvalEditorRevisionInvalidatesCapturedSave() {
         send("/learn alias 设计思路 = 原始方案"); dialog(); selectRecord()
         var stale: (() -> Boolean)? = null
-        rule.onNodeWithText(activity.getString(R.string.learn_bind_only))
-            .performSemanticsAction(SemanticsActions.OnClick) { stale = it }
+        uiAction(rule.onNodeWithText(activity.getString(R.string.learn_bind_only)),
+            SemanticsActions.OnClick) { stale = it }
         // Dialog overlays the editor: invoke the actual editor SetText semantic action,
         // not vm.setInputText or a fake port. Read config and invoke only on the UI thread.
         val before = vm.projectInput().revision
-        editor().performSemanticsAction(SemanticsActions.SetText) { edit ->
+        editInOneUiTurn { edit ->
             assertTrue(edit(AnnotatedString("replacement")))
         }
         rule.waitForIdle(); noDialog()

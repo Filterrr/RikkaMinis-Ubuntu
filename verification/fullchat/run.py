@@ -134,12 +134,25 @@ def main():
                  '-e', 'verificationRunId', frozen['run_id'], '-e', 'verificationNonce', nonce,
                  '-e', 'class', CLASS, f'{TEST}/{RUNNER}']
         with (reports / 'fullchat.instrumentation.txt').open('x') as out:
-            r = sp.run(argsv, text=True, stdout=out, stderr=sp.STDOUT, timeout=1200)
+            r = sp.run(argsv, text=True, stdout=out, stderr=sp.STDOUT, timeout=480)
         source.require(r.returncode == 0, 'Instrumentation shell command failed')
         passed = parse_instrumentation((reports / 'fullchat.instrumentation.txt').read_text(), EXPECTED, CLASS)
         write_junit(reports / 'TEST-fullchat.xml', 'fullchat', CLASS, passed)
         validate_junit(reports / 'TEST-fullchat.xml', EXPECTED, CLASS)
         success = True
+    except sp.TimeoutExpired as exc:
+        error = type(exc).__name__ + ': ' + str(exc)
+        print(error, file=sys.stderr, flush=True)
+        # Synthetic CI process only. Preserve a Java thread dump, not another
+        # twenty-minute blind retry; no timeout can turn into a passing method.
+        try:
+            pid = adb('shell', 'pidof', TARGET).strip()
+            source.require(re.fullmatch(r'[0-9]+', pid) is not None, 'No unique synthetic process')
+            adb('shell', 'kill', '-3', pid)
+            adb('shell', 'am', 'wait-for-broadcast-idle', timeout=15)
+            adb('pull', '/data/anr', str(reports / 'timeout-anr'), timeout=40)
+        except Exception as diagnostic:
+            source.save(reports / 'timeout-diagnostic.json', {'error': type(diagnostic).__name__ + ': ' + str(diagnostic)})
     except Exception as exc:
         error = type(exc).__name__ + ': ' + str(exc)
         print(error, file=sys.stderr, flush=True)

@@ -33,11 +33,16 @@ class FullChatGuards(unittest.TestCase):
         # fetchSemanticsNode returns a live config: reading its actions on the
         # instrumentation thread can race AndroidComposeView layout/draw.
         self.assertNotRegex(text, r'fetchSemanticsNode\(\)\.config')
+        helper = text.split('private fun <T : Function<Boolean>> uiAction(', 1)[1].split('private fun text(', 1)[0]
+        self.assertIn('val semantics = node.fetchSemanticsNode()', helper)
+        main = helper.split('rule.runOnIdle {', 1)[1]
+        self.assertIn('block(checkNotNull(semantics.config[key].action))', main)
+        self.assertNotIn('semantics.config', helper.split('rule.runOnIdle {', 1)[0])
         for name, expected in (
                 ('sameTurnImeBurstThenShortEditCannotBeOverwrittenByDelayedEffects', 'short'),
                 ('sameTurnImeBurstThenClearCannotResurrectDraft', '')):
             body = text.split('@Test fun ' + name + '()', 1)[1].split('@Test fun ', 1)[0]
-            self.assertIn('editor().performSemanticsAction(SemanticsActions.SetText) { edit ->', body)
+            self.assertIn('editInOneUiTurn { edit ->', body)
             self.assertEqual(2, body.count('assertTrue(edit(AnnotatedString('))
             self.assertIn('assertTrue(vm.projectInput().revision >= before + 2)', body)
             self.assertIn('assertEquals("' + expected + '", vm.inputText.value)', body)
@@ -47,7 +52,7 @@ class FullChatGuards(unittest.TestCase):
             self.assertNotIn('vm.setInputText', body)
         clear = text.split('@Test fun sameTurnImeBurstThenClearCannotResurrectDraft()', 1)[1].split('@Test fun ', 1)[0]
         self.assertLess(clear.index('text("existing synthetic draft")'),
-                        clear.index('editor().performSemanticsAction'))
+                        clear.index('editInOneUiTurn'))
 
     def test_verification_overlay_removes_actual_transitive_auth_activity(self):
         import xml.etree.ElementTree as ET

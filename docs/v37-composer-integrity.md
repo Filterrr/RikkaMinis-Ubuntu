@@ -73,6 +73,18 @@ input port, skipped method or weakened final assertion replaces those editor act
 This is an application callback race regression, not proof of arbitrary IME/selection
 or framework-internal same-frame ABA behavior.
 
+Third full-chat CI `53159714239`, commit `2032c51b`, compiled and passed APK
+preflight but timed out after twenty minutes in the short-burst method, after only
+the preference method completed. Its 128474509-byte archive is retained as failure.
+The official action helper also calls `requireSemantics` on the test thread before
+its UI-thread invocation; it was therefore not a complete guarantee that live config
+was read only on Main. The next test-only candidate captures only the semantics node
+outside Main, reads and invokes its action entirely inside one `runOnIdle` block,
+and logs each boundary. Both edits and all original owner/revision/final-state assertions
+remain. This is a candidate explanation, not a proven cause of that timeout. A tighter
+eight-minute failure timeout now collects the synthetic Java thread dump rather than
+blindly waiting twenty minutes again. No timeout or missing test is accepted as success.
+
 No live model request, user credentials, phone install, default setting or main /
 Release mutation belongs to this work. Four-metric real effectiveness remains
 outside synthetic verification. The offline full-chat variant will intentionally
