@@ -128,9 +128,8 @@ class FullChatOfflineTest {
     }
 
     @Test fun sameTurnImeBurstThenShortEditCannotBeOverwrittenByDelayedEffects() {
-        val edit = checkNotNull(editor().fetchSemanticsNode().config[SemanticsActions.SetText].action)
         val before = vm.projectInput().revision
-        rule.runOnIdle {
+        editor().performSemanticsAction(SemanticsActions.SetText) { edit ->
             assertTrue(edit(AnnotatedString("synthetic long composing text ".repeat(20))))
             assertTrue(edit(AnnotatedString("short")))
             assertEquals("short", vm.inputText.value)
@@ -143,11 +142,16 @@ class FullChatOfflineTest {
     }
 
     @Test fun sameTurnImeBurstThenClearCannotResurrectDraft() {
-        val edit = checkNotNull(editor().fetchSemanticsNode().config[SemanticsActions.SetText].action)
-        rule.runOnIdle {
-            edit(AnnotatedString("synthetic long composing text ".repeat(20)))
-            edit(AnnotatedString(""))
+        // TextFieldValue's framework callback drops values equal to its captured
+        // frame input. Start nonempty so the clear is actually delivered; the
+        // original delayed-long-edit bug still resurrects text after this clear.
+        text("existing synthetic draft")
+        val before = vm.projectInput().revision
+        editor().performSemanticsAction(SemanticsActions.SetText) { edit ->
+            assertTrue(edit(AnnotatedString("synthetic long composing text ".repeat(20))))
+            assertTrue(edit(AnnotatedString("")))
             assertEquals("", vm.inputText.value)
+            assertTrue(vm.projectInput().revision >= before + 2)
         }
         afterDebounce()
         editor().assertTextEquals("")
@@ -157,16 +161,18 @@ class FullChatOfflineTest {
 
     @Test fun approvalEditorRevisionInvalidatesCapturedSave() {
         send("/learn alias 设计思路 = 原始方案"); dialog(); selectRecord()
-        val stale = checkNotNull(rule.onNodeWithText(activity.getString(R.string.learn_bind_only))
-            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        var stale: (() -> Boolean)? = null
+        rule.onNodeWithText(activity.getString(R.string.learn_bind_only))
+            .performSemanticsAction(SemanticsActions.OnClick) { stale = it }
         // Dialog overlays the editor: invoke the actual editor SetText semantic action,
-        // not vm.setInputText or a fake port. This also tests editing in the same UI turn.
-        val edit = checkNotNull(editor().fetchSemanticsNode().config[SemanticsActions.SetText].action)
+        // not vm.setInputText or a fake port. Read config and invoke only on the UI thread.
         val before = vm.projectInput().revision
-        rule.runOnIdle { edit(AnnotatedString("replacement")) }
+        editor().performSemanticsAction(SemanticsActions.SetText) { edit ->
+            assertTrue(edit(AnnotatedString("replacement")))
+        }
         rule.waitForIdle(); noDialog()
         assertTrue(vm.projectInput().revision > before)
-        rule.runOnIdle { stale() }
+        rule.runOnIdle { checkNotNull(stale)() }
         afterDebounce()
         assertEquals("replacement", vm.inputText.value)
         assertNoWrites()

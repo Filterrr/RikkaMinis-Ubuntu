@@ -52,6 +52,27 @@ revocation, preserves old IDs/locators and documents v1 exact-only migration lim
 `v37-body-revocation.md`. It also closes the reviewed task-recall/lifecycle segmentation mismatch.
 Original failed CI/archive and local results must be preserved, not overwritten or relabeled.
 
+Second full-chat CI `53154134685`, commit `f3d3b61b`, passed full-source compilation,
+post-build freeze, the unchanged APK isolation gate and both v2 signatures. All eight
+instrumentation methods ran: six passed, while the short-burst method hit a cross-thread
+`SnapshotStateObserver` exception and the clear-burst method did not receive its second
+edit. Its original failure/archive is retained.
+
+The test-only continuation uses Compose 1.9.1's `performSemanticsAction`: its documented
+implementation reads the live node action and invokes it inside `runOnUiThread`. Merely
+fetching `node.config[action]` on the instrumentation thread can observe layout state on
+that wrong thread, even when the saved callback is later invoked with `runOnIdle`. The
+stale-approval callback is now captured the same safe way and still replayed after real
+editor invalidation. For the clear burst, the initial draft is nonempty: the legacy
+`BasicTextField(TextFieldValue)` wrapper suppresses a value exactly equal to its captured
+frame input, so empty → long → empty through one saved SetText action did not deliver
+that last clear to application code. Both long/short and long/clear callbacks must now
+advance the real owner revision twice, update its text within the same UI turn, and
+retain their final text after the original 150 ms effect window. No owner setter, fake
+input port, skipped method or weakened final assertion replaces those editor actions.
+This is an application callback race regression, not proof of arbitrary IME/selection
+or framework-internal same-frame ABA behavior.
+
 No live model request, user credentials, phone install, default setting or main /
 Release mutation belongs to this work. Four-metric real effectiveness remains
 outside synthetic verification. The offline full-chat variant will intentionally

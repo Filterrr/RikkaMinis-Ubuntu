@@ -27,6 +27,28 @@ class FullChatGuards(unittest.TestCase):
         self.assertEqual(set(methods), runner.EXPECTED)
         self.assertEqual(len(methods), len(set(methods)))
 
+    def test_same_turn_bursts_use_ui_thread_semantics_and_keep_owner_assertions(self):
+        path = HERE.parents[1] / 'src/android/app/src/androidTestVerification/java/com/openminis/app/verification/fullchat/FullChatOfflineTest.kt'
+        text = path.read_text()
+        # fetchSemanticsNode returns a live config: reading its actions on the
+        # instrumentation thread can race AndroidComposeView layout/draw.
+        self.assertNotRegex(text, r'fetchSemanticsNode\(\)\.config')
+        for name, expected in (
+                ('sameTurnImeBurstThenShortEditCannotBeOverwrittenByDelayedEffects', 'short'),
+                ('sameTurnImeBurstThenClearCannotResurrectDraft', '')):
+            body = text.split('@Test fun ' + name + '()', 1)[1].split('@Test fun ', 1)[0]
+            self.assertIn('editor().performSemanticsAction(SemanticsActions.SetText) { edit ->', body)
+            self.assertEqual(2, body.count('assertTrue(edit(AnnotatedString('))
+            self.assertIn('assertTrue(vm.projectInput().revision >= before + 2)', body)
+            self.assertIn('assertEquals("' + expected + '", vm.inputText.value)', body)
+            self.assertIn('afterDebounce()', body)
+            self.assertIn('editor().assertTextEquals("' + expected + '")', body)
+            self.assertIn('assertNoWrites()', body)
+            self.assertNotIn('vm.setInputText', body)
+        clear = text.split('@Test fun sameTurnImeBurstThenClearCannotResurrectDraft()', 1)[1].split('@Test fun ', 1)[0]
+        self.assertLess(clear.index('text("existing synthetic draft")'),
+                        clear.index('editor().performSemanticsAction'))
+
     def test_verification_overlay_removes_actual_transitive_auth_activity(self):
         import xml.etree.ElementTree as ET
         root = ET.parse(HERE.parents[1] / 'src/android/app/src/verification/AndroidManifest.xml').getroot()
