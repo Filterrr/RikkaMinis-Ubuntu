@@ -7,7 +7,9 @@
 - 构建入口仍只有 `.github/workflows/build-apk.yml`：默认 `all` 在同一次运行构建 Android APK 与 Windows x64 / Linux x64 / macOS arm64 Desktop；保留 mobile/desktop 单端选项和 main-only Release 边界。
 - 本轮补上游 learning 验证器标准库门禁及输入路径；新增实参契约确保 canonical MCP 策略进入编译/JUnit，并锁住 npm MCP 资源 UI 回归。构建、签名和产物结果以本轮 Actions 运行及其 artifact 为准，不拿旧三平台运行替代。
 - 合并后全新本地 JVM `--rerun-tasks` 构建成功：shared **87** + service **139** = **226**，25 XML，零失败/错误/跳过；**17/17** 道监督回归、MCP UI **121**、上游验证器 **43**、工作流契约 **15**、双端/MCP 接线 **6 个反例 + 1 基线**全部通过。项目证据 `continuation-evidence/unified-build-20270101/preflight-v2/RESULTS.json` 与 `workflow-mutations/RESULTS.json`。初次后台 preflight-v1 进程中断、completed=0，不算通过；随后 v2 有界分阶段重跑，所有步骤 exit=0 且 cleanupComplete=true。待推送文本凭证扫描580项无命中（不等于完整保密证明）。
-- **本轮远端 target=all 运行尚待完成，当前段落不声称远端全绿。** 详细用法：[BUILD-CI.md](BUILD-CI.md)。下面 MCP 冻结证据和不可变交付均保留为合并前历史来源；工作流/验收输入本轮发生变化，旧 audit 的当前树一致性不能代替本轮验证，不应改写旧 provenance 补绿。
+- 首轮同次联编 [53113455449](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/runs/53113455449) / `45b5048`：三 Desktop 全通过且各自 MCP UI121/121；Android 6281 项单测1失败11跳过，原因是旧 AA 测试仍从 `Color(0xFF...)` 文本取色，而生产已改为 shared `PorcelainTokens`。Release APK 编译/签名/内容门禁通过后，正确在测试汇合门禁失败、**未上传 APK**。
+- 已修 Android 测试按真实平台别名读取 canonical Long 色值（Java 反射、无 kotlin-reflect），未复制色板、未改AA阈值。新增 `test_shared_palette.py` 让三个 Desktop runner 也执行同一7项真实测试；本地旧测试红、新测试绿、共享低对比色/平台别名漂移/半透明令牌三个反例全部被拦截，证据 `continuation-evidence/unified-build-20270101/palette-fix/RESULTS.json`。工作流契约现16项。
+- **修复后新的 target=all 运行尚待完成，当前段落不声称远端全绿。** 详细用法：[BUILD-CI.md](BUILD-CI.md)。下面 MCP 冻结证据和不可变交付均保留为合并前历史来源；工作流/验收输入本轮发生变化，旧 audit 的当前树一致性不能代替本轮验证，不应改写旧 provenance 补绿。
 
 ---
 

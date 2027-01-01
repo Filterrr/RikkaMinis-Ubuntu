@@ -20,6 +20,7 @@ Desktop 矩阵只依赖 `workflow-check`，不下载 Android 产物。各平台�
 bash ./gradlew --no-daemon --stacktrace :shared-core:test :service:test :service:installDist
 python ../../scripts/test_shared_prompt_context.py
 python ../../scripts/test_shared_tools.py
+python ../../scripts/test_shared_palette.py
 npm ci
 npm test
 node tests/settings.test.cjs renderer/settings.js
@@ -68,6 +69,8 @@ python3 scripts/p1-regression/run.py --check-sources
 这些检查只需 Python 标准库；已安装 PyYAML 时附加 YAML 结构解析。它们不触发远端任务，也不下载工具链或构建安装包；无 `--check-sources` 运行 P1 才会编译真实生产逻辑并执行 SQLite / ViewModel 回归。
 
 提示词兼容回归可从仓库根目录单独执行 `python3 scripts/test_shared_prompt_context.py`。需要 PATH 中的 JDK 17，以及已有 wrapper 分发缓存（或 `GRADLE_HOME`）；脚本不下载依赖、不调用 Gradle、不需要 Android SDK。桌面矩阵在 Gradle 后、npm 前执行同一入口。它编译真实 Android `SystemPromptAssembler` 和 canonical shared `PromptContext`，运行四个 JUnit 类共 22 项测试；其中旧输出兼容测试逐字节比较七类片段的 2187 种 null / 空串 / Unicode 组合及两种 memory 模式。此检查不覆盖 Android UI、完整应用构建、在线模型或桌面 GUI 行为。
+
+共享调色板兼容回归可执行 `python3 scripts/test_shared_palette.py`。同样只用 JDK 17 与固定 wrapper 缓存，编译真实 `PorcelainStackPresentationTest`、`ProductionSources` 与 canonical `PorcelainTokens`，不加载 Compose/Android、不复制色值；7 项源码/AA 对比度检查保持 `>=4.5:1`。这捕获颜色提取后仍按旧 `Color(0xFF...)` 文本形状取值的迁移漏项，并在三个 Desktop runner 及完整 Android 单测中执行，不是放宽可读性要求。
 
 ## 本地交付监督
 

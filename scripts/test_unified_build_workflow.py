@@ -250,6 +250,46 @@ class UnifiedBuild(unittest.TestCase):
             for call in run.call_args_list:
                 self.assertEqual(call.kwargs, {'check': True, 'cwd': root})
 
+    def test_shared_palette_is_an_executed_portable_gate(self):
+        self.assertIn("- 'scripts/test_shared_palette.py'", HEADER)
+        command = 'python ../../scripts/test_shared_palette.py'
+        steps = re.findall(r'^      - (.*?)(?=^      - |\Z)', DESKTOP, re.M | re.S)
+        gates = [step for step in steps if re.search(r'^        run: ' + re.escape(command) + r'$', step, re.M)]
+        self.assertEqual(len(gates), 1)
+        self.assertNotRegex(gates[0], r'(?m)^        (?:if|continue-on-error|working-directory):')
+        ordered = [':shared-core:test :service:test :service:installDist', command, 'npm ci']
+        offsets = [DESKTOP.index(marker) for marker in ordered]
+        self.assertEqual(offsets, sorted(offsets))
+        with tempfile.TemporaryDirectory(prefix='palette-harness-contract-') as temporary:
+            root = Path(temporary) / 'standalone-source'
+            script = root / 'scripts/test_shared_palette.py'
+            script.parent.mkdir(parents=True)
+            script.write_bytes((ROOT / 'scripts/test_shared_palette.py').read_bytes())
+            lib = root / 'cached-gradle/lib'
+            lib.mkdir(parents=True)
+            for name in ('kotlin-stdlib', 'junit', 'hamcrest-core'):
+                (lib / (name + '-1.0.jar')).touch()
+            helper = mock.Mock()
+            helper.gradle_lib.return_value = lib
+            with mock.patch.dict('sys.modules', {'test_shared_group_routing': helper}), \
+                    mock.patch('subprocess.run') as run, mock.patch('builtins.print'):
+                module = runpy.run_path(str(script))
+                self.assertEqual(module['ROOT'], root)
+                module['main']()
+            self.assertEqual(run.call_count, 2)
+            compiler, junit = (call.args[0] for call in run.call_args_list)
+            self.assertCountEqual([Path(path).relative_to(root).as_posix() for path in compiler
+                                   if str(path).endswith('.kt')], [
+                'src/shared/core/src/main/kotlin/com/openminis/core/design/PorcelainTokens.kt',
+                'src/android/app/src/test/java/com/openminis/app/ProductionSources.kt',
+                'src/android/app/src/test/java/com/openminis/app/ui/PorcelainStackPresentationTest.kt',
+            ])
+            self.assertEqual(junit[junit.index('org.junit.runner.JUnitCore') + 1:], [
+                'com.openminis.app.ui.PorcelainStackPresentationTest'])
+            self.assertEqual(compiler[compiler.index('-jvm-target') + 1], '17')
+            for call in run.call_args_list:
+                self.assertEqual(call.kwargs, {'check': True, 'cwd': root})
+
     def test_package_script_contract(self):
         package = ROOT / 'src/desktop/package.json'
         if not package.exists() and not (ROOT / 'src').exists():
