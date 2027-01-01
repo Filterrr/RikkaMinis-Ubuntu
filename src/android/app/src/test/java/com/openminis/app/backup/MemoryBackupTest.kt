@@ -108,7 +108,7 @@ class MemoryBackupTest {
     @Test fun unknownMetadataFieldsEnumsMissingRowsAndWrongScopesFailClosed() {
         val source = repo("source"); fixture(source); val payload = MemoryBackup.export(source)
         val cases = listOf<(JSONObject) -> Unit>(
-            { it.put("unknown", 1) }, { it.put("version", 2) },
+            { it.put("unknown", 1) }, { it.put("version", 3) },
             { it.getJSONArray("records").getJSONObject(0).put("state", "FUTURE") },
             { it.getJSONArray("records").getJSONObject(0).put("confirmation", "TRUST_ME") },
             { it.getJSONArray("records").getJSONObject(0).put("scope", "0".repeat(64)) },

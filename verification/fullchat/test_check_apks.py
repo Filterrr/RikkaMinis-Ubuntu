@@ -82,6 +82,13 @@ class ApkGateTest(unittest.TestCase):
             gate.validate_manifest(manifest().replace('android:debuggable="true"', ''), require_debuggable=True)
 
     def test_02_permission_components_metadata_and_malformed_xml(self):
+        # Actual first CI failure: this Google Play Services transitive survived
+        # compilation/merging. Never fix it by widening the packaged allowlist.
+        transitive = manifest().replace('</application>',
+            '<activity android:name="com.google.android.gms.common.api.GoogleApiActivity" '
+            'android:exported="false"/></application>')
+        with self.assertRaisesRegex(gate.GateError, 'only FullChatVerificationActivity'):
+            gate.validate_manifest(transitive)
         for target in (True, False):
             xml = manifest(target)
             fragments = [f'<{tag} android:name="example.Bad"/>' for tag in

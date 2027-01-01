@@ -2689,6 +2689,7 @@
     <string name="memory_lifecycle_replace_old">用此已确认记录替代选中的旧记录</string>
     <string name="memory_lifecycle_preview">核对记录变更</string>
     <string name="memory_lifecycle_preview_explain">请核对下方每条完整原文与前后状态。这里只记录你的确认，不证明事实为真，也不改变工具权限。原文不会删除。</string>
+    <string name="memory_lifecycle_body_revoke_explain">撤销后，当前分区内相同正文现在及未来不同时间戳的写入都不再自动召回。原文保留，不扩大到近义内容或其他分区。仅归一换行、末尾空白并移除开头唯一一行标准时间戳包装。</string>
     <string name="memory_lifecycle_reviewed">我已核对全部原文及拟变更状态。</string>
     <string name="memory_lifecycle_apply">确认本次变更</string>
     <string name="memory_lifecycle_cancel">取消</string>

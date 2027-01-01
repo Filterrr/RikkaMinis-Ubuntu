@@ -33,7 +33,7 @@ python3 verification/fullchat/check_apks.py \
 python3 verification/fullchat/run.py run --serial emulator-5554
 ```
 
-`.github/workflows/verify-fullchat-android.yml` 按顺序执行：固定官方 graphics 缓存及 15 项宿主守卫 → `source_inputs.py before` 冻结完整真实生产输入 → 固定 gomobile 真实构建 rclone → Gradle verification/test 编译 → `source_inputs.py after` → `run.py preflight` 验最终清单、固定官方 graphics 与两包 v2 签名 → 一次性模拟器上的 `run.py run --serial emulator-5554`。运行器只接受 GitHub 该实验分支；显式拒绝物理设备、已有包身份、源变更、部分/跳过/重复方法。每项截图和 owner 见证均绑定本轮 UUID + nonce。归档保留成功及失败原始证据。
+`.github/workflows/verify-fullchat-android.yml` 按顺序执行：固定官方 graphics 缓存及 16 项宿主守卫 → `source_inputs.py before` 冻结完整真实生产输入 → 固定 gomobile 真实构建 rclone → Gradle verification/test 编译 → `source_inputs.py after` → `run.py preflight` 验最终清单、固定官方 graphics 与两包 v2 签名 → 一次性模拟器上的 `run.py run --serial emulator-5554`。运行器只接受 GitHub 该实验分支；显式拒绝物理设备、已有包身份、源变更、部分/跳过/重复方法。每项截图和 owner 见证均绑定本轮 UUID + nonce。归档保留成功及失败原始证据。
 
 命令是复现契约，不是成功声明；通过与否由对应运行归档给出。
 

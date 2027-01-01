@@ -36,6 +36,22 @@ caps, ordered Room writes, and explicit caret intent remain.
   adapter against real Room with synthetic data. No runtime success is declared
   until an actual API35 emulator archive is checked.
 
+## Continuation fixes and retained first failures
+
+First full-chat CI `53146733925`, commit `61523c44`, actually compiled all production sources
+and instrumentation and passed the post-build input freeze. It did not run instrumentation:
+the strict final APK gate correctly rejected a transitive
+`com.google.android.gms.common.api.GoogleApiActivity` from Play Services. The next candidate
+removes that Activity in the verification-only manifest overlay; the one-Activity final APK
+allowlist remains unchanged and has an explicit regression for this real failure.
+
+The first local full gate's 12-writer memory regression also failed after successful independent
+UUID/write checks. Timestamped full-section identities allowed different-second copies to escape
+revocation. The candidate adds separately persisted, explicitly previewed scope-local body
+revocation, preserves old IDs/locators and documents v1 exact-only migration limits in
+`v37-body-revocation.md`. It also closes the reviewed task-recall/lifecycle segmentation mismatch.
+Original failed CI/archive and local results must be preserved, not overwritten or relabeled.
+
 No live model request, user credentials, phone install, default setting or main /
 Release mutation belongs to this work. Four-metric real effectiveness remains
 outside synthetic verification. The offline full-chat variant will intentionally

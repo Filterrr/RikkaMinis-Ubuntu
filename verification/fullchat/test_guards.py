@@ -27,6 +27,20 @@ class FullChatGuards(unittest.TestCase):
         self.assertEqual(set(methods), runner.EXPECTED)
         self.assertEqual(len(methods), len(set(methods)))
 
+    def test_verification_overlay_removes_actual_transitive_auth_activity(self):
+        import xml.etree.ElementTree as ET
+        root = ET.parse(HERE.parents[1] / 'src/android/app/src/verification/AndroidManifest.xml').getroot()
+        app = root.find('application')
+        tools = '{http://schemas.android.com/tools}'
+        android = '{http://schemas.android.com/apk/res/android}'
+        removals = {n.get(android + 'name') for n in app.findall('activity')
+                    if n.get(tools + 'node') == 'remove'}
+        self.assertIn('com.google.android.gms.common.api.GoogleApiActivity', removals)
+        kept = [n for n in app.findall('activity') if n.get(tools + 'node') != 'remove']
+        self.assertEqual([runner.TARGET.replace('com.rikkaminis.verification', 'com.openminis.app.verification') +
+                          '.FullChatVerificationActivity'], [n.get(android + 'name') for n in kept])
+        self.assertEqual('false', kept[0].get(android + 'exported'))
+
     def test_instrumentation_rejects_partial_duplicate_skip_and_crash(self):
         methods = {'first', 'second'}
         lines = []

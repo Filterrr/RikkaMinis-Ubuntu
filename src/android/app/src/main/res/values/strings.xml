@@ -2791,6 +2791,7 @@
     <string name="memory_lifecycle_replace_old">Use this confirmed record to replace selected old record</string>
     <string name="memory_lifecycle_preview">Review record change</string>
     <string name="memory_lifecycle_preview_explain">Review every complete original and both metadata states below. This records your confirmation only; it does not prove facts or change tool permissions. Source text is preserved.</string>
+    <string name="memory_lifecycle_body_revoke_explain">Revoking blocks automatic recall of identical body text in this scope now and in future writes, even with different timestamps. Originals are preserved. Similar wording and other scopes are not included. Only one leading standard timestamp wrapper and line endings/trailing whitespace are normalized.</string>
     <string name="memory_lifecycle_reviewed">I reviewed all originals and proposed changes.</string>
     <string name="memory_lifecycle_apply">Confirm this change</string>
     <string name="memory_lifecycle_cancel">Cancel</string>

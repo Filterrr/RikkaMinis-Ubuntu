@@ -247,7 +247,7 @@ class MemoryLifecycleTest {
             try { repo.listMemoryRecords(); fail("mutation $i must be rejected") } catch (_: Exception) { }
             assertTrue(repo.getMemory("strict-source", "daily").contains("strict-source"))
         }
-        val duplicate = valid.replaceFirst("\"version\": 1", "\"version\":1,\"version\":1")
+        val duplicate = valid.replaceFirst("{", "{\"version\":2,")
         assertNotEquals(valid, duplicate)
         file.writeText(duplicate)
         assertEquals("", recalled())
@@ -343,5 +343,261 @@ class MemoryLifecycleTest {
         assertEquals(MemoryConfirmation.UNCONFIRMED, r.record.confirmation)
         assertTrue(repo.writeMemory("invalid", MemoryWriteOptions(validFrom = LocalDate.now(), validUntil = LocalDate.now().minusDays(1))).startsWith("Error"))
         assertEquals(1, repo.listMemoryRecords().size)
+    }
+
+    @Test fun streamedSectionsUseExactlyLifecycleWhitespaceAndLineTerminators() {
+        for ((index, newline) in listOf("\n", "\r\n", "\r", "\u0085", "\u2028", "\u2029").withIndex()) {
+            val raw = listOf("legacy preamble", " \t<!-- 2026-12-20 11:00:01 -->\t ",
+                "harbor deployment first", "\u000b<!-- 2026-12-20 11:00:02 -->",
+                "harbor deployment body-still-first", "<!-- 2026-12-20 11:00:03 -->\u000c",
+                "harbor deployment suffix-still-first", "<!-- 2026-12-20 11:00:04 -->",
+                "harbor deployment independent").joinToString(newline)
+            val file = File(root, "section-vector-$index.md").apply { writeText(raw) }
+            val streamed = mutableListOf<String>()
+            MemoryRecall.forEachDailySection(file) { streamed += it }
+            val expected = MemoryLifecycle.sections(raw).map(MemoryLifecycle::normalized)
+            assertEquals("line terminator $index", expected, streamed.map(MemoryLifecycle::normalized))
+            assertEquals("two real markers plus legacy preamble", 3, expected.size)
+        }
+    }
+
+    @Test fun revokedCompleteOriginalCannotLeakThroughControlWhitespacePseudoTimestamp() {
+        val pseudo = listOf("\u000b" to "", "\u000c" to "", "" to "\u000b", "" to "\u000c")
+        for ((index, whitespace) in pseudo.withIndex()) {
+            val r = MemoryRepository(File(root, "boundary-$index"))
+            val raw = "<!-- 2026-12-20 11:00:01 -->\nharbor deployment first\n" +
+                whitespace.first + "<!-- 2026-12-20 11:00:02 -->" + whitespace.second +
+                "\nharbor deployment secret-route\n\n"
+            File(r.memoryDirectory(), "2026-12-20.md").writeText(raw)
+            val record = r.listMemoryRecords().single()
+            assertTrue(r.loadTaskDailyMemoryFragment("harbor deployment").orEmpty().contains("secret-route"))
+            assertEquals(MemoryApprovalResult.Applied,
+                r.applyMemoryApproval(r.prepareMemoryChange(MemoryChange.Revoke(record.record.id))))
+            assertFalse(r.listMemoryRecords().single().effective)
+            val recalled = r.loadTaskDailyMemoryFragment("harbor deployment").orEmpty()
+            assertFalse("vector $index: $recalled", recalled.contains("secret-route"))
+            assertFalse(r.loadRecentDailyMemoryFragment().orEmpty().contains("secret-route"))
+            assertTrue(r.getMemory("secret-route", "daily").contains("effective=false"))
+        }
+    }
+
+    private fun stamped(body: String, second: Int, newline: String = "\n"): String =
+        "<!-- ${LocalDate.now()} 11:00:${second.toString().padStart(2, '0')} -->$newline$body$newline$newline"
+
+    private fun seed(body: String, second: Int): MemoryRecordView {
+        val file = File(repo.memoryDirectory(), "${LocalDate.now()}.md")
+        file.appendText(stamped(body, second))
+        return repo.listMemoryRecords().single { it.original == stamped(body, second) }
+    }
+
+    private fun metadata() = File(repo.memoryDirectory(), MemoryLifecycle.SIDECAR)
+    private fun asV1(json: org.json.JSONObject): org.json.JSONObject {
+        json.put("version", 1); json.remove("bodyKeyAlgorithm")
+        val records = json.getJSONArray("records")
+        for (i in 0 until records.length()) records.getJSONObject(i).remove("revokedBodyFingerprint")
+        return json
+    }
+
+    @Test fun differentStampRevokePreviewsEveryEffectiveOriginalWithoutRebindingIdentity() {
+        val body = "harbor deployment fixed-body"
+        val first = seed(body, 1); val second = seed(body, 2)
+        assertNotEquals(first.record.id, second.record.id)
+        assertNotEquals(first.record.fingerprint, second.record.fingerprint)
+        val binding = com.openminis.app.conversation.RecordBinding("project", second.record.id,
+            second.record.scope, second.record.fingerprint, "fixed-body")
+        val resolution = com.openminis.app.conversation.ProjectMemoryResolution.Bound(binding)
+        assertTrue(repo.loadTaskDailyMemoryFragment("harbor deployment", resolution = resolution).orEmpty().contains(body))
+        val preview = repo.prepareMemoryChange(MemoryChange.Revoke(first.record.id))
+        assertTrue(preview.blocksFutureIdenticalBody)
+        assertEquals(setOf(first.original, second.original), preview.changes.map { it.before.original }.toSet())
+        assertTrue(preview.changes.all { it.before.effective && !it.after.effective })
+        assertTrue(preview.changes.all { it.before.original == it.after.original })
+        assertTrue(preview.changes.all { it.before.record.id == it.after.record.id &&
+            it.before.record.fingerprint == it.after.record.fingerprint && it.before.record.occurrence == it.after.record.occurrence })
+        assertEquals(MemoryState.ACTIVE, preview.changes.single { it.after.record.id == second.record.id }.after.record.state)
+        assertTrue(repo.listMemoryRecords().all { it.effective })
+        assertEquals(MemoryApprovalResult.Applied, repo.applyMemoryApproval(preview))
+        assertTrue(repo.listMemoryRecords().none { it.effective })
+        assertEquals(MemoryState.ACTIVE, row(second.record.id).record.state)
+        assertEquals(MemoryInvalidation.REVOKED_IDENTICAL_BODY, row(second.record.id).record.invalidation)
+        assertEquals(MemoryLifecycle.bodyFingerprint(first.original), row(first.record.id).record.revokedBodyFingerprint)
+        assertNull(row(second.record.id).record.revokedBodyFingerprint)
+        assertFalse(recalled().contains(body))
+        assertFalse(repo.loadRecentDailyMemoryFragment().orEmpty().contains(body))
+        assertTrue(repo.loadTaskDailyMemoryFragment("harbor deployment", resolution = resolution).orEmpty().startsWith("Bound memory unavailable"))
+        assertFalse(repo.pinRecordBinding(binding))
+        assertTrue(repo.getMemory("fixed-body", "daily").contains("REVOKED_IDENTICAL_BODY"))
+        val persisted = org.json.JSONObject(metadata().readText()).getJSONArray("records")
+        val unchanged = (0 until persisted.length()).map { persisted.getJSONObject(it) }.single { it.getString("id") == second.record.id }
+        assertEquals(second.record.updatedAt, unchanged.getLong("updatedAt"))
+        assertEquals("ACTIVE", unchanged.getString("state"))
+        assertFalse(unchanged.has("invalidation"))
+        assertTrue(unchanged.has("revokedBodyFingerprint") && unchanged.isNull("revokedBodyFingerprint"))
+    }
+
+    @Test fun bodyTombstoneSurvivesAllOriginalDeletionRestartAppendAndFreshScopeRestore() {
+        val body = "harbor deployment durable-body"
+        val original = seed(body, 3); seed(body, 4)
+        apply(MemoryChange.Revoke(original.record.id))
+        assertTrue(repo.deleteFile(original.record.file))
+        val restart = MemoryRepository(repo.memoryDirectory())
+        assertTrue(restart.listMemoryRecords().isEmpty())
+        val payload = restart.exportLifecycleBackup()
+        val target = MemoryRepository(File(root, "fresh-restored"))
+        target.restoreLifecycleBackup(payload)
+        val key = org.json.JSONObject(payload.getValue(MemoryLifecycle.SIDECAR)).getJSONArray("records")
+            .getJSONObject(0).getString("revokedBodyFingerprint")
+        assertEquals(MemoryLifecycle.bodyFingerprint(original.original), key)
+        for (r in listOf(restart, target)) {
+            File(r.memoryDirectory(), "${LocalDate.now()}.md").writeText(stamped(body, 5))
+            assertFalse(r.listMemoryRecords().single().effective)
+            assertFalse(r.loadTaskDailyMemoryFragment("harbor deployment").orEmpty().contains(body))
+            assertTrue(r.writeMemory(body).startsWith("Memory saved"))
+            assertTrue(MemoryRepository(r.memoryDirectory()).listMemoryRecords().none { it.effective })
+            val json = org.json.JSONObject(File(r.memoryDirectory(), MemoryLifecycle.SIDECAR).readText())
+            assertEquals("stamped-body-v1", json.getString("bodyKeyAlgorithm"))
+            val rows = json.getJSONArray("records")
+            assertTrue((0 until rows.length()).any { rows.getJSONObject(it).optString("revokedBodyFingerprint") == key })
+        }
+        val other = MemoryRepository(File(root, "unrelated-scope"))
+        File(other.memoryDirectory(), "${LocalDate.now()}.md").writeText(stamped(body, 6))
+        assertTrue(other.listMemoryRecords().single().effective)
+    }
+
+    @Test fun bodyKeyOnlyNormalizesLineEndingsTrimEndAndOneInitialStandardWrapper() {
+        val body = "harbor deployment Case  sensitive\n<!-- body comment -->\nétape"
+        val key = MemoryLifecycle.bodyFingerprint(body)
+        assertEquals(key, MemoryLifecycle.bodyFingerprint(stamped(body, 7)))
+        assertEquals(key, MemoryLifecycle.bodyFingerprint(stamped(body, 8).replace("\n", "\r\n")))
+        assertEquals(key, MemoryLifecycle.bodyFingerprint(stamped(body, 9).replace("\n", "\r")))
+        assertEquals(key, MemoryLifecycle.bodyFingerprint(body + "  \t\n"))
+        for (different in listOf(body.replace("Case", "case"), body.replace("  ", " "),
+            body.replace("body comment", "changed comment"), body.replace("<!-- body comment -->\n", ""),
+            body.replace("harbor", "port"), body.replace("é", "e\u0301"),
+            " " + stamped(body, 7), "\n" + stamped(body, 7),
+            "<!-- 2027-01-01 11:00:00 -->", stamped(stamped(body, 7), 8))) {
+            assertNotEquals(different, key, MemoryLifecycle.bodyFingerprint(different))
+        }
+        val revoked = seed(body, 10); apply(MemoryChange.Revoke(revoked.record.id))
+        val exclude = MemoryLifecycle(repo.memoryDirectory()).exclusion()
+        assertTrue(exclude(stamped(body, 11, "\r\n")))
+        assertTrue(exclude(body))
+        assertFalse(exclude(stamped(body.replace("Case", "case"), 12)))
+        assertFalse(exclude(stamped(body.replace("  ", " "), 12)))
+        assertFalse(exclude(stamped(body.replace("body comment", "another comment"), 12)))
+        assertFalse(exclude(stamped(body.replace("harbor", "port"), 12)))
+    }
+
+    @Test fun pendingExpirySupersededAndEditorDeletionNeverCreateBodyTombstones() {
+        val lifecycle = MemoryLifecycle(repo.memoryDirectory())
+        val file = File(repo.memoryDirectory(), "${LocalDate.now()}.md")
+        lifecycle.append(file, stamped("harbor deployment pending-body", 13), MemoryWriteOptions(pending = true))
+        val pending = repo.listMemoryRecords().single()
+        val pendingCopy = seed("harbor deployment pending-body", 14)
+        assertTrue(pendingCopy.effective)
+        val preview = repo.prepareMemoryChange(MemoryChange.Activate(pending.record.id))
+        assertFalse(preview.blocksFutureIdenticalBody)
+        assertTrue(preview.changes.single().after.effective) // saved PENDING must not override preview ACTIVE
+        assertEquals(MemoryApprovalResult.Applied, repo.applyMemoryApproval(preview))
+        lifecycle.append(file, stamped("harbor deployment expiry-body", 15), MemoryWriteOptions(validUntil = LocalDate.now().minusDays(1)))
+        assertTrue(seed("harbor deployment expiry-body", 16).effective)
+        val old = seed("harbor deployment superseded-body", 17)
+        val fresh = seed("harbor deployment replacement-body", 18)
+        apply(MemoryChange.Confirm(fresh.record.id)); apply(MemoryChange.Supersede(fresh.record.id, old.record.id))
+        assertTrue(seed("harbor deployment superseded-body", 19).effective)
+        seed("harbor deployment editor-body", 20)
+        assertTrue(repo.revokeEntry("harbor deployment editor-body") is MemoryRepository.EntryMutationResult.Success)
+        assertTrue(seed("harbor deployment editor-body", 21).effective)
+        assertTrue(repo.listMemoryRecords().all { it.record.revokedBodyFingerprint == null })
+        val json = org.json.JSONObject(metadata().readText()).getJSONArray("records")
+        assertTrue((0 until json.length()).all { json.getJSONObject(it).isNull("revokedBodyFingerprint") })
+        assertFalse(lifecycle.exclusion()(stamped("harbor deployment editor-body", 22)))
+    }
+
+    @Test fun v1KeepsExactOnlyPolicyAndIdentityDuringPermittedV2WriteWithoutInventingKeys() {
+        val old = seed("harbor deployment v1-with-original", 23)
+        apply(MemoryChange.Revoke(old.record.id))
+        val legacy = asV1(org.json.JSONObject(metadata().readText()))
+        metadata().writeText(legacy.toString())
+        val originalV1 = metadata().readBytes()
+        assertNull(row(old.record.id).record.revokedBodyFingerprint)
+        assertTrue(row(old.record.id).statusLabel.contains("exact source only"))
+        assertArrayEquals(originalV1, metadata().readBytes()) // read is not a migration write
+        assertTrue(seed("harbor deployment v1-with-original", 24).effective)
+        val detach = seed("harbor deployment v1-detached", 25)
+        apply(MemoryChange.Revoke(detach.record.id))
+        metadata().writeText(asV1(org.json.JSONObject(metadata().readText())).toString())
+        val file = File(repo.memoryDirectory(), old.record.file)
+        file.writeText(file.readText().replace(detach.original, ""))
+        assertTrue(seed("harbor deployment v1-detached", 26).effective)
+        File(repo.memoryDirectory(), "2000-01-01.md").writeText(detach.original)
+        assertFalse(repo.listMemoryRecords().single { it.record.file == "2000-01-01.md" }.effective)
+        val live = repo.listMemoryRecords().single { it.original == stamped("harbor deployment v1-with-original", 24) }
+        apply(MemoryChange.Confirm(live.record.id)) // allowed ordinary write emits v2, not a guessed body migration
+        assertEquals(old.record.id, row(old.record.id).record.id)
+        assertEquals(old.record.fingerprint, row(old.record.id).record.fingerprint)
+        assertEquals(old.record.occurrence, row(old.record.id).record.occurrence)
+        val v2 = org.json.JSONObject(metadata().readText())
+        assertEquals(2, v2.getInt("version"))
+        val records = v2.getJSONArray("records")
+        assertTrue((0 until records.length()).all { records.getJSONObject(it).isNull("revokedBodyFingerprint") })
+        // A new explicit revoke on a present live original can authorize the new body policy.
+        val approval = repo.prepareMemoryChange(MemoryChange.Revoke(live.record.id))
+        assertTrue(approval.blocksFutureIdenticalBody)
+        assertEquals(MemoryApprovalResult.Applied, repo.applyMemoryApproval(approval))
+    }
+
+    @Test fun malformedV2BodyMetadataAndV1NewFieldsFailClosedWithoutOverwritingAnything() {
+        val original = seed("harbor deployment invalid-body-key", 27)
+        apply(MemoryChange.Revoke(original.record.id))
+        val valid = metadata().readText()
+        val mutations: List<(org.json.JSONObject) -> Unit> = listOf(
+            { it.remove("bodyKeyAlgorithm") },
+            { it.put("bodyKeyAlgorithm", "future-body-v2") },
+            { it.put("version", 3) },
+            { it.getJSONArray("records").getJSONObject(0).remove("revokedBodyFingerprint") },
+            { it.getJSONArray("records").getJSONObject(0).put("revokedBodyFingerprint", "wrong") },
+            { it.getJSONArray("records").getJSONObject(0).put("revokedBodyFingerprint", 12) },
+            { it.getJSONArray("records").getJSONObject(0).put("revokedBodyFingerprint", "0".repeat(64)) },
+            { it.getJSONArray("records").getJSONObject(0).put("state", "ACTIVE") },
+            { it.put("version", 1) },
+            { it.put("version", 1); it.remove("bodyKeyAlgorithm") },
+            { asV1(it); it.put("bodyKeyAlgorithm", "stamped-body-v1") },
+        )
+        for ((index, mutate) in mutations.withIndex()) {
+            val json = org.json.JSONObject(valid); mutate(json)
+            val bad = json.toString(); metadata().writeText(bad)
+            assertEquals("mutation $index", "", recalled())
+            assertNull(repo.loadRecentDailyMemoryFragment())
+            var rejected = false
+            try { repo.listMemoryRecords() } catch (_: Exception) { rejected = true }
+            assertTrue("mutation $index list", rejected)
+            assertTrue(repo.writeMemory("must-not-write").startsWith("Error"))
+            assertEquals(bad, metadata().readText())
+            assertEquals(original.original, File(repo.memoryDirectory(), original.record.file).readText())
+            val incoming = mapOf(MemoryLifecycle.SIDECAR to bad, original.record.file to original.original)
+            val target = MemoryRepository(File(root, "invalid-restore-$index"))
+            rejected = false
+            try { target.restoreLifecycleBackup(incoming) } catch (_: Exception) { rejected = true }
+            assertTrue("mutation $index restore", rejected)
+            assertTrue(target.memoryDirectory().listFiles().orEmpty().isEmpty())
+        }
+        metadata().writeText(valid)
+    }
+
+    @Test fun sameBodyInsertedAfterPreviewRejectsAndCancellationCrossInstanceReplayStaySingleUse() {
+        val first = seed("harbor deployment preview-body", 28)
+        val approval = repo.prepareMemoryChange(MemoryChange.Revoke(first.record.id))
+        seed("harbor deployment preview-body", 29)
+        assertTrue(repo.applyMemoryApproval(approval) is MemoryApprovalResult.Rejected)
+        assertTrue(repo.listMemoryRecords().all { it.effective })
+        val canceled = repo.prepareMemoryChange(MemoryChange.Revoke(first.record.id))
+        assertEquals(2, canceled.changes.size)
+        assertTrue(repo.cancelMemoryApproval(canceled))
+        assertTrue(repo.applyMemoryApproval(canceled) is MemoryApprovalResult.Rejected)
+        val valid = repo.prepareMemoryChange(MemoryChange.Revoke(first.record.id))
+        assertTrue(MemoryRepository(repo.memoryDirectory()).applyMemoryApproval(valid) is MemoryApprovalResult.Rejected)
+        assertEquals(MemoryApprovalResult.Applied, repo.applyMemoryApproval(valid))
+        assertTrue(repo.applyMemoryApproval(valid) is MemoryApprovalResult.Rejected)
     }
 }

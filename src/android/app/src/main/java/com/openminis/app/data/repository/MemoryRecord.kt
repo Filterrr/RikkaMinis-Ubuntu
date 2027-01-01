@@ -22,6 +22,8 @@ data class MemoryRecord(
     val invalidation: MemoryInvalidation = MemoryInvalidation.NONE,
     /** Disambiguates byte-identical entries in the same file, never a ranking signal. */
     val occurrence: Int = 0,
+    /** stamped-body-v1; only an explicit human Revoke may create this scope-local tombstone. */
+    val revokedBodyFingerprint: String? = null,
 )
 
 enum class MemorySource { ASSISTANT_NOTE, LEGACY_IMPORT }
@@ -29,7 +31,7 @@ enum class MemoryConfidence { UNVERIFIED, USER_ATTESTED }
 enum class MemoryConfirmation { UNCONFIRMED, USER_CONFIRMED }
 enum class MemoryState { ACTIVE, PENDING, REVOKED, SUPERSEDED }
 /** Date boundaries are inclusive. No free-text conditions are executed. */
-enum class MemoryInvalidation { NONE, OUTSIDE_VALIDITY_WINDOW, INACTIVE_IDENTICAL_SOURCE }
+enum class MemoryInvalidation { NONE, OUTSIDE_VALIDITY_WINDOW, INACTIVE_IDENTICAL_SOURCE, REVOKED_IDENTICAL_BODY }
 
 /** Model writes may supply provenance hints and narrow validity, never authority or relations. */
 data class MemoryWriteOptions(
@@ -68,6 +70,7 @@ internal class MemoryApproval internal constructor(
     changes: List<MemoryRecordDelta>,
 ) {
     val changes: List<MemoryRecordDelta> = java.util.Collections.unmodifiableList(changes.toList())
+    val blocksFutureIdenticalBody: Boolean get() = change is MemoryChange.Revoke
 }
 
 internal sealed interface MemoryApprovalResult {

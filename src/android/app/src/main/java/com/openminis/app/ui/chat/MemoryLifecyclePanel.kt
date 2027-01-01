@@ -170,6 +170,9 @@ internal fun MemoryLifecyclePanel(vm: ChatViewModel, sheet: SheetMemory) {
                             }
                         }
                     }
+                    if (current.approval.blocksFutureIdenticalBody) {
+                        Text(stringResource(R.string.memory_lifecycle_body_revoke_explain))
+                    }
                     Row {
                         Checkbox(checked = reviewed, onCheckedChange = { reviewed = it }, enabled = !busy)
                         Text(stringResource(R.string.memory_lifecycle_reviewed), style = MaterialTheme.typography.bodySmall)

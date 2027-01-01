@@ -17,6 +17,10 @@
         <service tools:node="removeAll" />
         <receiver tools:node="removeAll" />
         <meta-data tools:node="removeAll" />
+        <!-- Keep the final-APK single-Activity allowlist strict. This transitive Play
+             Services auth Activity is compiled but must never be installed here. -->
+        <activity android:name="com.google.android.gms.common.api.GoogleApiActivity"
+            tools:node="remove" />
         <activity android:name="com.openminis.app.verification.fullchat.FullChatVerificationActivity"
             android:exported="false" android:windowSoftInputMode="adjustResize" />
     </application>
