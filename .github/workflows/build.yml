@@ -1,4 +1,4 @@
-name: Build RikkaMinis Android APK and Desktop
+name: Build RikkaMinis
 run-name: Build ${{ inputs.target || 'all' }} · ${{ github.ref_name }}
 
 on:
