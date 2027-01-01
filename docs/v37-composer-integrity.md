@@ -85,6 +85,29 @@ remain. This is a candidate explanation, not a proven cause of that timeout. A t
 eight-minute failure timeout now collects the synthetic Java thread dump rather than
 blindly waiting twenty minutes again. No timeout or missing test is accepted as success.
 
+Fourth full-chat CI `53205704758`, commit `fc2ba840`, finished all eight
+methods with five passing and three failing, not a timeout. Both burst failures
+point into the real initial-row `scrollToItem` at `ChatScreen.kt:3507`, resumed
+through the test continuation interceptors on a CoroutineScheduler Worker. The
+short-edit callback itself ran on Main and its captured owner witness remained
+`short`, revision 2; that is not a passing test or evidence of a text rollback.
+The ordinary-edit failure reports an observer conflict with previous thread 45,
+whose identity is not dynamically established. The complete 128943802-byte failed
+archive was downloaded, matched to GitHub SHA-256, and preserved unchanged.
+
+The next test-only candidate supplies `StandardTestDispatcher()` through the
+official 1.9.1 rule `effectContext` API. The default is an unconfined test
+dispatcher, whose non-dispatching continuation wrapper can resume a composition
+effect on the worker completing `withContext(Default)`. The queued dispatcher is
+driven by the existing MainTestClock on Main; no test manually pumps its scheduler
+from a background thread. No production scroll, owner, assertion or thread check
+is replaced or disabled. Each isolated host also executes an actual composition
+Default round trip; all eight methods assert that its worker differs from Main
+and its continuation returns to Main, with the thread IDs included in run-bound
+JSON witnesses and checked by the runner. The real owner debounce still uses the
+original wall-time wait. Host checks are not API35 runtime proof: the candidate
+requires a fresh full eight-method passing archive before acceptance.
+
 No live model request, user credentials, phone install, default setting or main /
 Release mutation belongs to this work. Four-metric real effectiveness remains
 outside synthetic verification. The offline full-chat variant will intentionally

@@ -25,6 +25,7 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 /** Only an offline graph root. No substitute screen, owner, provider or storage. */
 class FullChatVerificationActivity : ComponentActivity() {
@@ -38,6 +39,10 @@ class FullChatVerificationActivity : ComponentActivity() {
     lateinit var chats: ChatRepository
         private set
     val mounted = mutableStateOf(true)
+    @Volatile var effectWorkerThreadId = 0L
+        private set
+    @Volatile var effectResumeThreadId = 0L
+        private set
 
     val owner: ChatViewModel
         get() = ViewModelProvider(ChatViewModelStore.ownerFor(sessionId),
@@ -77,6 +82,12 @@ class FullChatVerificationActivity : ComponentActivity() {
         }
         setContent {
             MaterialTheme {
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    effectWorkerThreadId = withContext(Dispatchers.Default) {
+                        Thread.currentThread().id
+                    }
+                    effectResumeThreadId = Thread.currentThread().id
+                }
                 if (mounted.value) ChatScreen(sessionId = sessionId, chatRepository = chats,
                     providerRepository = providers, memoryRepository = memory, onBack = {})
             }

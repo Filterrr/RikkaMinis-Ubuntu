@@ -2,6 +2,8 @@ package com.openminis.app.verification.fullchat
 
 import android.graphics.Bitmap
 import android.os.Process
+import android.os.Looper
+import kotlinx.coroutines.test.StandardTestDispatcher
 import android.os.SystemClock
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -30,16 +32,24 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /** Full CHAT path, not whole-app startup / native / Android system-service acceptance. */
+@OptIn(ExperimentalTestApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 class FullChatOfflineTest {
-    @get:Rule val rule = createAndroidComposeRule<FullChatVerificationActivity>()
+    // Queue Default/IO round trips onto the clock drained by Compose on Main.
+    // Inline resumption races real layout; never disable those thread checks.
+    @get:Rule val rule = createAndroidComposeRule<FullChatVerificationActivity>(
+        effectContext = StandardTestDispatcher(),
+    )
     @get:Rule val testName = TestName()
     private val activity get() = rule.activity
     private lateinit var vm: ChatViewModel
 
     @Before fun loaded() {
         rule.runOnIdle { vm = activity.owner }
-        rule.waitUntil(20_000) { vm.sessionLoaded.value && vm.messages.value.size == 2 && vm.currentProjectId() == activity.projectId }
+        rule.waitUntil(20_000) { activity.effectResumeThreadId != 0L && vm.sessionLoaded.value && vm.messages.value.size == 2 && vm.currentProjectId() == activity.projectId }
+        assertTrue(activity.effectWorkerThreadId > 0L)
+        assertEquals(Looper.getMainLooper().thread.id, activity.effectResumeThreadId)
+        assertNotEquals(activity.effectResumeThreadId, activity.effectWorkerThreadId)
         rule.onNodeWithTag("chat-composer").assertExists()
         assertTrue(activity.providers.config.value.instances.isEmpty())
     }
@@ -63,6 +73,9 @@ class FullChatOfflineTest {
                 .put("test", name).put("pid", Process.myPid()).put("fixtureId", activity.fixtureId)
                 .put("projectId", activity.projectId).put("sessionId", activity.sessionId)
                 .put("ownerText", vm.inputText.value).put("revision", vm.projectInput().revision)
+                .put("effectWorkerThreadId", activity.effectWorkerThreadId)
+                .put("effectResumeThreadId", activity.effectResumeThreadId)
+                .put("mainThreadId", Looper.getMainLooper().thread.id)
             val witness = File(folder, "$name.json")
             check(!witness.exists())
             witness.writeText(record.toString(2))

@@ -50,6 +50,13 @@ def apk_binding(preflight):
                        item['bytes'] == path.stat().st_size, 'APK differs from preflight')
 
 
+def validate_effect_threads(record):
+    main, worker, resume = (record.get(key) for key in ('mainThreadId', 'effectWorkerThreadId', 'effectResumeThreadId'))
+    source.require(all(type(value) is int and value > 0 for value in (main, worker, resume)),
+                   'Missing effect thread witness')
+    source.require(resume == main and worker != main, 'Composition did not return from worker to Main')
+
+
 def provenance(reports):
     result = {}
     for path in sorted(reports.rglob('*')):
@@ -173,6 +180,7 @@ def main():
                 source.require({p.stem for p in (reports / 'screenshots').glob('*.png')} == EXPECTED, 'Incomplete screenshots')
                 for path in records:
                     record = json.loads(path.read_text())
+                    validate_effect_threads(record)
                     source.require(record['runId'] == frozen['run_id'] and record['nonce'] == nonce and
                                    record['test'] == path.stem and record['pid'] > 0 and record['fixtureId'].startswith('fullchat-'),
                                    'Wrong method/run witness')

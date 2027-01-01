@@ -54,6 +54,29 @@ class FullChatGuards(unittest.TestCase):
         self.assertLess(clear.index('text("existing synthetic draft")'),
                         clear.index('editInOneUiTurn'))
 
+    def test_composition_uses_queued_dispatcher_with_main_thread_roundtrip_witness(self):
+        root = HERE.parents[1] / 'src/android/app/src'
+        test = (root / 'androidTestVerification/java/com/openminis/app/verification/fullchat/FullChatOfflineTest.kt').read_text()
+        host = (root / 'verification/java/com/openminis/app/verification/fullchat/FullChatVerificationActivity.kt').read_text()
+        self.assertRegex(test, r'createAndroidComposeRule<FullChatVerificationActivity>\(\s*effectContext\s*=\s*StandardTestDispatcher\(\)')
+        self.assertNotIn('UnconfinedTestDispatcher', test)
+        self.assertIn('LaunchedEffect(Unit)', host)
+        self.assertIn('effectWorkerThreadId = withContext(Dispatchers.Default)', host)
+        self.assertIn('effectResumeThreadId = Thread.currentThread().id', host)
+        self.assertIn('assertEquals(Looper.getMainLooper().thread.id, activity.effectResumeThreadId)', test)
+        self.assertIn('assertNotEquals(activity.effectResumeThreadId, activity.effectWorkerThreadId)', test)
+        self.assertIn('.put("effectWorkerThreadId", activity.effectWorkerThreadId)', test)
+        self.assertIn('.put("effectResumeThreadId", activity.effectResumeThreadId)', test)
+
+    def test_effect_thread_witness_refuses_missing_inline_or_malformed_threads(self):
+        valid = {'mainThreadId': 2, 'effectWorkerThreadId': 45, 'effectResumeThreadId': 2}
+        runner.validate_effect_threads(valid)
+        for bad in ({}, valid | {'mainThreadId': True}, valid | {'effectWorkerThreadId': 0},
+                    valid | {'effectWorkerThreadId': 2}, valid | {'effectResumeThreadId': 45},
+                    valid | {'effectResumeThreadId': '2'}):
+            with self.subTest(record=bad), self.assertRaises(RuntimeError):
+                runner.validate_effect_threads(bad)
+
     def test_verification_overlay_removes_actual_transitive_auth_activity(self):
         import xml.etree.ElementTree as ET
         root = ET.parse(HERE.parents[1] / 'src/android/app/src/verification/AndroidManifest.xml').getroot()
