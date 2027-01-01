@@ -40,7 +40,7 @@ class ProjectSubmitWiringTest {
 
     @Test fun bothAsyncEntryPointsEstablishCancellationCleanupBeforeDispatch() {
         val source = ProductionSources.read("ui/chat/ProjectActionDialogs.kt")
-        assertEquals(2, source.split("scope.launch(start = CoroutineStart.UNDISPATCHED)").size - 1)
+        assertEquals(2, source.split("scope.launch(context = Dispatchers.Main.immediate, start = CoroutineStart.UNDISPATCHED)").size - 1)
         assertEquals(2, source.split("currentCoroutineContext().ensureActive()\n                vm.sessionLoaded.first").size - 1)
         assertTrue("resuming cannot replay a gesture", "event == Lifecycle.Event.ON_PAUSE" in source)
     }

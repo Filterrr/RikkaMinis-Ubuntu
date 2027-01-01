@@ -75,8 +75,16 @@ class ProjectSubmitHostInteractionTest {
                     if (mounted) {
                         val text by port.inputText.collectAsState()
                         val submit = rememberProjectSubmit(port,
-                            send = { raw, trace, _, _, _ -> sends += raw to trace },
-                            open = { opens += it })
+                            send = { raw, trace, _, _, _ ->
+                                assertSame("dispatch after suspension must run on Android Main",
+                                    android.os.Looper.getMainLooper(), android.os.Looper.myLooper())
+                                sends += raw to trace
+                            },
+                            open = {
+                                assertSame("navigation must run on Android Main",
+                                    android.os.Looper.getMainLooper(), android.os.Looper.myLooper())
+                                opens += it
+                            })
                         Column {
                             BasicTextField(text, { port.setInputText(it) }, Modifier.testTag("composer"))
                             Button(onClick = { submit(port.inputText.value, null) }, modifier = Modifier.testTag("submit")) { Text("Submit") }

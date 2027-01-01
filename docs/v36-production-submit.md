@@ -16,6 +16,12 @@ valid again. Attachment add/remove/clear, chat clearing and no-provider restorat
 all use one versioned helper. Same-list updates do not create spurious revisions.
 Both asynchronous entry paths establish their cancellation `try/finally` before
 dispatch, so a cancellation before the first suspension cannot strand `busy=true`.
+They explicitly use `Dispatchers.Main.immediate` for continuation resumption:
+the first real emulator round exposed saved-action Toast calls resuming on an IO
+worker under the Compose test interceptor. The correction covers state, send and
+navigation effects, not just Toast. Captured send/open callbacks assert the actual
+Android main Looper. The failed first-round archive is retained independently;
+this documents the failure and repair, not a claim of full-app reproduction.
 
 ## Planned runtime coverage, not a result declaration
 

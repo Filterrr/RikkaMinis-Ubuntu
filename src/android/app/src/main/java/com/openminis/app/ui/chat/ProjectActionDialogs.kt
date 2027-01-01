@@ -46,6 +46,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
@@ -120,8 +121,9 @@ internal fun rememberProjectSubmit(
         if (!resumed() || busy || dialog !== expected || vm.projectInput() != input) return
         val submittedAt = android.os.SystemClock.elapsedRealtime()
         busy = true
-        // Establish try/finally before lifecycle observers can cancel this job.
-        activeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        // Enter cleanup before cancellation, then resume UI effects on Main even
+        // if an ambient/test continuation interceptor resumes on an IO worker.
+        activeJob = scope.launch(context = Dispatchers.Main.immediate, start = CoroutineStart.UNDISPATCHED) {
             try {
                 currentCoroutineContext().ensureActive()
                 vm.sessionLoaded.first { it }
@@ -240,8 +242,9 @@ internal fun rememberProjectSubmit(
         if (!resumed() || busy || choices !== expected || dialog != null || vm.projectInput() != input) return
         val measurement = if (expected == null) vm.projectTrial.armed() else null
         busy = true
-        // Establish try/finally before lifecycle observers can cancel this job.
-        activeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        // Enter cleanup before cancellation, then resume UI effects on Main even
+        // if an ambient/test continuation interceptor resumes on an IO worker.
+        activeJob = scope.launch(context = Dispatchers.Main.immediate, start = CoroutineStart.UNDISPATCHED) {
             try {
                 currentCoroutineContext().ensureActive()
                 vm.sessionLoaded.first { it }
