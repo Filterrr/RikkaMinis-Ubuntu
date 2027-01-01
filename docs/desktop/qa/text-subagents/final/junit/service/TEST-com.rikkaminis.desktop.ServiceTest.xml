@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.ServiceTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-31T23:21:31" hostname="localhost" time="3.544">
+  <properties/>
+  <testcase name="mockStreamsAllProvidersAndStops" classname="com.rikkaminis.desktop.ServiceTest" time="1.833"/>
+  <testcase name="upstreamErrorsAreSanitizedAndNeverClaimSuccess" classname="com.rikkaminis.desktop.ServiceTest" time="0.265"/>
+  <testcase name="authenticatedCrudPersistenceAndFiles" classname="com.rikkaminis.desktop.ServiceTest" time="1.445"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

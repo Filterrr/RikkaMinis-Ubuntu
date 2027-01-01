@@ -1,0 +1,26 @@
+cwd: .
+command: /usr/bin/python3 scripts/test_shared_regression_inputs.py -v
+test_current_harnesses_use_canonical_models (__main__.SharedRegressionInputs.test_current_harnesses_use_canonical_models) ... ok
+test_each_harness_rejects_old_model_path (__main__.SharedRegressionInputs.test_each_harness_rejects_old_model_path) ... ok
+test_each_missing_shared_helper_fails (__main__.SharedRegressionInputs.test_each_missing_shared_helper_fails) ... ok
+test_every_execution_input_is_required_and_old_paths_rejected (__main__.SharedRegressionInputs.test_every_execution_input_is_required_and_old_paths_rejected) ... ok
+test_execution_guard_accepts_current_tree (__main__.SharedRegressionInputs.test_execution_guard_accepts_current_tree) ... ok
+test_execution_guard_rejects_platform_copies_even_when_renamed (__main__.SharedRegressionInputs.test_execution_guard_rejects_platform_copies_even_when_renamed) ... ok
+test_execution_guard_requires_both_desktop_consumers (__main__.SharedRegressionInputs.test_execution_guard_requires_both_desktop_consumers) ... ok
+test_execution_guard_requires_canonical_helper_and_android_consumer (__main__.SharedRegressionInputs.test_execution_guard_requires_canonical_helper_and_android_consumer) ... ok
+test_guard_rejects_a_residual_old_input_even_with_new_one_present (__main__.SharedRegressionInputs.test_guard_rejects_a_residual_old_input_even_with_new_one_present) ... ok
+test_missing_shared_input_fails (__main__.SharedRegressionInputs.test_missing_shared_input_fails) ... ok
+test_p1_inputs_include_every_explicit_production_append (__main__.SharedRegressionInputs.test_p1_inputs_include_every_explicit_production_append) ... ok
+test_p1_offline_mode_exits_before_creating_toolchain (__main__.SharedRegressionInputs.test_p1_offline_mode_exits_before_creating_toolchain) ... ok
+test_prompt_guard_accepts_current_tree (__main__.SharedRegressionInputs.test_prompt_guard_accepts_current_tree) ... ok
+test_prompt_guard_rejects_disconnected_or_ungated_android (__main__.SharedRegressionInputs.test_prompt_guard_rejects_disconnected_or_ungated_android) ... ok
+test_prompt_guard_rejects_platform_copies_even_when_renamed (__main__.SharedRegressionInputs.test_prompt_guard_rejects_platform_copies_even_when_renamed) ... ok
+test_prompt_guard_requires_desktop_consumer (__main__.SharedRegressionInputs.test_prompt_guard_requires_desktop_consumer) ... ok
+test_prompt_harnesses_require_canonical_source_and_reject_stale_paths (__main__.SharedRegressionInputs.test_prompt_harnesses_require_canonical_source_and_reject_stale_paths) ... ok
+test_prompt_source_is_required (__main__.SharedRegressionInputs.test_prompt_source_is_required) ... ok
+test_unregistered_assembler_harness_is_rejected (__main__.SharedRegressionInputs.test_unregistered_assembler_harness_is_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 6.116s
+
+OK

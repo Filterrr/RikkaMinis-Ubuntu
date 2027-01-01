@@ -1,0 +1,227 @@
+cwd: src/desktop
+command: npm test
+
+> rikka-minis-desktop@0.1.0 test
+> node --test scripts/host.test.cjs && node tests/settings.test.cjs && node tests/group-picker.test.cjs && node tests/subagent-ui.test.cjs && node tests/context-ui.test.cjs && node tests/draft-isolation.test.cjs && node tests/form-focus.test.cjs && node tests/tools-ui.test.cjs && node tests/tools-raw-text.test.cjs
+
+TAP version 13
+# Subtest: accept exact contract routes and encoded file query values
+ok 1 - accept exact contract routes and encoded file query values
+  ---
+  duration_ms: 2.496562
+  type: 'test'
+  ...
+# Subtest: context preview is the only new read-only context bridge route
+ok 2 - context preview is the only new read-only context bridge route
+  ---
+  duration_ms: 0.436875
+  type: 'test'
+  ...
+# Subtest: once-only tool decisions have exactly one bridge route
+ok 3 - once-only tool decisions have exactly one bridge route
+  ---
+  duration_ms: 0.433281
+  type: 'test'
+  ...
+# Subtest: reject unsupported verbs, origins, routes, normalization and oversized bodies
+ok 4 - reject unsupported verbs, origins, routes, normalization and oversized bodies
+  ---
+  duration_ms: 20.083125
+  type: 'test'
+  ...
+# Subtest: backup import can restore an export larger than ordinary requests
+ok 5 - backup import can restore an export larger than ordinary requests
+  ---
+  duration_ms: 554.52401
+  type: 'test'
+  ...
+# Subtest: only the canonical single-line, valid JVM readiness message is accepted
+ok 6 - only the canonical single-line, valid JVM readiness message is accepted
+  ---
+  duration_ms: 0.551094
+  type: 'test'
+  ...
+# Subtest: safe URLs and save suggestions
+ok 7 - safe URLs and save suggestions
+  ---
+  duration_ms: 0.738698
+  type: 'test'
+  ...
+# Subtest: reject other WebContents and child frames even with the same URL
+ok 8 - reject other WebContents and child frames even with the same URL
+  ---
+  duration_ms: 0.226719
+  type: 'test'
+  ...
+# Subtest: same-document fragments retain IPC but changed documents remain denied
+ok 9 - same-document fragments retain IPC but changed documents remain denied
+  ---
+  duration_ms: 0.832083
+  type: 'test'
+  ...
+# Subtest: launch args identify overrides and runnable class without shell expansion
+ok 10 - launch args identify overrides and runnable class without shell expansion
+  ---
+  duration_ms: 1.332813
+  type: 'test'
+  ...
+# Subtest: proxy binds to loopback, authenticates, rejects non-JSON and times out
+ok 11 - proxy binds to loopback, authenticates, rejects non-JSON and times out
+  ---
+  duration_ms: 64.295677
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 737.263124
+PASS settings render, escaping, CRUD, typed collections, honest connection, blank-key preservation, secret-free export, ordered groups, legacy/empty groups, strategies, costs, group thinking defaults and inheritance, group default picker; text roles group model, numeric budget and nullable thinking
+PASS group chat/default picker, exact identity and disabled collisions, reserved group targets, group thinking defaults and targeted edits, invalid selections, actual model and escaped attempt metadata
+PASS subagent UI: explicit payload, UUID retries/double-click guard, validation, parent creation, child read-only, scoped stops, idle-parent/settings polling, budgets, parent deletion guard, escaping, stable DOM, bidirectional stale start/stop/reload/poll rejection and recovery
+PASS context UI: default empty, enabled filtering, selection/cancel/confirmation, escaped readonly complete preview, refs-only payload, revision failure retention, remove/reconfirm/clear, session/project draft isolation, frozen sends, target-only success cleanup, newer edit retention, creation failure/retry, settings-key safety, child refusal, unchanged subtask payload, limits and invalid preview
+PASS delete active A restores complete new:one draft through real reload/render
+PASS delete active A restores empty new:one draft through real reload/render
+PASS delete freezes A while form pending and user switches to B
+PASS delete freezes A while confirm pending and user switches to B
+PASS delete freezes A while DELETE pending and user switches to B
+PASS rename freezes original A across deferred management form
+PASS real reload restores new:one when current session disappeared remotely
+PASS real reload restores destination project draft when new:project disappears
+PASS implicit create + send migrates same-place edits made during create and creates only once
+PASS implicit create + send migrates same-place edits made during message and creates only once
+PASS implicit send migrates background edited draft without touching B; opening created restores it
+PASS create failure retains complete draft and retries without duplicate accepted creation
+PASS message failure retains complete draft and retries without duplicate accepted creation
+PASS newChat pending respects B navigation and preserves drafts/settings
+PASS newChat pending respects settings navigation and preserves drafts/settings
+PASS newChat pending respects A-B-A navigation and preserves drafts/settings
+PASS newChat pending excludes concurrent newChat and send
+PASS sendMessage pending excludes concurrent newChat and send
+PASS native attachment batch pending + B cancels whole batch, including already-read first file
+PASS native attachment batch pending + child cancels whole batch, including already-read first file
+PASS native attachment batch pending + A-B-A cancels whole batch, including already-read first file
+PASS drop attachment batch pending + B cancels whole batch, including already-read first file
+PASS drop attachment batch pending + child cancels whole batch, including already-read first file
+PASS drop attachment batch pending + A-B-A cancels whole batch, including already-read first file
+PASS native attachment unchanged target commits complete batch
+PASS drop attachment unchanged target commits complete batch
+PASS implicit first success restores an existing target draft even when source stayed unchanged
+PASS conflict preserves both drafts and explicit resend adopts target without overwriting it
+PASS old state predating newChat creation preserves real navigation and complete target draft
+PASS old state predating sendMessage creation preserves real navigation and complete target draft
+draft isolation: 30/30 passed; 0 failed (real A.reload + A.render, offline VM)
+PASS new dialog focuses its first field synchronously, before another input can be selected
+PASS delayed animation frames cannot append a budget digit to the task
+PASS frame from a replaced dialog cannot move focus out of its new numeric field
+PASS fieldless confirm focuses submit immediately and a closed dialog cannot refocus
+PASS reviewed textarea bytes including a leading LF survive synchronous focus and submit
+PASS newChat reload cannot steal a live subtask budget field or type into chat
+form focus: 6/6 passed
+PASS default off preserves exact legacy payload; opt-in form is complete required unchecked
+PASS cancel/unconfirmed enable null stays closed
+PASS cancel/unconfirmed enable {} stays closed
+PASS cancel/unconfirmed enable {"confirmTools":false} stays closed
+PASS opt-in isolated by session and new-project draftKey; toggle off is explicit
+PASS risk form refuses navigation B
+PASS risk form refuses navigation A-B-A
+PASS risk form refuses navigation settings
+PASS failed sending keeps consent; successful changed draft consumes it before the second request
+PASS send freezes opt-in while user disables and navigates; only frozen source clears
+PASS opt-in switched off and explicitly reconfirmed during send is a newer draft
+PASS first send create failure keeps single consent and reuses accepted creation
+PASS first send message failure keeps single consent and reuses accepted creation
+PASS late implicit create freezes tools and migrates later edits but consumes opt-in without stealing navigation
+PASS cards escape every untrusted field and retain complete multiline result/error/arguments
+PASS approval uses unchecked required confirmRead then exact frozen decision body; no global reload
+PASS approval cancel/unconfirmed null never posts
+PASS approval cancel/unconfirmed {} never posts
+PASS approval cancel/unconfirmed {"confirmRead":false} never posts
+PASS deny skips form but still exact identity and target-only refresh
+PASS approval form refuses changed target B
+PASS approval form refuses changed target A-B-A
+PASS approval form refuses changed target settings
+PASS approval form refuses changed target arguments
+PASS approval form refuses changed target directory
+PASS approval form refuses changed target run
+PASS approval form refuses changed target status
+PASS approval form refuses changed target expired
+PASS approval form refuses changed target message
+PASS approval form refuses changed target stop
+PASS duplicates while form and POST pending suppressed; background response cannot touch settings
+PASS 409 never grants local authority, never revives controls, refreshes only bound session
+PASS forged or nonpending session cannot approve or deny
+PASS forged or nonpending message cannot approve or deny
+PASS forged or nonpending run cannot approve or deny
+PASS forged or nonpending expired cannot approve or deny
+PASS forged or nonpending complete cannot approve or deny
+PASS forged or nonpending old-message cannot approve or deny
+PASS forged or nonpending child cannot approve or deny
+PASS child cannot opt in, send or approve even forged through click/direct API
+PASS server observed phases monotonic across late GET, including stopped terminal message
+PASS actual poll cannot regress terminal tool from older in-flight GET
+PASS risk copy states Claude thinking history boundary precisely
+PASS project directory changes during form require fresh explicit opt-in
+PASS project directory changes during before-send require fresh explicit opt-in
+PASS project directory changes during during-create require fresh explicit opt-in
+PASS structured file result content retains literal newlines and leading LF; every message record is visible
+PASS real risk and approval form markup has required unchecked boxes and escaped full review
+PASS late snapshot omitted cannot erase observed tool records or text
+PASS late snapshot empty cannot erase observed tool records or text
+PASS late snapshot missing-last cannot erase observed tool records or text
+PASS accepted revision consumption new=false navigation=stay reconfirm=false
+PASS accepted revision consumption new=false navigation=stay reconfirm=true
+PASS accepted revision consumption new=false navigation=B reconfirm=false
+PASS accepted revision consumption new=false navigation=B reconfirm=true
+PASS accepted revision consumption new=false navigation=return reconfirm=false
+PASS accepted revision consumption new=false navigation=return reconfirm=true
+PASS accepted revision consumption new=false navigation=settings reconfirm=false
+PASS accepted revision consumption new=false navigation=settings reconfirm=true
+PASS accepted revision consumption new=true navigation=stay reconfirm=false
+PASS accepted revision consumption new=true navigation=stay reconfirm=true
+PASS accepted revision consumption new=true navigation=B reconfirm=false
+PASS accepted revision consumption new=true navigation=B reconfirm=true
+PASS accepted revision consumption new=true navigation=return reconfirm=false
+PASS accepted revision consumption new=true navigation=return reconfirm=true
+PASS accepted revision consumption new=true navigation=settings reconfirm=false
+PASS accepted revision consumption new=true navigation=settings reconfirm=true
+PASS new-session conflict consumes source revision without overwriting independent source draft
+PASS new-session conflict consumes source revision without overwriting independent target draft
+PASS new-session conflict consumes source revision without overwriting independent B draft
+PASS successful POST consumes consent even if subsequent reload fails
+PASS create awaiting migrates edited draft with only newer opt-in retained reconfirm=false
+PASS create awaiting migrates edited draft with only newer opt-in retained reconfirm=true
+controlled tools UI: 73/73 passed; 0 failed (offline VM, not native)
+PASS HTML5 textContent leading LF structured=false card
+PASS HTML5 textContent leading LF structured=false messages
+PASS HTML5 textContent leading LF structured=true card
+PASS HTML5 textContent leading LF structured=true messages
+PASS HTML5 textContent CRLF structured=false card
+PASS HTML5 textContent CRLF structured=false messages
+PASS HTML5 textContent CRLF structured=true card
+PASS HTML5 textContent CRLF structured=true messages
+PASS HTML5 textContent HTML entities structured=false card
+PASS HTML5 textContent HTML entities structured=false messages
+PASS HTML5 textContent HTML entities structured=true card
+PASS HTML5 textContent HTML entities structured=true messages
+PASS HTML5 textContent literal zero width structured=false card
+PASS HTML5 textContent literal zero width structured=false messages
+PASS HTML5 textContent literal zero width structured=true card
+PASS HTML5 textContent literal zero width structured=true messages
+PASS HTML5 textContent empty structured=false card
+PASS HTML5 textContent empty structured=false messages
+PASS HTML5 textContent empty structured=true card
+PASS HTML5 textContent empty structured=true messages
+PASS HTML5 textContent LF only structured=false card
+PASS HTML5 textContent LF only structured=false messages
+PASS HTML5 textContent LF only structured=true card
+PASS HTML5 textContent LF only structured=true messages
+PASS HTML5 textContent long text structured=false card
+PASS HTML5 textContent long text structured=false messages
+PASS HTML5 textContent long text structured=true card
+PASS HTML5 textContent long text structured=true messages
+tool raw text HTML5: 28/28 passed; locked parse5; no native GUI

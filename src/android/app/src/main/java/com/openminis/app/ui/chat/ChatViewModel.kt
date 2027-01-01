@@ -6352,6 +6352,9 @@ class ChatViewModel(
             members = enabledMembers,
             preferredEntryId = preferredEntryId,
             stickyEntryId = providerRepository.lastUsedEntryId,
+            keyCountOf = { entry ->
+                providerRepository.instance(entry.providerInstanceId)?.credentialCount ?: 0
+            },
         ) ?: return false
         // loadBalance rotation advances the sticky anchor. Only when no
         // preferredEntryId was honored — mirrors the previous inline rotation,
@@ -6684,14 +6687,16 @@ class ChatViewModel(
         )
         val result = mutableListOf<FallbackCandidate>()
         for (entryId in order) {
-            // [T-recovery] Skip members currently cooling (429) / circuit-open
-            // (repeated 5xx) / dead (401) — fallback must not re-try a member
-            // the router just demoted; it only cycles HEALTHY candidates.
-            if (!groupRouter.isUsable(entryId)) continue
             val entry = config.modelEntries.find { it.id == entryId } ?: continue
             val instance = config.instances.find { it.id == entry.providerInstanceId } ?: continue
             if (!instance.isEnabled) continue
-            val apiKey = providerRepository.loadAnyUsableApiKey(instance.id) ?: continue
+            // A failed key 0 must not hide healthy siblings; endpoint circuits
+            // still exclude the entire member, regardless of credential count.
+            if (!groupRouter.isEntryUsable(entryId, instance.credentialCount)) continue
+            val startKeyIndex = groupRouter.preferredCredential(entryId, instance.credentialCount)
+            val apiKey = providerRepository.loadApiKeyAt(instance.id, startKeyIndex)
+                ?: providerRepository.loadAnyUsableApiKey(instance.id)
+                ?: continue
             val p = try {
                 ProviderFactory.create(instance, apiKey, entry.model, context)
             } catch (_: Exception) { continue }
@@ -6729,10 +6734,10 @@ class ChatViewModel(
         for (entryId in group.memberEntryIds) {
             if (warmed >= FALLBACK_WARM_COUNT) break
             if (entryId == activeId) continue
-            if (!groupRouter.isUsable(entryId)) continue
             val entry = config.modelEntries.find { it.id == entryId } ?: continue
             val instance = config.instances.find { it.id == entry.providerInstanceId } ?: continue
             if (!instance.isEnabled) continue
+            if (!groupRouter.isEntryUsable(entryId, instance.credentialCount)) continue
             // Cheap connectivity pre-arm only — full provider construction
             // (credential decrypt, model wiring) stays lazy at fallback time.
             val base = instance.effectiveBaseURL ?: continue
@@ -10916,6 +10921,8 @@ class ChatViewModel(
                         // "whoever worked last time works next time" is per-
                         // entry, so switching members consults that member's
                         // own history rather than blindly probing key #0.
+                        // Capture the failed slot before adopting the target's cursor.
+                        val failedCredentialIndex = credentialIndex
                         credentialIndex = next.entryId.let { newEntryId ->
                             val newKeyCount = providerRepository.config.value.modelEntries
                                 .find { it.id == newEntryId }
@@ -10959,7 +10966,7 @@ class ChatViewModel(
                         // group over it would manufacture instability.
                         //
                         // [T-multi-api-key] KEYED BY COMPOSITE ROUTE ID for
-                        // credential-scoped failures, and by the BARE entry id
+                        // credential-scoped failures, and by an endpoint route
                         // for endpoint-wide ones — see the block below for why
                         // the distinction is load-bearing (it keeps the circuit
                         // breaker keyed by the thing that actually broke).
@@ -10973,7 +10980,7 @@ class ChatViewModel(
                             //    already recorded this; re-recording the same
                             //    verdict here is idempotent and keeps this block
                             //    the single readable statement of the taxonomy.)
-                            //  - 5xx → the BARE entry id, NOT the key. A server
+                            //  - 5xx → a separate endpoint route, NOT key 0. A server
                             //    fault is endpoint-wide, so keying it per
                             //    credential would mean a 3-key instance needs 9
                             //    failures to open a 3-failure circuit — i.e. the
@@ -10985,7 +10992,7 @@ class ChatViewModel(
                                     actual is com.openminis.app.data.model.LLMError.QuotaExhausted ||
                                     actual is com.openminis.app.data.model.LLMError.InvalidApiKey
                             val failedRoute = if (credentialScoped) {
-                                groupRouter.routeId(failed, credentialIndex)
+                                groupRouter.routeId(failed, failedCredentialIndex)
                             } else {
                                 failed
                             }
@@ -11006,8 +11013,8 @@ class ChatViewModel(
                                         failedRoute,
                                         com.openminis.app.data.routing.RouteOutcome.AuthError,
                                     )
-                                is5xx -> groupRouter.recordResult(
-                                    failedRoute,
+                                is5xx -> groupRouter.recordEndpointResult(
+                                    failed,
                                     com.openminis.app.data.routing.RouteOutcome.ServerError,
                                 )
                             }
@@ -11139,6 +11146,10 @@ class ChatViewModel(
             _activeEntryId.value?.let { entryId ->
                 groupRouter.recordResult(
                     groupRouter.routeId(entryId, credentialIndex),
+                    com.openminis.app.data.routing.RouteOutcome.Success,
+                )
+                groupRouter.recordEndpointResult(
+                    entryId,
                     com.openminis.app.data.routing.RouteOutcome.Success,
                 )
                 val servedInstance = providerRepository.config.value.modelEntries

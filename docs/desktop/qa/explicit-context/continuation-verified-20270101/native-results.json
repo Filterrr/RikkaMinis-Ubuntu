@@ -1,0 +1,32 @@
+{
+  "passed": true,
+  "completed": 1,
+  "expected": 1,
+  "stage": "native",
+  "steps": [
+    {
+      "name": "native-final",
+      "command": [
+        "/usr/bin/python3",
+        "tests/native_smoke.py",
+        "--groups",
+        "--subagents",
+        "--context",
+        "--no-sandbox",
+        "--output",
+        "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/docs/desktop/qa/explicit-context/continuation-verified-20270101/native"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 32.22,
+      "log": "native-final.log",
+      "logSHA256": "25535f22c81f7c7f67f669f454d85d05ab48353a93359c700c727cda76019213"
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "passed": true,
+  "completed": 3,
+  "expected": 3,
+  "stage": "package",
+  "steps": [
+    {
+      "name": "package-build",
+      "command": [
+        "npm",
+        "run",
+        "pack",
+        "--",
+        "--linux",
+        "--arm64"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 35.01,
+      "log": "package-build.log",
+      "logSHA256": "98545d8a90485e4e1bf635167fa7d90f7a5a44fa5a5feb320a6f14e43a225fc2"
+    },
+    {
+      "name": "package-static",
+      "command": [
+        "/usr/bin/python3",
+        "-S",
+        "tests/package_smoke.py",
+        "--unpacked",
+        "dist/linux-arm64-unpacked",
+        "--static-only",
+        "--output",
+        "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/docs/desktop/qa/explicit-context/continuation-verified-20270101/package"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 1.2,
+      "log": "package-static.log",
+      "logSHA256": "7bf647ee1d4c757ec22e7a4236372401bc319e03273e708fcbc94c4c82703973"
+    },
+    {
+      "name": "package-native",
+      "command": [
+        "/usr/bin/python3",
+        "tests/package_smoke.py",
+        "--unpacked",
+        "dist/linux-arm64-unpacked",
+        "--groups",
+        "--subagents",
+        "--context",
+        "--no-sandbox",
+        "--output",
+        "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/docs/desktop/qa/explicit-context/continuation-verified-20270101/package"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 33.79,
+      "log": "package-native.log",
+      "logSHA256": "c6c444e245430430449f19c97a29fd8a3cf6bb7e23e88d45066c95ae789cf39f"
+    }
+  ]
+}

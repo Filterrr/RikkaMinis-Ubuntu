@@ -1,6 +1,7 @@
 package com.openminis.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.openminis.core.design.PorcelainTokens
 
 /**
  * 瓷羽 / Porcelain Feather — 选定的海鸥界面主题。
@@ -22,64 +23,64 @@ import androidx.compose.ui.graphics.Color
  */
 object PorcelainColors {
     // 底
-    val bone = Color(0xFFF4F2EC)        // 骨瓷白
-    val paper = Color(0xFFFBFAF6)       // 纸白（卡面）
-    val sand = Color(0xFFE9E5D9)        // 沙线（描边）
-    val sandSoft = Color(0xFFEFECE1)    // 次级分隔线
-    val celadon = Color(0xFFE7EFEC)     // 瓷青（用户气泡 / 徽章底）
-    val celadonLine = Color(0xFFDCE7E3)
-    val ink = Color(0xFF16343F)         // 深墨（主文字）
-    val inkBody = Color(0xFF2A454E)     // 正文
-    val slate = Color(0xFF5B6E73)       // 次要文字
-    val mist = Color(0xFF93A19F)        // 装饰 / 禁用态，不能用于活跃文字
-    val mistFaint = Color(0xFFA3AFAD)   // 禁用文字
-    val auxiliary = Color(0xFF55686D)  // 辅助文字，含瓷青气泡上 ≥4.5:1
-    val teal = Color(0xFF2E7A82)        // 墨青（装饰强调 / 图标）
-    val tealText = Color(0xFF276B73)    // 链接及正文强调，含瓷青底 ≥4.5:1
-    val tealDeep = Color(0xFF1E434E)    // 主按钮填充
-    val tealInk = Color(0xFF24606B)     // 墨青文字（chip 选中）
-    val chip = Color(0xFFF5F3EC)
-    val search = Color(0xFFEDEAE2)
-    val success = Color(0xFF2E7A5E)
-    val warning = Color(0xFFB0724A)
+    val bone = Color(PorcelainTokens.bone)        // 骨瓷白
+    val paper = Color(PorcelainTokens.paper)       // 纸白（卡面）
+    val sand = Color(PorcelainTokens.sand)        // 沙线（描边）
+    val sandSoft = Color(PorcelainTokens.sandSoft)    // 次级分隔线
+    val celadon = Color(PorcelainTokens.celadon)     // 瓷青（用户气泡 / 徽章底）
+    val celadonLine = Color(PorcelainTokens.celadonLine)
+    val ink = Color(PorcelainTokens.ink)         // 深墨（主文字）
+    val inkBody = Color(PorcelainTokens.inkBody)     // 正文
+    val slate = Color(PorcelainTokens.slate)       // 次要文字
+    val mist = Color(PorcelainTokens.mist)        // 装饰 / 禁用态，不能用于活跃文字
+    val mistFaint = Color(PorcelainTokens.mistFaint)   // 禁用文字
+    val auxiliary = Color(PorcelainTokens.auxiliary)  // 辅助文字，含瓷青气泡上 ≥4.5:1
+    val teal = Color(PorcelainTokens.teal)        // 墨青（装饰强调 / 图标）
+    val tealText = Color(PorcelainTokens.tealText)    // 链接及正文强调，含瓷青底 ≥4.5:1
+    val tealDeep = Color(PorcelainTokens.tealDeep)    // 主按钮填充
+    val tealInk = Color(PorcelainTokens.tealInk)     // 墨青文字（chip 选中）
+    val chip = Color(PorcelainTokens.chip)
+    val search = Color(PorcelainTokens.search)
+    val success = Color(PorcelainTokens.success)
+    val warning = Color(PorcelainTokens.warning)
 
     // 夜釉
-    val night = Color(0xFF101719)
-    val nightCard = Color(0xFF182124)
-    val nightShell = Color(0xFF0C1315)
-    val nightLine = Color(0xFF253033)
-    val nightLineSoft = Color(0xFF1F2A2D)
-    val nightUser = Color(0xFF1C2E33)
-    val nightUserLine = Color(0xFF273F45)
-    val moon = Color(0xFFE8EFEE)
-    val moonBody = Color(0xFFC6D4D3)
-    val moonSlate = Color(0xFF7E9295)   // 装饰灰蓝
-    val moonSecondary = Color(0xFF8A9B9E) // 次要文字，含夜间气泡上 ≥4.5:1
-    val moonAuxiliary = Color(0xFF8A9B9E) // 辅助文字；禁用态仍用 moonMist
-    val moonMist = Color(0xFF64787C)    // 装饰 / 禁用态
-    val nightGold = Color(0xFFD2B37A)   // 夜间 M3 tertiary / onTertiary 配对
-    val tide = Color(0xFF6FC7C9)        // 潮青
-    val tideInk = Color(0xFF8ED9DB)
-    val tideDeep = Color(0xFF08252A)    // 潮青上的字
-    val nightChip = Color(0xFF1B2528)
-    val nightSearch = Color(0xFF172023)
-    val nightSuccess = Color(0xFF5FC79F)
-    val nightWarning = Color(0xFFD2A06A)
+    val night = Color(PorcelainTokens.night)
+    val nightCard = Color(PorcelainTokens.nightCard)
+    val nightShell = Color(PorcelainTokens.nightShell)
+    val nightLine = Color(PorcelainTokens.nightLine)
+    val nightLineSoft = Color(PorcelainTokens.nightLineSoft)
+    val nightUser = Color(PorcelainTokens.nightUser)
+    val nightUserLine = Color(PorcelainTokens.nightUserLine)
+    val moon = Color(PorcelainTokens.moon)
+    val moonBody = Color(PorcelainTokens.moonBody)
+    val moonSlate = Color(PorcelainTokens.moonSlate)   // 装饰灰蓝
+    val moonSecondary = Color(PorcelainTokens.moonSecondary) // 次要文字，含夜间气泡上 ≥4.5:1
+    val moonAuxiliary = Color(PorcelainTokens.moonSecondary) // 辅助文字；禁用态仍用 moonMist
+    val moonMist = Color(PorcelainTokens.moonMist)    // 装饰 / 禁用态
+    val nightGold = Color(PorcelainTokens.nightGold)   // 夜间 M3 tertiary / onTertiary 配对
+    val tide = Color(PorcelainTokens.tide)        // 潮青
+    val tideInk = Color(PorcelainTokens.tideInk)
+    val tideDeep = Color(PorcelainTokens.tideDeep)    // 潮青上的字
+    val nightChip = Color(PorcelainTokens.nightChip)
+    val nightSearch = Color(PorcelainTokens.nightSearch)
+    val nightSuccess = Color(PorcelainTokens.nightSuccess)
+    val nightWarning = Color(PorcelainTokens.nightWarning)
 
     // 功能色块（设置行图标底 / 字）
-    val tileTealBg = Color(0xFFE7EFEC)
-    val tileTealInk = Color(0xFF2E7A82)
-    val tileSlateBg = Color(0xFFEAEFEC)
-    val tileSlateInk = Color(0xFF4F6B70)
-    val tilePlumBg = Color(0xFFF0E9EE)
-    val tilePlumInk = Color(0xFF7A5A72)
-    val tileSandBg = Color(0xFFF4EEE1)
-    val tileSandInk = Color(0xFF8A6A3B) // 装饰图标色
-    val sandText = Color(0xFF806034)    // 日间 M3 金色文字，暖沙容器上 ≥4.5:1
-    val tileTealBgNight = Color(0xFF173336)
-    val tileSlateBgNight = Color(0xFF1A2B2F)
-    val tilePlumBgNight = Color(0xFF2B2027)
-    val tileSandBgNight = Color(0xFF2C2619)
+    val tileTealBg = Color(PorcelainTokens.celadon)
+    val tileTealInk = Color(PorcelainTokens.teal)
+    val tileSlateBg = Color(PorcelainTokens.tileSlateBg)
+    val tileSlateInk = Color(PorcelainTokens.tileSlateInk)
+    val tilePlumBg = Color(PorcelainTokens.tilePlumBg)
+    val tilePlumInk = Color(PorcelainTokens.tilePlumInk)
+    val tileSandBg = Color(PorcelainTokens.tileSandBg)
+    val tileSandInk = Color(PorcelainTokens.tileSandInk) // 装饰图标色
+    val sandText = Color(PorcelainTokens.sandText)    // 日间 M3 金色文字，暖沙容器上 ≥4.5:1
+    val tileTealBgNight = Color(PorcelainTokens.tileTealBgNight)
+    val tileSlateBgNight = Color(PorcelainTokens.tileSlateBgNight)
+    val tilePlumBgNight = Color(PorcelainTokens.tilePlumBgNight)
+    val tileSandBgNight = Color(PorcelainTokens.tileSandBgNight)
 }
 
 /**

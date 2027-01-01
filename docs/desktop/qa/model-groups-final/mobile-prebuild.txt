@@ -1,0 +1,77 @@
+╔══════════════════════════════════════════════════╗
+║  RikkaMinis CI Scan Gate                        ║
+╚══════════════════════════════════════════════════╝
+
+━━━ [1/6] Four-way sync check ━━━
+
+═══ ProviderInstance — four-way sync check ═══
+  Model (16): ['appendV1Suffix', 'azureMode', 'createdAt', 'credentialType', 'credentials', 'customBaseURL', 'customUserAgent', 'id', 'imageEndpointMode', 'imageEndpointResolved', 'isEnabled', 'label', 'pinned', 'providerType', 'useResponsesAPI', 'workBuddyRegion']
+  Entity (17): ['appendV1Suffix', 'azureMode', 'createdAt', 'credentialType', 'credentialsJson', 'customBaseURL', 'customUserAgent', 'id', 'imageEndpointMode', 'imageEndpointResolved', 'isEnabled', 'label', 'pinned', 'providerType', 'sortOrder', 'useResponsesAPI', 'workBuddyRegion']
+  ✅ All four layers consistent
+
+═══ ModelGroup — four-way sync check ═══
+  Model (8): ['contextLimitTokens', 'defaultThinkingLevel', 'fallbackStrategy', 'id', 'lastContextLimitTokens', 'memberEntryIds', 'name', 'strategy']
+  Entity (9): ['contextLimitTokens', 'defaultThinkingLevel', 'fallbackStrategy', 'id', 'lastContextLimitTokens', 'memberEntryIdsJson', 'name', 'sortOrder', 'strategy']
+  ✅ All four layers consistent
+
+============================================================
+Done: ALL CLEAN ✅
+
+━━━ [2/6] i18n consistency check ━━━
+✅ No orphan keys (2361 refs, 2606 defs)
+  ⚠️  values-cs: 1098 active keys untranslated
+  ⚠️  values-de: 1247 active keys untranslated
+  ⚠️  values-es: 1149 active keys untranslated
+  ⚠️  values-fa: 1098 active keys untranslated
+  ⚠️  values-fil: 1151 active keys untranslated
+  ⚠️  values-fr: 1149 active keys untranslated
+  ⚠️  values-hr: 1149 active keys untranslated
+  ⚠️  values-hu: 1098 active keys untranslated
+  ⚠️  values-in: 1151 active keys untranslated
+  ⚠️  values-it: 1098 active keys untranslated
+  ⚠️  values-ja: 1239 active keys untranslated
+  ⚠️  values-ko: 1247 active keys untranslated
+  ⚠️  values-ms: 1151 active keys untranslated
+  ⚠️  values-nl: 1098 active keys untranslated
+  ⚠️  values-pl: 1151 active keys untranslated
+  ⚠️  values-pt-rBR: 1151 active keys untranslated
+  ⚠️  values-ro: 1151 active keys untranslated
+  ⚠️  values-ru: 1077 active keys untranslated
+  ⚠️  values-th: 1151 active keys untranslated
+  ⚠️  values-tr: 1151 active keys untranslated
+  ⚠️  values-zh: 5 active keys untranslated
+  ⚠️  values-zh-rTW: 728 active keys untranslated
+
+━━━ [3/6] Enum parse safety check ━━━
+✅ All valueOf calls are properly guarded
+
+━━━ [4/6] Notification channel check ━━━
+✅ Notification channels OK (11 个 id, 14 处建渠道调用全部有存在性判断)
+
+━━━ [5/6] Provider process-boundary guard ━━━
+✅ ProviderBoundary: no provider network calls outside :modelservice
+   (info) ProviderFactory.create outside worker (metadata-only): src/android/app/src/main/java/com/openminis/app/sandbox/offload/ModelUseOffloadHandler.kt:310: val provider = ProviderFactory.create(instance, apiKey, entry.model, context)
+   (info) ProviderFactory.create outside worker (metadata-only): src/android/app/src/main/java/com/openminis/app/scheduled/ScheduledAgentRunner.kt:200: ProviderFactory.create(instance, apiKey, entry.model, context)
+   (info) ProviderFactory.create outside worker (metadata-only): src/android/app/src/main/java/com/openminis/app/ui/chat/ChatViewModel.kt:1443: return runCatching { ProviderFactory.create(instance, apiKey, entry.model, context) }
+   (info) ProviderFactory.create outside worker (metadata-only): src/android/app/src/main/java/com/openminis/app/ui/chat/ChatViewModel.kt:5260: currentProvider = ProviderFactory.create(
+   (info) ProviderFactory.create outside worker (metadata-only): src/android/app/src/main/java/com/openminis/app/ui/chat/ChatViewModel.kt:5698: currentProvider = ProviderFactory.create(instance, apiKey, entry.model, context)
+   (info) ProviderFactory.create outside worker (metadata-only): src/android/app/src/main/java/com/openminis/app/ui/chat/ChatViewModel.kt:6319: currentProvider = ProviderFactory.create(instance, apiKey, entry.model, context)
+   (info) ProviderFactory.create outside worker (metadata-only): src/android/app/src/main/java/com/openminis/app/ui/chat/ChatViewModel.kt:6388: currentProvider = ProviderFactory.create(instance, apiKey, targetEntry.model, context)
+   (info) ProviderFactory.create outside worker (metadata-only): src/android/app/src/main/java/com/openminis/app/ui/chat/ChatViewModel.kt:6502: currentProvider = ProviderFactory.create(instance, apiKey, entry.model, context)
+   (info) ProviderFactory.create outside worker (metadata-only): src/android/app/src/main/java/com/openminis/app/ui/chat/ChatViewModel.kt:6525: currentProvider = ProviderFactory.create(instance, apiKey, entry.model, context)
+   (info) ProviderFactory.create outside worker (metadata-only): src/android/app/src/main/java/com/openminis/app/ui/chat/ChatViewModel.kt:6696: ProviderFactory.create(instance, apiKey, entry.model, context)
+   (info) ProviderFactory.create outside worker (metadata-only): src/android/app/src/main/java/com/openminis/app/ui/chat/ChatViewModel.kt:14966: return ProviderFactory.create(instance, apiKey, entry.model, context)
+
+━━━ [6/6] Kotlin const val placement ━━━
+✅ const val placement OK (1450 Kotlin files)
+
+
+╔══════════════════════════════════════════════════╗
+║  Summary: 6 passed, 0 failed
+╚══════════════════════════════════════════════════╝
+......................
+----------------------------------------------------------------------
+Ran 22 tests in 0.262s
+
+OK
+SCAN_EXIT=0 DOWNLOAD_TEST_EXIT=0

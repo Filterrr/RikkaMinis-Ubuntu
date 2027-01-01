@@ -1,0 +1,29 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.11.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :shared-core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :shared-core:compileKotlin UP-TO-DATE
+> Task :shared-core:compileJava NO-SOURCE
+> Task :shared-core:processResources NO-SOURCE
+> Task :shared-core:classes UP-TO-DATE
+> Task :shared-core:jar UP-TO-DATE
+> Task :shared-core:compileTestKotlin UP-TO-DATE
+> Task :shared-core:compileTestJava NO-SOURCE
+> Task :shared-core:processTestResources NO-SOURCE
+> Task :shared-core:testClasses UP-TO-DATE
+> Task :shared-core:test UP-TO-DATE
+> Task :service:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :service:compileKotlin UP-TO-DATE
+> Task :service:compileJava NO-SOURCE
+> Task :service:processResources NO-SOURCE
+> Task :service:classes UP-TO-DATE
+> Task :service:jar UP-TO-DATE
+> Task :service:compileTestKotlin UP-TO-DATE
+> Task :service:compileTestJava NO-SOURCE
+> Task :service:processTestResources NO-SOURCE
+> Task :service:testClasses UP-TO-DATE
+> Task :service:test UP-TO-DATE
+> Task :service:startScripts UP-TO-DATE
+> Task :service:installDist UP-TO-DATE
+
+BUILD SUCCESSFUL in 9s
+10 actionable tasks: 10 up-to-date

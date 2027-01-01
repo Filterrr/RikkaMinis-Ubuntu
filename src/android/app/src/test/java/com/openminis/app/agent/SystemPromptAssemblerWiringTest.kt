@@ -62,8 +62,15 @@ class SystemPromptAssemblerWiringTest {
     @Test
     fun `assembler keeps the memory gate`() {
         val src = assembler()
+        assertTrue("assembler must delegate to canonical shared core", src.contains("import com.openminis.core.PromptContext"))
+        assertTrue("assembler must pass the memory gate to shared core", src.contains("PromptContext.append(base, memoryOn, listOf("))
+        val compact = src.replace(Regex("\\s+"), "")
+        for (name in listOf("globalMemory", "dailyMemory")) {
+            assertTrue("$name must be gated by shared core", compact.contains("Fragment(fragments.$name,memory=true)"))
+        }
+        assertTrue("rollup must be gated by shared core", compact.contains("Fragment(fragments.rollup,memory=true,prefix="))
         assertTrue(
-            "SystemPromptAssembler must gate memory fragments on memoryOn",
+            "SystemPromptAssembler must still gate the rollup size hint on memoryOn",
             src.contains("if (memoryOn) fragments else Fragments()"),
         )
     }

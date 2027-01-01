@@ -18,7 +18,8 @@ class ProjectStoreTest {
     fun `project fragment is injected and not gated by memory`() {
         val assembler = ProductionSources.read("agent/SystemPromptAssembler.kt")
         assertTrue("Fragments must carry project", "val project: String? = null" in assembler)
-        assertTrue("project must be appended", "if (fragments.project != null)" in assembler)
+        assertTrue("assembler must use shared prompt core", "PromptContext.append(base, memoryOn, listOf(" in assembler)
+        assertTrue("project must be appended without memory gating", "Fragment(fragments.project)," in assembler)
         // 关键：项目片段必须在 memory 门控之外被 append。用 memory 变量
         // （`memory.project`）就意味着它跟着 memory 开关走了 —— 那是错的。
         assertFalse(
@@ -26,8 +27,8 @@ class ProjectStoreTest {
             "memory.project" in assembler,
         )
         // 顺序：项目在 skill 之前。
-        val projectIdx = assembler.indexOf("append(fragments.project)")
-        val skillIdx = assembler.indexOf("append(fragments.skill)")
+        val projectIdx = assembler.indexOf("Fragment(fragments.project)")
+        val skillIdx = assembler.indexOf("Fragment(fragments.skill)")
         assertTrue("project must precede skill", projectIdx in 1 until skillIdx)
     }
 

@@ -1,0 +1,34 @@
+{
+  "passed": true,
+  "completed": 1,
+  "expected": 1,
+  "stage": "native",
+  "steps": [
+    {
+      "name": "native-final",
+      "command": [
+        "/usr/bin/python3",
+        "tests/native_smoke.py",
+        "--groups",
+        "--subagents",
+        "--context",
+        "--tools",
+        "--mcp-resources",
+        "--no-sandbox",
+        "--output",
+        "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/docs/desktop/qa/mcp-resources/final-fixed-20270101/native"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 65.62,
+      "log": "native-final.log",
+      "logSHA256": "7539ec5ca93d4a4d5680221e0d19077d562392dbfd1b9c473b61e5a518a1fa12"
+    }
+  ]
+}

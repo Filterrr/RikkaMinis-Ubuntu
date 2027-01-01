@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.openminis.app.tools.SubagentHumanWaitBudgetTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2027-01-01T07:26:58" hostname="localhost" time="0.0">
+  <properties/>
+  <testcase name="human wait preserves execution headroom and pause is idempotent" classname="com.openminis.app.tools.SubagentHumanWaitBudgetTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,276 @@
+{
+  "schema": 1,
+  "fixture": "real-native-mcp-resources",
+  "scope": "Unauthenticated resource-only Streamable HTTP; no tools/call, no remote side-effect guarantee",
+  "network": "synthetic literal-loopback MCP and model SSE only",
+  "privateReasoningCaptured": false,
+  "screenshots": [
+    "mcp-resources-explicit-endpoint-review.png",
+    "mcp-resources-native-mcp-list-complete.png",
+    "mcp-resources-per-call-approval.png",
+    "mcp-resources-native-mcp-read-complete.png",
+    "mcp-resources-cold-history-no-authority.png"
+  ],
+  "runs": [
+    {
+      "coldStart": 1,
+      "passed": true,
+      "checks": {
+        "realPreload": true,
+        "defaultOff": true,
+        "previewNoNetwork": true,
+        "explicitMcpOnlyScopeWithoutLocalDirectory": true,
+        "perCallEndpointApproval": true,
+        "listReadNativeRoundTrip": true,
+        "denialZeroMcpRequests": true,
+        "rawTextLfCrlfAndHtmlSafe": true,
+        "stopDuringInitializePreventsFurtherDispatch": true,
+        "followUpNoToolsWithHistory": true,
+        "portableHistoryNoRuntimeEndpoint": true,
+        "pendingLeftForColdRestart": true,
+        "evidence": "mcp-resources-evidence.json"
+      }
+    },
+    {
+      "coldStart": 2,
+      "passed": true,
+      "checks": {
+        "realPreload": true,
+        "noAutomaticConnection": true,
+        "oldDecisionRejected": true,
+        "noAuthorityRestored": true,
+        "safeVisibleTextHistory": true,
+        "shutdownScope": "Graceful window close and new cold launch, not crash/SIGKILL",
+        "evidence": "mcp-resources-evidence.json"
+      }
+    }
+  ],
+  "textSHA256": "7d7494a15b5f5c7ff38d041c774962b773e8b50741f320eefaff7809be80bb4f",
+  "selectedServerId": "e71cdfc4-554a-498e-b036-ab970a11dd55",
+  "modelRequests": [
+    {
+      "task": "native-mcp-default-off",
+      "hasTools": false,
+      "toolNames": [],
+      "serverEnums": [],
+      "toolResults": []
+    },
+    {
+      "task": "native-mcp-deny",
+      "hasTools": true,
+      "toolNames": [
+        "mcp_resources_list",
+        "mcp_resource_read"
+      ],
+      "serverEnums": [
+        [
+          "e71cdfc4-554a-498e-b036-ab970a11dd55"
+        ],
+        [
+          "e71cdfc4-554a-498e-b036-ab970a11dd55"
+        ]
+      ],
+      "toolResults": []
+    },
+    {
+      "task": "native-mcp-deny",
+      "hasTools": true,
+      "toolNames": [
+        "mcp_resources_list",
+        "mcp_resource_read"
+      ],
+      "serverEnums": [
+        [
+          "e71cdfc4-554a-498e-b036-ab970a11dd55"
+        ],
+        [
+          "e71cdfc4-554a-498e-b036-ab970a11dd55"
+        ]
+      ],
+      "toolResults": [
+        {
+          "callId": "call_native-mcp-deny",
+          "content": "{\"error\":\"User did not approve this tool call; no MCP server was accessed\"}"
+        }
+      ]
+    },
+    {
+      "task": "native-mcp-list",
+      "hasTools": true,
+      "toolNames": [
+        "mcp_resources_list",
+        "mcp_resource_read"
+      ],
+      "serverEnums": [
+        [
+          "e71cdfc4-554a-498e-b036-ab970a11dd55"
+        ],
+        [
+          "e71cdfc4-554a-498e-b036-ab970a11dd55"
+        ]
+      ],
+      "toolResults": []
+    },
+    {
+      "task": "native-mcp-list",
+      "hasTools": true,
+      "toolNames": [
+        "mcp_resources_list",
+        "mcp_resource_read"
+      ],
+      "serverEnums": [
+        [
+          "e71cdfc4-554a-498e-b036-ab970a11dd55"
+        ],
+        [
+          "e71cdfc4-554a-498e-b036-ab970a11dd55"
+        ]
+      ],
+      "toolResults": [
+        {
+          "callId": "call_native-mcp-list",
+          "content": "{\"resources\":[{\"uri\":\"fixture://resources/notes\",\"name\":\"Synthetic notes\",\"mimeType\":\"text/plain\"}]}"
+        }
+      ]
+    },
+    {
+      "task": "native-mcp-read",
+      "hasTools": true,
+      "toolNames": [
+        "mcp_resources_list",
+        "mcp_resource_read"
+      ],
+      "serverEnums": [
+        [
+          "e71cdfc4-554a-498e-b036-ab970a11dd55"
+        ],
+        [
+          "e71cdfc4-554a-498e-b036-ab970a11dd55"
+        ]
+      ],
+      "toolResults": []
+    },
+    {
+      "task": "native-mcp-read",
+      "hasTools": true,
+      "toolNames": [
+        "mcp_resources_list",
+        "mcp_resource_read"
+      ],
+      "serverEnums": [
+        [
+          "e71cdfc4-554a-498e-b036-ab970a11dd55"
+        ],
+        [
+          "e71cdfc4-554a-498e-b036-ab970a11dd55"
+        ]
+      ],
+      "toolResults": [
+        {
+          "callId": "call_native-mcp-read",
+          "content": "{\"contents\":[{\"uri\":\"fixture://resources/notes\",\"text\":\"\\nNATIVE_MCP_RESOURCE 中文 🐧\\r\\n<img src=x onerror=\\\"window.__mcpResourceExecuted=1\\\">\\n<script>window.__mcpResourceExecuted=2</script>\\n\",\"mimeType\":\"text/plain\"}]}"
+        }
+      ]
+    },
+    {
+      "task": "native-mcp-follow-up",
+      "hasTools": false,
+      "toolNames": [],
+      "serverEnums": [],
+      "toolResults": [
+        {
+          "callId": "call_native-mcp-read",
+          "content": "{\"contents\":[{\"uri\":\"fixture://resources/notes\",\"text\":\"\\nNATIVE_MCP_RESOURCE 中文 🐧\\r\\n<img src=x onerror=\\\"window.__mcpResourceExecuted=1\\\">\\n<script>window.__mcpResourceExecuted=2</script>\\n\",\"mimeType\":\"text/plain\"}]}"
+        }
+      ]
+    },
+    {
+      "task": "native-mcp-stop",
+      "hasTools": true,
+      "toolNames": [
+        "mcp_resources_list",
+        "mcp_resource_read"
+      ],
+      "serverEnums": [
+        [
+          "e71cdfc4-554a-498e-b036-ab970a11dd55"
+        ],
+        [
+          "e71cdfc4-554a-498e-b036-ab970a11dd55"
+        ]
+      ],
+      "toolResults": []
+    },
+    {
+      "task": "native-mcp-recovery",
+      "hasTools": true,
+      "toolNames": [
+        "mcp_resources_list",
+        "mcp_resource_read"
+      ],
+      "serverEnums": [
+        [
+          "e71cdfc4-554a-498e-b036-ab970a11dd55"
+        ],
+        [
+          "e71cdfc4-554a-498e-b036-ab970a11dd55"
+        ]
+      ],
+      "toolResults": []
+    }
+  ],
+  "mcpRequests": [
+    {
+      "method": "initialize",
+      "params": {
+        "protocolVersion": "2025-03-26",
+        "capabilities": {},
+        "clientInfo": {
+          "name": "RikkaMinis",
+          "version": "1"
+        }
+      }
+    },
+    {
+      "method": "notifications/initialized",
+      "params": {}
+    },
+    {
+      "method": "resources/list",
+      "params": {}
+    },
+    {
+      "method": "initialize",
+      "params": {
+        "protocolVersion": "2025-03-26",
+        "capabilities": {},
+        "clientInfo": {
+          "name": "RikkaMinis",
+          "version": "1"
+        }
+      }
+    },
+    {
+      "method": "notifications/initialized",
+      "params": {}
+    },
+    {
+      "method": "resources/read",
+      "params": {
+        "uri": "fixture://resources/notes"
+      }
+    },
+    {
+      "method": "initialize",
+      "params": {
+        "protocolVersion": "2025-03-26",
+        "capabilities": {},
+        "clientInfo": {
+          "name": "RikkaMinis",
+          "version": "1"
+        }
+      }
+    }
+  ],
+  "fixtureErrors": []
+}

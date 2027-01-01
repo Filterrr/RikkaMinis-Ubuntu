@@ -1,0 +1,176 @@
+{
+  "passed": true,
+  "stage": "regression",
+  "completed": 12,
+  "expected": 12,
+  "steps": [
+    {
+      "name": "shared-core-check",
+      "command": [
+        "python3",
+        "scripts/check_shared_core.py"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "startedAt": 1798764224.2173789,
+      "elapsedSeconds": 6.76,
+      "log": "shared-core-check.log",
+      "logSHA256": "118441920a879b3124e12198e09c49230388bd074fc1b3ba294936b417852b95"
+    },
+    {
+      "name": "theme-tokens",
+      "command": [
+        "python3",
+        "scripts/generate_desktop_tokens.py",
+        "--check"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "startedAt": 1798764230.9840732,
+      "elapsedSeconds": 0.12,
+      "log": "theme-tokens.log",
+      "logSHA256": "a65b3cba3ce79a314312a6a6cae5fa8777ca156824656d8ffe62bd7a79473ff9"
+    },
+    {
+      "name": "unified-workflow",
+      "command": [
+        "python3",
+        "scripts/test_unified_build_workflow.py",
+        "-v"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "startedAt": 1798764231.1046152,
+      "elapsedSeconds": 0.32,
+      "log": "unified-workflow.log",
+      "logSHA256": "c2f674e5ab9104a4f4e8671c423d8bcb7ba08450e1244e0558073a763977d8d6"
+    },
+    {
+      "name": "shared-source-inputs",
+      "command": [
+        "python3",
+        "scripts/test_shared_regression_inputs.py",
+        "-v"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "startedAt": 1798764231.4304028,
+      "elapsedSeconds": 5.3,
+      "log": "shared-source-inputs.log",
+      "logSHA256": "7bd6c6a2b2cb6d45a03b6414327e7346129ee2ec008d38bb533028a50174dcea"
+    },
+    {
+      "name": "package-negative-tests",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "src/desktop/tests",
+        "-p",
+        "test_package_smoke.py",
+        "-v"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "startedAt": 1798764236.7314613,
+      "elapsedSeconds": 0.52,
+      "log": "package-negative-tests.log",
+      "logSHA256": "90dc5197691a28a813e1410919dc06e22549f8c5defc2a9348af57b753172192"
+    },
+    {
+      "name": "node-host-settings-ui",
+      "command": [
+        "npm",
+        "test"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "startedAt": 1798764237.253559,
+      "elapsedSeconds": 1.38,
+      "log": "node-host-settings-ui.log",
+      "logSHA256": "930728a7bfb504b5f795b3085747e0b94c3b16b61b86d67db93c41a084ad1d42"
+    },
+    {
+      "name": "android-shared-execution",
+      "command": [
+        "python3",
+        "scripts/test_shared_execution.py"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "startedAt": 1798764238.6382673,
+      "elapsedSeconds": 5.55,
+      "log": "android-shared-execution.log",
+      "logSHA256": "d19612856b43b3d013e4e3cc84d6dd80101ae794c334c9a34a18993e14b5ca2d"
+    },
+    {
+      "name": "android-shared-routing",
+      "command": [
+        "python3",
+        "scripts/test_shared_group_routing.py"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "startedAt": 1798764244.1921234,
+      "elapsedSeconds": 6.56,
+      "log": "android-shared-routing.log",
+      "logSHA256": "3d11f7727b7b69fb7da943cb9d5f86480e6ff9eb75b779cdbd724ddcbce9f9cc"
+    },
+    {
+      "name": "android-shared-prompt",
+      "command": [
+        "python3",
+        "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/continuation-evidence/test_android_prompt_context.py"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "startedAt": 1798764250.750612,
+      "elapsedSeconds": 4.59,
+      "log": "android-shared-prompt.log",
+      "logSHA256": "f019cb52293e2d801fd630448cd69228b644e50872268898ec7acc384fd48d7e"
+    },
+    {
+      "name": "android-p1-sources",
+      "command": [
+        "python3",
+        "scripts/p1-regression/run.py",
+        "--check-sources"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "startedAt": 1798764255.3473284,
+      "elapsedSeconds": 0.22,
+      "log": "android-p1-sources.log",
+      "logSHA256": "9f16ae6daaadcfe871acf0035c3126f9537bbee95aa2ba232d4ef5a401241811"
+    },
+    {
+      "name": "android-p1",
+      "command": [
+        "python3",
+        "scripts/p1-regression/run.py"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "startedAt": 1798764255.5712721,
+      "elapsedSeconds": 17.92,
+      "log": "android-p1.log",
+      "logSHA256": "bcc6a83c0cf5fb8d229eacc1fb75e3221037e798b064f1f3eb271789d6df6e7c"
+    },
+    {
+      "name": "diff-whitespace",
+      "command": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "startedAt": 1798764273.4965088,
+      "elapsedSeconds": 0.52,
+      "log": "diff-whitespace.log",
+      "logSHA256": "1497f00c2b5d528d20580cdb9d9b230bcada7f95bd443021c9cb21a1b0965d0e"
+    }
+  ]
+}

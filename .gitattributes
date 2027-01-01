@@ -1,0 +1,5 @@
+# Acceptance evidence is immutable raw output, including tool-emitted whitespace.
+# Disable checkout EOL conversion and whitespace diagnostics only for raw logs;
+# source code, assertions, workflows and Markdown keep their normal checks.
+docs/desktop/qa/**/*.log -text -whitespace
+docs/desktop/qa/**/*.txt -text -whitespace

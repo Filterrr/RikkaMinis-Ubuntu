@@ -1,0 +1,3 @@
+cwd: src/desktop
+command: /usr/bin/python3 tests/native_smoke.py --groups --subagents --context --no-sandbox --output /var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/docs/desktop/qa/explicit-context/continuation-verified-20270101/native
+{"passed": true, "runs": 2, "failure": null, "remainingPIDs": [], "report": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/docs/desktop/qa/explicit-context/continuation-verified-20270101/native/report.json"}

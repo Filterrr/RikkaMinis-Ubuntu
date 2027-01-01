@@ -1,0 +1,44 @@
+{
+  "unpacked": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/dist/linux-arm64-unpacked",
+  "platform": "linux",
+  "appBinaryPlatform": "linux",
+  "javaBinaryPlatform": "linux",
+  "appArch": [
+    "arm64"
+  ],
+  "javaArch": [
+    "arm64"
+  ],
+  "java": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/dist/linux-arm64-unpacked/resources/runtime/bin/java",
+  "appAsar": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/dist/linux-arm64-unpacked/resources/app.asar",
+  "appAsarSHA256": "2032a9e0faec7c38bd2e743db2408ae2a24ab306f387fbf0d04a48ee5ec45005",
+  "javaSHA256": "f0ca577d8469862a3d79f09f178939178bb4287e1e361e5f66e59a1fa1584ab3",
+  "jars": [
+    {
+      "name": "annotations-13.0.jar",
+      "sha256": "ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478"
+    },
+    {
+      "name": "kotlin-stdlib-2.1.0.jar",
+      "sha256": "d6f91b7b0f306cca299fec74fb7c34e4874d6f5ec5b925a0b4de21901e119c3f"
+    },
+    {
+      "name": "kotlinx-serialization-core-jvm-1.7.3.jar",
+      "sha256": "f0adde45864144475385cf4aa7e0b7feb27f61fcf9472665ed98cc971b06b1eb"
+    },
+    {
+      "name": "kotlinx-serialization-json-jvm-1.7.3.jar",
+      "sha256": "b1e9138499ed8d20375edda3f2b1c95f3103a258eff6af9edc5ea07100f2b29c"
+    },
+    {
+      "name": "service.jar",
+      "sha256": "f56a26b42ac7af3b23c4eb58451014dedd6ef06647666bcfd5ca6bb56c287017"
+    },
+    {
+      "name": "shared-core.jar",
+      "sha256": "f768946d0013ed714883010f52b45608a1729c5d9fbad3c0b3adc2f45d4f7e82"
+    }
+  ],
+  "staticPassed": true,
+  "staticDoesNotProveRuntime": true
+}

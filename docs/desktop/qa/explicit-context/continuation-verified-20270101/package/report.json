@@ -1,0 +1,243 @@
+{
+  "schema": 1,
+  "mode": "package",
+  "platform": "Linux",
+  "hostArch": "aarch64",
+  "noSandboxExplicit": true,
+  "runs": [
+    {
+      "coldStart": 1,
+      "electronPID": 23587,
+      "debugPort": 32861,
+      "electronVersion": "Chrome/156.0.8078.159",
+      "sharedCore": true,
+      "realIPC": true,
+      "contextIsolation": true,
+      "preloadSandboxed": null,
+      "contextIsolationEvidence": "Distinct Electron Isolated Context plus frozen contextBridge",
+      "rendererNodeDisabled": true,
+      "viewport": {
+        "width": 1600,
+        "height": 1000,
+        "scrollWidth": 1600
+      },
+      "jvm": [
+        {
+          "pid": 23622,
+          "executable": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/dist/linux-arm64-unpacked/resources/runtime/bin/java",
+          "arch": "arm64"
+        }
+      ],
+      "settingsHashIPC": true,
+      "providerHasKey": true,
+      "savedKeyInputEmpty": true,
+      "credentialNotEchoed": true,
+      "blankSavePreservesKey": true,
+      "persistedAcrossColdStart": false,
+      "modelGroups": {
+        "realPreload": true,
+        "groupSettingsUI": true,
+        "roundRobin": [
+          "alpha",
+          "beta"
+        ],
+        "fallback503": true,
+        "unknownTargetBlocked": true,
+        "restartCursorReset": false,
+        "groupThinkingWire": true,
+        "groupThinkingRetained": true,
+        "aliasImportWarningUI": true,
+        "textErrorNoFallback": true,
+        "stopNoFallback": true,
+        "stoppedStatePersisted": false,
+        "requestedTargetPreserved": true,
+        "actualModelVisible": true,
+        "localRequests": 7
+      },
+      "subagents": {
+        "realPreload": true,
+        "roleEditorUI": true,
+        "explicitTaskUI": true,
+        "textOnlyNoTools": true,
+        "noParentOrSoulInheritance": true,
+        "groupAndRoleThinking": true,
+        "idleParentPolls": true,
+        "readonlyChild": true,
+        "nativeChildStop": true,
+        "nativeBudgetTimeout": true,
+        "settingsUnsavedKeyPreserved": true,
+        "parentUnchanged": true,
+        "localRequests": 3
+      },
+      "explicitContext": {
+        "realPreload": true,
+        "explicitSelectionAndConfirmation": true,
+        "fullReviewedText": true,
+        "staleReferenceRejectedBeforeMessage": true,
+        "failureDraftRetained": true,
+        "successfulSelectionCleared": true,
+        "upstreamEqualsVisibleSnapshot": true,
+        "notPromotedToSystem": true,
+        "noToolsGranted": true,
+        "unselectedAbsent": true,
+        "historyResendExplicitlyVerified": true,
+        "exportPreservesVisibleSnapshot": true,
+        "htmlEscaped": true,
+        "leadingNewlinesExact": true,
+        "draftRaces": {
+          "realPreloadAndJvm": true,
+          "productionComposerAndSessionMenu": true,
+          "responseGateInstrumentation": true,
+          "fullyUninstrumented": false,
+          "gateRunsOriginalIpcBeforeHoldingResponse": true,
+          "deleteRestoresNewProjectTextAttachmentAndConfirmedContext": true,
+          "attachmentMethod": "synthetic DataTransfer File text drop; no native chooser or path grant",
+          "createAndMessagePendingEditsFollowCreated": true,
+          "backgroundMigrationPreservesCurrent": true,
+          "openCreatedRestoresEditedConfirmedContext": true,
+          "followupUsesSameBackendSession": true,
+          "exactRequestTargetsAndBackendUserHistory": true,
+          "uiCreateCalls": 2,
+          "uiMessageCalls": 4,
+          "backendUserMessagesPerCreatedSession": [
+            2,
+            2
+          ],
+          "isolatedProjectIds": [
+            "86bc66f7-613c-4db0-8eec-604b118fd1ba",
+            "608b819c-7a3d-464f-b021-eaad24b15283",
+            "8be956ab-f4ee-45ba-96ba-ac91d51fc417"
+          ],
+          "createdSessionIds": [
+            "8c33f766-0401-44dc-bcf8-632301bca584",
+            "a7a659b3-d376-4fb3-87df-ec9294894157"
+          ],
+          "modelId": "7363547c-f587-43fb-8fa6-c56d74d1f7cd:context-local",
+          "screenshots": [
+            "draft-deleted-session-restores-new-project.png",
+            "draft-background-created-restores-pending-edit.png"
+          ],
+          "deletePendingNavigationTested": false,
+          "coldRestartPersistenceTested": false
+        },
+        "loopbackRequests": 6
+      },
+      "remainingPIDs": [],
+      "gracefulShutdown": true
+    },
+    {
+      "coldStart": 2,
+      "electronPID": 23858,
+      "debugPort": 39225,
+      "electronVersion": "Chrome/156.0.8078.159",
+      "sharedCore": true,
+      "realIPC": true,
+      "contextIsolation": true,
+      "preloadSandboxed": null,
+      "contextIsolationEvidence": "Distinct Electron Isolated Context plus frozen contextBridge",
+      "rendererNodeDisabled": true,
+      "viewport": {
+        "width": 1600,
+        "height": 1000,
+        "scrollWidth": 1600
+      },
+      "jvm": [
+        {
+          "pid": 23892,
+          "executable": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/dist/linux-arm64-unpacked/resources/runtime/bin/java",
+          "arch": "arm64"
+        }
+      ],
+      "settingsHashIPC": true,
+      "providerHasKey": true,
+      "savedKeyInputEmpty": true,
+      "credentialNotEchoed": true,
+      "blankSavePreservesKey": true,
+      "persistedAcrossColdStart": true,
+      "modelGroups": {
+        "realPreload": true,
+        "groupSettingsUI": false,
+        "roundRobin": [
+          "alpha",
+          "beta"
+        ],
+        "fallback503": false,
+        "unknownTargetBlocked": false,
+        "restartCursorReset": true,
+        "groupThinkingWire": false,
+        "groupThinkingRetained": true,
+        "aliasImportWarningUI": false,
+        "textErrorNoFallback": false,
+        "stopNoFallback": false,
+        "stoppedStatePersisted": true,
+        "requestedTargetPreserved": true,
+        "actualModelVisible": true,
+        "localRequests": 9
+      },
+      "subagents": {
+        "coldRestartTerminalHistory": true,
+        "parentUnchanged": true,
+        "realPreload": true
+      },
+      "explicitContext": {
+        "coldRestartVisibleSnapshot": true,
+        "noAutomaticResend": true,
+        "draftSelectionNotPersisted": true
+      },
+      "remainingPIDs": [],
+      "gracefulShutdown": true
+    }
+  ],
+  "passed": true,
+  "scope": "This Linux host only; no Windows, macOS or Android claim",
+  "executableSHA256": "0dca064c81722c82fa847d252c7585e3852c3568aad1fbb1c22a60cbd5147d93",
+  "cleanup": {
+    "remainingPIDs": [],
+    "errors": [],
+    "isolatedDataRemoved": true
+  },
+  "package": {
+    "unpacked": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/dist/linux-arm64-unpacked",
+    "platform": "linux",
+    "appBinaryPlatform": "linux",
+    "javaBinaryPlatform": "linux",
+    "appArch": [
+      "arm64"
+    ],
+    "javaArch": [
+      "arm64"
+    ],
+    "java": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/dist/linux-arm64-unpacked/resources/runtime/bin/java",
+    "appAsar": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/dist/linux-arm64-unpacked/resources/app.asar",
+    "appAsarSHA256": "245a1f3ce024883abeb41d2ee871d87b3d51733050353a0ba33f675fdd177225",
+    "javaSHA256": "f0ca577d8469862a3d79f09f178939178bb4287e1e361e5f66e59a1fa1584ab3",
+    "jars": [
+      {
+        "name": "annotations-13.0.jar",
+        "sha256": "ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478"
+      },
+      {
+        "name": "kotlin-stdlib-2.1.0.jar",
+        "sha256": "d6f91b7b0f306cca299fec74fb7c34e4874d6f5ec5b925a0b4de21901e119c3f"
+      },
+      {
+        "name": "kotlinx-serialization-core-jvm-1.7.3.jar",
+        "sha256": "f0adde45864144475385cf4aa7e0b7feb27f61fcf9472665ed98cc971b06b1eb"
+      },
+      {
+        "name": "kotlinx-serialization-json-jvm-1.7.3.jar",
+        "sha256": "b1e9138499ed8d20375edda3f2b1c95f3103a258eff6af9edc5ea07100f2b29c"
+      },
+      {
+        "name": "service.jar",
+        "sha256": "ab53c69c6f01af626253cbd1f41558500e4256cd5eb317db9f3433c748c0efe3"
+      },
+      {
+        "name": "shared-core.jar",
+        "sha256": "1f2841690ada58cc7f0a3dba6f501b5c86d91162a30911ffdd1a6286ca97fb75"
+      }
+    ],
+    "staticPassed": true,
+    "staticDoesNotProveRuntime": true
+  }
+}

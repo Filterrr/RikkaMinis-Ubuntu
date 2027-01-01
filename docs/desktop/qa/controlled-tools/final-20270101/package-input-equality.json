@@ -1,0 +1,396 @@
+{
+  "passed": true,
+  "count": 28,
+  "checks": [
+    {
+      "file": "electron/main.cjs",
+      "sha256": "7adafea5ad84821eecad0d37ef08964770c32307954ef5dcabb08755aa216f8d",
+      "exactMatch": true
+    },
+    {
+      "file": "electron/policy.cjs",
+      "sha256": "c8cb99c3309e1f84494ba2cebcf8d1358639835df203b533b034b3c8ed6b7263",
+      "exactMatch": true
+    },
+    {
+      "file": "electron/preload.cjs",
+      "sha256": "c1986d6e930d4a079b43985fdd69cabd9c53288045b1281a3e980008402ba99e",
+      "exactMatch": true
+    },
+    {
+      "file": "electron/service.cjs",
+      "sha256": "48e54931c1f2bfa8ff5490934ff2b346088e542db99bd3c873b38ea9b15f5728",
+      "exactMatch": true
+    },
+    {
+      "file": "renderer/app.css",
+      "sha256": "124246eb27f0469cf92b70189a0419d75808e4dd75a52731c8c0b743f089e5b0",
+      "exactMatch": true
+    },
+    {
+      "file": "renderer/app.js",
+      "sha256": "7f866f9844f4b31e4237030e53c8e6b39935db3e2bb139bcc723903581e1d7aa",
+      "exactMatch": true
+    },
+    {
+      "file": "renderer/assets/FONT-LICENSE.txt",
+      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+      "exactMatch": true
+    },
+    {
+      "file": "renderer/assets/MinisSans.woff2",
+      "sha256": "3439c6efc1b084de351dee027b6ad65bed0dcd557e38bebcc4337a8e19bcb381",
+      "exactMatch": true
+    },
+    {
+      "file": "renderer/assets/MinisSerif.woff2",
+      "sha256": "443d05fb4e64824bdf94308f3a6ca3a1ee66bfd0e8987c15e9e7bcde23e932a9",
+      "exactMatch": true
+    },
+    {
+      "file": "renderer/assets/NotoSansSC-Regular.otf",
+      "sha256": "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9",
+      "exactMatch": true
+    },
+    {
+      "file": "renderer/assets/NotoSerifSC-Regular.otf",
+      "sha256": "e8f396decc1f0963a016a989c3d8852e863d1350996f573860a80767c83a1cd3",
+      "exactMatch": true
+    },
+    {
+      "file": "renderer/assets/app-icon.png",
+      "sha256": "3cf5fe6e0ec94641631dd84ef536cf833cf9594db4c7ac43bb364b074b4ca7cd",
+      "exactMatch": true
+    },
+    {
+      "file": "renderer/assets/gull.png",
+      "sha256": "69527b8dac0e27c231b206fbcab48cdf5be84c9b02a122a62fa67f4dd1175487",
+      "exactMatch": true
+    },
+    {
+      "file": "renderer/index.html",
+      "sha256": "6f69593e18ce49b0dcbb19da496ec27ae69bf005fdd92f38dcdfc271e4a301fa",
+      "exactMatch": true
+    },
+    {
+      "file": "renderer/reference-ui.js",
+      "sha256": "f0dc31ffa0c63789b8e2411d88393a302fad32682a32cd80d71a201a5ac65f45",
+      "exactMatch": true
+    },
+    {
+      "file": "renderer/reference.css",
+      "sha256": "65e2d0fad2275d9ed2bb2735a81edd80c2bf780d471c3b49e085d9aaf20eb024",
+      "exactMatch": true
+    },
+    {
+      "file": "renderer/settings.css",
+      "sha256": "c4d9d6848028db35ccfb8e38f44a4ba02662df013be1f5a545baadad24da4d62",
+      "exactMatch": true
+    },
+    {
+      "file": "renderer/settings.js",
+      "sha256": "4a47da1a1d8d02488c7bc56c36be117bb2a4a2b7fe97883ab68461eee5973ade",
+      "exactMatch": true
+    },
+    {
+      "file": "renderer/tokens.css",
+      "sha256": "e8ece05c5bd8a1c4337f13615e5b96820226d32dd3b0dfd7924b95785a1bd80c",
+      "exactMatch": true
+    },
+    {
+      "file": "resources/icon.png",
+      "sha256": "3cf5fe6e0ec94641631dd84ef536cf833cf9594db4c7ac43bb364b074b4ca7cd",
+      "exactMatch": true
+    },
+    {
+      "file": "package.json",
+      "semanticMatch": true,
+      "allowedRemovedFields": [
+        "scripts",
+        "devDependencies",
+        "build"
+      ]
+    },
+    {
+      "file": "service/lib/annotations-13.0.jar",
+      "sha256": "ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478",
+      "exactMatch": true
+    },
+    {
+      "file": "service/lib/kotlin-stdlib-2.1.0.jar",
+      "sha256": "d6f91b7b0f306cca299fec74fb7c34e4874d6f5ec5b925a0b4de21901e119c3f",
+      "exactMatch": true
+    },
+    {
+      "file": "service/lib/kotlinx-serialization-core-jvm-1.7.3.jar",
+      "sha256": "f0adde45864144475385cf4aa7e0b7feb27f61fcf9472665ed98cc971b06b1eb",
+      "exactMatch": true
+    },
+    {
+      "file": "service/lib/kotlinx-serialization-json-jvm-1.7.3.jar",
+      "sha256": "b1e9138499ed8d20375edda3f2b1c95f3103a258eff6af9edc5ea07100f2b29c",
+      "exactMatch": true
+    },
+    {
+      "file": "service/lib/service.jar",
+      "sha256": "cac4735a75a4fcf9685cdb06bcd4a33c6e4035301d7c635e9ea286416201adca",
+      "exactMatch": true
+    },
+    {
+      "file": "service/lib/shared-core.jar",
+      "sha256": "3f6c4ad69e9be48912cba64e3a406c8c635e97a6dea94914d9b5ae3bf1447e33",
+      "exactMatch": true
+    },
+    {
+      "file": "runtime/bin/java",
+      "sha256": "f0ca577d8469862a3d79f09f178939178bb4287e1e361e5f66e59a1fa1584ab3",
+      "exactMatch": true
+    }
+  ],
+  "runtimeEntriesCompared": 75,
+  "fullRuntimeBytesAndLinksEqual": true,
+  "runtimeModeNormalizations": [
+    {
+      "path": "bin/java",
+      "sourceMode": "0o711",
+      "packedMode": "0o755"
+    },
+    {
+      "path": "bin/keytool",
+      "sourceMode": "0o711",
+      "packedMode": "0o755"
+    },
+    {
+      "path": "conf/logging.properties",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "conf/net.properties",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "conf/sdp/sdp.conf.template",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "conf/security/java.policy",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "conf/security/java.security",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "conf/security/policy/README.txt",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "conf/security/policy/limited/default_US_export.policy",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "conf/security/policy/limited/default_local.policy",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "conf/security/policy/limited/exempt_local.policy",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "conf/security/policy/unlimited/default_US_export.policy",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "conf/security/policy/unlimited/default_local.policy",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "legal/java.base/ADDITIONAL_LICENSE_INFO",
+      "sourceMode": "0o400",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "legal/java.base/ASSEMBLY_EXCEPTION",
+      "sourceMode": "0o400",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "legal/java.base/LICENSE",
+      "sourceMode": "0o400",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "legal/java.base/aes.md",
+      "sourceMode": "0o400",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "legal/java.base/asm.md",
+      "sourceMode": "0o400",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "legal/java.base/c-libutl.md",
+      "sourceMode": "0o400",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "legal/java.base/cldr.md",
+      "sourceMode": "0o400",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "legal/java.base/gcc.md",
+      "sourceMode": "0o400",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "legal/java.base/icu.md",
+      "sourceMode": "0o400",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "legal/java.base/public_suffix.md",
+      "sourceMode": "0o400",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "legal/java.base/siphash.md",
+      "sourceMode": "0o400",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "legal/java.base/unicode.md",
+      "sourceMode": "0o400",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/classlist",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/jexec",
+      "sourceMode": "0o711",
+      "packedMode": "0o755"
+    },
+    {
+      "path": "lib/jrt-fs.jar",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/jspawnhelper",
+      "sourceMode": "0o711",
+      "packedMode": "0o755"
+    },
+    {
+      "path": "lib/jvm.cfg",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/libjava.so",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/libjimage.so",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/libjli.so",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/libjsig.so",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/libmanagement.so",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/libnet.so",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/libnio.so",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/libverify.so",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/libzip.so",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/modules",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/security/blocked.certs",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/security/cacerts",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/security/default.policy",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/security/public_suffix_list.dat",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/server/libjsig.so",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/server/libjvm.so",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "lib/tzdb.dat",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    },
+    {
+      "path": "release",
+      "sourceMode": "0o600",
+      "packedMode": "0o644"
+    }
+  ],
+  "runtimeModePolicy": "unchanged or electron-builder 0755 executable / 0644 non-executable; links unchanged",
+  "appAsarSHA256": "543253ea4aa0b55e996963ac614e7aca3d4e8e1fa5ff9b00a2b82e12b465d313"
+}

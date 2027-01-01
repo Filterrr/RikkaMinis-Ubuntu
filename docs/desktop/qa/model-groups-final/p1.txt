@@ -1,0 +1,39 @@
+PASS save keeps input typed while version registration is paused and rejects duplicate saves
+PASS next save commits remaining input against the new base
+PASS stale base refuses writes and keeps draft
+PASS async rewrite keeps request selection when cursor moves
+PASS shortening text clears candidate and old preview uses immutable original
+PASS late response from changed-and-restored text cannot replace a newer candidate
+PASS reload invalidates any in-flight rewrite
+PASS BOM and CRLF are preserved with the hash of exact saved bytes
+Editor P1 regression scenarios completed. Android/provider are isolated fixtures; real files and SQLite SQL are used.
+PASS new database run exposes first pending step as executable
+PASS execute entry uses same initial-step decision and duplicate clicks do not rerun it
+PASS pending next step and manual confirmation reach persisted terminal success
+PASS execution success with acceptance failure remains blocked and cannot execute downstream
+PASS optional failed checks do not strand subsequent pending steps
+PASS starting without a declared parameter is refused and creates no run
+PASS supplied parameters are persisted with the run
+PASS file_exists reads this attempt's artifact instead of a stale root file
+PASS terminal write remains busy until persisted; refresh and duplicate clicks cannot race it
+PASS command checks require fresh approval, cancel writes nothing and missing utilities block the run
+Workflow P1 regression scenarios completed. Real ViewModel/DAO SQL; isolated executor, no device UI.
+PASS project editor opens global project file without a workspace collision
+PASS project save changes only project file and preserves unrelated workspace file
+PASS project rollback restores intended project file without touching workspace alias
+PASS export uses same global root and rejects cross-session artifact lookup
+PASS session artifacts retain workspace root and unknown roots are refused
+PASS rebinding to another project never deletes the previous project's artifacts
+PASS restoring an older content appends a version and advances the head
+PASS cleanup rechecks all sessions and protects versions created after preview
+PASS durable A-B-A membership without intervening messages; same project idempotent
+PASS project deletion clears private logs, rollup, lessons and preferences only; delayed writes blocked
+Artifact P1 regression scenarios completed. Real files, ViewModels and SQLite SQL; no Android UI.
+PASS promotion + cached/cold VM restore full 14009 characters, zero messages, history visible
+PASS input during suspended promotion preserved on cold reopen
+PASS insert failure retains slot/input and blocks navigation; retry saves full body
+PASS post-insert ensureSession failure retains slot/body; retry creates no duplicate
+PASS ordered edits + send clear leave no resurrected composer
+PASS update failure blocks navigation; next attempt retries successfully
+PASS typing before initial DB restore cannot be overwritten
+All 7 production-method lifecycle regression groups passed

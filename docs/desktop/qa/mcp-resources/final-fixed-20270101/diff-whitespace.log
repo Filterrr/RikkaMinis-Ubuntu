@@ -1,0 +1,2 @@
+cwd: .
+command: git diff --check

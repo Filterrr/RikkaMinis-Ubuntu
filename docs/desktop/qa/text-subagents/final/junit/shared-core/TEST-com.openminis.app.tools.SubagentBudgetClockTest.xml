@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.openminis.app.tools.SubagentBudgetClockTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-31T23:20:57" hostname="localhost" time="0.009">
+  <properties/>
+  <testcase name="a fresh run has its whole budget even after a long queue wait" classname="com.openminis.app.tools.SubagentBudgetClockTest" time="0.006"/>
+  <testcase name="user extend adds wall-clock budget to a live run" classname="com.openminis.app.tools.SubagentBudgetClockTest" time="0.001"/>
+  <testcase name="the run clock starts full" classname="com.openminis.app.tools.SubagentBudgetClockTest" time="0.0"/>
+  <testcase name="the old behaviour would have starved a queued run" classname="com.openminis.app.tools.SubagentBudgetClockTest" time="0.0"/>
+  <testcase name="extend is a no-op for non-positive input" classname="com.openminis.app.tools.SubagentBudgetClockTest" time="0.0"/>
+  <testcase name="the budget is exhausted exactly at the deadline" classname="com.openminis.app.tools.SubagentBudgetClockTest" time="0.0"/>
+  <testcase name="extend while paused survives the pause shift" classname="com.openminis.app.tools.SubagentBudgetClockTest" time="0.0"/>
+  <testcase name="remaining never goes negative" classname="com.openminis.app.tools.SubagentBudgetClockTest" time="0.0"/>
+  <testcase name="the budget drains as the run proceeds" classname="com.openminis.app.tools.SubagentBudgetClockTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

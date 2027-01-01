@@ -1,0 +1,27 @@
+{
+  "passed": true,
+  "stage": "native",
+  "completed": 1,
+  "expected": 1,
+  "steps": [
+    {
+      "name": "native-final",
+      "command": [
+        "python3",
+        "tests/native_smoke.py",
+        "--groups",
+        "--subagents",
+        "--context",
+        "--no-sandbox",
+        "--output",
+        "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/docs/desktop/qa/explicit-context/final/native"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "startedAt": 1798764373.184436,
+      "elapsedSeconds": 34.27,
+      "log": "native-final.log",
+      "logSHA256": "8dea8e59dd148d842e1c754e05939eb8c97b92ba815ec9de77a774df3978a1b0"
+    }
+  ]
+}

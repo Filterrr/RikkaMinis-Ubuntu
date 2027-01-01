@@ -1,0 +1,26 @@
+{
+  "passed": true,
+  "completed": 1,
+  "expected": 1,
+  "stage": "kotlin",
+  "steps": [
+    {
+      "name": "kotlin-final",
+      "command": [
+        "bash",
+        "./gradlew",
+        "--offline",
+        "--no-daemon",
+        "--rerun-tasks",
+        ":shared-core:test",
+        ":service:test",
+        ":service:installDist"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "log": "kotlin-final.log",
+      "logSHA256": "14b831177b52b80c2ac094a26d230bd95d384351d17b7697bb8baca4f6f35689",
+      "elapsedSeconds": 77.77
+    }
+  ]
+}
