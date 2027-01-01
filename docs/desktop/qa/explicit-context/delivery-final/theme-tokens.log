@@ -1,0 +1,3 @@
+cwd: .
+command: /usr/bin/python3 scripts/generate_desktop_tokens.py --check
+PASS shared Kotlin -> desktop CSS and approved visual values

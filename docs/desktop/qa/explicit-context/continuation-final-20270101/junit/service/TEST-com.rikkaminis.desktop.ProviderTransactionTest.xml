@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.ProviderTransactionTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2027-01-01T02:32:03" hostname="localhost" time="1.762">
+  <properties/>
+  <testcase name="restartWithBlockedWorkspaceMirrorKeepsCommittedVersionAndCanSaveToJournal" classname="com.rikkaminis.desktop.ProviderTransactionTest" time="0.337"/>
+  <testcase name="restartWithBlockedCredentialMirrorKeepsCommittedVersionAndCanSaveToJournal" classname="com.rikkaminis.desktop.ProviderTransactionTest" time="0.299"/>
+  <testcase name="workspaceMirrorFailureRecoversEndpointProtocolAndCredentialAsOneVersion" classname="com.rikkaminis.desktop.ProviderTransactionTest" time="0.178"/>
+  <testcase name="credentialMirrorFailureCommitsWholeProviderAndNeverLeaksToOldEndpoint" classname="com.rikkaminis.desktop.ProviderTransactionTest" time="0.256"/>
+  <testcase name="clearKeyWithFailedMirrorSurvivesRecoveryWithoutRestoringStaleCredential" classname="com.rikkaminis.desktop.ProviderTransactionTest" time="0.204"/>
+  <testcase name="providerDeleteAndCredentialRemovalRecoverTogetherWhenMirroringFails" classname="com.rikkaminis.desktop.ProviderTransactionTest" time="0.164"/>
+  <testcase name="journalFailureRollsBackCreatePatchDeleteWithoutGhostsOrReplacementCredentials" classname="com.rikkaminis.desktop.ProviderTransactionTest" time="0.323"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

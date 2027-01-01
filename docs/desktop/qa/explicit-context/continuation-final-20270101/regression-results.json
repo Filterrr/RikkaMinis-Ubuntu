@@ -1,0 +1,64 @@
+{
+  "passed": false,
+  "completed": 3,
+  "expected": 14,
+  "stage": "regression",
+  "steps": [
+    {
+      "name": "shared-core",
+      "command": [
+        "/usr/bin/python3",
+        "scripts/check_shared_core.py"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 15.92,
+      "log": "shared-core.log",
+      "logSHA256": "afc74b4be4d9db45cc0aee83fb5cdc6e66f9fb548df3ebc0735b59bb6be02356"
+    },
+    {
+      "name": "theme-tokens",
+      "command": [
+        "/usr/bin/python3",
+        "scripts/generate_desktop_tokens.py",
+        "--check"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 0.79,
+      "log": "theme-tokens.log",
+      "logSHA256": "b04137ae02802a0e7c66550765055d39deb8399185f6fb4dfabdd351d4be0d9c"
+    },
+    {
+      "name": "unified-workflow",
+      "command": [
+        "/usr/bin/python3",
+        "scripts/test_unified_build_workflow.py",
+        "-v"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 1.43,
+      "log": "unified-workflow.log",
+      "logSHA256": "5cc693b635689344a4791b51ea193dc89431ab71fad2f07a71b356c596404515"
+    }
+  ]
+}

@@ -11,6 +11,21 @@ on:
       - 'scripts/test_unified_build_workflow.py'
       - 'scripts/generate_desktop_tokens.py'
       - 'scripts/check_shared_core.py'
+      - 'scripts/test_shared_regression_inputs.py'
+      - 'scripts/test_shared_group_routing.py'
+      - 'scripts/test_shared_execution.py'
+      - 'scripts/test_shared_prompt_context.py'
+      - 'scripts/test_shared_tools.py'
+      - 'scripts/desktop_delivery.py'
+      - 'scripts/desktop_acceptance.py'
+      - 'scripts/desktop_extracted.py'
+      - 'scripts/acceptance_process.py'
+      - 'tests/test_desktop_delivery.py'
+      - 'tests/test_acceptance_process.py'
+      - 'scripts/p1-regression/**'
+      - 'scripts/run_subagent_tests.sh'
+      - 'scripts/test-turn-intent-jvm.sh'
+      - 'scripts/subagent-no-token-regression/**'
       - 'deps/**'
       - 'scripts/check_bundled_download_tools.py'
       - 'scripts/test_bundled_download_tools.py'
@@ -50,6 +65,10 @@ jobs:
           persist-credentials: false
       - run: |
           python3 scripts/test_unified_build_workflow.py
+          python3 scripts/test_shared_regression_inputs.py
+          python3 -m unittest discover -s src/desktop/tests -p 'test_package_smoke.py'
+          python3 -m unittest discover -s tests -p 'test_desktop_delivery.py'
+          python3 -m unittest discover -s tests -p 'test_acceptance_process.py'
           python3 scripts/generate_desktop_tokens.py --check
           python3 scripts/check_shared_core.py
 
@@ -571,16 +590,19 @@ jobs:
             arch: x64
             targets: nsis zip
             extensions: exe zip
+            unpacked: dist/win-unpacked
           - runner: ubuntu-24.04
             platform: linux
             arch: x64
             targets: AppImage deb zip
             extensions: AppImage deb zip
+            unpacked: dist/linux-unpacked
           - runner: macos-15
             platform: mac
             arch: arm64
             targets: dmg zip
             extensions: dmg zip
+            unpacked: dist/mac-arm64/RikkaMinis.app
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -597,6 +619,9 @@ jobs:
           distribution: temurin
           java-version: '17'
           architecture: ${{ matrix.arch }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -611,6 +636,14 @@ jobs:
         run: |
           set -o pipefail
           bash ./gradlew --no-daemon --stacktrace :shared-core:test :service:test :service:installDist 2>&1 | tee gradle-test.log
+      - name: Verify Android routing adapter against the shared engine (no Android SDK)
+        run: python ../../scripts/test_shared_group_routing.py
+      - name: Verify Android execution budget call sites against shared helpers (no Android SDK)
+        run: python ../../scripts/test_shared_execution.py
+      - name: Verify Android prompt assembler against shared PromptContext (no Android SDK)
+        run: python ../../scripts/test_shared_prompt_context.py
+      - name: Verify shared tools protocol without platform sources (no Android SDK)
+        run: python ../../scripts/test_shared_tools.py
       - name: Install locked dependencies and test host and settings
         run: |
           set -o pipefail
@@ -623,6 +656,10 @@ jobs:
           ./runtime/bin/java -version
           # package.json's dist script already sets electron-builder --publish never.
           npm run dist -- --${{ matrix.platform }} ${{ matrix.targets }} --${{ matrix.arch }}
+      - name: Verify unpacked app, service and bundled JVM (static only)
+        run: |
+          set -o pipefail
+          python tests/package_smoke.py --unpacked '${{ matrix.unpacked }}' --output package-check --static-only 2>&1 | tee package-test.log
       - name: Require every format and verify SHA256SUMS
         env:
           EXTENSIONS: ${{ matrix.extensions }}
@@ -675,6 +712,7 @@ jobs:
           name: desktop-tests-${{ matrix.platform }}-${{ matrix.arch }}-${{ github.run_attempt }}
           path: |
             src/desktop/*-test.log
+            src/desktop/package-check/
             src/desktop/service/build/test-results/test/*.xml
             src/desktop/service/build/reports/tests/test/
             src/shared/core/build/test-results/test/*.xml

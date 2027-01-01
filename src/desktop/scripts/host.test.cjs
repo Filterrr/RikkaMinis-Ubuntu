@@ -9,6 +9,30 @@ test('accept exact contract routes and encoded file query values', () => {
   assert.equal(prepare('GET', '/api/files?projectId=a&path=a%2Fb'), undefined);
   assert.equal(prepare('POST', '/api/sessions/uuid/messages', { value: '中文' }), '{"value":"中文"}');
   assert.equal(prepare('PATCH', '/api/collections/mcp/a', {}), '{}');
+  assert.equal(prepare('POST', '/api/sessions/parent/subagent-runs', {agentId:'a',task:'local',requestId:'retry'}), '{"agentId":"a","task":"local","requestId":"retry"}');
+  for (const route of ['/api/subagent-runs', '/api/subagent-runs/run-1']) assert.equal(prepare('GET',route), undefined);
+  assert.equal(prepare('POST','/api/subagent-runs/run-1/stop',{}),'{}');
+  for (const [method,route] of [['POST','/api/subagent-runs'],['DELETE','/api/subagent-runs/run'],['POST','/api/subagent-runs/run/extend'],['GET','/api/subagent-runs?parent=a'],['POST','/api/sessions/a/subagent-runs/extra']]) assert.throws(()=>prepare(method,route,{}));
+});
+test('context preview is the only new read-only context bridge route', () => {
+  const refs = {contextRefs:[{kind:'memory',id:'note'}]};
+  assert.equal(prepare('POST','/api/context/preview',refs), JSON.stringify(refs));
+  for (const [method,path] of [['GET','/api/context/preview'],['PATCH','/api/context/preview'],
+    ['POST','/api/context'],['POST','/api/context/preview/extra'],['POST','/api/context/preview?x=y']]) {
+    assert.throws(() => prepare(method,path,refs));
+  }
+});
+test('once-only tool decisions have exactly one bridge route', () => {
+  const decision={decision:'approve',runId:'run-1'};
+  assert.equal(prepare('POST','/api/sessions/chat-1/tool-approvals/call-1/decision',decision),JSON.stringify(decision));
+  for(const [method,path] of [
+    ['GET','/api/sessions/chat-1/tool-approvals/call-1/decision'],
+    ['POST','/api/tool-approvals/call-1/decision'],
+    ['POST','/api/sessions/chat-1/tool-approvals/call-1/execute'],
+    ['POST','/api/sessions/chat-1/tool-approvals/call-1/decision/extra'],
+    ['POST','/api/sessions/chat-1/tool-approvals/call-1/decision?approve=1'],
+    ['POST','/api/sessions/chat-1/tool-approvals'],
+  ])assert.throws(()=>prepare(method,path,decision));
 });
 test('reject unsupported verbs, origins, routes, normalization and oversized bodies', () => {
   for (const [method, path] of [
@@ -47,6 +71,39 @@ test('reject other WebContents and child frames even with the same URL', () => {
   assert.ok(trusted({ sender: win.webContents, senderFrame: frame }, win, frame.url));
   assert.ok(!trusted({ sender: win.webContents, senderFrame: { ...frame } }, win, frame.url));
   assert.ok(!trusted({ sender: { ...win.webContents }, senderFrame: frame }, win, frame.url));
+});
+test('same-document fragments retain IPC but changed documents remain denied', () => {
+  const page = 'file:///app/renderer/index.html?mode=production';
+  const frame = { url: page };
+  let destroyed = false;
+  const win = { isDestroyed: () => destroyed, webContents: { mainFrame: frame } };
+  const event = { sender: win.webContents, senderFrame: frame };
+  for (const fragment of ['', '#settings', '#files', '#', '#settings#providers']) {
+    frame.url = page + fragment;
+    assert.ok(trusted(event, win, page), frame.url);
+    assert.ok(trusted(event, win, page + '#chat'), frame.url);
+  }
+  for (const other of [
+    'file:///app/renderer/other.html?mode=production#settings',
+    'file:///app/renderer/index.html#settings',
+    'file:///app/renderer/index.html?mode=fixture#settings',
+    'file:///app/renderer/index.html?mode=production&extra=1#settings',
+    'file://other/app/renderer/index.html?mode=production#settings',
+    'https://example.com/app/renderer/index.html?mode=production#settings',
+    'about:blank#settings', '', null, undefined,
+  ]) {
+    frame.url = other;
+    assert.equal(trusted(event, win, page), false, String(other));
+  }
+  frame.url = page + '#settings';
+  assert.equal(trusted({ sender: win.webContents, senderFrame: { ...frame } }, win, page), false);
+  assert.equal(trusted({ sender: { ...win.webContents }, senderFrame: frame }, win, page), false);
+  assert.equal(trusted({ sender: win.webContents }, win, page), false);
+  assert.equal(trusted(undefined, win, page), false);
+  assert.equal(trusted(event, null, page), false);
+  assert.equal(trusted(event, win, undefined), false);
+  destroyed = true;
+  assert.equal(trusted(event, win, page), false);
 });
 test('launch args identify overrides and runnable class without shell expansion', () => {
   const spec = launchSpec('/test/app', true, { RIKKA_JAVA: '/custom/bin/java', RIKKA_SERVICE_HOME: '/custom/service' });

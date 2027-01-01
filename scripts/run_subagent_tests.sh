@@ -71,13 +71,15 @@ mkdir -p "$OUT"
 # Only files whose whole transitive dependency set is JVM-pure are listed
 # here. A file that pulls in android.* is deliberately absent: it is
 # covered by CI, not by this script.
-PROD=""
+PROD="$REPO/src/shared/core/src/main/kotlin/com/openminis/app/data/model/ThinkingLevel.kt
+$REPO/src/shared/core/src/main/kotlin/com/openminis/app/tools/SubagentBudgetClock.kt
+$REPO/src/shared/core/src/main/kotlin/com/openminis/app/tools/SubagentRoleLimits.kt
+$REPO/src/shared/core/src/main/kotlin/com/openminis/core/PromptContext.kt"
 for f in \
   sandbox/offload/AccessibilityQueries.kt \
   sandbox/BundledDownloadTools.kt \
   data/TokenEstimator.kt \
   data/model/AgentToolDefinition.kt \
-  data/model/ThinkingLevel.kt \
   data/model/LLMUsage.kt \
   data/model/LLMMessage.kt \
   data/model/AgentContentPart.kt \
@@ -117,7 +119,6 @@ for f in \
   tools/SubagentParentDelivery.kt \
   tools/SubagentStepOutputTrim.kt \
   tools/SubagentToolResultBatch.kt \
-  tools/SubagentBudgetClock.kt \
   tools/SubagentResume.kt \
   tools/SubagentResumeArchive.kt \
   tools/SubagentResumeArchiveStore.kt \
@@ -152,7 +153,6 @@ for f in \
   tools/SubagentHandoff.kt \
   tools/SubagentGroupMemo.kt \
   tools/SubagentIsolation.kt \
-  tools/SubagentRoleLimits.kt \
   data/model/SubAgentDefinition.kt \
   data/ScheduledTaskStore.kt \
   scheduled/ScheduledTaskFormat.kt \

@@ -25,7 +25,8 @@ val collectionNames = setOf("skills", "mcp", "memory", "schedules", "workflows",
 class Store(val directory: Path) {
     private val stateFile = directory.resolve("workspace.json")
     private val keysFile = directory.resolve("credentials.json")
-    // This private journal is the single commit point for a multi-file import.
+    // Shared commit journal for imports and provider+credential mutations. Keep the
+    // historical filename so interrupted commits from older versions remain recoverable.
     private val importJournal = directory.resolve(".import-commit.json")
     private var batching = false
     private var journalPending = false
@@ -43,11 +44,25 @@ class Store(val directory: Path) {
         credentials.forEach { (k, v) -> keys[k] = v.jsonPrimitive.content }
         journalPending = committed != null
         // A prior process may have exited while streaming. Never leave a phantom run.
+        setArray("agentRuns", state.a("agentRuns").map { element ->
+            val run = element.jsonObject
+            if (run.s("status") == "running") run.patch(obj("status" to str("interrupted"),
+                "finishedAt" to num(now()), "error" to str("Service restarted; task was not resubmitted"))) else run
+        })
         setArray("sessions", state.a("sessions").map { element ->
             val s = element.jsonObject
             s.patch(obj("running" to bool(false), "messages" to JsonArray(s.a("messages").map { m ->
-                val message = m.jsonObject
-                if (message.s("status") == "streaming") message.patch(obj("status" to str("interrupted"), "error" to str("Service restarted"))) else message
+                val original = m.jsonObject
+                val message = if (original["toolInvocations"] is JsonArray) original.patch(obj("toolInvocations" to JsonArray(original.a("toolInvocations").map { value ->
+                    val tool = value.jsonObject
+                    if (tool.s("status") in setOf("pending", "approved", "running")) tool.patch(obj("status" to str("interrupted"),
+                        "error" to str("Service restarted; approval was not restored and no tool was resubmitted"))) else tool
+                }))) else original
+                val recovered = if (message.s("status") == "streaming") message.patch(obj("status" to str("interrupted"), "error" to str("Service restarted"))) else message
+                if ("attempts" in recovered) recovered.patch(obj("attempts" to JsonArray(recovered.a("attempts").map { value ->
+                    val attempt = value.jsonObject
+                    if (attempt.s("status") == "running") attempt.patch(obj("status" to str("interrupted"))) else attempt
+                }))) else recovered
             })))
         })
         save()
@@ -57,9 +72,14 @@ class Store(val directory: Path) {
         "sessions" to JsonArray(emptyList()), "providers" to JsonArray(emptyList()),
         "settings" to obj("theme" to str("system"), "thinkingLevel" to str("HIGH"), "defaultModelId" to str(""), "soul" to str(""), "sendWithEnter" to bool(true)),
         "collections" to JsonObject(collectionNames.associateWith { JsonArray(emptyList()) }),
+        "agentRuns" to JsonArray(emptyList()),
         "usage" to JsonArray(emptyList()), "events" to JsonArray(emptyList()), "approvals" to JsonArray(emptyList())
     )
-    @Synchronized fun snapshot(): JsonObject = state.patch(obj("providers" to JsonArray(state.a("providers").map { sanitizeProvider(it.jsonObject) })))
+    @Synchronized fun snapshot(): JsonObject = state.patch(obj(
+        "providers" to JsonArray(state.a("providers").map { sanitizeProvider(it.jsonObject) }),
+        "collections" to JsonObject(collectionNames.associateWith { JsonArray(collection(it)) }),
+        "agentRuns" to JsonArray(state.a("agentRuns").map { DesktopSubagents.public(it.jsonObject) }),
+    ))
     @Synchronized fun array(name: String) = state.a(name).map { it.jsonObject }
     @Synchronized fun find(name: String, itemId: String) = array(name).find { it.s("id") == itemId } ?: throw ApiError(404, "Record not found")
     @Synchronized fun setArray(name: String, values: List<JsonElement>) { state = state.patch(obj(name to JsonArray(values))) }
@@ -89,11 +109,19 @@ class Store(val directory: Path) {
         if ("thinkingLevel" in patch) requireApi(com.openminis.app.data.model.ThinkingLevel.parseOrNull(patch.s("thinkingLevel")) != null, "Invalid thinking level")
         val value = settings().patch(patch); state = state.patch(obj("settings" to value)); save(); return value
     }
-    @Synchronized fun collection(name: String): List<JsonObject> { requireApi(name in collectionNames, "Unknown collection", 404); return state["collections"]!!.jsonObject.a(name).map { it.jsonObject } }
+    @Synchronized fun collection(name: String): List<JsonObject> {
+        requireApi(name in collectionNames, "Unknown collection", 404)
+        return state["collections"]!!.jsonObject.a(name).map { if (name == "groups") ModelGroups.public(it.jsonObject) else it.jsonObject }
+    }
     @Synchronized fun collectionPut(name: String, item: JsonObject): JsonObject {
-        val items = collection(name).filter { it.s("id") != item.s("id") } + item
+        val value = when (name) {
+            "groups" -> ModelGroups.normalize(item)
+            "agents" -> AgentRoles.normalize(item)
+            else -> item
+        }
+        val items = collection(name).filter { it.s("id") != value.s("id") } + value
         val c = state["collections"]!!.jsonObject.patch(obj(name to JsonArray(items)))
-        state = state.patch(obj("collections" to c)); save(); return item
+        state = state.patch(obj("collections" to c)); save(); return value
     }
     @Synchronized fun collectionDelete(name: String, itemId: String) {
         val items = collection(name); requireApi(items.any { it.s("id") == itemId }, "Record not found", 404)
@@ -149,7 +177,10 @@ class Store(val directory: Path) {
         if (journalPending) {
             // Include mutations made since a previous mirror failed before clearing its journal.
             writeAtomic(importJournal, obj("state" to state, "credentials" to keyJson()).toString())
-            materializeJournal()
+            // This is already a durable logical commit, exactly like transaction().
+            // A still-blocked mirror must not prevent restart or report a false failure;
+            // retain the complete journal until every mirror can be replaced.
+            runCatching { materializeJournal() }
         } else writeAtomic(stateFile, codec.encodeToString(JsonObject.serializer(), state))
     }
     private fun writeAtomic(path: Path, content: String) {

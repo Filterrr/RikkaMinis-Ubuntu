@@ -1,0 +1,95 @@
+{
+  "visual": {
+    "chat": {
+      "width": 3200,
+      "height": 2000,
+      "changedPixels": 6665,
+      "nonIconChangedPixels": 0,
+      "comparedPixels": 6392288,
+      "nonIconMatch": 1.0,
+      "iconExclusions": [
+        [
+          20,
+          13,
+          42,
+          35
+        ],
+        [
+          20,
+          74,
+          58,
+          112
+        ]
+      ]
+    },
+    "artifact": {
+      "width": 3200,
+      "height": 2000,
+      "changedPixels": 6661,
+      "nonIconChangedPixels": 0,
+      "comparedPixels": 6392288,
+      "nonIconMatch": 1.0,
+      "iconExclusions": [
+        [
+          20,
+          13,
+          42,
+          35
+        ],
+        [
+          20,
+          74,
+          58,
+          112
+        ]
+      ]
+    },
+    "settings": {
+      "width": 3200,
+      "height": 2000,
+      "changedPixels": 6665,
+      "nonIconChangedPixels": 0,
+      "comparedPixels": 6392288,
+      "nonIconMatch": 1.0,
+      "iconExclusions": [
+        [
+          20,
+          13,
+          42,
+          35
+        ],
+        [
+          20,
+          74,
+          58,
+          112
+        ]
+      ]
+    }
+  },
+  "functional": {
+    "reference_interactions": "passed",
+    "viewport_sizes": [
+      "1100x720",
+      "1280x800",
+      "1920x1080",
+      "2560x1440"
+    ],
+    "local_service_ui": [
+      "provider CRUD",
+      "model CRUD",
+      "honest failed connection",
+      "write-only key",
+      "Soul persisted",
+      "typed collection persisted",
+      "new conversation",
+      "theme preserves draft",
+      "real Markdown file read",
+      "real command exit 0",
+      "source preview",
+      "secret-free export",
+      "state survives reload"
+    ]
+  },
+  "errors": []
+}

@@ -68,11 +68,19 @@ object ProviderProtocol {
             }
         }
     }
+    private fun selected(values: JsonElement?): JsonObject? {
+        val candidates = values as? JsonArray ?: return null
+        return candidates.mapNotNull { it as? JsonObject }.firstOrNull { candidate ->
+            val index = candidate["index"]
+            if (index == null) candidates.size == 1 else index is JsonPrimitive && !index.isString && index.intOrNull == 0
+        }
+    }
+    class UpstreamError : IllegalStateException("Upstream reported an error")
     data class Delta(val text: String = "", val inputTokens: Long? = null, val outputTokens: Long? = null, val done: Boolean = false)
     fun delta(type: String, data: String): Delta {
         if (data.trim() == "[DONE]") return Delta(done = true)
         val o = json.parseToJsonElement(data).jsonObject
-        if (o["error"] != null || text(o, "type") == "error") throw IllegalStateException("Upstream reported an error")
+        if (o["error"] != null || text(o, "type") == "error") throw UpstreamError()
         return when (type) {
             "anthropic" -> {
                 val d = o["delta"] as? JsonObject
@@ -81,8 +89,7 @@ object ProviderProtocol {
                     u?.get("output_tokens")?.jsonPrimitive?.longOrNull, text(o, "type") == "message_stop")
             }
             "gemini" -> {
-                val candidates = o["candidates"] as? JsonArray
-                val c = candidates?.firstOrNull() as? JsonObject
+                val c = selected(o["candidates"])
                 val content = c?.get("content") as? JsonObject
                 val parts = content?.get("parts") as? JsonArray
                 val t = parts?.joinToString("") { p ->
@@ -94,11 +101,11 @@ object ProviderProtocol {
                     u?.get("candidatesTokenCount")?.jsonPrimitive?.longOrNull, c?.get("finishReason") != null)
             }
             else -> {
-                val c = (o["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
+                val c = selected(o["choices"])
                 val d = c?.get("delta") as? JsonObject
                 val u = o["usage"] as? JsonObject
                 Delta(d?.let { text(it, "content") }.orEmpty(), u?.get("prompt_tokens")?.jsonPrimitive?.longOrNull,
-                    u?.get("completion_tokens")?.jsonPrimitive?.longOrNull, false)
+                    u?.get("completion_tokens")?.jsonPrimitive?.longOrNull, c?.get("finish_reason")?.let { it !is JsonNull } == true)
             }
         }
     }

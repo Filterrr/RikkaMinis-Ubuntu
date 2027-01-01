@@ -8,10 +8,12 @@
   "homepage": "https://github.com/Filterrr/RikkaMinis-Ubuntu",
   "license": "GPL-3.0-only",
   "main": "electron/main.cjs",
-  "engines": { "node": ">=22.12.0" },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "start": "electron .",
-    "test": "node --test scripts/host.test.cjs && node tests/settings.test.cjs",
+    "test": "node --test scripts/host.test.cjs && node tests/settings.test.cjs && node tests/group-picker.test.cjs && node tests/subagent-ui.test.cjs && node tests/context-ui.test.cjs && node tests/draft-isolation.test.cjs && node tests/form-focus.test.cjs && node tests/tools-ui.test.cjs && node tests/tools-raw-text.test.cjs",
     "test:host": "node --test scripts/host.test.cjs",
     "test:settings": "node tests/settings.test.cjs",
     "icons": "python3 scripts/icons.py",
@@ -21,28 +23,71 @@
   },
   "devDependencies": {
     "electron": "45.8.3",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "parse5": "7.3.0"
   },
   "build": {
     "appId": "com.rikkaminis.desktop",
     "asar": true,
     "npmRebuild": false,
-    "directories": { "buildResources": "resources", "output": "dist" },
-    "files": ["electron/**/*", "renderer/**/*", "resources/icon.png"],
+    "directories": {
+      "buildResources": "resources",
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "renderer/**/*",
+      "resources/icon.png"
+    ],
     "extraResources": [
-      { "from": "service/build/install/rikka-service/lib", "to": "service/lib", "filter": ["*.jar"] },
-      { "from": "runtime", "to": "runtime" },
-      { "from": "../../LICENSE", "to": "LICENSE-RikkaMinis.txt" },
-      { "from": "resources/BUILD.md", "to": "BUILD.md" }
+      {
+        "from": "service/build/install/rikka-service/lib",
+        "to": "service/lib",
+        "filter": [
+          "*.jar"
+        ]
+      },
+      {
+        "from": "runtime",
+        "to": "runtime"
+      },
+      {
+        "from": "../../LICENSE",
+        "to": "LICENSE-RikkaMinis.txt"
+      },
+      {
+        "from": "resources/BUILD.md",
+        "to": "BUILD.md"
+      }
     ],
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
-    "deb": { "maintainer": "RikkaMinis contributors" },
+    "deb": {
+      "maintainer": "RikkaMinis contributors"
+    },
     "linux": {
-      "target": ["AppImage", "deb"], "category": "Utility", "icon": "resources/icon.png",
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Utility",
+      "icon": "resources/icon.png",
       "executableName": "rikkaminis"
     },
-    "win": { "target": "nsis", "icon": "resources/icon.ico" },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true },
-    "mac": { "target": ["dmg", "zip"], "category": "public.app-category.productivity", "icon": "resources/icon.icns" }
+    "win": {
+      "target": "nsis",
+      "icon": "resources/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "resources/icon.icns"
+    }
   }
 }

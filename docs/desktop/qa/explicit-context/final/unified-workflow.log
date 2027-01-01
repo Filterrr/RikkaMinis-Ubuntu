@@ -1,0 +1,16 @@
+cwd: .
+command: python3 scripts/test_unified_build_workflow.py -v
+test_artifact_only_after_tests (__main__.UnifiedBuild.test_artifact_only_after_tests) ... ok
+test_native_matrix (__main__.UnifiedBuild.test_native_matrix) ... ok
+test_one_entry_and_shared_source_gates (__main__.UnifiedBuild.test_one_entry_and_shared_source_gates) ... ok
+test_package_script_contract (__main__.UnifiedBuild.test_package_script_contract) ... ok
+test_parallel_mobile_and_release_gates (__main__.UnifiedBuild.test_parallel_mobile_and_release_gates) ... ok
+test_routing (__main__.UnifiedBuild.test_routing) ... ok
+test_triggers_and_concurrency (__main__.UnifiedBuild.test_triggers_and_concurrency) ... ok
+test_unpacked_validation_stays_static_and_platform_local (__main__.UnifiedBuild.test_unpacked_validation_stays_static_and_platform_local) ... ok
+test_yaml (__main__.UnifiedBuild.test_yaml) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.031s
+
+OK

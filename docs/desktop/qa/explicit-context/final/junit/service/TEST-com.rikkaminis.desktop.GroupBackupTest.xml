@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.GroupBackupTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2027-01-01T00:25:26" hostname="localhost" time="3.179">
+  <properties/>
+  <testcase name="ambiguousBareSourceIdentityRejectsWholeImportButExplicitIdentityWins" classname="com.rikkaminis.desktop.GroupBackupTest" time="0.229"/>
+  <testcase name="androidStrategyAndCostTierMapAndBadDuplicatesOrFractionalCostsAreAtomic" classname="com.rikkaminis.desktop.GroupBackupTest" time="0.596"/>
+  <testcase name="desktopRoundTripRemapsGroupMembersCostsAndEveryAttribution" classname="com.rikkaminis.desktop.GroupBackupTest" time="0.235"/>
+  <testcase name="aliasMembersRoundTripWithFirstEffectiveCostAndExplicitImportWarning" classname="com.rikkaminis.desktop.GroupBackupTest" time="0.409"/>
+  <testcase name="unknownGroupFieldsAreRejectedAtomicallyOnPostPatchAndImport" classname="com.rikkaminis.desktop.GroupBackupTest" time="1.198"/>
+  <testcase name="bareSourceReferencesCanonicalizeToImportedProviderDespiteDestinationCollision" classname="com.rikkaminis.desktop.GroupBackupTest" time="0.132"/>
+  <testcase name="legacySingleMemberExplicitEmptyAndPublicViewsNeverEchoOldSecrets" classname="com.rikkaminis.desktop.GroupBackupTest" time="0.378"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

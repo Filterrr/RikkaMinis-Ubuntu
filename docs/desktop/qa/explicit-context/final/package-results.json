@@ -1,0 +1,65 @@
+{
+  "passed": true,
+  "stage": "package",
+  "completed": 3,
+  "expected": 3,
+  "steps": [
+    {
+      "name": "package-build",
+      "command": [
+        "npm",
+        "run",
+        "pack",
+        "--",
+        "--linux",
+        "--arm64"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "startedAt": 1798763744.5013847,
+      "elapsedSeconds": 29.51,
+      "log": "package-build.log",
+      "logSHA256": "98545d8a90485e4e1bf635167fa7d90f7a5a44fa5a5feb320a6f14e43a225fc2"
+    },
+    {
+      "name": "package-static",
+      "command": [
+        "python3",
+        "-S",
+        "tests/package_smoke.py",
+        "--unpacked",
+        "dist/linux-arm64-unpacked",
+        "--static-only",
+        "--output",
+        "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/docs/desktop/qa/explicit-context/final/package"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "startedAt": 1798763774.0118136,
+      "elapsedSeconds": 0.63,
+      "log": "package-static.log",
+      "logSHA256": "1471cfdae4fb7715033017de615030070763fdd6ade6d012461ba5f356bff917"
+    },
+    {
+      "name": "package-native",
+      "command": [
+        "python3",
+        "tests/package_smoke.py",
+        "--unpacked",
+        "dist/linux-arm64-unpacked",
+        "--groups",
+        "--subagents",
+        "--context",
+        "--no-sandbox",
+        "--output",
+        "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/docs/desktop/qa/explicit-context/final/package"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "startedAt": 1798764407.766346,
+      "elapsedSeconds": 31.59,
+      "log": "package-native.log",
+      "logSHA256": "34f054c14f2bcb7e3256abd98ac2a9dddce6754a8d76aa2b4dcc8e0cd3c1f756"
+    }
+  ]
+}

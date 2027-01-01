@@ -1,0 +1,7 @@
+cwd: .
+command: /usr/bin/python3 scripts/test_shared_regression_inputs.py -v
+test_current_harnesses_use_canonical_models (__main__.SharedRegressionInputs.test_current_harnesses_use_canonical_models) ... ok
+test_each_harness_rejects_old_model_path (__main__.SharedRegressionInputs.test_each_harness_rejects_old_model_path) ... ok
+test_each_missing_shared_helper_fails (__main__.SharedRegressionInputs.test_each_missing_shared_helper_fails) ... ok
+test_every_execution_input_is_required_and_old_paths_rejected (__main__.SharedRegressionInputs.test_every_execution_input_is_required_and_old_paths_rejected) ... ok
+test_execution_guard_accepts_current_tree (__main__.SharedRegressionInputs.test_execution_guard_accepts_current_tree) ... 

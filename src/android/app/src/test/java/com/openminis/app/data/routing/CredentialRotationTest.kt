@@ -92,7 +92,7 @@ class CredentialRotationTest {
         // Exhaustion is NOT a cooldown — there is no untilMs to wait past, and
         // a sibling succeeding says nothing about THIS key.
         router.recordResult("e#1", RouteOutcome.QuotaExhausted)
-        router.recordResult("e#0", RouteOutcome.Success)
+        router.recordResult(router.routeId("e", 0), RouteOutcome.Success)
         router.recordResult("e#2", RouteOutcome.Success)
         // Rotation still steps over the spent key and finds a usable one...
         assertEquals(2, router.rotateCredential("e", fromIndex = 0, keyCount = 3))
@@ -109,7 +109,7 @@ class CredentialRotationTest {
 
     @Test fun quotaExhaustionParksOnlyTheSpentCredential() {
         val router = routerAt { 0L }
-        router.recordResult("e#0", RouteOutcome.QuotaExhausted)
+        router.recordResult(router.routeId("e", 0), RouteOutcome.QuotaExhausted)
         // The instance is still perfectly usable — that is the whole point.
         assertTrue(router.isEntryUsable("e", keyCount = 2))
         // And a success on the sibling does not resurrect #0.
@@ -138,7 +138,7 @@ class CredentialRotationTest {
         // ids leaves every one of them under the threshold, so the member stays
         // selectable and the fault is retried forever.
         repeat(GroupRouter.CIRCUIT_FAILURE_THRESHOLD) { i ->
-            router.recordResult("e#$i", RouteOutcome.ServerError)
+            router.recordResult(router.routeId("e", i), RouteOutcome.ServerError)
         }
         assertTrue(router.isEntryUsable("e", keyCount = 3))
     }
@@ -227,7 +227,7 @@ class CredentialRotationTest {
         // at 1 directly. The dead-then-parked key #0 is never re-probed.
         router.rememberCredential("e", keyIndex = 0, keyCount = 2)
         assertEquals(0, router.preferredCredential("e", keyCount = 2))
-        router.recordResult("e#0", RouteOutcome.RateLimited(retryAfterMs = 60_000L))
+        router.recordResult(router.routeId("e", 0), RouteOutcome.RateLimited(retryAfterMs = 60_000L))
         val next = router.rotateCredential("e", fromIndex = 0, keyCount = 2)
         assertEquals(1, next)
         next?.let { router.rememberCredential("e", it, keyCount = 2) }

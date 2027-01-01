@@ -8,6 +8,10 @@ local.properties
 # Log/OS Files
 *.log
 
+# Python test/import caches are not source or delivery evidence.
+__pycache__/
+*.py[cod]
+
 # Android Studio generated files and folders
 captures/
 .externalNativeBuild/

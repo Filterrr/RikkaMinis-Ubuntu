@@ -2,7 +2,10 @@
 import json
 from pathlib import Path
 import re
+import runpy
+import tempfile
 import unittest
+from unittest import mock
 
 try:
     import yaml
@@ -86,6 +89,7 @@ class UnifiedBuild(unittest.TestCase):
                     'npm ci', 'npm test', 'node tests/settings.test.cjs renderer/settings.js',
                     'npm run runtime', './runtime/bin/java -version',
                     'npm run dist -- --${{ matrix.platform }} ${{ matrix.targets }} --${{ matrix.arch }}',
+                    'python tests/package_smoke.py', '--static-only',
                     'assert.equal(matches.length, 1', 'artifacts/SHA256SUMS',
                     'assert.equal(await digest(', 'actions/upload-artifact', 'path: src/desktop/artifacts/',
                     'if-no-files-found: error', 'if: failure()', 'src/desktop/*-test.log']
@@ -98,7 +102,100 @@ class UnifiedBuild(unittest.TestCase):
         self.assertFalse((ROOT / '.github/workflows/desktop.yml').exists(), 'Do not maintain a second Desktop build workflow')
         self.assertIn('python3 scripts/generate_desktop_tokens.py --check', JOBS['workflow-check'])
         self.assertIn('python3 scripts/check_shared_core.py', JOBS['workflow-check'])
+        self.assertIn('python3 scripts/test_shared_regression_inputs.py', JOBS['workflow-check'])
+        for path in ('scripts/test_shared_regression_inputs.py', 'scripts/test_shared_group_routing.py', 'scripts/test_shared_execution.py', 'scripts/p1-regression/**',
+                     'scripts/run_subagent_tests.sh', 'scripts/test-turn-intent-jvm.sh',
+                     'scripts/subagent-no-token-regression/**'):
+            self.assertIn(f"- '{path}'", HEADER)
         self.assertIn('./gradlew :shared-core:test testReleaseUnitTest --stacktrace', JOBS['checks'])
+
+    def test_unpacked_validation_stays_static_and_platform_local(self):
+        self.assertIn("python3 -m unittest discover -s src/desktop/tests -p 'test_package_smoke.py'", JOBS['workflow-check'])
+        self.assertIn('actions/setup-python@', DESKTOP)
+        self.assertEqual(re.findall(r'(?m)^            unpacked: (.+)$', DESKTOP),
+                         ['dist/win-unpacked', 'dist/linux-unpacked', 'dist/mac-arm64/RikkaMinis.app'])
+        self.assertIn("python tests/package_smoke.py --unpacked '${{ matrix.unpacked }}' --output package-check --static-only", DESKTOP)
+        self.assertIn('src/desktop/package-check/', DESKTOP)
+        self.assertNotIn('--no-sandbox', DESKTOP)
+
+    def test_delivery_tool_changes_trigger_the_same_workflow_and_negative_tests(self):
+        for filename in ('scripts/desktop_delivery.py', 'scripts/desktop_acceptance.py', 'scripts/desktop_extracted.py',
+                         'scripts/acceptance_process.py', 'tests/test_desktop_delivery.py', 'tests/test_acceptance_process.py'):
+            self.assertIn("- '" + filename + "'", HEADER)
+        self.assertIn("python3 -m unittest discover -s tests -p 'test_desktop_delivery.py'", JOBS['workflow-check'])
+        self.assertIn("python3 -m unittest discover -s tests -p 'test_acceptance_process.py'", JOBS['workflow-check'])
+
+    def test_prompt_context_is_an_executed_desktop_gate(self):
+        self.assertIn("- 'scripts/test_shared_prompt_context.py'", HEADER)
+        command = 'python ../../scripts/test_shared_prompt_context.py'
+        steps = re.findall(r'^      - (.*?)(?=^      - |\Z)', DESKTOP, re.M | re.S)
+        gates = [step for step in steps if re.search(r'^        run: ' + re.escape(command) + r'$', step, re.M)]
+        self.assertEqual(len(gates), 1, 'Require a real run step, not a comment or documentation')
+        self.assertNotRegex(gates[0], r'(?m)^        (?:if|continue-on-error|working-directory):')
+        ordered = ['actions/setup-java@', "java-version: '17'", 'actions/setup-python@',
+                   ':shared-core:test :service:test :service:installDist', command, 'npm ci']
+        offsets = [DESKTOP.index(marker) for marker in ordered]
+        self.assertEqual(offsets, sorted(offsets))
+        self.assertIn('working-directory: src/desktop', DESKTOP)
+
+    def test_prompt_context_harness_relocates_and_compiles_canonical_sources(self):
+        # Execute the entry point after moving it, without starting Java in this Python contract.
+        with tempfile.TemporaryDirectory(prefix='prompt-harness-contract-') as temporary:
+            root = Path(temporary) / 'standalone-source'
+            script = root / 'scripts/test_shared_prompt_context.py'
+            script.parent.mkdir(parents=True)
+            script.write_bytes((ROOT / 'scripts/test_shared_prompt_context.py').read_bytes())
+            lib = root / 'cached-gradle/lib'
+            lib.mkdir(parents=True)
+            for name in ('kotlin-stdlib', 'junit', 'hamcrest-core'):
+                (lib / (name + '-1.0.jar')).touch()
+            helper = mock.Mock()
+            helper.gradle_lib.return_value = lib
+            with mock.patch.dict('sys.modules', {'test_shared_group_routing': helper}), \
+                    mock.patch('subprocess.run') as run, mock.patch('builtins.print'):
+                module = runpy.run_path(str(script))
+                self.assertEqual(module['ROOT'], root)
+                module['main']()
+            self.assertEqual(run.call_count, 2)
+            compile_call, junit_call = run.call_args_list
+            compiler = compile_call.args[0]
+            self.assertIn('org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', compiler)
+            self.assertEqual(compiler[compiler.index('-jvm-target') + 1], '17')
+            sources = [Path(path).relative_to(root).as_posix() for path in compiler if str(path).endswith('.kt')]
+            app = 'src/android/app/src/'
+            self.assertCountEqual(sources, [
+                'src/shared/core/src/main/kotlin/com/openminis/core/PromptContext.kt',
+                'src/shared/core/src/test/kotlin/com/openminis/core/PromptContextTest.kt',
+                app + 'main/java/com/openminis/app/agent/' + 'SystemPromptAssembler' + '.kt',
+                app + 'test/java/com/openminis/app/ProductionSources.kt',
+                *[app + 'test/java/com/openminis/app/agent/' + name + '.kt' for name in (
+                    'SystemPromptAssemblerTest', 'SystemPromptAssemblerWiringTest', 'PromptContextCompatibilityTest')],
+            ])
+            junit = junit_call.args[0]
+            self.assertEqual(junit[junit.index('org.junit.runner.JUnitCore') + 1:], [
+                'com.openminis.core.PromptContextTest',
+                'com.openminis.app.agent.SystemPromptAssemblerTest',
+                'com.openminis.app.agent.SystemPromptAssemblerWiringTest',
+                'com.openminis.app.agent.PromptContextCompatibilityTest',
+            ])
+            for call in (compile_call, junit_call):
+                self.assertEqual(call.kwargs, {'check': True, 'cwd': root})
+
+    def test_shared_tools_is_an_executed_portable_gate(self):
+        self.assertIn("- 'scripts/test_shared_tools.py'", HEADER)
+        command = 'python ../../scripts/test_shared_tools.py'
+        steps = re.findall(r'^      - (.*?)(?=^      - |\Z)', DESKTOP, re.M | re.S)
+        gates = [step for step in steps if re.search(r'^        run: ' + re.escape(command) + r'$', step, re.M)]
+        self.assertEqual(len(gates), 1)
+        self.assertNotRegex(gates[0], r'(?m)^        (?:if|continue-on-error|working-directory):')
+        ordered = [':shared-core:test :service:test :service:installDist', command, 'npm ci']
+        offsets = [DESKTOP.index(marker) for marker in ordered]
+        self.assertEqual(offsets, sorted(offsets))
+        harness = (ROOT / 'scripts/test_shared_tools.py').read_text(encoding='utf-8')
+        for name in ('ToolProtocol', 'WorkspaceToolPolicy', 'StreamCompletionTest'):
+            self.assertIn(name, harness)
+        self.assertIn("'-jvm-target', '17'", harness)
+        self.assertIn('org.junit.runner.JUnitCore', harness)
 
     def test_package_script_contract(self):
         package = ROOT / 'src/desktop/package.json'
@@ -107,6 +204,12 @@ class UnifiedBuild(unittest.TestCase):
         scripts = json.loads(package.read_text(encoding='utf-8'))['scripts']
         self.assertIn('electron-builder --publish never', scripts['dist'])
         self.assertIn('host.test.cjs', scripts['test'])
+        self.assertIn('group-picker.test.cjs', scripts['test'])
+        self.assertIn('subagent-ui.test.cjs', scripts['test'])
+        self.assertIn('form-focus.test.cjs', scripts['test'])
+        self.assertIn('tools-ui.test.cjs', scripts['test'])
+        self.assertIn('python ../../scripts/test_shared_group_routing.py', DESKTOP)
+        self.assertIn('python ../../scripts/test_shared_execution.py', DESKTOP)
         self.assertIn('runtime.cjs', scripts['runtime'])
 
 

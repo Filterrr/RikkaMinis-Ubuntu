@@ -1,0 +1,57 @@
+cwd: .
+command: /usr/bin/python3 -m unittest discover -s tests -p test_desktop_delivery.py -v
+test_links_and_unpacked_entries_rejected (test_desktop_delivery.AsarInputTests.test_links_and_unpacked_entries_rejected) ... ok
+test_range_outside_archive_rejected (test_desktop_delivery.AsarInputTests.test_range_outside_archive_rejected) ... ok
+test_reads_packed_file (test_desktop_delivery.AsarInputTests.test_reads_packed_file) ... ok
+test_truncated_header_rejected (test_desktop_delivery.AsarInputTests.test_truncated_header_rejected) ... ok
+test_missing_build_stages_rejected (test_desktop_delivery.BuildProvenanceTests.test_missing_build_stages_rejected) ... ok
+test_no_post_hoc_fingerprint_can_replace_build_time_manifest (test_desktop_delivery.BuildProvenanceTests.test_no_post_hoc_fingerprint_can_replace_build_time_manifest) ... ok
+test_production_or_test_drift_during_build_rejected (test_desktop_delivery.BuildProvenanceTests.test_production_or_test_drift_during_build_rejected) ... ok
+test_changed_bytes_same_size_fails (test_desktop_delivery.DeliveryArchiveTests.test_changed_bytes_same_size_fails) ... ARCHIVE test.tar.gz files=3
+VERIFIED test.tar.gz
+ok
+test_changed_symlink_fails (test_desktop_delivery.DeliveryArchiveTests.test_changed_symlink_fails) ... ARCHIVE test.tar.gz files=3
+VERIFIED test.tar.gz
+ok
+test_duplicate_and_extra_archive_members_fail (test_desktop_delivery.DeliveryArchiveTests.test_duplicate_and_extra_archive_members_fail) ... ARCHIVE test.tar.gz files=3
+VERIFIED test.tar.gz
+ARCHIVE test.tar.gz files=3
+VERIFIED test.tar.gz
+ok
+test_duplicate_manifest_paths_fail (test_desktop_delivery.DeliveryArchiveTests.test_duplicate_manifest_paths_fail) ... ARCHIVE test.tar.gz files=3
+VERIFIED test.tar.gz
+ok
+test_escaping_symlink_fails (test_desktop_delivery.DeliveryArchiveTests.test_escaping_symlink_fails) ... ARCHIVE test.tar.gz files=3
+VERIFIED test.tar.gz
+ok
+test_execute_bit_loss_fails (test_desktop_delivery.DeliveryArchiveTests.test_execute_bit_loss_fails) ... ARCHIVE test.tar.gz files=3
+VERIFIED test.tar.gz
+ok
+test_file_cannot_be_another_member_ancestor (test_desktop_delivery.DeliveryArchiveTests.test_file_cannot_be_another_member_ancestor) ... ok
+test_live_symlink_escape_rejected (test_desktop_delivery.DeliveryArchiveTests.test_live_symlink_escape_rejected) ... ok
+test_missing_archive_member_fails (test_desktop_delivery.DeliveryArchiveTests.test_missing_archive_member_fails) ... ARCHIVE test.tar.gz files=3
+VERIFIED test.tar.gz
+ok
+test_path_traversal_member_fails (test_desktop_delivery.DeliveryArchiveTests.test_path_traversal_member_fails) ... ARCHIVE test.tar.gz files=3
+VERIFIED test.tar.gz
+ok
+test_privileged_mode_rejected_before_archiving (test_desktop_delivery.DeliveryArchiveTests.test_privileged_mode_rejected_before_archiving) ... ok
+test_round_trip_checks_every_member_and_mode (test_desktop_delivery.DeliveryArchiveTests.test_round_trip_checks_every_member_and_mode) ... ARCHIVE test.tar.gz files=3
+VERIFIED test.tar.gz
+ok
+test_checksums_reject_duplicate_and_escaping_names (test_desktop_delivery.EvidenceAndChecksumTests.test_checksums_reject_duplicate_and_escaping_names) ... ok
+test_checksums_reject_missing_extra_and_changed_files_before_metadata (test_desktop_delivery.EvidenceAndChecksumTests.test_checksums_reject_missing_extra_and_changed_files_before_metadata) ... ok
+test_missing_junit_evidence_is_not_pass (test_desktop_delivery.EvidenceAndChecksumTests.test_missing_junit_evidence_is_not_pass) ... ok
+test_recheck_rejects_changed_command_working_directory_and_log_identity (test_desktop_delivery.EvidenceAndChecksumTests.test_recheck_rejects_changed_command_working_directory_and_log_identity) ... ok
+test_recheck_rejects_changed_log (test_desktop_delivery.EvidenceAndChecksumTests.test_recheck_rejects_changed_log) ... ok
+test_recheck_rejects_duplicate_omitted_reordered_and_shared_logs (test_desktop_delivery.EvidenceAndChecksumTests.test_recheck_rejects_duplicate_omitted_reordered_and_shared_logs) ... ok
+test_recheck_rejects_source_drift_and_incomplete_steps (test_desktop_delivery.EvidenceAndChecksumTests.test_recheck_rejects_source_drift_and_incomplete_steps) ... ok
+test_relative_names_must_be_canonical (test_desktop_delivery.EvidenceAndChecksumTests.test_relative_names_must_be_canonical) ... ok
+test_bytes_or_link_target_changes_are_never_normalization (test_desktop_delivery.RuntimePermissionsTests.test_bytes_or_link_target_changes_are_never_normalization) ... ok
+test_executable_loss_addition_and_writable_modes_rejected (test_desktop_delivery.RuntimePermissionsTests.test_executable_loss_addition_and_writable_modes_rejected) ... ok
+test_known_builder_normalization_is_recorded_not_called_equal (test_desktop_delivery.RuntimePermissionsTests.test_known_builder_normalization_is_recorded_not_called_equal) ... ok
+
+----------------------------------------------------------------------
+Ran 30 tests in 0.345s
+
+OK

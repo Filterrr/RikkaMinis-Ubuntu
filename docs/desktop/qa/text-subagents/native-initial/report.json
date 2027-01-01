@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "mode": "native",
+  "platform": "Linux",
+  "hostArch": "aarch64",
+  "noSandboxExplicit": true,
+  "runs": [
+    {
+      "coldStart": 1,
+      "electronPID": 27838,
+      "debugPort": 46149,
+      "electronVersion": "Chrome/156.0.8078.159",
+      "sharedCore": true,
+      "realIPC": true,
+      "contextIsolation": true,
+      "preloadSandboxed": null,
+      "contextIsolationEvidence": "Distinct Electron Isolated Context plus frozen contextBridge",
+      "rendererNodeDisabled": true,
+      "viewport": {
+        "width": 1600,
+        "height": 1000,
+        "scrollWidth": 1600
+      },
+      "jvm": [
+        {
+          "pid": 27871,
+          "executable": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/runtime/bin/java",
+          "arch": "arm64"
+        }
+      ],
+      "settingsHashIPC": true,
+      "providerHasKey": true,
+      "savedKeyInputEmpty": true,
+      "credentialNotEchoed": true,
+      "blankSavePreservesKey": true,
+      "persistedAcrossColdStart": false,
+      "subagents": {
+        "realPreload": true,
+        "roleEditorUI": true,
+        "explicitTaskUI": true,
+        "textOnlyNoTools": true,
+        "noParentOrSoulInheritance": true,
+        "groupAndRoleThinking": true,
+        "idleParentPolls": true,
+        "readonlyChild": true,
+        "nativeChildStop": true,
+        "nativeBudgetTimeout": true,
+        "settingsUnsavedKeyPreserved": true,
+        "parentUnchanged": true,
+        "localRequests": 3
+      },
+      "remainingPIDs": [],
+      "gracefulShutdown": true
+    },
+    {
+      "coldStart": 2,
+      "electronPID": 28047,
+      "debugPort": 52045,
+      "electronVersion": "Chrome/156.0.8078.159",
+      "sharedCore": true,
+      "realIPC": true,
+      "contextIsolation": true,
+      "preloadSandboxed": null,
+      "contextIsolationEvidence": "Distinct Electron Isolated Context plus frozen contextBridge",
+      "rendererNodeDisabled": true,
+      "viewport": {
+        "width": 1600,
+        "height": 1000,
+        "scrollWidth": 1600
+      },
+      "jvm": [
+        {
+          "pid": 28120,
+          "executable": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/runtime/bin/java",
+          "arch": "arm64"
+        }
+      ],
+      "settingsHashIPC": true,
+      "providerHasKey": true,
+      "savedKeyInputEmpty": true,
+      "credentialNotEchoed": true,
+      "blankSavePreservesKey": true,
+      "persistedAcrossColdStart": true,
+      "subagents": {
+        "coldRestartTerminalHistory": true,
+        "parentUnchanged": true,
+        "realPreload": true
+      },
+      "remainingPIDs": [],
+      "gracefulShutdown": true
+    }
+  ],
+  "passed": true,
+  "scope": "This Linux host only; no Windows, macOS or Android claim",
+  "executableSHA256": "0dca064c81722c82fa847d252c7585e3852c3568aad1fbb1c22a60cbd5147d93",
+  "cleanup": {
+    "remainingPIDs": [],
+    "isolatedDataRemoved": true
+  }
+}

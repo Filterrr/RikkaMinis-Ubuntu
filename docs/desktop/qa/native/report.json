@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "mode": "native",
+  "platform": "Linux",
+  "hostArch": "aarch64",
+  "noSandboxExplicit": true,
+  "runs": [
+    {
+      "coldStart": 1,
+      "electronPID": 4755,
+      "debugPort": 58223,
+      "electronVersion": "Chrome/156.0.8078.159",
+      "sharedCore": true,
+      "realIPC": true,
+      "contextIsolation": true,
+      "preloadSandboxed": null,
+      "contextIsolationEvidence": "Distinct Electron Isolated Context plus frozen contextBridge",
+      "rendererNodeDisabled": true,
+      "viewport": {
+        "width": 1600,
+        "height": 1000,
+        "scrollWidth": 1600
+      },
+      "jvm": [
+        {
+          "pid": 4829,
+          "executable": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/runtime/bin/java",
+          "arch": "arm64"
+        }
+      ],
+      "settingsHashIPC": true,
+      "providerHasKey": true,
+      "savedKeyInputEmpty": true,
+      "credentialNotEchoed": true,
+      "blankSavePreservesKey": true,
+      "persistedAcrossColdStart": false,
+      "remainingPIDs": [],
+      "gracefulShutdown": true
+    },
+    {
+      "coldStart": 2,
+      "electronPID": 5295,
+      "debugPort": 46999,
+      "electronVersion": "Chrome/156.0.8078.159",
+      "sharedCore": true,
+      "realIPC": true,
+      "contextIsolation": true,
+      "preloadSandboxed": null,
+      "contextIsolationEvidence": "Distinct Electron Isolated Context plus frozen contextBridge",
+      "rendererNodeDisabled": true,
+      "viewport": {
+        "width": 1600,
+        "height": 1000,
+        "scrollWidth": 1600
+      },
+      "jvm": [
+        {
+          "pid": 5420,
+          "executable": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/runtime/bin/java",
+          "arch": "arm64"
+        }
+      ],
+      "settingsHashIPC": true,
+      "providerHasKey": true,
+      "savedKeyInputEmpty": true,
+      "credentialNotEchoed": true,
+      "blankSavePreservesKey": true,
+      "persistedAcrossColdStart": true,
+      "remainingPIDs": [],
+      "gracefulShutdown": true
+    }
+  ],
+  "passed": true,
+  "scope": "This Linux host only; no Windows, macOS or Android claim",
+  "executableSHA256": "0dca064c81722c82fa847d252c7585e3852c3568aad1fbb1c22a60cbd5147d93",
+  "cleanup": {
+    "remainingPIDs": [],
+    "isolatedDataRemoved": true
+  }
+}

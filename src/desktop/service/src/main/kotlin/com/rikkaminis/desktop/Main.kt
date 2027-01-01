@@ -10,6 +10,8 @@ class DesktopService(val store: Store, private val token: String, port: Int = 0)
     private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 32)
     private val executor = Executors.newFixedThreadPool(8)
     private val upstream = Upstream(store)
+    private val subagents = DesktopSubagents(store, upstream)
+    private val context = ExplicitContext(store)
     private val files = WorkspaceFiles(store)
     private val transfer = WorkspaceTransfer(store) { body -> saveProvider(body, null) }
     val port get() = server.address.port
@@ -50,8 +52,13 @@ class DesktopService(val store: Store, private val token: String, port: Int = 0)
             val (k,v) = pair.split('=', limit = 2); URLDecoder.decode(k, Charsets.UTF_8) to URLDecoder.decode(v, Charsets.UTF_8)
         }
         when {
-            method == "GET" && resource == "health" -> return obj("version" to str("1.0.0"), "platform" to str(System.getProperty("os.name")), "sharedCore" to bool(true), "capabilities" to obj("terminal" to bool(true), "files" to bool(true), "notifications" to bool(false), "androidDevice" to bool(false)))
-            method == "GET" && resource == "state" -> return store.snapshot()
+            method == "GET" && resource == "health" -> return obj("version" to str("1.0.0"), "platform" to str(System.getProperty("os.name")), "sharedCore" to bool(true), "capabilities" to obj("terminal" to bool(true), "files" to bool(true), "notifications" to bool(false), "androidDevice" to bool(false), "textSubagents" to bool(true), "explicitContext" to bool(true), "agentTools" to bool(true), "agentToolMode" to str("read-only-per-call-approval")))
+            method == "GET" && resource == "state" -> return synchronized(store) { store.snapshot().patch(obj("agentRuns" to subagents.list())) }
+            resource == "subagent-runs" && method == "GET" && itemId == null -> return subagents.list()
+            resource == "subagent-runs" && method == "GET" && itemId != null && p.size == 2 -> return subagents.get(itemId)
+            resource == "subagent-runs" && method == "POST" && itemId != null && p.getOrNull(2) == "stop" && p.size == 3 -> return subagents.stop(itemId)
+            method == "POST" && resource == "sessions" && itemId != null && p.size == 5 && p[2] == "tool-approvals" && p[4] == "decision" -> return upstream.decideTool(itemId, p[3], body)
+            method == "POST" && resource == "context" && p.size == 2 && itemId == "preview" -> return context.preview(body)
             method == "PATCH" && resource == "settings" -> return store.settings(body)
             method == "GET" && resource == "files" -> return files.list(query["projectId"].orEmpty(), query["path"].orEmpty())
             method == "GET" && resource == "file" -> return files.read(query["projectId"].orEmpty(), query["path"].orEmpty())
@@ -61,11 +68,15 @@ class DesktopService(val store: Store, private val token: String, port: Int = 0)
             method == "POST" && resource == "import" -> return transfer.import(body["data"] ?: throw ApiError(400, "Import data is required"))
             resource == "providers" && method == "POST" && itemId != null && p.getOrNull(2) == "test" -> return upstream.test(store.find("providers", itemId))
             resource == "providers" -> synchronized(store) {
-                if (method == "POST" && itemId == null) return saveProvider(body, null)
+                // Imports already own a Store transaction; ordinary provider mutations must
+                // create the same atomic endpoint/protocol/credential commit here, not inside saveProvider.
+                if (method == "POST" && itemId == null) return store.transaction { saveProvider(body, null) }
                 requireApi(itemId != null, "Provider id is required", 404)
                 val provider = store.find(resource, itemId!!)
-                if (method == "PATCH") return saveProvider(body, provider)
-                if (method == "DELETE") { store.delete(resource, itemId); store.updateKey(itemId, obj("clearKey" to bool(true))); return ok() }
+                if (method == "PATCH") return store.transaction { saveProvider(body, provider) }
+                if (method == "DELETE") return store.transaction {
+                    store.delete(resource, itemId); store.updateKey(itemId, obj("clearKey" to bool(true))); ok()
+                }
             }
             resource == "projects" -> synchronized(store) {
                 if (method == "POST" && itemId == null) {
@@ -91,18 +102,25 @@ class DesktopService(val store: Store, private val token: String, port: Int = 0)
                     store.put(resource, session); store.save(); session
                 }
                 requireApi(itemId != null, "Session id is required", 404)
+                if (method == "POST" && p.getOrNull(2) == "subagent-runs" && p.size == 3) return subagents.start(itemId!!, body)
                 if (method == "POST" && p.getOrNull(2) == "messages") return upstream.start(itemId!!, body)
                 if (method == "POST" && p.getOrNull(2) == "stop") return upstream.stop(itemId!!)
                 synchronized(store) {
                     val session = store.find(resource, itemId!!)
                     if (method == "GET") return session
                     if (method == "PATCH") {
+                        requireApi(session.s("kind") != "subagent", "Child transcripts are read-only", 409)
                         requireApi(!session.b("running"), "Stop the active run before editing", 409)
                         if (body.s("projectId").isNotEmpty()) store.find("projects", body.s("projectId"))
                         val value = session.patch(JsonObject(body.filterKeys { it in setOf("title", "modelId", "projectId") })).patch(obj("updatedAt" to num(now())))
                         store.put(resource, value); store.save(); return value
                     }
-                    if (method == "DELETE") { requireApi(!session.b("running"), "Stop the active run before deleting", 409); store.delete(resource, itemId); return ok() }
+                    if (method == "DELETE") {
+                        requireApi(session.s("kind") != "subagent", "Child transcripts are retained with their task record", 409)
+                        requireApi(!store.array("agentRuns").any { it.s("parentSessionId") == itemId }, "Parent has subagent task history; export it before archival", 409)
+                        requireApi(!session.b("running"), "Stop the active run before deleting", 409)
+                        store.delete(resource, itemId); return ok()
+                    }
                 }
             }
             resource == "collections" -> synchronized(store) {

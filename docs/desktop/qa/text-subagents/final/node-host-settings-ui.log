@@ -1,0 +1,73 @@
+cwd: src/desktop
+command: npm test
+
+> rikka-minis-desktop@0.1.0 test
+> node --test scripts/host.test.cjs && node tests/settings.test.cjs && node tests/group-picker.test.cjs && node tests/subagent-ui.test.cjs
+
+TAP version 13
+# Subtest: accept exact contract routes and encoded file query values
+ok 1 - accept exact contract routes and encoded file query values
+  ---
+  duration_ms: 3.542864
+  type: 'test'
+  ...
+# Subtest: reject unsupported verbs, origins, routes, normalization and oversized bodies
+ok 2 - reject unsupported verbs, origins, routes, normalization and oversized bodies
+  ---
+  duration_ms: 19.969322
+  type: 'test'
+  ...
+# Subtest: backup import can restore an export larger than ordinary requests
+ok 3 - backup import can restore an export larger than ordinary requests
+  ---
+  duration_ms: 320.084375
+  type: 'test'
+  ...
+# Subtest: only the canonical single-line, valid JVM readiness message is accepted
+ok 4 - only the canonical single-line, valid JVM readiness message is accepted
+  ---
+  duration_ms: 0.282864
+  type: 'test'
+  ...
+# Subtest: safe URLs and save suggestions
+ok 5 - safe URLs and save suggestions
+  ---
+  duration_ms: 0.500677
+  type: 'test'
+  ...
+# Subtest: reject other WebContents and child frames even with the same URL
+ok 6 - reject other WebContents and child frames even with the same URL
+  ---
+  duration_ms: 0.124635
+  type: 'test'
+  ...
+# Subtest: same-document fragments retain IPC but changed documents remain denied
+ok 7 - same-document fragments retain IPC but changed documents remain denied
+  ---
+  duration_ms: 0.198437
+  type: 'test'
+  ...
+# Subtest: launch args identify overrides and runnable class without shell expansion
+ok 8 - launch args identify overrides and runnable class without shell expansion
+  ---
+  duration_ms: 0.719062
+  type: 'test'
+  ...
+# Subtest: proxy binds to loopback, authenticates, rejects non-JSON and times out
+ok 9 - proxy binds to loopback, authenticates, rejects non-JSON and times out
+  ---
+  duration_ms: 59.392604
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 514.772187
+PASS settings render, escaping, CRUD, typed collections, honest connection, blank-key preservation, secret-free export, ordered groups, legacy/empty groups, strategies, costs, group thinking defaults and inheritance, group default picker; text roles group model, numeric budget and nullable thinking
+PASS group chat/default picker, exact identity and disabled collisions, reserved group targets, group thinking defaults and targeted edits, invalid selections, actual model and escaped attempt metadata
+PASS subagent UI: explicit payload, UUID retries/double-click guard, validation, parent creation, child read-only, scoped stops, idle-parent/settings polling, budgets, parent deletion guard, escaping, stable DOM

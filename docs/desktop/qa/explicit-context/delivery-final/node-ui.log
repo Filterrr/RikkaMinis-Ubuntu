@@ -1,0 +1,109 @@
+cwd: src/desktop
+command: npm test
+
+> rikka-minis-desktop@0.1.0 test
+> node --test scripts/host.test.cjs && node tests/settings.test.cjs && node tests/group-picker.test.cjs && node tests/subagent-ui.test.cjs && node tests/context-ui.test.cjs && node tests/draft-isolation.test.cjs
+
+TAP version 13
+# Subtest: accept exact contract routes and encoded file query values
+ok 1 - accept exact contract routes and encoded file query values
+  ---
+  duration_ms: 1.901042
+  type: 'test'
+  ...
+# Subtest: context preview is the only new read-only context bridge route
+ok 2 - context preview is the only new read-only context bridge route
+  ---
+  duration_ms: 0.338281
+  type: 'test'
+  ...
+# Subtest: reject unsupported verbs, origins, routes, normalization and oversized bodies
+ok 3 - reject unsupported verbs, origins, routes, normalization and oversized bodies
+  ---
+  duration_ms: 15.431511
+  type: 'test'
+  ...
+# Subtest: backup import can restore an export larger than ordinary requests
+ok 4 - backup import can restore an export larger than ordinary requests
+  ---
+  duration_ms: 414.650624
+  type: 'test'
+  ...
+# Subtest: only the canonical single-line, valid JVM readiness message is accepted
+ok 5 - only the canonical single-line, valid JVM readiness message is accepted
+  ---
+  duration_ms: 0.317448
+  type: 'test'
+  ...
+# Subtest: safe URLs and save suggestions
+ok 6 - safe URLs and save suggestions
+  ---
+  duration_ms: 0.484167
+  type: 'test'
+  ...
+# Subtest: reject other WebContents and child frames even with the same URL
+ok 7 - reject other WebContents and child frames even with the same URL
+  ---
+  duration_ms: 0.234323
+  type: 'test'
+  ...
+# Subtest: same-document fragments retain IPC but changed documents remain denied
+ok 8 - same-document fragments retain IPC but changed documents remain denied
+  ---
+  duration_ms: 0.232344
+  type: 'test'
+  ...
+# Subtest: launch args identify overrides and runnable class without shell expansion
+ok 9 - launch args identify overrides and runnable class without shell expansion
+  ---
+  duration_ms: 0.9275
+  type: 'test'
+  ...
+# Subtest: proxy binds to loopback, authenticates, rejects non-JSON and times out
+ok 10 - proxy binds to loopback, authenticates, rejects non-JSON and times out
+  ---
+  duration_ms: 72.136042
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 592.005104
+PASS settings render, escaping, CRUD, typed collections, honest connection, blank-key preservation, secret-free export, ordered groups, legacy/empty groups, strategies, costs, group thinking defaults and inheritance, group default picker; text roles group model, numeric budget and nullable thinking
+PASS group chat/default picker, exact identity and disabled collisions, reserved group targets, group thinking defaults and targeted edits, invalid selections, actual model and escaped attempt metadata
+PASS subagent UI: explicit payload, UUID retries/double-click guard, validation, parent creation, child read-only, scoped stops, idle-parent/settings polling, budgets, parent deletion guard, escaping, stable DOM
+PASS context UI: default empty, enabled filtering, selection/cancel/confirmation, escaped readonly complete preview, refs-only payload, revision failure retention, remove/reconfirm/clear, session/project draft isolation, frozen sends, target-only success cleanup, newer edit retention, creation failure/retry, settings-key safety, child refusal, unchanged subtask payload, limits and invalid preview
+PASS delete active A restores complete new:one draft through real reload/render
+PASS delete active A restores empty new:one draft through real reload/render
+PASS delete freezes A while form pending and user switches to B
+PASS delete freezes A while confirm pending and user switches to B
+PASS delete freezes A while DELETE pending and user switches to B
+PASS rename freezes original A across deferred management form
+PASS real reload restores new:one when current session disappeared remotely
+PASS real reload restores destination project draft when new:project disappears
+PASS implicit create + send migrates same-place edits made during create and creates only once
+PASS implicit create + send migrates same-place edits made during message and creates only once
+PASS implicit send migrates background edited draft without touching B; opening created restores it
+PASS create failure retains complete draft and retries without duplicate accepted creation
+PASS message failure retains complete draft and retries without duplicate accepted creation
+PASS newChat pending respects B navigation and preserves drafts/settings
+PASS newChat pending respects settings navigation and preserves drafts/settings
+PASS newChat pending respects A-B-A navigation and preserves drafts/settings
+PASS newChat pending excludes concurrent newChat and send
+PASS sendMessage pending excludes concurrent newChat and send
+PASS native attachment batch pending + B cancels whole batch, including already-read first file
+PASS native attachment batch pending + child cancels whole batch, including already-read first file
+PASS native attachment batch pending + A-B-A cancels whole batch, including already-read first file
+PASS drop attachment batch pending + B cancels whole batch, including already-read first file
+PASS drop attachment batch pending + child cancels whole batch, including already-read first file
+PASS drop attachment batch pending + A-B-A cancels whole batch, including already-read first file
+PASS native attachment unchanged target commits complete batch
+PASS drop attachment unchanged target commits complete batch
+PASS implicit first success restores an existing target draft even when source stayed unchanged
+PASS conflict preserves both drafts and explicit resend adopts target without overwriting it
+draft isolation: 28/28 passed; 0 failed (real A.reload + A.render, offline VM)

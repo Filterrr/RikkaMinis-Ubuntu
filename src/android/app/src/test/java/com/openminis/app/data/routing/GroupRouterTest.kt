@@ -38,6 +38,121 @@ class GroupRouterTest {
 
     private fun routerWithClock(nowMs: () -> Long = { 1000L }) = GroupRouter(clock = nowMs)
 
+    // ─── multi-credential group eligibility ────────────────────────────────
+
+    @Test fun multiKey_keyZeroFailures_doNotHideHealthySiblingFromSelection() {
+        for (outcome in listOf(RouteOutcome.QuotaExhausted, RouteOutcome.AuthError, RouteOutcome.RateLimited(5_000L))) {
+            val router = routerWithClock()
+            router.recordResult(router.routeId("a", 0), outcome)
+            assertEquals(1, router.preferredCredential("a", 2))
+            assertTrue(router.isEntryUsable("a", 2))
+            assertEquals("a", router.select(group("a"), listOf(member("a")), keyCountOf = { 2 }))
+        }
+    }
+
+    @Test fun multiKey_endpointCircuit_mustBlockHealthySibling() {
+        val router = routerWithClock()
+        repeat(GroupRouter.CIRCUIT_FAILURE_THRESHOLD) {
+            router.recordResult("a", RouteOutcome.ServerError)
+        }
+        assertFalse(router.isEntryUsable("a", 2))
+    }
+
+    private fun usableFallbacks(router: GroupRouter, keyCount: Int): List<String> =
+        router.fallbackOrder(group("primary", "a"), "primary", "model-primary", { "model-$it" })
+            .filter { router.isEntryUsable(it, keyCount) }
+
+    @Test fun multiKey_fallbackAcceptsHealthySiblingForEachKeyZeroFailure() {
+        for (outcome in listOf(RouteOutcome.QuotaExhausted, RouteOutcome.AuthError, RouteOutcome.RateLimited(5_000L))) {
+            val router = routerWithClock()
+            router.recordResult(router.routeId("a", 0), outcome)
+            assertEquals(listOf("a"), usableFallbacks(router, 2))
+            assertEquals(1, router.preferredCredential("a", 2))
+        }
+    }
+
+    @Test fun multiKey_allCredentialsFail_selectionAndFallbackSkipUntilCooldownExpires() {
+        var now = 1_000L
+        val router = routerWithClock { now }
+        router.recordResult(router.routeId("a", 0), RouteOutcome.QuotaExhausted)
+        router.recordResult(router.routeId("a", 1), RouteOutcome.RateLimited(5_000L))
+        assertNull(router.select(group("a"), listOf(member("a")), keyCountOf = { 2 }))
+        assertTrue(usableFallbacks(router, 2).isEmpty())
+        now = 5_999L
+        assertFalse(router.isEntryUsable("a", 2))
+        now = 6_000L
+        assertEquals("a", router.select(group("a"), listOf(member("a")), keyCountOf = { 2 }))
+        assertEquals(listOf("a"), usableFallbacks(router, 2))
+        assertEquals(1, router.preferredCredential("a", 2))
+        assertEquals(MemberHealth.Exhausted, router.healthOf("a"))
+    }
+
+    @Test fun multiKey_endpointCircuitSkipsWholeMemberAndRecoversAtExpiry() {
+        var now = 1_000L
+        val router = routerWithClock { now }
+        repeat(GroupRouter.CIRCUIT_FAILURE_THRESHOLD - 1) {
+            router.recordEndpointResult("a", RouteOutcome.ServerError)
+            assertTrue(router.isEntryUsable("a", 2))
+        }
+        router.recordEndpointResult("a", RouteOutcome.ServerError)
+        assertFalse(router.isEntryUsable("a", 2))
+        assertNull(router.select(group("a"), listOf(member("a")), keyCountOf = { 2 }))
+        assertTrue(usableFallbacks(router, 2).isEmpty())
+        now += GroupRouter.CIRCUIT_OPEN_MS - 1
+        assertFalse(router.isEntryUsable("a", 2))
+        now++
+        assertEquals("a", router.select(group("a"), listOf(member("a")), keyCountOf = { 2 }))
+        assertEquals(listOf("a"), usableFallbacks(router, 2))
+        router.recordEndpointResult("a", RouteOutcome.ServerError)
+        assertFalse(router.isEntryUsable("a", 2))
+        router.recordEndpointResult("a", RouteOutcome.Success)
+        router.recordEndpointResult("a", RouteOutcome.ServerError)
+        assertTrue(router.isEntryUsable("a", 2)) // Success resets the counter.
+    }
+
+    @Test fun multiKey_endpointHealthDoesNotOverwriteKeyZeroOrGetClearedByCredentialSuccess() {
+        val router = routerWithClock()
+        router.recordResult(router.routeId("a", 0), RouteOutcome.QuotaExhausted)
+        repeat(GroupRouter.CIRCUIT_FAILURE_THRESHOLD) {
+            router.recordEndpointResult("a", RouteOutcome.ServerError)
+        }
+        router.recordResult(router.routeId("a", 1), RouteOutcome.Success)
+        assertFalse(router.isEntryUsable("a", 2))
+        assertEquals(MemberHealth.Exhausted, router.healthOf("a"))
+        router.recordEndpointResult("a", RouteOutcome.Success)
+        assertTrue(router.isEntryUsable("a", 2))
+        assertEquals(1, router.preferredCredential("a", 2))
+        assertEquals(MemberHealth.Exhausted, router.healthOf("a"))
+    }
+
+    @Test fun multiKey_mixedMemberCountsRespectStrategiesAndPreferredBinding() {
+        for (strategy in RoutingStrategy.values()) {
+            val router = routerWithClock()
+            router.recordResult("a", RouteOutcome.AuthError)
+            router.recordResult("b", RouteOutcome.AuthError)
+            val members = listOf(member("a", costTier = 0), member("b", costTier = 1))
+            val counts: (ModelEntry) -> Int = { if (it.id == "a") 2 else 1 }
+            assertEquals("a", router.select(group("a", "b", strategy = strategy), members,
+                preferredEntryId = "b", keyCountOf = counts))
+        }
+    }
+
+    @Test fun defaultSingleKeySelectionAndFallbackRetainLegacyBehavior() {
+        val router = routerWithClock()
+        router.recordResult("a", RouteOutcome.AuthError)
+        assertNull(router.select(group("a"), listOf(member("a"))))
+        assertTrue(usableFallbacks(router, 1).isEmpty())
+        assertFalse(router.isEntryUsable("a", 0))
+        router.clearHealth()
+        repeat(GroupRouter.CIRCUIT_FAILURE_THRESHOLD) {
+            router.recordEndpointResult("a", RouteOutcome.ServerError)
+        }
+        assertFalse(router.isUsable("a"))
+        assertNull(router.select(group("a"), listOf(member("a"))))
+        router.clearHealth()
+        assertEquals("a", router.select(group("a"), listOf(member("a"))))
+    }
+
     // ─── select: fallback strategy ─────────────────────────────────────────
 
     @Test fun fallbackStrategy_returnsFirstMember() {

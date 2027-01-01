@@ -1,0 +1,3 @@
+cwd: src/desktop
+command: python3 -S tests/package_smoke.py --unpacked dist/linux-arm64-unpacked --static-only --output /var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/docs/desktop/qa/explicit-context/final/package
+{"staticPassed": true, "runtimeTested": false, "platform": "linux"}

@@ -1,0 +1,4 @@
+cwd: .
+command: python3 scripts/check_shared_core.py
+PASS P1 production inputs: 49 files, including shared ThinkingLevel.kt
+PASS single shared model/thinking/execution source, both Gradle consumers, platform isolation, wrapper parity and brand tokens

@@ -27,9 +27,12 @@
   function provider(A) { return arr(A.state.providers).find(p => p.id === A.currentProvider) || arr(A.state.providers)[0]; }
   function logo(A, type) { return type === 'anthropic' ? 'A' : type === 'gemini' ? '✧' : A.icon(type === 'openAI' ? 'sparkles' : 'globe'); }
   function logoClass(type) { return type === 'openAI' ? 'openai' : ['anthropic','gemini'].includes(type) ? type : 'compatible'; }
-  function modelOptions(A, includeEmpty = true) {
-    return (includeEmpty ? [{value:'',label:'未指定'}] : []).concat(arr(A.state.providers).flatMap(p => arr(p.models).map(m => ({value:`${p.id}:${m.id}`,label:`${p.name} / ${m.name || m.id}`}))));
+  function modelOptions(A, includeEmpty = true, includeGroups = false) {
+    return (includeEmpty ? [{value:'',label:'未指定'}] : []).concat(arr(A.state.providers).flatMap(p => arr(p.models).map(m => ({value:`${p.id}:${m.id}`,label:`${p.name} / ${m.name || m.id} [${p.id}:${m.id}]`}))).concat(includeGroups ? arr(A.state.collections?.groups).map(g=>({value:`group:${g.id}`,label:`模型组 · ${g.name || g.id}${g.enabled === false ? '（已停用）' : ''}`})) : []));
   }
+  const groupMembers = group => Array.isArray(group.memberModelIds) ? group.memberModelIds : group.defaultModelId ? [group.defaultModelId] : [];
+  const groupStrategies = [{value:'fallback',label:'顺序回退（按成员顺序）'},{value:'loadBalance',label:'轮询负载均衡（重启后重置）'},{value:'cheapestFirst',label:'低成本优先'}];
+  const groupWarning = '模型组请求可能依次发送至多个配置的服务商（含对话和附件）。默认对 HTTP 错误、连接错误、空响应切换；始终切换还包含协议 / 解码异常。取消或已输出文本后不再切换。';
   function providersPage(A) {
     const ps = arr(A.state.providers), p = provider(A);
     if (p) A.currentProvider = p.id;
@@ -43,23 +46,27 @@
     return `<div class="provider-detail-header"><span class="provider-logo ${logoClass(p.type)}">${logo(A,p.type)}</span><div><strong>${escape(A,p.name)}</strong><small>${escape(A,(types.find(t => t[0] === p.type) || ['',p.type])[1])}</small></div><span class="enabled-label">${p.enabled === false ? '已停用' : '已启用'}<button type="button" class="toggle" data-saction="provider-toggle" aria-label="切换服务商启用状态" aria-pressed="${p.enabled !== false}"></button></span>${button(A,'provider-edit',A.icon('more'),null,'title="编辑服务商" aria-label="编辑服务商"','icon-button')}${button(A,'provider-delete','×',null,'title="删除服务商" aria-label="删除服务商"','icon-button')}</div><div class="provider-fields"><label class="field-label" for="settings-provider-url">API 地址</label><div class="input-field"><input id="settings-provider-url" type="url" value="${escape(A,p.baseUrl)}" spellcheck="false" autocomplete="off" aria-label="API 地址">${A.icon('link')}</div><label class="field-label" for="settings-provider-key">API 密钥${A.icon('key')}</label><div class="input-field masked"><input id="settings-provider-key" type="password" value="" autocomplete="new-password" placeholder="${p.hasKey ? '已保存密钥；留空不修改' : '输入新的 API 密钥'}" aria-label="新的 API 密钥">${A.icon('key')}</div><p class="field-help">${A.icon('shield')}密钥不会回显或导出；仅在保存新输入时提交。</p><div class="provider-field-actions"><span class="connection-status ${t && t.ok ? '' : 'settings-status-neutral'}" role="status">${A.icon(t && t.ok ? 'check-circle' : 'activity')}${escape(A,status)}</span><div class="settings-inline-actions">${button(A,'provider-save','保存',null)}${button(A,'provider-test','测试连接','activity')}</div></div></div><div class="provider-models"><div class="models-title"><span>已添加的模型<small>${arr(p.models).length}</small></span>${button(A,'model-add','＋ 添加模型',null,'','')}</div>${arr(p.models).map((m,index) => `<div class="model-row">${A.icon('sparkles')}<div><strong>${escape(A,m.name || m.id)}</strong><small>${escape(A,m.id)}</small></div><span class="model-tags">${arr(m.inputModalities).map(v => `<span>${escape(A,v)}</span>`).join('')}</span>${button(A,'model-edit',A.icon('more'),null,`data-index="${index}" title="编辑模型" aria-label="编辑模型"`,'icon-button')}${button(A,'model-delete','×',null,`data-index="${index}" title="删除模型" aria-label="删除模型"`,'icon-button')}</div>`).join('')}${!arr(p.models).length ? empty('尚未添加模型，可手动添加或测试连接后导入返回的模型。') : ''}</div>`;
   }
   const schemas = {
-    groups: {title:'模型分组',icon:'layers',description:'为不同任务保存模型选择；默认聊天模型在通用设置中生效。',fields:[field('name','分组名称','',{required:true}),field('description','用途说明'),field('defaultModelId','默认聊天模型','',{type:'model'}),field('agentModelId','Agent Loop 模型','',{type:'model'}),field('subAgentModelId','子智能体模型','',{type:'model'})]},
-    agents: {title:'子智能体',icon:'bot',description:'保存子智能体配置；未接入执行器。',fields:[field('name','名称','',{required:true}),field('description','职责说明'),field('modelId','模型','',{type:'model'}),field('systemPrompt','系统提示词','',{type:'textarea',rows:6}),field('enabled','启用配置',true,{type:'checkbox'})]},
-    skills: {title:'技能',icon:'blocks',description:'保存技能说明与提示词；未接入执行器。',fields:[field('name','技能名称','',{required:true}),field('description','说明'),field('content','技能内容','',{type:'textarea',rows:8,required:true}),field('enabled','启用配置',true,{type:'checkbox'})]},
+    groups: {title:'模型分组',icon:'layers',description:'有序模型组可用于聊天、通用默认模型和显式文本子任务。Agent Loop 字段仅保留配置，未执行。',fields:[field('name','分组名称','',{required:true}),field('description','用途说明'),field('memberModelIds','有序成员引用（每行一个，调整行序即可排序）','',{type:'textarea',rows:7,help:'从参考列表复制 providerId:modelId。最多 64 个，不可重复；清空保存显式空组，不会退回旧默认模型。'}),field('strategy','选择策略','fallback',{type:'select',options:groupStrategies}),field('fallbackStrategy','失败切换范围','default',{type:'select',options:[{value:'default',label:'默认：HTTP / 连接错误 / 空响应'},{value:'always',label:'始终：另含协议 / 解码异常（取消与已输出文本除外）'}]}),field('enabled','启用模型组',true,{type:'checkbox'}),field('defaultThinkingLevel','组默认思考强度（留空跟随全局）','',{type:'select',options:[{value:'',label:'跟随全局'},...['OFF','LOW','MEDIUM','HIGH','XHIGH','MAX','ULTRA'].map(value=>({value,label:value}))]}),field('memberCosts','成员相对成本（JSON 对象，可选）','{}',{type:'textarea',rows:3,help:'例如 {"providerId:modelId": 1}；整数范围 0～1000000，供低成本优先策略使用。'}),field('defaultModelId','旧默认聊天模型（仅旧组缺少成员字段时兼容）','',{type:'model'}),field('agentModelId','Agent Loop 模型（保留，未执行）','',{type:'model'}),field('subAgentModelId','子智能体模型（保留，未执行）','',{type:'model'})]},
+    agents: {title:'子智能体',icon:'bot',description:'首版支持显式启动独立文本推理；不发送父历史、附件或全局 Soul，不含文件、命令、MCP 或移动端自主工具执行。模型组可能向多个服务商发送任务。',fields:[field('name','名称','',{required:true}),field('description','职责说明'),field('modelId','模型或模型组（留空跟随父会话 → 全局）','',{type:'model'}),field('maxMinutes','默认预算（整数分钟，1～120）',5,{type:'number',required:true}),field('thinkingLevel','思考强度（留空继承模型组 → 全局）','',{type:'select',options:[{value:'',label:'继承模型组 → 全局'},...['OFF','LOW','MEDIUM','HIGH','XHIGH','MAX','ULTRA']]}),field('systemPrompt','角色 systemPrompt','',{type:'textarea',rows:6}),field('enabled','启用配置',true,{type:'checkbox'})]},
+    skills: {title:'技能',icon:'blocks',description:'工作区技能原文条目；启用仅表示可供选择。在聊天输入框显式选择、预览并确认后才发送，不自动召回、不授权工具、不执行代码，也不传给子任务。原文进入可见消息、历史和备份，后续轮会重发。',fields:[field('name','技能名称','',{required:true}),field('description','说明'),field('content','技能内容','',{type:'textarea',rows:8,required:true}),field('enabled','启用配置',true,{type:'checkbox'})]},
     mcp: {title:'MCP 集成',icon:'plug',description:'保存 MCP 连接配置；未接入执行器，不会启动进程或建立连接。',fields:[field('name','服务名称','',{required:true}),field('transport','传输方式','stdio',{type:'select',options:[{value:'stdio',label:'标准输入输出（stdio）'},{value:'sse',label:'SSE'},{value:'streamable-http',label:'Streamable HTTP'}]}),field('command','启动命令（stdio）'),field('args','参数（JSON 字符串数组）','[]',{type:'textarea',rows:3,help:'仅保存配置，不执行命令。'}),field('url','服务地址（HTTP / SSE）'),field('enabled','启用配置',false,{type:'checkbox'})]},
-    memory: {title:'持久记忆',icon:'brain',description:'管理本地记忆条目；不会自动注入对话。',fields:[field('name','标题','',{required:true}),field('content','记忆内容','',{type:'textarea',rows:7,required:true}),field('tags','标签（逗号分隔）'),field('enabled','启用配置',true,{type:'checkbox'})]},
+    memory: {title:'工作区记忆条目',icon:'brain',description:'工作区 memory 原文条目，不是自动项目记忆。启用仅表示可供选择；在聊天输入框显式选择、预览确认后才发送。原文进入可见消息、历史和备份，后续轮会重发；不自动召回、不授权工具、不执行代码，也不传给子任务。',fields:[field('name','标题','',{required:true}),field('content','记忆内容','',{type:'textarea',rows:7,required:true}),field('tags','标签（逗号分隔）'),field('enabled','启用配置',true,{type:'checkbox'})]},
     schedules: {title:'定时任务',icon:'activity',description:'仅保存定时任务元数据；未接入执行器，不会自动运行。',fields:[field('name','任务名称','',{required:true}),field('cron','Cron 表达式','',{required:true,help:'保存表达式，不代表任务已排程。'}),field('timezone','时区','Asia/Shanghai'),field('prompt','任务提示词','',{type:'textarea',rows:5}),field('modelId','模型','',{type:'model'}),field('enabled','启用配置（非运行状态）',false,{type:'checkbox'})]},
     workflows: {title:'工作流',icon:'layers',description:'仅保存工作流步骤元数据；未接入执行器，不会自动运行。',fields:[field('name','工作流名称','',{required:true}),field('description','说明'),field('steps','步骤（JSON 对象数组）','[]',{type:'textarea',rows:8,required:true,help:'例如 [{"name":"分析","prompt":"分析输入"}]；仅保存配置。'}),field('enabled','启用配置（非运行状态）',false,{type:'checkbox'})]}
   };
   function collectionsPage(A,key) {
     const s = schemas[key], items = arr((A.state.collections || {})[key]);
+    if (key === 'groups') {
+      const labels = modelOptions(A,false), label = ref => labels.find(o=>o.value===ref)?.label || `${ref}（当前不可用）`;
+      return heading(A,s.title,s.description,button(A,'collection-add','新增','plus','data-collection="groups"','primary-button')) + notice(A,groupWarning) + notice(A,'Desktop 首版不包含移动端同凭据三次退避、多 key 或健康熔断。') + (items.length ? items.map(item => `<div class="settings-form-card"><div class="section-heading"><div><h2>${escape(A,item.name || '未命名')}</h2><p>${escape(A,item.description || '')}</p><p>${item.enabled === false ? '已停用' : '已启用'} · ${escape(A,groupStrategies.find(s=>s.value===(item.strategy || 'fallback'))?.label || item.strategy)} · ${item.fallbackStrategy === 'always' ? '始终切换' : '默认切换'}</p></div><div class="settings-row-actions">${button(A,'collection-edit','编辑',null,`data-collection="groups" data-id="${escape(A,item.id)}"`)}${button(A,'collection-delete','删除',null,`data-collection="groups" data-id="${escape(A,item.id)}"`)}</div></div><p class="settings-help">组引用：${escape(A,`group:${item.id}`)}</p>${groupMembers(item).length ? `<ol>${groupMembers(item).map(ref=>`<li>${escape(A,label(ref))}</li>`).join('')}</ol>` : empty('空组：发送将被拒绝，不会自动选择其他模型。')}<p class="settings-help">Agent Loop / 旧子智能体默认字段仅保留；显式文本子任务通过角色选择具体模型或 group:id。</p></div>`).join('') : empty('暂无模型分组，点击“新增”配置有序成员。'));
+    }
     return heading(A,s.title,s.description,button(A,'collection-add','新增','plus',`data-collection="${key}"`,'primary-button')) + notice(A,s.description,s.icon) + (items.length ? items.map(item => card(A,item.name || item.title || '未命名',item.description || (key === 'memory' ? item.content : '') || (item.enabled === false ? '已停用配置' : '已保存本地配置'),`<div class="settings-row-actions">${button(A,'collection-edit','编辑',null,`data-collection="${key}" data-id="${escape(A,item.id)}"`)}${button(A,'collection-delete','删除',null,`data-collection="${key}" data-id="${escape(A,item.id)}"`)}</div>`,s.icon)).join('') : empty(`暂无${escape(A,s.title)}，点击“新增”保存本地配置。`));
   }
   function genericPage(A,key) {
     const settings = A.state.settings || {};
     if (schemas[key]) return collectionsPage(A,key);
     if (key === 'general') {
-      const id = settings.defaultModelId || '', option = modelOptions(A).find(m => m.value === id);
+      const id = settings.defaultModelId || '', option = modelOptions(A,true,true).find(m => m.value === id);
       return heading(A,'通用','设置对话输入方式与默认模型。') + card(A,'发送方式',settings.sendWithEnter === false ? 'Ctrl / ⌘ + Enter 发送，Enter 换行' : 'Enter 发送，Shift + Enter 换行',button(A,'general-edit','修改','sliders')) + card(A,'默认模型',option ? option.label : id || '未指定',button(A,'general-edit','选择模型','sparkles'),'sparkles');
     }
     if (key === 'appearance') return heading(A,'外观','两种光线，一样的瓷羽质感。') + notice(A,'瓷羽 / Porcelain Feather · 与移动端共用语义色板','palette') + [['light','骨瓷白 · 日间','暖白底色、墨青强调色与衬线标题。','sun'],['dark','青黛 · 夜间','青黛底色、潮青点缀，降低长时间阅读的视觉负担。','moon'],['system','跟随系统','随系统的浅色 / 深色偏好自动切换。','palette']].map(([value,title,desc,icon]) => card(A,title,desc,button(A,'theme',settings.theme === value ? '当前主题' : '切换主题','arrow-right',`data-value="${value}" ${settings.theme === value ? 'disabled' : ''}`,''),icon)).join('');
@@ -132,10 +139,15 @@
     if (id && !current) throw new Error('配置已不存在，请刷新');
     const fields = schema.fields.map(f=>{
       let value = current && current[f.name] != null ? current[f.name] : f.value;
+      if (key === 'groups' && f.name === 'memberModelIds') value = current ? groupMembers(current).join('\n') : '';
+      if (key === 'groups' && f.name === 'memberCosts') value = JSON.stringify(current?.memberCosts || {},null,2);
       if (['args','steps'].includes(f.name) && typeof value !== 'string') value = JSON.stringify(value,null,2);
       if (f.name === 'tags' && Array.isArray(value)) value = value.join(', ');
-      return {...f,value,...(f.type==='model' ? {type:'select',options:modelOptions(A)} : {})};
+      const options = f.type === 'model' ? modelOptions(A,true,key==='agents') : null;
+      if (options && value && !options.some(o=>o.value===value)) options.push({value,label:`当前配置（不可用）：${value}`});
+      return {...f,value,...(options ? {type:'select',options} : {})};
     });
+    if (key === 'groups') fields.splice(3,0,field('modelReferenceCatalog','可复制模型参考（只读；复制每行方括号前的引用到成员框）',modelOptions(A,false).map(o=>`${o.value}  [${o.label}]`).join('\n'),{type:'textarea',rows:5,readOnly:true,help:groupWarning}));
     const v = await A.form({title:`${id ? '编辑' : '新增'}${schema.title}`,description:schema.description,fields,submitLabel:'保存配置'});
     if (!v) return;
     const body = {};
@@ -149,9 +161,27 @@
       if (f.name === 'tags') val = val.split(/[,，]/).map(x=>x.trim()).filter(Boolean);
       body[f.name] = val;
     }
+    if (key === 'agents') {
+      body.maxMinutes=Number(body.maxMinutes);
+      if(!Number.isInteger(body.maxMinutes)||body.maxMinutes<1||body.maxMinutes>120)throw new Error('默认预算必须为 1～120 的整数分钟');
+      if(body.thinkingLevel&&!['OFF','LOW','MEDIUM','HIGH','XHIGH','MAX','ULTRA'].includes(body.thinkingLevel))throw new Error('无效的角色思考强度');
+      body.thinkingLevel ||= null;
+    }
     if (key === 'mcp') {
       if (body.transport === 'stdio' && !body.command) throw new Error('stdio 配置需要启动命令');
       if (body.transport !== 'stdio') body.url = validateUrl(body.url,true);
+    }
+    if (key === 'groups') {
+      if (body.defaultThinkingLevel && !['OFF','LOW','MEDIUM','HIGH','XHIGH','MAX','ULTRA'].includes(body.defaultThinkingLevel)) throw new Error('无效的组默认思考强度');
+      body.defaultThinkingLevel ||= null;
+      body.memberModelIds = body.memberModelIds.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+      if (body.memberModelIds.length > 64) throw new Error('模型组最多包含 64 个成员');
+      if (new Set(body.memberModelIds).size !== body.memberModelIds.length) throw new Error('模型组成员不可重复');
+      if (body.memberModelIds.some(ref=>!ref.includes(':') || ref.startsWith('group:') || !ref.split(':')[0] || !ref.slice(ref.indexOf(':')+1))) throw new Error('成员必须是具体模型引用 providerId:modelId，不能嵌套模型组');
+      if (!groupStrategies.some(s=>s.value===body.strategy)) throw new Error('无效的模型组策略');
+      if (!['default','always'].includes(body.fallbackStrategy)) throw new Error('无效的失败切换范围');
+      body.memberCosts = json(body.memberCosts || '{}','成员成本');
+      if (!body.memberCosts || typeof body.memberCosts !== 'object' || Array.isArray(body.memberCosts) || Object.values(body.memberCosts).some(n=>!Number.isSafeInteger(n) || n<0 || n>1000000) || Object.keys(body.memberCosts).some(ref=>!body.memberModelIds.includes(ref))) throw new Error('成员成本必须是当前成员对应的 0～1000000 整数 JSON 对象');
     }
     await A.request(id ? 'PATCH' : 'POST',`/api/collections/${key}${id ? '/'+enc(id) : ''}`,body); await A.reload();
   }
@@ -161,6 +191,7 @@
     const data = json(String(v.json || ''),'配置');
     if (!data || typeof data !== 'object') throw new Error('配置必须为 JSON 对象或数组');
     if (!await A.confirm('确认合并导入此配置？其中显式提供的密钥也会导入。')) return;
+    let imported;
     if (providerOnly && (Array.isArray(data) || (data.providers && !data.version && !data.settings))) {
       const providers = Array.isArray(data) ? data : data.providers;
       if (!Array.isArray(providers)) throw new Error('providers 必须为数组');
@@ -169,9 +200,11 @@
         if (p.models != null && !Array.isArray(p.models)) throw new Error('models 必须为数组');
         return {name:String(p.name),type:p.type,baseUrl:validateUrl(p.baseUrl,true),enabled:p.enabled!==false,models:arr(p.models).map(m=>{if (!m || !m.id) throw new Error('每个模型需要 id'); return {id:String(m.id),name:String(m.name || m.id),contextWindow:Number(m.contextWindow)||0,inputModalities:arr(m.inputModalities),outputModalities:arr(m.outputModalities)};}),...(typeof p.apiKey === 'string' && p.apiKey.trim() ? {apiKey:p.apiKey.trim()} : {})};
       });
-      await A.request('POST','/api/import',{data:{format:'rikka-providers',providers:prepared}});
-    } else await A.request('POST','/api/import',{data});
-    await A.reload(); A.toast('配置已合并导入');
+      imported = await A.request('POST','/api/import',{data:{format:'rikka-providers',providers:prepared}});
+    } else imported = await A.request('POST','/api/import',{data});
+    await A.reload();
+    const aliases = arr(imported?.warnings).filter(w=>w?.code==='group-aliases-collapsed').length;
+    A.toast(aliases ? `配置已合并导入；${aliases} 个模型组的等价成员引用已合并，保留首个成员的成本。` : '配置已合并导入');
   }
   async function handleClick(b,A) {
     const action = b.dataset.saction; if (!action) return false;
@@ -215,9 +248,9 @@
         if (await A.confirm(`删除模型“${model.name || model.id}”？`)) { await A.request('PATCH',path,{models:arr(p.models).filter((_,i)=>i!==index)}); await A.reload(); }
       } else return false;
     } else if (action === 'general-edit') {
-      const s = A.state.settings || {}, options = modelOptions(A);
+      const s = A.state.settings || {}, options = modelOptions(A,true,true);
       if (s.defaultModelId && !options.some(o=>o.value===s.defaultModelId)) options.push({value:s.defaultModelId,label:`当前配置（不可用）：${s.defaultModelId}`});
-      const v = await A.form({title:'通用设置',fields:[field('sendWithEnter','Enter 发送（关闭后 Ctrl / ⌘ + Enter 发送）',s.sendWithEnter!==false,{type:'checkbox'}),field('defaultModelId','默认模型',s.defaultModelId || '',{type:'select',options})],submitLabel:'保存'});
+      const v = await A.form({title:'通用设置',description:groupWarning,fields:[field('sendWithEnter','Enter 发送（关闭后 Ctrl / ⌘ + Enter 发送）',s.sendWithEnter!==false,{type:'checkbox'}),field('defaultModelId','默认模型',s.defaultModelId || '',{type:'select',options})],submitLabel:'保存'});
       if (v) { await A.request('PATCH','/api/settings',{sendWithEnter:bool(v.sendWithEnter),defaultModelId:v.defaultModelId || ''}); await A.reload(); }
     } else if (action === 'theme') { await A.setTheme(b.dataset.value); A.render(); }
     else if (action === 'soul-save') { await A.request('PATCH','/api/settings',{soul:document.getElementById('settings-soul').value}); await A.reload(); A.toast('人格提示词已保存'); }

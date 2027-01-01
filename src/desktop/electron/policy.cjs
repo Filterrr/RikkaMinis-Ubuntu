@@ -10,9 +10,13 @@ const routes = [
   ['POST', /^\/(projects|sessions|providers|file|terminal|import)$/],
   ['PATCH', /^\/settings$/],
   ['GET', /^\/sessions\/[\w.-]+$/],
+  ['GET', /^\/subagent-runs(?:\/[\w.-]+)?$/],
+  ['POST', /^\/subagent-runs\/[\w.-]+\/stop$/],
   ['PATCH DELETE', /^\/(projects|sessions|providers)\/[\w.-]+$/],
-  ['POST', /^\/sessions\/[\w.-]+\/(messages|stop)$/],
+  ['POST', /^\/sessions\/[\w.-]+\/(messages|stop|subagent-runs)$/],
   ['POST', /^\/providers\/[\w.-]+\/test$/],
+  ['POST', /^\/sessions\/[\w.-]+\/tool-approvals\/[\w.-]+\/decision$/],
+  ['POST', /^\/context\/preview$/],
   ['GET POST', /^\/collections\/[\w-]+$/],
   ['PATCH DELETE', /^\/collections\/[\w-]+\/[\w.-]+$/],
 ];
@@ -58,8 +62,13 @@ function saveName(value) {
 }
 
 function trusted(event, win, url) {
-  return !!win && !win.isDestroyed() && event.sender === win.webContents &&
-    !!event.senderFrame && event.senderFrame === win.webContents.mainFrame && event.senderFrame.url === url;
+  const frame = event?.senderFrame;
+  // Same-document navigation changes only the fragment, never the IPC authority.
+  // Compare everything before '#': protocol, host, path and query stay exact.
+  return !!win && !win.isDestroyed() && event?.sender === win.webContents &&
+    !!frame && frame === win.webContents.mainFrame &&
+    typeof url === 'string' && url.length > 0 && typeof frame.url === 'string' &&
+    frame.url.split('#', 1)[0] === url.split('#', 1)[0];
 }
 
 module.exports = { MAX_RESPONSE, MAX_TEXT, prepare, readyPort, external, saveName, trusted };

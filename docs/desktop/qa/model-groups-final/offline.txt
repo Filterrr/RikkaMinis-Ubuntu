@@ -1,0 +1,42 @@
+test_artifact_only_after_tests (__main__.UnifiedBuild.test_artifact_only_after_tests) ... ok
+test_native_matrix (__main__.UnifiedBuild.test_native_matrix) ... ok
+test_one_entry_and_shared_source_gates (__main__.UnifiedBuild.test_one_entry_and_shared_source_gates) ... ok
+test_package_script_contract (__main__.UnifiedBuild.test_package_script_contract) ... ok
+test_parallel_mobile_and_release_gates (__main__.UnifiedBuild.test_parallel_mobile_and_release_gates) ... ok
+test_routing (__main__.UnifiedBuild.test_routing) ... ok
+test_triggers_and_concurrency (__main__.UnifiedBuild.test_triggers_and_concurrency) ... ok
+test_unpacked_validation_stays_static_and_platform_local (__main__.UnifiedBuild.test_unpacked_validation_stays_static_and_platform_local) ... ok
+test_yaml (__main__.UnifiedBuild.test_yaml) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.063s
+
+OK
+test_current_harnesses_use_canonical_models (__main__.SharedRegressionInputs.test_current_harnesses_use_canonical_models) ... ok
+test_each_harness_rejects_old_model_path (__main__.SharedRegressionInputs.test_each_harness_rejects_old_model_path) ... ok
+test_guard_rejects_a_residual_old_input_even_with_new_one_present (__main__.SharedRegressionInputs.test_guard_rejects_a_residual_old_input_even_with_new_one_present) ... ok
+test_missing_shared_input_fails (__main__.SharedRegressionInputs.test_missing_shared_input_fails) ... ok
+test_p1_inputs_include_every_explicit_production_append (__main__.SharedRegressionInputs.test_p1_inputs_include_every_explicit_production_append) ... ok
+test_p1_offline_mode_exits_before_creating_toolchain (__main__.SharedRegressionInputs.test_p1_offline_mode_exits_before_creating_toolchain) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.915s
+
+OK
+test_fat_app_requires_java_for_all_architectures (test_package_smoke.PackageSmoke.test_fat_app_requires_java_for_all_architectures) ... ok
+test_missing_asar_and_corrupt_jar_fail (test_package_smoke.PackageSmoke.test_missing_asar_and_corrupt_jar_fail) ... ok
+test_missing_service_main_fails (test_package_smoke.PackageSmoke.test_missing_service_main_fails) ... ok
+test_missing_shared_library_fails (test_package_smoke.PackageSmoke.test_missing_shared_library_fails) ... ok
+test_supported_layouts_and_binary_headers (test_package_smoke.PackageSmoke.test_supported_layouts_and_binary_headers) ... ok
+test_unrecognized_binary_formats_fail (test_package_smoke.PackageSmoke.test_unrecognized_binary_formats_fail) ... ok
+test_wrong_app_platform_even_with_matching_java_fails (test_package_smoke.PackageSmoke.test_wrong_app_platform_even_with_matching_java_fails) ... ok
+test_wrong_java_architecture_fails (test_package_smoke.PackageSmoke.test_wrong_java_architecture_fails) ... ok
+test_wrong_java_platform_with_same_architecture_fails (test_package_smoke.PackageSmoke.test_wrong_java_platform_with_same_architecture_fails) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.765s
+
+OK
+PASS P1 production inputs: 49 files, including shared ThinkingLevel.kt
+PASS single shared model/thinking source, both Gradle consumers, platform isolation, wrapper parity and brand tokens
+PASS shared Kotlin -> desktop CSS and approved visual values

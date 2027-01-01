@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.BackupTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2027-01-01T01:19:20" hostname="localhost" time="1.659">
+  <properties/>
+  <testcase name="recoverJournalAsOneCommitAndRollbackFailedTransaction" classname="com.rikkaminis.desktop.BackupTest" time="0.5"/>
+  <testcase name="roundTripIntoFreshWorkspaceKeepsSettingsHistoryTextAndReferences" classname="com.rikkaminis.desktop.BackupTest" time="0.25"/>
+  <testcase name="laterInvalidRecordLeavesMemoryDiskAndKeysUntouched" classname="com.rikkaminis.desktop.BackupTest" time="0.227"/>
+  <testcase name="androidModelsAndGroupsRemapAndBadInstanceDoesNotPartiallyImport" classname="com.rikkaminis.desktop.BackupTest" time="0.223"/>
+  <testcase name="importsBackupAboveOrdinaryRequestLimitAndRejectsOversizedExport" classname="com.rikkaminis.desktop.BackupTest" time="0.458"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

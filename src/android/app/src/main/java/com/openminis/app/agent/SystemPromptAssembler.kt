@@ -1,5 +1,8 @@
 package com.openminis.app.agent
 
+import com.openminis.core.PromptContext
+import com.openminis.core.PromptContext.Fragment
+
 /**
  * [T-prompt-assembler] Pure-Kotlin tail of the system prompt assembly.
  *
@@ -95,40 +98,20 @@ object SystemPromptAssembler {
         val memory = if (memoryOn) fragments else Fragments()
 
         return buildString {
-            append(base)
-            // [P2-project-space] 项目片段放在最前（在 skill 之前）：它是这次
-            // 会话最根本的上下文，后面所有片段都在这个项目的前提下才有意义。
-            if (fragments.project != null) {
-                append("\n\n")
-                append(fragments.project)
-            }
-            if (fragments.skill != null) {
-                append("\n\n")
-                append(fragments.skill)
-            }
-            if (fragments.integration != null) {
-                append("\n\n")
-                append(fragments.integration)
-            }
-            if (fragments.mcp != null) {
-                append("\n\n")
-                append(fragments.mcp)
-            }
-            if (memory.globalMemory != null) {
-                append("\n\n")
-                append(memory.globalMemory)
-            }
-            if (memory.dailyMemory != null) {
-                append("\n\n")
-                append(memory.dailyMemory)
-            }
-            // [T6-rollup] Inject MEMORY-ROLLUP.md (distilled stable rules)
-            // as a compact memory fragment, plus a size hint to trigger
-            // on-demand rollup when daily logs grow large.
-            if (memory.rollup != null) {
-                append("\n\nMemory rollup (MEMORY-ROLLUP.md — stable rules distilled from daily logs):\n")
-                append(memory.rollup)
-            }
+            // Project stays first and is session configuration, not memory.
+            append(PromptContext.append(base, memoryOn, listOf(
+                Fragment(fragments.project),
+                Fragment(fragments.skill),
+                Fragment(fragments.integration),
+                Fragment(fragments.mcp),
+                Fragment(fragments.globalMemory, memory = true),
+                Fragment(fragments.dailyMemory, memory = true),
+                Fragment(
+                    fragments.rollup,
+                    memory = true,
+                    prefix = "\n\nMemory rollup (MEMORY-ROLLUP.md — stable rules distilled from daily logs):\n",
+                ),
+            )))
             if (memory.rollupSizeHint != null && memory.rollupBytes >= ROLLUP_HINT_THRESHOLD_BYTES) {
                 append("\n\nNote: Daily logs are large (")
                 append(memory.rollupSizeHint)
