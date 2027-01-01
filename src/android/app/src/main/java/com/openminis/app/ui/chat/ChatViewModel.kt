@@ -839,7 +839,7 @@ class ChatViewModel(
      * lastTrueCaretEnd.
      */
     fun setInputText(value: String, caretOverride: Int? = null) {
-        composerRevision++
+        reviseProjectComposer()
         _inputText.value = value
         if (caretOverride != null) _pendingCaret.value = caretOverride
         syncComposerDraft(value)
@@ -853,6 +853,18 @@ class ChatViewModel(
      * Blanking the composer (manual clear or send) frees the draft slot.
      */
     @Volatile private var composerRevision = 0L
+    // Text and attachment StateFlows conflate ABA changes; approvals need a version too.
+    private val _projectComposerRevision = MutableStateFlow(0L)
+    internal val projectComposerRevision = _projectComposerRevision.asStateFlow()
+    internal fun reviseProjectComposer() {
+        composerRevision++
+        _projectComposerRevision.value = composerRevision
+    }
+    internal fun replaceProjectAttachments(value: List<InputAttachment>) {
+        if (_attachments.value == value) return
+        reviseProjectComposer()
+        _attachments.value = value
+    }
     private var sessionComposerDraftEnabled = false
     @Volatile
     private var composerWriteJob: Deferred<Unit>? = null
@@ -3633,6 +3645,7 @@ class ChatViewModel(
         val newValue = !_memoryEnabled.value
         lastDirectCorrection = null
         lastOption = null
+        reviseProjectComposer()
         _memoryEnabled.value = newValue
         if (!newValue) {
             discardMemoryLifecycle()
@@ -6821,7 +6834,7 @@ class ChatViewModel(
         _cachedLatestMarker = null
         toolLoopDetector.reset()
         _canResume.value = false
-        _attachments.value = emptyList()
+        replaceProjectAttachments(emptyList())
         _hasInjectedShareContent.value = false
         // T261: tool-detail sheet is per-session UI state — clear it so a
         // newly cleared chat doesn't briefly flash a stale tool's sheet
@@ -8254,7 +8267,7 @@ class ChatViewModel(
                 withContext(Dispatchers.Main.immediate) {
                     if (reference != null) restoreReferenceDraft(submission)
                     else if (_inputText.value.isEmpty()) setInputText(text)
-                    _attachments.value = currentAttachments + _attachments.value
+                    replaceProjectAttachments(currentAttachments + _attachments.value)
                     _error.value = "No provider configured"
                 }
                 return@launch

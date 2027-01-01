@@ -8,12 +8,14 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 import zipfile
+import uuid
 from pathlib import Path
 
 TARGET = "com.rikkaminis.verification.learning"
 TEST = TARGET + ".test"
 RUNNER = "androidx.test.runner.AndroidJUnitRunner"
 UI = "com.openminis.app.verification.LearningDialogInteractionTest"
+HOST = "com.openminis.app.verification.ProjectSubmitHostInteractionTest"
 RESTART = "com.openminis.app.verification.LearningRestartTest"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 FORBIDDEN_PERMISSIONS = {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.CHANGE_NETWORK_STATE"}
@@ -164,8 +166,9 @@ def validate_serial(serial: str, devices: str, qemu: str, api: str, abi: str) ->
 BEFORE_FILES = {"source-before.started.json", "source-inputs.json", "build.log"}
 AFTER_FILES = BEFORE_FILES | {"source-after.started.json", "staged-production.json"}
 PREFLIGHT_FILES = AFTER_FILES | {"preflight.started.json", "apk-preflight.json", "preflight-result.json", "preflight-provenance.json"}
-PHASES = ("ui", "seed", "restart", "revoked-restart")
-RUN_FILES = PREFLIGHT_FILES | {"run.started.json", "emulator.json", "collection.json", "emulator-filtered-logcat.txt", "run-result.json", "provenance.json"} | {
+PHASES = ("ui", "host", "seed", "restart", "revoked-restart")
+PROCESS_PHASES = {"seed": "seeded", "restart": "revoked", "revoked-restart": "complete"}
+RUN_FILES = PREFLIGHT_FILES | {"run.started.json", "stage-challenges.json", "emulator.json", "collection.json", "emulator-filtered-logcat.txt", "run-result.json", "provenance.json"} | {
     name for phase in PHASES for name in (f"{phase}.instrumentation.txt", f"TEST-{phase}.xml")}
 
 
@@ -182,13 +185,68 @@ def report_files(report_dir: Path, allowed: set[str]) -> dict[str, str]:
         check_path(path)
         name = str(path.relative_to(report_dir))
         if path.is_dir():
-            require("run.started.json" in allowed and name == "screenshots", f"Unexpected evidence directory: {name}")
+            require("run.started.json" in allowed and name in {"screenshots", "processes"}, f"Unexpected evidence directory: {name}")
             continue
         require(path.is_file(), f"Non-regular evidence: {name}")
         screenshot = ("run.started.json" in allowed and re.fullmatch(r"screenshots/[A-Za-z0-9_-]+\.png", name))
-        require(name in allowed or screenshot, f"Unexpected/stale evidence: {name}")
+        witness = ("run.started.json" in allowed and name in {
+            "processes/seeded.json", "processes/revoked.json", "processes/complete.json"})
+        require(name in allowed or screenshot or witness, f"Unexpected/stale evidence: {name}")
         evidence[name] = sha256(path)
     return evidence
+
+
+def validate_uuid(value: object) -> None:
+    require(isinstance(value, str) and str(uuid.UUID(value)) == value, "Invalid canonical UUID")
+
+
+def validate_process_witness(path: Path, phase: str, run_id: str, nonce: str) -> dict:
+    """Check an export immediately, before launching the next process."""
+    validate_uuid(run_id)
+    validate_uuid(nonce)
+    def unique(pairs):
+        value = {}
+        for key, item in pairs:
+            require(key not in value, "Duplicate process witness key")
+            value[key] = item
+        return value
+    fields = {"recordId", "fingerprint", "confirmationId", "version", "phase", "pid", "processToken", "runId", "nonce"}
+    check_path(path)
+    require(path.is_file() and path.stat().st_size <= 8192, "Missing/oversize process witness")
+    value = json.loads(path.read_text(), object_pairs_hook=unique)
+    require(isinstance(value, dict) and set(value) == fields and value["phase"] == phase, "Wrong process witness shape/phase")
+    require(type(value["pid"]) is int and value["pid"] > 0, "Invalid process PID")
+    for field in ("recordId", "confirmationId", "version", "processToken", "runId", "nonce"):
+        validate_uuid(value[field])
+    require(value["runId"] == run_id and value["nonce"] == nonce, "Process witness run/challenge mismatch")
+    require(isinstance(value["fingerprint"], str) and re.fullmatch(r"[0-9a-f]{64}", value["fingerprint"]) is not None,
+            "Invalid record fingerprint")
+    return value
+
+
+def validate_process_identities(records: list[dict]) -> None:
+    require(len({r["pid"] for r in records}) == len(records) and
+            len({r["processToken"] for r in records}) == len(records), "Independent process identities required")
+    for field in ("recordId", "fingerprint", "confirmationId", "version"):
+        require(len({r[field] for r in records}) == 1, "Restart witness lost approved identity")
+
+
+def validate_process_witnesses(report_dir: Path, run_id: str, phase_nonces: dict[str, str]) -> dict:
+    """Require exactly three independent exports bound to this run's challenges."""
+    validate_uuid(run_id)
+    require(set(phase_nonces) == set(PROCESS_PHASES), "Wrong process challenge stages")
+    for nonce in phase_nonces.values():
+        validate_uuid(nonce)
+    require(len(set(phase_nonces.values())) == 3, "Independent stage challenges required")
+    folder = report_dir / "processes"
+    check_path(folder)
+    require(folder.is_dir() and {p.name for p in folder.iterdir()} ==
+            {name + ".json" for name in PROCESS_PHASES.values()}, "Expected exactly three process witness files")
+    records = [validate_process_witness(folder / f"{name}.json", name, run_id, phase_nonces[phase])
+               for phase, name in PROCESS_PHASES.items()]
+    validate_process_identities(records)
+    return {"phases": [r["phase"] for r in records], "pids": [r["pid"] for r in records],
+            "process_tokens": [r["processToken"] for r in records]}
 
 
 def make_provenance(apks: list[dict], report_dir: Path, frozen: dict, mode: str = "run") -> dict:

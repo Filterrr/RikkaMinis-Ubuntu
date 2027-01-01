@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -40,16 +41,45 @@ import com.openminis.app.conversation.StyleScene
 import com.openminis.app.conversation.ReplyValue
 import com.openminis.app.conversation.ReplyChoice
 import com.openminis.app.conversation.ReplyKey
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
+/** Narrow UI-thread port. Flows are the actual owner flows, not copied snapshots.
+ * projectInput must include a monotonic composer revision (including ABA edits).
+ * The adapter is stable for one owner; callbacks read the latest owner state.
+ * ProjectActions owns persistence validation; this host owns gesture/lifecycle validity. */
+internal interface ProjectSubmitPort {
+    val projectChoiceRevision: kotlinx.coroutines.flow.StateFlow<Long>
+    val projectComposerRevision: kotlinx.coroutines.flow.StateFlow<Long>
+    val inputText: kotlinx.coroutines.flow.StateFlow<String>
+    val memoryEnabled: kotlinx.coroutines.flow.StateFlow<Boolean>
+    val attachments: kotlinx.coroutines.flow.StateFlow<List<*>>
+    val sessionLoaded: kotlinx.coroutines.flow.StateFlow<Boolean>
+    val projectTrial: ProjectTrial
+    fun projectInput(): ProjectInput
+    fun newProjectActions(): ProjectActions
+    suspend fun resolvePlan(input: ProjectInput): TaskPlan.Decision?
+    fun optionChoices(text: String): ProjectOptionChoices?
+    fun setInputText(value: String, caretOverride: Int? = null)
+    fun localTrial(raw: String, at: Long, ticket: ProjectTrial.Ticket?)
+}
+
+internal data class ProjectOptionChoices(val input: ProjectInput, val owner: String?, val topics: List<String>)
 
 /** Composition owns pending confirmations; leaving the screen cannot replay an action. */
 @Composable
 internal fun rememberProjectSubmit(
-    vm: ChatViewModel,
+    vm: ProjectSubmitPort,
     send: (String, com.openminis.app.conversation.LessonTrace?, Long, TaskPlan.Decision?, ProjectTrial.Ticket?) -> Unit,
     open: (String) -> Unit,
+    trialPanel: @Composable (ProjectDialog.Lessons, Boolean, () -> Unit) -> Unit = { _, _, _ -> },
 ): (String, String?) -> Unit {
     val context = LocalContext.current
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -59,20 +89,45 @@ internal fun rememberProjectSubmit(
     val actions = remember(vm) { vm.newProjectActions() }
     var busy by remember(vm) { mutableStateOf(false) }
     var dialog by remember(vm) { mutableStateOf<ProjectDialog?>(null) }
+    var choices by remember(vm) { mutableStateOf<TaskPlan.Decision?>(null) }
+    var options by remember(vm) { mutableStateOf<ProjectOptionChoices?>(null) }
+    var activeJob by remember(vm) { mutableStateOf<Job?>(null) }
+    var attached by remember(vm, lifecycle) { mutableStateOf(true) }
+    fun resumed() = attached && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+    fun invalidate() {
+        activeJob?.cancel()
+        (dialog as? ProjectDialog.Lessons)?.let(actions::dismiss)
+        (dialog as? ProjectDialog.Preferences)?.let(actions::dismiss)
+        dialog = null
+        choices = null
+        options = null
+    }
+    // Do not use repeatOnLifecycle: resumption must never replay a manual gesture.
+    DisposableEffect(vm, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP ||
+                event == Lifecycle.Event.ON_DESTROY) invalidate()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { attached = false; lifecycle.removeObserver(observer); invalidate() }
+    }
     fun notice(id: Int) = Toast.makeText(context, id, Toast.LENGTH_SHORT).show()
     fun clearIfSame(input: ProjectInput) {
         if (vm.projectInput() == input) vm.setInputText("")
     }
     fun runAction(input: ProjectInput, expected: ProjectDialog?, measurement: ProjectTrial.Ticket? = null,
                   operation: suspend () -> ProjectResult) {
-        if (busy || dialog !== expected) return
+        if (!resumed() || busy || dialog !== expected || vm.projectInput() != input) return
         val submittedAt = android.os.SystemClock.elapsedRealtime()
         busy = true
-        scope.launch {
+        // Establish try/finally before lifecycle observers can cancel this job.
+        activeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
+                currentCoroutineContext().ensureActive()
                 vm.sessionLoaded.first { it }
-                if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@launch
+                if (!resumed() || dialog !== expected || vm.projectInput() != input) return@launch
                 val result = operation()
+                currentCoroutineContext().ensureActive()
                 dialog = null
                 if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@launch
                 if (input != vm.projectInput()) {
@@ -126,11 +181,11 @@ internal fun rememberProjectSubmit(
             } finally {
                 busy = false
             }
-        }.invokeOnCompletion { vm.projectTrial.abandonIfArmed(measurement) }
+        }.also { job -> job.invokeOnCompletion { vm.projectTrial.abandonIfArmed(measurement) } }
     }
     val pending = dialog
     fun dismiss() {
-        if (busy || dialog !== pending) return
+        if (!resumed() || busy || dialog !== pending || pending != null && vm.projectInput() != pending.input) return
         if (pending is ProjectDialog.Lessons) actions.dismiss(pending)
         if (pending is ProjectDialog.Preferences) actions.dismiss(pending)
         if (pending is ProjectDialog.Lessons && !pending.fromMenu && ProjectLessons.manage(pending.input.text)) {
@@ -149,7 +204,7 @@ internal fun rememberProjectSubmit(
             pending, !busy, ::dismiss,
             once = { runAction(pending.input, pending) { actions.once(pending) } },
             apply = { change, recordId -> runAction(pending.input, pending) { actions.learn(pending, change, recordId) } },
-            trialPanel = { TrialPanel(vm, pending, !busy, ::dismiss) },
+            trialPanel = { trialPanel(pending, !busy, ::dismiss) },
         )
         is ProjectDialog.Preferences -> PreferenceDialog(
             pending, !busy, ::dismiss,
@@ -159,17 +214,16 @@ internal fun rememberProjectSubmit(
         )
         null -> Unit
     }
-    var choices by remember(vm) { mutableStateOf<TaskPlan.Decision?>(null) }
-    var options by remember(vm) { mutableStateOf<ChatViewModel.OptionChoices?>(null) }
     // Subscribe only for the lifetime of a local choice. A stale dialog cannot
     // continue showing another project's data or clear the replacement draft.
     val prompted = choices?.input ?: options?.input ?: dialog?.input
     if (prompted != null) {
         val scopeRevision by vm.projectChoiceRevision.collectAsState()
+        val composerRevision by vm.projectComposerRevision.collectAsState()
         val text by vm.inputText.collectAsState()
         val memory by vm.memoryEnabled.collectAsState()
         val attachments by vm.attachments.collectAsState()
-        LaunchedEffect(vm, prompted, scopeRevision, text, memory, attachments) {
+        LaunchedEffect(vm, prompted, scopeRevision, composerRevision, text, memory, attachments) {
             if (vm.projectInput() != prompted) {
                 if (choices?.input == prompted) choices = null
                 if (options?.input == prompted) options = null
@@ -183,12 +237,17 @@ internal fun rememberProjectSubmit(
         }
     }
     fun resolve(input: ProjectInput, submittedAt: Long, expected: TaskPlan.Decision? = null, tag: String? = null) {
-        if (busy || choices !== expected || dialog != null) return
+        if (!resumed() || busy || choices !== expected || dialog != null || vm.projectInput() != input) return
         val measurement = if (expected == null) vm.projectTrial.armed() else null
         busy = true
-        scope.launch {
+        // Establish try/finally before lifecycle observers can cancel this job.
+        activeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
+                currentCoroutineContext().ensureActive()
+                vm.sessionLoaded.first { it }
+                if (!resumed() || choices !== expected || vm.projectInput() != input) return@launch
                 val result = vm.resolvePlan(input)
+                currentCoroutineContext().ensureActive()
                 if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) || choices !== expected) {
                     measurement?.let { vm.projectTrial.clear(it) }
                     return@launch
@@ -212,12 +271,17 @@ internal fun rememberProjectSubmit(
                     }
                     else -> sendNow(input.text, null, submittedAt, result, measurement)
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                choices = null
+                notice(R.string.reply_failed)
             } finally { busy = false }
-        }.invokeOnCompletion { vm.projectTrial.abandonIfArmed(measurement) }
+        }.also { job -> job.invokeOnCompletion { vm.projectTrial.abandonIfArmed(measurement) } }
     }
     choices?.let { decision ->
         AlertDialog(
-            onDismissRequest = { if (!busy && choices === decision) choices = null },
+            onDismissRequest = { if (resumed() && !busy && choices === decision && vm.projectInput() == decision.input) choices = null },
             title = { Text(stringResource(R.string.plan_reference_title)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -231,14 +295,14 @@ internal fun rememberProjectSubmit(
                 }
             },
             confirmButton = {
-                TextButton(enabled = !busy, onClick = { if (!busy && choices === decision) choices = null }) {
+                TextButton(enabled = !busy, onClick = { if (resumed() && !busy && choices === decision && vm.projectInput() == decision.input) choices = null }) {
                     Text(stringResource(android.R.string.cancel))
                 }
             },
         )
     }
     options?.let { snapshot ->
-        fun cancel() { if (options === snapshot) options = null }
+        fun cancel() { if (resumed() && !busy && options === snapshot && vm.projectInput() == snapshot.input) options = null }
         AlertDialog(onDismissRequest = ::cancel,
             title = { Text(stringResource(R.string.option_topic_title)) },
             text = {
@@ -246,7 +310,7 @@ internal fun rememberProjectSubmit(
                     Text(stringResource(R.string.plan_reference_explain))
                     for (topic in snapshot.topics) {
                         TextButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                            if (options === snapshot && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                            if (!busy && options === snapshot && resumed() && vm.projectInput() == snapshot.input) {
                                 cancel()
                                 if (vm.optionChoices(snapshot.input.text) != snapshot) notice(R.string.reply_expired)
                                 else {
@@ -262,7 +326,7 @@ internal fun rememberProjectSubmit(
     }
     return submit@{ raw, menu ->
         val submittedAt = android.os.SystemClock.elapsedRealtime()
-        if (busy || dialog != null || choices != null || options != null) return@submit
+        if (!resumed() || busy || dialog != null || choices != null || options != null) return@submit
         val option = if (menu == null) vm.optionChoices(raw) else null
         if (option != null) {
             options = option

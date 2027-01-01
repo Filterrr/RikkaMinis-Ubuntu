@@ -208,6 +208,51 @@ class IsolationTests(unittest.TestCase):
             command.assert_not_called()
 
 
+class EmulatorEvidenceTests(unittest.TestCase):
+    def test_instrument_arguments_include_canonical_run_and_nonce(self):
+        import uuid
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            emulator = run.Emulator.__new__(run.Emulator)
+            emulator.serial, emulator.reports = "emulator-5554", Path(tmp)
+            run_id, nonce = str(uuid.uuid4()), str(uuid.uuid4())
+            def execute(args, **kwargs):
+                kwargs["stdout"].write(output(("seedState",), v.RESTART))
+                return SimpleNamespace(returncode=0)
+            with patch.object(run.subprocess, "run", side_effect=execute) as execute_mock:
+                emulator.instrument("seed", v.RESTART, {"seedState"}, v.RESTART + "#seedState", run_id, nonce)
+            args = execute_mock.call_args.args[0]
+            self.assertEqual(args[:7], ["adb", "-s", "emulator-5554", "shell", "am", "instrument", "-w"])
+            self.assertIn(["-e", "verificationRunId", run_id], [args[i:i+3] for i in range(len(args))])
+            self.assertIn(["-e", "verificationNonce", nonce], [args[i:i+3] for i in range(len(args))])
+            run.validate_stage(Path(tmp), "seed", (v.RESTART, {"seedState"}, "unused"))
+
+    def test_stage_collection_uses_exec_out_and_exclusive_local_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            emulator = run.Emulator.__new__(run.Emulator)
+            emulator.serial, emulator.reports = "emulator-5554", Path(tmp)
+            with patch.object(emulator, "adb", return_value='{"raw":true}\n') as adb:
+                path = emulator.collect_process("seed")
+                self.assertEqual(path.read_text(), '{"raw":true}\n')
+                adb.assert_called_once_with("exec-out", "cat", f"/sdcard/Android/data/{v.TARGET}/files/verification-processes/seeded.json")
+                with self.assertRaises(FileExistsError): emulator.collect_process("seed")
+                self.assertEqual(adb.call_count, 1)
+
+    def test_final_collect_does_not_pull_or_change_process_files(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); (root / "processes").mkdir()
+            path = root / "processes/seeded.json"; path.write_text("already frozen")
+            emulator = run.Emulator.__new__(run.Emulator)
+            emulator.serial, emulator.reports = "emulator-5554", root
+            with patch.object(emulator, "adb", return_value="logs") as adb, patch.object(
+                    run.subprocess, "run", return_value=SimpleNamespace(returncode=0)):
+                emulator.collect()
+            self.assertEqual(path.read_text(), "already frozen")
+            self.assertTrue(any(call.args[0] == "pull" for call in adb.call_args_list))
+            self.assertFalse(any("verification-processes" in str(call) for call in adb.call_args_list))
+
+
 class ReportsTests(unittest.TestCase):
     def test_junit_roundtrip_and_reject_skip_partial_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -246,6 +291,15 @@ class ReportsTests(unittest.TestCase):
     def test_expected_manifest_matches_restart_and_ui(self):
         expected = run.load_expected(SCRIPTS / "expected-tests.json")
         self.assertEqual(len(expected[v.UI]), 12)
+        self.assertEqual(len(expected[v.HOST]), 18)
+        # The counts are not a substitute for the exact annotated source methods.
+        import re
+        folder = SCRIPTS.parents[1] / "verification/android-learning/app/src/androidTest/java/com/openminis/app/verification"
+        for cls, methods in expected.items():
+            text = (folder / (cls.rsplit(".", 1)[1] + ".kt")).read_text()
+            annotated = re.findall(r"@Test\s+fun\s+([A-Za-z][A-Za-z0-9_]*)\s*\(", text)
+            self.assertEqual(len(annotated), len(set(annotated)))
+            self.assertEqual(set(methods), set(annotated), cls)
         self.assertEqual(len(expected[v.RESTART]), 3)
 
     def test_invalid_expected_manifests(self):
@@ -269,6 +323,7 @@ class Checkout:
             "verification/android-learning/app/build.gradle.kts": 'val productionPatterns = listOf(\n    "conversation/*.kt",\n)\n',
             "src/android/app/src/main/java/com/openminis/app/conversation/A.kt": "class A",
             "scripts/test_android_learning_verification.py": "# test",
+            "scripts/test_android_learning_processes.py": "# process witness tests",
             "scripts/android-learning/run.py": "# runner",
             ".github/workflows/verify-learning-android.yml": "# workflow",
             ".gitignore": "verification/android-learning/reports/\nbuild/\n",
@@ -425,7 +480,8 @@ class RunnerFlowTests(unittest.TestCase):
         with patch.object(sys, "argv", args):
             return run.main()
 
-    def exercise(self, root, existing=False, tamper=False, before_run=None, during_run=None, replay=False):
+    def exercise(self, root, existing=False, tamper=False, before_run=None, during_run=None, replay=False,
+                 stage_hook=None, witness_hook=None):
         c = Checkout(root)
         apks = [{"package": v.TARGET, "sha256": "a" * 64}, {"package": v.TEST, "sha256": "b" * 64}]
         emulator = unittest.mock.Mock()
@@ -436,8 +492,38 @@ class RunnerFlowTests(unittest.TestCase):
                 return f"instrumentation:{v.TEST}/{v.RUNNER} (target={v.TARGET})\n"
             return "Success\n"
         emulator.adb.side_effect = adb
-        if during_run:
-            emulator.collect.side_effect = lambda: during_run(c)
+        import uuid
+        base = {key: str(uuid.uuid4()) for key in ("recordId", "confirmationId", "version")}
+        exported = {}
+        events = []
+        emulator.events = events
+        def instrument(phase, cls, methods, selector, run_id, nonce):
+            events.append(("instrument", phase))
+            with (c.reports / f"{phase}.instrumentation.txt").open("x") as stream:
+                stream.write(output(sorted(methods), cls))
+            v.write_junit(c.reports / f"TEST-{phase}.xml", phase, cls, sorted(methods))
+            if phase in v.PROCESS_PHASES:
+                exported[phase] = {**base, "fingerprint": "a" * 64, "phase": v.PROCESS_PHASES[phase],
+                    "pid": list(v.PROCESS_PHASES).index(phase) + 100, "processToken": str(uuid.uuid4()),
+                    "runId": run_id, "nonce": nonce}
+            if stage_hook:
+                stage_hook(c, phase)
+        emulator.instrument.side_effect = instrument
+        def collect_process(phase):
+            events.append(("process", phase))
+            value = exported[phase]
+            if witness_hook:
+                witness_hook(value, phase)
+            folder = c.reports / "processes"; folder.mkdir(exist_ok=True)
+            with (folder / (v.PROCESS_PHASES[phase] + ".json")).open("x") as stream:
+                stream.write(json.dumps(value))
+        emulator.collect_process.side_effect = collect_process
+        def collect():
+            v.save_json(c.reports / "collection.json", {"errors": []})
+            (c.reports / "emulator-filtered-logcat.txt").write_text("synthetic filtered logs")
+            if during_run:
+                during_run(c)
+        emulator.collect.side_effect = collect
         with c.patch(), patch.object(run, "inspect_apk", side_effect=lambda p, a, test: apks[int(test)].copy()), patch.object(run, "Emulator", return_value=emulator):
             c.ready()
             self.assertEqual(self.invoke(c, "preflight"), 0)
@@ -451,12 +537,67 @@ class RunnerFlowTests(unittest.TestCase):
                     self.assertEqual(snapshot, v.report_files(c.reports, v.RUN_FILES))
         return code, emulator, c.reports
 
-    def test_exact_four_launches_and_force_stops(self):
+    def test_collect_cannot_launder_changed_deleted_or_failed_stage_evidence(self):
+        cases = [(f"{phase}.instrumentation.txt", action) for phase in v.PHASES
+                 for action in ("valid-edit", "failure", "delete")]
+        cases += [(f"TEST-{phase}.xml", action) for phase in v.PHASES
+                  for action in ("valid-edit", "failure", "delete")]
+        cases += [(name, action) for name in ("processes/seeded.json", "processes/revoked.json",
+                  "processes/complete.json", "stage-challenges.json", "emulator.json", "run.started.json")
+                  for action in ("valid-edit", "delete")]
+        cases += [("collection.json", "delete"), ("emulator-filtered-logcat.txt", "delete")]
+        for name, action in cases:
+            with self.subTest(name=name, action=action), tempfile.TemporaryDirectory() as tmp:
+                def inject(c):
+                    path = c.reports / name
+                    if action == "delete": path.unlink()
+                    elif action == "valid-edit": path.write_text(path.read_text() + "\n")
+                    elif name.endswith(".xml"):
+                        path.write_text(path.read_text().replace('failures="0"', 'failures="1"'))
+                    else: path.write_text("FAILURES!!!\n" + path.read_text())
+                code, emulator, reports = self.exercise(Path(tmp), during_run=inject)
+                self.assertEqual(code, 1)
+                self.assertEqual(emulator.instrument.call_count, 5)
+                result = json.loads((reports / "run-result.json").read_text())
+                self.assertFalse(result["success"])
+                self.assertIn("Final validation failure", result["error"])
+
+    def test_missing_stage_output_fails_before_next_launch(self):
+        for name in ("host.instrumentation.txt", "TEST-host.xml"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                def inject(c, phase):
+                    if phase == "host": (c.reports / name).unlink()
+                code, emulator, _ = self.exercise(Path(tmp), stage_hook=inject)
+                self.assertEqual(code, 1)
+                self.assertEqual(emulator.instrument.call_count, 2)
+                emulator.collect_process.assert_not_called()
+
+    def test_stage_witness_replay_rejected_before_next_launch(self):
+        import uuid
+        for field in ("runId", "nonce", "phase", "recordId", "pid"):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                def inject(value, phase):
+                    if phase == "restart":
+                        value[field] = {"runId": str(uuid.uuid4()), "nonce": str(uuid.uuid4()),
+                            "phase": "complete", "recordId": str(uuid.uuid4()), "pid": 100}[field]
+                code, emulator, _ = self.exercise(Path(tmp), witness_hook=inject)
+                self.assertEqual(code, 1)
+                self.assertEqual(emulator.instrument.call_count, 4)
+                self.assertEqual(emulator.collect_process.call_count, 2)
+
+    def test_exact_five_launches_and_force_stops(self):
         with tempfile.TemporaryDirectory() as tmp:
             code, emulator, reports = self.exercise(Path(tmp))
             self.assertEqual(code, 0)
-            self.assertEqual([call.args[0] for call in emulator.instrument.call_args_list], ["ui", "seed", "restart", "revoked-restart"])
+            self.assertEqual([call.args[0] for call in emulator.instrument.call_args_list], ["ui", "host", "seed", "restart", "revoked-restart"])
             self.assertEqual(emulator.stop.call_count, 4)
+            self.assertEqual(emulator.events, [("instrument", "ui"), ("instrument", "host"),
+                ("instrument", "seed"), ("process", "seed"), ("instrument", "restart"),
+                ("process", "restart"), ("instrument", "revoked-restart"), ("process", "revoked-restart")])
+            calls = emulator.instrument.call_args_list
+            self.assertEqual(len({call.args[5] for call in calls}), 5)
+            for call in calls:
+                v.validate_uuid(call.args[4]); v.validate_uuid(call.args[5])
             emulator.collect.assert_called_once()
             self.assertFalse(any("clear" in call.args for call in emulator.adb.call_args_list))
             self.assertTrue(json.loads((reports / "run-result.json").read_text())["success"])

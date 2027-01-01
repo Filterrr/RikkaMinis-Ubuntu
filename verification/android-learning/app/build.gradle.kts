@@ -19,7 +19,7 @@ val productionPatterns = listOf(
     "logging/AppLogger.kt", "logging/LogcatTailer.kt",
     "tools/FileTransactions.kt", "tools/TodoStore.kt", "tools/MemoryTools.kt",
     "agent/SoulRawEdit.kt", "workspace/MemoryRollupEngine.kt",
-    "ui/chat/LessonsDialog.kt", "ui/chat/ProjectLessonLabels.kt",
+    "ui/chat/LessonsDialog.kt", "ui/chat/ProjectLessonLabels.kt", "ui/chat/ProjectActionDialogs.kt",
 )
 val generatedSources = layout.buildDirectory.dir("generated/production/java")
 val generatedResources = layout.buildDirectory.dir("generated/production/res")
@@ -72,6 +72,7 @@ dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.09.00")
     implementation(composeBom)
     implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.room:room-runtime:2.6.1")

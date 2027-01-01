@@ -124,13 +124,13 @@ internal fun ChatViewModel.dismissMemorySheet() {
 }
 
 internal fun ChatViewModel.addAttachment(attachment: InputAttachment) {
-    _attachments.value = _attachments.value + attachment
+    replaceProjectAttachments(_attachments.value + attachment)
 }
 
 internal fun ChatViewModel.removeAttachment(id: String) {
-    _attachments.value = _attachments.value.filter { it.id != id }
+    replaceProjectAttachments(_attachments.value.filter { it.id != id })
 }
 
 internal fun ChatViewModel.clearAttachments() {
-    _attachments.value = emptyList()
+    replaceProjectAttachments(emptyList())
 }
