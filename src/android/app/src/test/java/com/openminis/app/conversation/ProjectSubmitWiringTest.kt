@@ -38,6 +38,32 @@ class ProjectSubmitWiringTest {
         assertTrue("host observes non-text ABA changes", "vm.projectComposerRevision.collectAsState()" in host)
     }
 
+    @Test fun realComposerPublishesEveryEditBeforeCoalescingAndCannotReplayCapturedText() {
+        val vm = ProductionSources.read("ui/chat/ChatViewModel.kt")
+        val ime = vm.substringAfter("internal fun setInputTextFromIme(").substringBefore("internal fun flushComposerInputEffects")
+        assertTrue(ime.indexOf("reviseProjectComposer()") in 0 until ime.indexOf("_inputText.value = value"))
+        assertTrue(ime.indexOf("_inputText.value = value") in 0 until ime.indexOf("composerInputEffects.submit("))
+        val external = vm.substringAfter("fun setInputText(value:").substringBefore("internal fun setInputTextFromIme")
+        assertTrue(external.indexOf("composerInputEffects.cancel()") in 0 until external.indexOf("_inputText.value = value"))
+        val screen = ProductionSources.read("ui/chat/ChatScreen.kt")
+        assertFalse("no local delayed text buffer", "imeBurstBuffer" in screen)
+        assertTrue("editor uses real owner method", "viewModel.setInputTextFromIme(" in screen)
+        assertTrue("send reads live owner", "submit(viewModel.inputText.value, null)" in screen)
+        assertTrue("screen pause/disposal flushes effects", "viewModel.flushComposerInputEffects()" in screen)
+        assertTrue("test selector is the real editor", ".testTag(\"chat-composer\")" in screen)
+    }
+
+    @Test fun releasedOwnerDropsProcessListenerAndPendingComposerEffects() {
+        val vm = ProductionSources.read("ui/chat/ChatViewModel.kt")
+        val register = "safeModeListenerUnsubscribe = com.openminis.app.crash.CrashFrequencyDetector"
+        assertTrue("owner keeps unsubscribe handle", register in vm)
+        assertTrue("handle initializes before constructor init", vm.indexOf("private var safeModeListenerUnsubscribe:") in 0 until vm.indexOf("\n    init {"))
+        val clear = vm.substringAfter("override fun onCleared() {").substringBefore("fun cleanupIfEmptyOnExit()")
+        assertTrue("unsubscribe before owner cleanup", clear.indexOf("safeModeListenerUnsubscribe?.invoke()") in 0 until clear.indexOf("super.onCleared()"))
+        assertTrue("no retained unsubscribe closure", "safeModeListenerUnsubscribe = null" in clear)
+        assertTrue("old input work invalidated", "composerInputEffects.cancel()" in clear)
+    }
+
     @Test fun bothAsyncEntryPointsEstablishCancellationCleanupBeforeDispatch() {
         val source = ProductionSources.read("ui/chat/ProjectActionDialogs.kt")
         assertEquals(2, source.split("scope.launch(context = Dispatchers.Main.immediate, start = CoroutineStart.UNDISPATCHED)").size - 1)

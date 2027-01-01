@@ -85,9 +85,9 @@ const val IME_BURST_DELTA_THRESHOLD = 8
 
 /**
  * Whether an IME onValueChange edit from [oldText] to [newText] is a *large
- * incremental burst* that should be debounced before committing to the
- * ViewModel. Mirrors the composer's `newText.length - oldText.length > 8`
- * detection but as a pure, JVM-testable function.
+ * incremental burst* whose expensive draft/menu effects should be coalesced.
+ * Owner text and approval revision ALWAYS publish synchronously. Mirrors
+ * `newText.length - oldText.length > 8` as a pure, JVM-testable classifier.
  *
  * Rules:
  *  - A net *deletion* (new shorter than old) is never a burst — deletes are
@@ -96,9 +96,9 @@ const val IME_BURST_DELTA_THRESHOLD = 8
  *    burst candidate (voice dictation, large paste).
  *  - Anything else (ordinary typing, small paste) is NOT debounced.
  *
- * Note: this only *classifies* the edit. The debounce scheduling (150 ms
- * buffer + flush) lives in the composable so it can own a coroutine scope;
- * the pure classifier is what's unit-tested here.
+ * Note: this only *classifies* the edit. [ComposerInputEffects] coalesces
+ * expensive draft/menu effects for 150 ms in the owner's scope. Text itself
+ * is never buffered or replayed by that queue.
  */
 internal fun shouldDebounceImeBurst(oldText: String, newText: String): Boolean {
     val delta = newText.length - oldText.length

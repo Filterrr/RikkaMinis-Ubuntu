@@ -59,6 +59,7 @@ EOF
   "$P/data/repository/MemoryLifecycle.kt" "$P/data/repository/MemoryLifecycleJson.kt" "$P/data/repository/MemoryRecord.kt" "$T/data/repository/MemoryLifecycleTest.kt" \
   "$P/backup/MemoryBackup.kt" "$T/backup/MemoryBackupTest.kt" "$P/tools/MemoryMetadataWriteGuard.kt" \
   "$P/ui/chat/MemoryLifecycleState.kt" "$T/ui/chat/MemoryLifecycleStateTest.kt" \
+  "$P/ui/chat/ComposerInputEffects.kt" "$T/ui/chat/ComposerInputEffectsTest.kt" \
   "$P/data/repository/RecallRelation.kt" "$P/data/repository/RecallValidity.kt" "$P/data/repository/RecallPrice.kt" "$T/data/repository/RecallRelationTest.kt" "$T/data/repository/RecallQualifierSafetyTest.kt" \
   "$T/data/repository/RecallAssertionIsolationAuditTest.kt" "$T/data/repository/RecallMultiClauseTest.kt" \
   "$P/data/repository/RecallSourceNotes.kt" "$T/data/repository/RecallSourceV20Test.kt" "$T/data/repository/RecallSourceRepairTest.kt" \
@@ -128,6 +129,7 @@ java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.
   com.openminis.app.conversation.ReferenceGateTest com.openminis.app.conversation.ContextOptionTest \
   com.openminis.app.conversation.TaskAmendmentTest com.openminis.app.conversation.RevisionRiskTest com.openminis.app.conversation.TaskPlanTest com.openminis.app.conversation.TaskCheckpointTest com.openminis.app.conversation.TaskFocusTest com.openminis.app.conversation.SemanticTurnHintTest \
   com.openminis.app.conversation.PendingTurnQueueTest \
+  com.openminis.app.ui.chat.ComposerInputEffectsTest \
   com.openminis.app.ui.chat.ProjectPromptCacheTest \
   com.openminis.app.ui.chat.ChatMessageJsonTest \
   com.openminis.app.ui.chat.ChatViewModelMessageParserTest \

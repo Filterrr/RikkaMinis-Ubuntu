@@ -132,3 +132,6 @@ deps/lame-3.100/**/.deps/
 
 # Isolated Android verification evidence is per-run, never source input.
 verification/android-learning/reports/
+verification/fullchat/reports/
+# Built from the pinned real gomobile source by the full-chat CI.
+src/android/app/libs/*.aar

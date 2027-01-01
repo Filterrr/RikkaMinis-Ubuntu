@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.widget.Toast
 import java.io.File
+import androidx.compose.ui.platform.testTag
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -5702,19 +5703,19 @@ private fun ChatInputArea(
     // their pending candidate back through onValueChange even after we
     // cleared inputText. Drop those late commits during a short window.
     var lastSendTimeMs by remember { mutableStateOf(0L) }
-    // [fix/voice-crash-observability tail] IME burst debounce state. Buffers
-    // the latest large-increment edit and the job that flushes it 150 ms
-    // after the last burst, so voice dictation's N-event bursts collapse to
-    // a single setInputText commit (see shouldDebounceImeBurst). Null buffer =
-    // nothing pending; the job is cancelled+replaced on every new burst.
-    var imeBurstBuffer by remember { mutableStateOf<String?>(null) }
-    var imeBurstJob by remember { mutableStateOf<Job?>(null) }
-    // Paired with imeBurstBuffer: the caret that must be scanned against the
-    // FLUSHED text when a debounced burst finally commits. Stored alongside
-    // the buffer (not read late from inputFieldValue) so the mention scan in
-    // the flush sees the caret that belonged to that exact burst, not a
-    // later-arrived one.
-    var imeBurstCaret by remember { mutableStateOf(0) }
+    // The owner receives EVERY editor value/revision synchronously. Only its
+    // expensive draft/menu effects are coalesced; navigation/pause must settle them.
+    val composerLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(viewModel, composerLifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) viewModel.flushComposerInputEffects()
+        }
+        composerLifecycle.addObserver(observer)
+        onDispose {
+            composerLifecycle.removeObserver(observer)
+            viewModel.flushComposerInputEffects()
+        }
+    }
     // Commit the composer input-mode pref on send. Voice input was removed, so
     // every composition is now "text"; the old voiceUsedSinceClear tracker and
     // the VoiceCorrection vocabulary miner went with it.
@@ -5833,10 +5834,17 @@ private fun ChatInputArea(
     // the drag-stop handler + explicit intents below (FollowController in
     // Commit D turns these into a single request protocol).
 
-    val submit = androidx.compose.runtime.key(viewModel) {
+    val projectSubmit = androidx.compose.runtime.key(viewModel) {
         rememberProjectSubmit(viewModel, sendNow, onMoveToSession)
     }
-    val performSendOrEnqueue: (String) -> Unit = { text -> submit(text, null) }
+    val submit: (String, String?) -> Unit = { raw, menu ->
+        viewModel.flushComposerInputEffects()
+        projectSubmit(raw, menu)
+    }
+    val performSendOrEnqueue: () -> Unit = {
+        // A saved gesture must not send its captured pre-edit text.
+        submit(viewModel.inputText.value, null)
+    }
         // ─── Input area (iOS-style: rounded box with text + buttons below) ───
         Column(
             modifier = Modifier
@@ -6331,7 +6339,7 @@ private fun ChatInputArea(
                                 // matches the send-button tap path which
                                 // already enqueues mid-stream via
                                 // viewModel.sendMessage → enqueuePrompt.
-                                performSendOrEnqueue(viewModel.inputText.value)
+                                performSendOrEnqueue()
                             }
                             sendSwipeProgress = 0f
                         } else if (swipedUp && !hasText && !inputFocused) {
@@ -6685,8 +6693,8 @@ private fun ChatInputArea(
                     // onSend; this lambda is the single source of
                     // truth for what "press Enter to send" means.
                     val performEnterSend: () -> Boolean = handler@{
-                        if (inputText.isBlank() && attachments.isEmpty()) return@handler false
-                        performSendOrEnqueue(inputText)
+                        if (viewModel.inputText.value.isBlank() && viewModel.attachments.value.isEmpty()) return@handler false
+                        performSendOrEnqueue()
                         true
                     }
                     BasicTextField(
@@ -6754,68 +6762,24 @@ private fun ChatInputArea(
                             // LaunchedEffect can fall back to it instead of
                             // an already-stale inputFieldValue.selection.
                             lastTrueCaretEnd = tfv.selection.end.coerceAtLeast(0)
-                            if (inputText != tfv.text) {
-                                // [fix/voice-crash-observability tail] IME
-                                // voice dictation drives onValueChange with
-                                // high-frequency, large text bursts. Each
-                                // burst used to call setInputText
-                                // immediately, re-serializing the draft +
-                                // recomputing slash/mention state + running
-                                // the full ledger reconcile on the main
-                                // thread. A single large increment (>8
-                                // chars — see shouldDebounceImeBurst) is
-                                // debounced: buffer locally and flush once
-                                // 150 ms after the last burst, so a burst
-                                // of N events collapses to one commit.
-                                // Ordinary typing (<=8 chars) and deletes
-                                // go through immediately — instant feedback
-                                // is preserved.
-                                if (shouldDebounceImeBurst(inputText, tfv.text)) {
-                                    imeBurstBuffer = tfv.text
-                                    imeBurstCaret = tfv.selection.end
-                                    imeBurstJob?.cancel()
-                                    imeBurstJob = coroutineScope.launch {
-                                        delay(150)
-                                        val flushed = imeBurstBuffer
-                                        if (flushed != null && flushed != inputText) {
-                                            viewModel.setInputText(flushed)
-                                            viewModel.updateSlashMenuState(flushed)
-                                            // [fix/voice-ime-mention-scan] Sweep the
-                                            // @-mention scan into the same flush as the
-                                            // slash state. A voice/Pinyin burst arrives as
-                                            // dozens of large, space-less CJK edits; the old
-                                            // unconditional mention scan below was walking back
-                                            // from the caret to the text head (O(n)) on EVERY
-                                            // one of them, re-typing unchanged menu state.
-                                            // Folding it into the 150 ms flush keeps the scan
-                                            // semantics identical while collapsing N scans to 1.
-                                            viewModel.updateMentionMenuState(
-                                                text = flushed,
-                                                caret = imeBurstCaret.coerceIn(0, flushed.length),
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    viewModel.setInputText(tfv.text)
-                                    viewModel.updateSlashMenuState(tfv.text)
-                                    viewModel.updateMentionMenuState(
-                                        text = tfv.text,
-                                        caret = tfv.selection.end,
-                                    )
-                                }
-                            } else {
-                                // Text unchanged, caret may have moved: the @-mention
-                                // token/filter must still re-scan on a pure selection change
-                                // (the only case that doesn't go through the branches above).
-                                viewModel.updateMentionMenuState(
-                                    text = tfv.text,
+                            val beforeEdit = viewModel.inputText.value
+                            if (beforeEdit != tfv.text) {
+                                // Approval validity and Send must see this exact edit now,
+                                // including rapid A→B→A. Only persistence/menu scans wait.
+                                viewModel.setInputTextFromIme(
+                                    value = tfv.text,
                                     caret = tfv.selection.end,
+                                    debounce = shouldDebounceImeBurst(beforeEdit, tfv.text),
                                 )
+                            } else {
+                                // A pure caret move also updates a pending effect's caret.
+                                viewModel.updateComposerCaret(tfv.selection.end)
                             }
                         },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 25.dp)
+                            .testTag("chat-composer")
                             .focusRequester(inputFocusRequester)
                             .onFocusChanged { inputFocused = it.isFocused }
                             .onKeyEvent { event ->
@@ -7261,7 +7225,7 @@ private fun ChatInputArea(
                         )
                         val sendAction: () -> Unit = {
                             // Same send/enqueue path. This animation does not own queue state.
-                            performSendOrEnqueue(inputText)
+                            performSendOrEnqueue()
                         }
                         val sendClickModifier = if (porcelain) {
                             Modifier.clickable(
@@ -7276,6 +7240,7 @@ private fun ChatInputArea(
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
+                                .testTag("chat-send")
                                 .then(
                                     if (porcelain) Modifier.graphicsLayer {
                                         scaleX = sendPressScale

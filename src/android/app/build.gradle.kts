@@ -58,7 +58,10 @@ val minisAppIdOverride: String? = System.getenv("MINIS_APP_ID_OVERRIDE")?.takeIf
  * existing app's private data (chats, settings, API keys) does not carry over.
  * Migrate by exporting a backup from the old build and restoring it here.
  */
-val minisFinalAppId: String = minisAppIdOverride ?: "com.rikkaminis.app"
+// Opt-in only. Never alter the shipping variants or the daily app identity.
+val fullChatVerification = providers.gradleProperty("fullChatVerification").orNull == "true"
+val minisFinalAppId: String = if (fullChatVerification) "com.rikkaminis.verification.fullchat"
+    else minisAppIdOverride ?: "com.rikkaminis.app"
 val minisAppLabel: String =
     if (minisAppIdOverride != null) "RikkaMinis (Lab)" else "RikkaMinis"
 
@@ -103,7 +106,7 @@ android {
         )
 
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            abiFilters += if (fullChatVerification) listOf("x86_64") else listOf("arm64-v8a")
         }
     }
 
@@ -139,7 +142,7 @@ android {
     // Local builds leave the variable unset and keep AGP's default behaviour.
     signingConfigs {
         getByName("debug") {
-            val keystoreFromEnv = System.getenv("MINIS_KEYSTORE_PATH")
+            val keystoreFromEnv = if (fullChatVerification) null else System.getenv("MINIS_KEYSTORE_PATH")
             if (!keystoreFromEnv.isNullOrBlank()) {
                 storeFile = file(keystoreFromEnv)
                 storePassword = "android"
@@ -150,6 +153,15 @@ android {
     }
 
     buildTypes {
+        if (fullChatVerification) {
+            create("verification") {
+                initWith(getByName("debug"))
+                matchingFallbacks += "debug"
+                isMinifyEnabled = false
+                signingConfig = signingConfigs.getByName("debug")
+                // No daily-app signing key or app-id environment override here.
+            }
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(
@@ -167,6 +179,23 @@ android {
             isCrunchPngs = false
             signingConfig = signingConfigs.getByName("debug")
         }
+    }
+
+    if (fullChatVerification) {
+        testBuildType = "verification"
+        sourceSets.getByName("main").apply {
+            // Keep ALL main Kotlin sources, resources and generated Room code.
+            // Only startup wiring / direct ARM native payloads are replaced.
+            manifest.srcFile("src/verification/base/AndroidManifest.xml")
+            jniLibs.setSrcDirs(emptyList<String>())
+        }
+        sourceSets.getByName("androidTest").apply {
+            java.setSrcDirs(emptyList<String>())
+            assets.setSrcDirs(emptyList<String>())
+        }
+        packaging.jniLibs.excludes += setOf(
+            "lib/arm64-v8a/**", "lib/armeabi-v7a/**", "lib/armeabi/**", "lib/x86/**"
+        )
     }
 
     compileOptions {
@@ -407,4 +436,11 @@ dependencies {
     // Host activity needed by createComposeRule; debugImplementation only so
     // it never ships in release builds.
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// In the opt-in project configuration there is exactly one install candidate.
+androidComponents {
+    beforeVariants(selector().all()) { variant ->
+        if (fullChatVerification && variant.buildType != "verification") variant.enable = false
+    }
 }

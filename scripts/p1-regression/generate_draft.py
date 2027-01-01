@@ -18,6 +18,7 @@ restore=s[a:b].replace('return@launch','return')
 header='''package audit
 import android.content.Context
 import com.openminis.app.data.ComposerDraftStore
+import com.openminis.app.ui.chat.ComposerInputEffects
 import com.openminis.app.data.SessionComposerDraft
 import com.openminis.app.data.SessionTitleSanitizer
 import kotlinx.coroutines.*
@@ -65,6 +66,7 @@ class DraftVM(val context:Context,val sessionId:String,val chatRepository:Repo) 
  var sessionComposerDraftEnabled=false
  var composerWriteJob:Deferred<Unit>?=null
  var newSessionJob:Job?=null
+ private val composerInputEffects=ComposerInputEffects(viewModelScope, { _inputText.value }, { text, _ -> syncComposerDraft(text) })
  val MAX_PERSISTED_DRAFT_CHARS=5000
  var modelUserSelected=false
  var thinkingLevelUserSelected=false
