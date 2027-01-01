@@ -9960,10 +9960,15 @@ class ChatViewModel(
                     val book = hints?.lessons
                     var recallChanged: Boolean? = null
                     var skillsChanged: Boolean? = null
-                    val hybrid = memoryOn && task != null && HybridRecallPrefs.enabled(context)
-                    val recall = if (memoryOn && task != null) withContext(Dispatchers.IO) {
+                    // A missing project snapshot degrades to chat without daily recall.
+                    // Never authorize it by independently recovering the store mid-attempt.
+                    val recallAllowed = memoryOn && (requestScope.projectId == null || book != null)
+                    val hybrid = recallAllowed && task != null && HybridRecallPrefs.enabled(context)
+                    val recall = if (recallAllowed && task != null) withContext(Dispatchers.IO) {
                         val scores = book?.let { ProjectRanking.scores(it, task) }.orEmpty()
                         withMemoryRead(requestScope, filterDaily = true) { repo, policy ->
+                            val project = requestScope.projectId
+                            if (project != null && policy?.matchesSnapshot(book, project) != true) return@withMemoryRead null
                             repo.loadTaskDailyMemoryFragment(task,
                                 tieScore = if (scores.isEmpty()) null else { text -> ProjectRanking.memoryScore(text, scores) },
                                 applyFeedback = book?.ranking == RankingPolicy.FEEDBACK,
@@ -10036,14 +10041,16 @@ class ChatViewModel(
                             throw CancellationException("Referenced turn expired before dispatch")
                         }
                     }
-                    // Another chat in this project may have withdrawn approvals while
-                    // preparing recall or advice. Discard the entire stale preparation.
-                    // A different chat may also have removed a saved preference. Check its
-                    // version after asynchronous preparation even in baseline or shadow.
+                    // Meanings, bindings and withdrawal filters apply even in baseline
+                    // and shadow. Another chat may have changed them or removed a reply
+                    // preference during preparation. Recheck the full snapshots after
+                    // the last suspending step, not just adaptive-feedback mode.
                     val preparedReplies = hints?.replies?.takeIf { it.values.isNotEmpty() }
                     val rechecked = if (preparedReplies != null) projectDefaults(requestScope) else null
                     if (preparedReplies != null && rechecked?.replies != preparedReplies) continue
-                    if (!ProjectRanking.stillCurrent(book, requestScope.projectId) {
+                    // A plain request with neither lessons nor recall requires no store
+                    // retry. Any project fragment needs a non-null, revalidated book.
+                    if ((book != null || recall != null) && !ProjectRanking.stillCurrent(book, requestScope.projectId) {
                             if (preparedReplies != null) rechecked?.lessons else projectDefaults(requestScope)?.lessons
                         }) continue
                     currentCoroutineContext().ensureActive()

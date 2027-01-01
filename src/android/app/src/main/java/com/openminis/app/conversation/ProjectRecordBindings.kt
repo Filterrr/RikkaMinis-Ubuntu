@@ -30,6 +30,11 @@ internal sealed interface ProjectMemoryResolution {
 
 /** Typed identity resolution is separate from legacy string expansion. Never downgrade a binding. */
 internal object ProjectRecordBindings {
+    /** A directly identity-managed topic cannot be downgraded to an unusable label.
+     * Upstream literal aliases and method feedback keep their existing semantics. */
+    fun requiresRecord(book: LessonBook, item: Lesson): Boolean = CorrectionLink.needsRecord(item) ||
+        item.kind == LessonKind.ALIAS && ProjectMeanings.key(item.topic) in book.bindingTopics
+
     fun resolve(book: LessonBook?, query: String): ProjectMemoryResolution {
         if (book == null) return ProjectMemoryResolution.Unavailable("Project binding storage unavailable")
         if (query.length > 256) return ProjectMemoryResolution.Unavailable("Query exceeds binding bounds")

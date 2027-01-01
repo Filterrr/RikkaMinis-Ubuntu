@@ -2833,5 +2833,21 @@
     <string name="learn_no_record">This project has no eligible memory records. Nothing was saved or sent.</string>
     <string name="learn_correction_source">Your previous correction: %1$s</string>
     <string name="learn_pick_record">Which record did you mean? Choose one of %1$d records and review its original text. Confirmation saves the link in this project only and is not sent.</string>
+    <string name="learn_pick_record_send">This name was linked to a record. Choose one of %1$d records and review its original text. Save and send links the record in this project and sends your correction to the model. Send once does not save a link.</string>
     <string name="learn_bind_only">Confirm record link</string>
+    <string name="link_choice">Choose a label only or link one active memory. Naming does not activate a record or confirm a fact.</string>
+    <string name="link_source">Your original message: %1$s</string>
+    <string name="link_label_only">Label only (no record link)</string>
+    <string name="link_empty">No active records are available. No label will be matched automatically.</string>
+    <string name="link_preview">Review link: project=%1$s\nrecordId=%2$s\nscope=%3$s\nfingerprint=%4$s\n%5$s</string>
+    <string name="link_original">Full record:\n%1$s</string>
+    <string name="link_identity">The link stores the record identity and the source message. If the record changes, is withdrawn, is replaced or expires, the link stops working. It will not switch to a record with the same name.</string>
+    <string name="link_active">Record link: project=%1$s\nrecordId=%2$s\nscope=%3$s\nfingerprint=%4$s\nOriginal message: %5$s</string>
+    <string name="link_proof">Confirmation ID: %1$s\nSource message: %2$s</string>
+    <string name="link_no_source">No linked chat message</string>
+    <string name="link_audit">Withdrawn links (read only; no permission restored)</string>
+    <string name="link_revoked">Withdrawn: %1$s → %2$s</string>
+    <string name="link_trace">Confirmation source: %1$s</string>
+    <string name="link_no_trace">No chat trace</string>
+    <string name="link_and_send">Link record and send correction</string>
 </resources>

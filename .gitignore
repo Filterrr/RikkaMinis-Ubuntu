@@ -133,3 +133,6 @@ deps/lame-3.100/**/*.la
 deps/lame-3.100/**/*.lai
 deps/lame-3.100/**/.libs/
 deps/lame-3.100/**/.deps/
+
+# Isolated Android verification evidence is per-run, never source input.
+verification/android-learning/reports/

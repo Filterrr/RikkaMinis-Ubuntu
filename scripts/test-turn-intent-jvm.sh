@@ -101,6 +101,7 @@ EOF
   "$P/conversation/TaskClarification.kt" "$T/conversation/TaskClarificationTest.kt" \
   "$P/conversation/ProjectRecovery.kt" "$T/conversation/ProjectRecoveryTest.kt" \
   "$P/conversation/ProjectTransfer.kt" "$T/conversation/ProjectTransferTest.kt" \
+  "$T/conversation/LearningClosureTest.kt" "$T/conversation/OptionCorrectionTest.kt" "$T/data/repository/BindingReapprovalTest.kt" \
   "$T/conversation/ProjectFeedbackIsolationTest.kt" "$T/conversation/ProjectCorrectionGrammarTest.kt" "$T/conversation/CorrectionPhraseTest.kt" "$T/conversation/CorrectionLinkTest.kt" \
   "$T/tools/SubagentMasterSwitchTest.kt"
 # Match Gradle's test JVM, including coroutine stack-trace recovery.
@@ -118,6 +119,7 @@ java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.
   com.openminis.app.conversation.ProjectTrialTest com.openminis.app.conversation.TrialBoundaryTest com.openminis.app.conversation.TrialDecisionTest com.openminis.app.conversation.TrialGestureTest \
   com.openminis.app.conversation.ProjectRecoveryTest \
   com.openminis.app.conversation.ProjectTransferTest \
+  com.openminis.app.conversation.LearningClosureTest com.openminis.app.conversation.OptionCorrectionTest com.openminis.app.data.repository.BindingReapprovalTest \
   com.openminis.app.conversation.ProjectLessonsTest com.openminis.app.conversation.OptionReferenceTest com.openminis.app.conversation.ProjectRankingRollbackTest com.openminis.app.conversation.ProjectExperienceTest com.openminis.app.conversation.ProjectCrossTaskExperienceTest com.openminis.app.conversation.ProjectAnalysisWorkflowTest com.openminis.app.conversation.AnalysisOrderTest com.openminis.app.conversation.ProjectStyleTest \
   com.openminis.app.conversation.ProjectMeaningInheritanceTest com.openminis.app.data.repository.ProjectMeaningRecallTest com.openminis.app.data.repository.RecordBindingTest com.openminis.app.data.repository.BindingRepairTest \
   com.openminis.app.conversation.TaskClarificationTest com.openminis.app.conversation.ProjectFeedbackIsolationTest com.openminis.app.conversation.ProjectCorrectionGrammarTest com.openminis.app.conversation.CorrectionPhraseTest com.openminis.app.conversation.CorrectionLinkTest \

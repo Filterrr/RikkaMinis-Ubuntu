@@ -169,7 +169,7 @@ internal class ProjectActions(
         val records = if (proposal?.lesson?.kind == LessonKind.ALIAS) bindingRecords(input).filter {
             it.effective && it.record.state == com.openminis.app.data.repository.MemoryState.ACTIVE && it.record.replacedBy == null
         } else emptyList()
-        if (correction != null || proposal != null && CorrectionLink.needsRecord(proposal.lesson)) {
+        if (correction != null || proposal != null && ProjectRecordBindings.requiresRecord(book, proposal.lesson)) {
             if (input != current() || correction != null && correctionOwner(input) !== correction.owner) return expired
             if (records.isEmpty()) return ProjectResult.Notice.NO_RECORD
             if (records.map { it.record.id }.distinct().size != records.size) return expired
@@ -194,6 +194,7 @@ internal class ProjectActions(
         }
         if (change is ProjectLessons.Change.Add) {
             if (proposal == null || change.item != proposal.lesson) return expired
+            if (selected == null && ProjectRecordBindings.requiresRecord(dialog.book, change.item)) return expired
             if (prior == null) {
                 if (ProjectLessons.parse(dialog.input.text) != proposal ||
                     CorrectionLink.needsRecord(proposal.lesson) && (proposal.sendCorrection || selected == null)) return expired
