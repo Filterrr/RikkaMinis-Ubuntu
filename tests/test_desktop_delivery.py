@@ -423,5 +423,149 @@ class ControlledToolsEvidenceTests(unittest.TestCase):
                     delivery.audit_controlled_tools(root, runs)
 
 
+class McpResourcesEvidenceTests(unittest.TestCase):
+    FIRST = ('realPreload', 'defaultOff', 'previewNoNetwork', 'explicitMcpOnlyScopeWithoutLocalDirectory',
+             'perCallEndpointApproval', 'listReadNativeRoundTrip', 'denialZeroMcpRequests',
+             'rawTextLfCrlfAndHtmlSafe', 'stopDuringInitializePreventsFurtherDispatch',
+             'followUpNoToolsWithHistory', 'portableHistoryNoRuntimeEndpoint', 'pendingLeftForColdRestart')
+    SECOND = ('realPreload', 'noAutomaticConnection', 'oldDecisionRejected', 'noAuthorityRestored', 'safeVisibleTextHistory')
+    SHOTS = ('mcp-resources-explicit-endpoint-review.png', 'mcp-resources-per-call-approval.png',
+             'mcp-resources-native-mcp-read-complete.png', 'mcp-resources-cold-history-no-authority.png')
+
+    def fixture(self, root):
+        first = {key: True for key in self.FIRST}
+        first['evidence'] = 'mcp-resources-evidence.json'
+        second = {key: True for key in self.SECOND}
+        second.update(evidence='mcp-resources-evidence.json', shutdownScope='Graceful window close and new cold launch, not crash/SIGKILL')
+        runs = [{'mcpResources': first}, {'mcpResources': second}]
+        requests = []
+        for task, count in (('native-mcp-default-off', 1), ('native-mcp-deny', 2), ('native-mcp-list', 2),
+                            ('native-mcp-read', 2), ('native-mcp-follow-up', 1), ('native-mcp-stop', 1), ('native-mcp-recovery', 1)):
+            for _ in range(count):
+                enabled = task not in ('native-mcp-default-off', 'native-mcp-follow-up')
+                requests.append({'task': task, 'hasTools': enabled,
+                                 'toolNames': ['mcp_resources_list', 'mcp_resource_read'] if enabled else [],
+                                 'serverEnums': [['selected'], ['selected']] if enabled else []})
+        methods = ('initialize', 'notifications/initialized', 'resources/list', 'initialize',
+                   'notifications/initialized', 'resources/read', 'initialize')
+        evidence = {'privateReasoningCaptured': False, 'fixtureErrors': [], 'screenshots': list(self.SHOTS),
+                    'selectedServerId': 'selected', 'mcpRequests': [{'method': name} for name in methods], 'modelRequests': requests,
+                    'runs': [{'coldStart': i, 'passed': True, 'checks': copy.deepcopy(run['mcpResources'])}
+                             for i, run in enumerate(runs, 1)]}
+        for name in self.SHOTS:
+            (root / name).write_bytes(b'synthetic-screenshot-fixture-not-a-gui-claim')
+        delivery.write_json(root / 'mcp-resources-evidence.json', evidence)
+        return runs, evidence
+
+    def test_mcp_evidence_is_required_not_replaced_by_prior_tools(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runs, _ = self.fixture(root)
+            result = delivery.audit_mcp_resources(root, runs)
+            self.assertFalse(result['remoteToolsCallAllowed'])
+            self.assertFalse(result['remoteSideEffectsGuaranteedAbsent'])
+            with self.assertRaises(ValueError):
+                delivery.audit_mcp_resources(root, [{'controlledTools': {}}, {'controlledTools': {}}])
+
+    def test_each_resource_and_recovery_assertion_is_mandatory(self):
+        for index, names in ((0, self.FIRST), (1, self.SECOND)):
+            for name in names:
+                with self.subTest(index=index, flag=name), tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary)
+                    runs, _ = self.fixture(root)
+                    runs[index]['mcpResources'][name] = False
+                    with self.assertRaises(ValueError):
+                        delivery.audit_mcp_resources(root, runs)
+
+    def test_wrong_method_replay_count_and_model_scope_are_rejected(self):
+        for mode in ('tool-call', 'replay', 'model-count', 'missing-task', 'local-tool', 'no-enum', 'changed-enum'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                runs, evidence = self.fixture(root)
+                if mode == 'tool-call': evidence['mcpRequests'][2]['method'] = 'tools/call'
+                elif mode == 'replay': evidence['mcpRequests'].append({'method': 'initialize'})
+                elif mode == 'model-count': evidence['modelRequests'].pop()
+                elif mode == 'missing-task': evidence['modelRequests'][0]['task'] = 'unrelated-task'
+                elif mode == 'local-tool': evidence['modelRequests'][1]['toolNames'].append('file_read')
+                elif mode == 'no-enum': evidence['modelRequests'][1]['serverEnums'] = []
+                else: evidence['modelRequests'][1]['serverEnums'] = [['selected'], ['another']]
+                delivery.write_json(root / 'mcp-resources-evidence.json', evidence)
+                with self.assertRaises(ValueError):
+                    delivery.audit_mcp_resources(root, runs)
+
+    def test_model_tools_are_mandatory_for_each_tool_task_and_absent_when_off(self):
+        modes = ('all-off', 'missing-flag', 'false-flag', 'numeric-flag', 'string-flag',
+                 'duplicate-definition', 'both-wrong-enums', 'missing-server', 'blank-server',
+                 'off-has-tools', 'off-has-definitions', 'off-has-enums')
+        for mode in modes:
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                runs, evidence = self.fixture(root)
+                enabled = evidence['modelRequests'][1]
+                off = evidence['modelRequests'][0]
+                if mode == 'all-off':
+                    for request in evidence['modelRequests']:
+                        request.update(hasTools=False, toolNames=[], serverEnums=[])
+                elif mode == 'missing-flag': enabled.pop('hasTools')
+                elif mode == 'false-flag': enabled['hasTools'] = False
+                elif mode == 'numeric-flag': enabled['hasTools'] = 1
+                elif mode == 'string-flag': enabled['hasTools'] = 'true'
+                elif mode == 'duplicate-definition':
+                    enabled['toolNames'].append('mcp_resource_read')
+                    enabled['serverEnums'].append(['selected'])
+                elif mode == 'both-wrong-enums': enabled['serverEnums'] = [['unselected'], ['unselected']]
+                elif mode == 'missing-server': evidence.pop('selectedServerId')
+                elif mode == 'blank-server': evidence['selectedServerId'] = ''
+                elif mode == 'off-has-tools': off['hasTools'] = True
+                elif mode == 'off-has-definitions': off['toolNames'] = ['mcp_resource_read']
+                else: off['serverEnums'] = [['selected']]
+                delivery.write_json(root / 'mcp-resources-evidence.json', evidence)
+                with self.assertRaises(ValueError):
+                    delivery.audit_mcp_resources(root, runs)
+
+    def test_native_fixture_scope_check_is_unconditional_before_tool_response(self):
+        # Import the real helper without constructing servers or launching a GUI.
+        directory = ROOT / 'src/desktop/tests'
+        sys.path.insert(0, str(directory))
+        try:
+            spec = importlib.util.spec_from_file_location('mcp_scope_fixture', directory / 'native_mcp_resources.py')
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        finally:
+            sys.path.pop(0)
+        fixture = object.__new__(module.NativeMcpResources)
+        fixture.server_id = 'selected'
+        valid = {'task': 'native-mcp-read', 'hasTools': True,
+                 'toolNames': ['mcp_resources_list', 'mcp_resource_read'], 'serverEnums': [['selected'], ['selected']]}
+        fixture._validate_model_scope(valid)
+        for flag in (False, None, 1, 'true'):
+            with self.subTest(flag=flag), self.assertRaises((AssertionError, RuntimeError)):
+                fixture._validate_model_scope({**valid, 'hasTools': flag})
+        for change in ({'toolNames': []}, {'serverEnums': []}, {'serverEnums': [['other'], ['other']]},
+                       {'toolNames': ['mcp_resources_list', 'mcp_resource_read', 'mcp_resource_read']},
+                       {'task': 'native-mcp-default-off'}):
+            with self.subTest(change=change), self.assertRaises((AssertionError, RuntimeError)):
+                fixture._validate_model_scope({**valid, **change})
+        fixture._validate_model_scope({'task': 'native-mcp-follow-up', 'hasTools': False,
+                                      'toolNames': [], 'serverEnums': []})
+        source = (directory / 'native_mcp_resources.py').read_text()
+        self.assertLess(source.index('owner._validate_model_scope(hit)'),
+                        source.index('if task in owner.TASKS and not results:'))
+
+    def test_missing_media_privacy_error_summary_drift_and_crash_claim_fail(self):
+        for mode in ('screenshot', 'privacy', 'fixture-error', 'summary', 'crash'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                runs, evidence = self.fixture(root)
+                if mode == 'screenshot': (root / self.SHOTS[0]).unlink()
+                elif mode == 'privacy': evidence['privateReasoningCaptured'] = True
+                elif mode == 'fixture-error': evidence['fixtureErrors'] = ['error']
+                elif mode == 'summary': evidence['runs'][0]['checks']['defaultOff'] = False
+                else: runs[1]['mcpResources']['shutdownScope'] = 'crash-proof'
+                delivery.write_json(root / 'mcp-resources-evidence.json', evidence)
+                with self.assertRaises(ValueError):
+                    delivery.audit_mcp_resources(root, runs)
+
+
 if __name__ == '__main__':
     unittest.main()

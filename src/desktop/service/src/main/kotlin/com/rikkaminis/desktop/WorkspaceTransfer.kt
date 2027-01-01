@@ -286,7 +286,10 @@ class WorkspaceTransfer(
                 remap(JsonObject(value.filterKeys { it !in setOf("memberModelIds", "memberCosts") })).jsonObject.patch(obj(
                     "memberModelIds" to JsonArray(firstReferences.keys.map(::str)), "memberCosts" to JsonObject(mappedCosts)))
             } else remap(value).jsonObject
-            val mapped = mappedValue.patch(obj("id" to str(newId), "createdAt" to timestamp(value, "createdAt")))
+            val mapped = mappedValue.patch(obj("id" to str(newId), "createdAt" to timestamp(value, "createdAt"))).let {
+                // Resource connections always require a new explicit opt-in after restore.
+                if (name == "mcp") it.patch(obj("enabled" to bool(false))) else it
+            }
             store.collectionPut(name, mapped)
         } }
         incoming["settings"]?.let { settings ->

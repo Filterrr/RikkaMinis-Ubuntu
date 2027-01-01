@@ -17,8 +17,8 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT.parent
-DELIVERY = PROJECT / 'deliveries/controlled-tools-20270101'
-OUT = PROJECT / 'continuation-evidence/controlled-tools-extracted-20270101'
+DELIVERY = PROJECT / 'deliveries/mcp-resources-20270101'
+OUT = PROJECT / 'continuation-evidence/mcp-resources-extracted-20270101'
 ENV = dict(os.environ)
 node = PROJECT / 'toolchains/node-v22.24.0-linux-arm64/bin'
 if node.is_dir():
@@ -131,7 +131,7 @@ def verify(out, delivery_dir, timeout):
         ('extracted-node-deps', ['npm', '--prefix', str(dependencies), 'ci', '--offline', '--ignore-scripts', '--no-audit', '--no-fund']),
         ('extracted-node-ui', ['npm', '--prefix', str(source / 'src/desktop'), 'test']),
         ('extracted-package-native', ['python3', str(source / 'src/desktop/tests/package_smoke.py'), '--unpacked', str(application),
-                                      '--groups', '--subagents', '--context', '--tools', '--no-sandbox', '--output', str(out / 'package-native')]),
+                                      '--groups', '--subagents', '--context', '--tools', '--mcp-resources', '--no-sandbox', '--output', str(out / 'package-native')]),
     ]
     return run_steps(source, out, steps, extracted, load_runner(source), timeout)
 

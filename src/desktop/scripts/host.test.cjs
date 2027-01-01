@@ -22,6 +22,16 @@ test('context preview is the only new read-only context bridge route', () => {
     assert.throws(() => prepare(method,path,refs));
   }
 });
+test('MCP resource preview is pure selection, not a remote execution IPC route', () => {
+  const body = {serverIds:['resource-server']};
+  assert.equal(prepare('POST','/api/mcp/resources/preview',body),JSON.stringify(body));
+  for (const [method,path] of [
+    ['GET','/api/mcp/resources/preview'], ['PATCH','/api/mcp/resources/preview'],
+    ['POST','/api/mcp/resources/preview?execute=1'], ['POST','/api/mcp/resources/preview/extra'],
+    ['POST','/api/mcp/resources/read'], ['POST','/api/mcp/tools/call'],
+    ['POST','/api/mcp/execute'], ['POST','/api/mcp/connect'],
+  ]) assert.throws(() => prepare(method,path,body));
+});
 test('once-only tool decisions have exactly one bridge route', () => {
   const decision={decision:'approve',runId:'run-1'};
   assert.equal(prepare('POST','/api/sessions/chat-1/tool-approvals/call-1/decision',decision),JSON.stringify(decision));

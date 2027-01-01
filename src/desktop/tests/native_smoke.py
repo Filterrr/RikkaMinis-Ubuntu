@@ -35,6 +35,7 @@ def parser(description=__doc__):
     p.add_argument('--groups', action='store_true', help='Exercise model-group UI/routing using a loopback-only fake provider')
     p.add_argument('--subagents', action='store_true', help='Exercise explicit text-child UI, isolated requests, stop, timeout and recovery')
     p.add_argument('--tools', action='store_true', help='Exercise read-only tool opt-in, per-call human approvals, results and recovery')
+    p.add_argument('--mcp-resources', action='store_true', help='Exercise explicitly selected MCP HTTP resources, approvals, stop and cold recovery')
     p.add_argument('--context', action='store_true', help='Exercise explicit skill/memory selection, reviewed bytes, stale rejection and history')
     return p
 
@@ -137,6 +138,7 @@ def run(args, executable=None, package_evidence=None):
     subagents = None
     context = None
     tools = None
+    mcp_resources = None
     def interrupted(signum, _frame):
         raise RuntimeError('Native acceptance interrupted by signal ' + str(signum))
     previous_sigterm = signal.signal(signal.SIGTERM, interrupted)
@@ -153,6 +155,9 @@ def run(args, executable=None, package_evidence=None):
         if getattr(args, 'tools', False):
             from native_tools import NativeTools
             tools = NativeTools()
+        if getattr(args, 'mcp_resources', False):
+            from native_mcp_resources import NativeMcpResources
+            mcp_resources = NativeMcpResources()
         with tempfile.TemporaryDirectory(prefix='native-smoke-') as temporary:
             temp = Path(temporary)
             env = dict(os.environ)
@@ -286,6 +291,9 @@ def run(args, executable=None, package_evidence=None):
                     if tools:
                         stage = f'cold start {index}: controlled read-only tools'
                         report['runs'][-1]['controlledTools'] = tools.check(page, index, out, marker)
+                    if mcp_resources:
+                        stage = f'cold start {index}: MCP resource execution'
+                        report['runs'][-1]['mcpResources'] = mcp_resources.check(page, index, out, marker)
                     stage = f'cold start {index}: clean shutdown'
                     # Electron can close the CDP target before Playwright receives its
                     # click acknowledgement. Record that race, but still require the
@@ -326,7 +334,7 @@ def run(args, executable=None, package_evidence=None):
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         try:
             cleanup_errors = []
-            for name, fixture in (('groups', groups), ('subagents', subagents), ('context', context), ('tools', tools)):
+            for name, fixture in (('groups', groups), ('subagents', subagents), ('context', context), ('tools', tools), ('mcp-resources', mcp_resources)):
                 if fixture:
                     try:
                         fixture.close()

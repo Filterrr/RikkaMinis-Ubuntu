@@ -1,5 +1,6 @@
 package com.rikkaminis.desktop
 
+import com.openminis.core.McpResourcePolicy
 import com.openminis.core.ToolProtocol
 import com.openminis.core.WorkspaceToolPolicy
 import kotlinx.serialization.json.*
@@ -24,7 +25,10 @@ object ToolHistory {
         check(value is JsonPrimitive && !value.isString && value.longOrNull != null && value.long >= 0)
     }
     private fun arguments(name: String, value: JsonObject) {
-        try { WorkspaceToolPolicy.path(name, value) } catch (_: Exception) { invalid() }
+        try {
+            if (McpResourcePolicy.isTool(name)) McpResourcePolicy.arguments(name, value)
+            else WorkspaceToolPolicy.path(name, value)
+        } catch (_: Exception) { invalid() }
     }
     private data class Call(val id: String, val name: String, val arguments: JsonObject)
     private data class Exchange(val call: Call, val result: JsonObject)
@@ -73,9 +77,8 @@ object ToolHistory {
                 argumentBytes += bytes(raw)
                 check(argumentBytes <= MAX_ARGUMENT_BYTES)
                 val args = parsedObject(raw)
-                // JsonObject parsing overwrites duplicate keys; do not let that repair forged
-                // arguments. The allowlist has exactly one scalar value, so one structural
-                // colon is the only valid wire shape (colons inside strings do not count).
+                // Both allowlists accept only flat string scalars. One structural colon per
+                // distinct key rejects duplicate JSON keys without rewriting historical data.
                 var quoted = false
                 var escaped = false
                 var colons = 0
@@ -85,8 +88,8 @@ object ToolHistory {
                     else if (character == '"') quoted = !quoted
                     else if (!quoted && character == ':') colons++
                 }
-                check(colons == 1)
                 arguments(name, args)
+                check(colons == args.size)
                 call["provider_metadata"]?.let { metadata ->
                     val objectValue = objectOf(metadata)
                     fields(objectValue, emptySet(), setOf("thoughtSignature"))
@@ -112,7 +115,7 @@ object ToolHistory {
     }
 
     private val invocationRequired = setOf("id", "callId", "name", "arguments", "status", "createdAt")
-    private val invocationOptional = setOf("runId", "directory", "projectId", "expiresAt", "updatedAt", "result", "error", "imported")
+    private val invocationOptional = setOf("runId", "directory", "projectId", "expiresAt", "updatedAt", "result", "error", "imported", "serverId", "serverName", "endpoint")
     private val active = setOf("pending", "approved", "running")
     private val terminal = setOf("complete", "error", "denied", "expired", "cancelled", "interrupted")
 
@@ -138,6 +141,14 @@ object ToolHistory {
             check(callIds.add(label(record["callId"])))
             val name = label(record["name"])
             arguments(name, objectOf(record["arguments"]))
+            if (McpResourcePolicy.isTool(name)) {
+                check(text(record["serverId"]) == objectOf(record["arguments"])["serverId"]?.let(::text))
+                for (key in listOf("serverName", "endpoint")) {
+                    check(bytes(text(record[key])) <= 4096)
+                }
+            } else {
+                check(record.keys.none { it in setOf("serverId", "serverName", "endpoint") })
+            }
             val status = text(record["status"])
             check(status in active || status in terminal)
             listOf("runId", "directory", "projectId", "error").forEach { key -> record[key]?.let { text(it) } }
@@ -170,7 +181,7 @@ object ToolHistory {
                 "id" to str(newApprovalId(text(record["id"]))), "directory" to str(""), "runId" to str(""),
                 "projectId" to str(project(record["projectId"]?.let(::text).orEmpty())), "imported" to bool(true),
                 "status" to str(if (text(record["status"]) in active) "interrupted" else text(record["status"])),
-            ))
+            )).patch(if (McpResourcePolicy.isTool(text(record["name"]))) obj("endpoint" to str("")) else obj())
         }
         return obj("toolInvocations" to JsonArray(portable)).patch(
             transcript?.let { obj("toolTranscript" to it.original) } ?: obj())
@@ -185,7 +196,8 @@ object ToolHistory {
         val invocations = message["toolInvocations"]?.let { it as? JsonArray ?: invalid() }
         val transcript = message["toolTranscript"]?.let(::validatedTranscript)
         return (invocations?.let { values -> obj("toolInvocations" to JsonArray(values.map { value ->
-            objectOf(value).patch(obj("directory" to str(""), "runId" to str("")))
+            objectOf(value).patch(obj("directory" to str(""), "runId" to str(""))).let { record ->
+                if (McpResourcePolicy.isTool(record.s("name"))) record.patch(obj("endpoint" to str(""))) else record }
         })) } ?: obj()).patch(transcript?.let { obj("toolTranscript" to it) } ?: obj())
     }
 }

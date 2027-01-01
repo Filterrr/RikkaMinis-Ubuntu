@@ -45,6 +45,15 @@ function b(action,extra={}) {return {dataset:{saction:action,...extra},disabled:
  A=mock();await S.handleClick(b('soul-save'),A);assert.equal(A.calls[0][2].soul,'saved soul');
  A=mock();await S.handleClick(b('project-directory',{id:'project'}),A);assert.equal(A.calls[0][2].directory,'/chosen');
  A=mock();let downloaded='';A.request=async()=>({providers:[{id:'p',apiKey:'SECRET',models:[]}],password:'SECRET',nested:{accessToken:'SECRET'}});A.download=async(name,content)=>{downloaded=content;};await S.handleClick(b('backup-export'),A);assert(!downloaded.includes('SECRET'));
+ // The service has already validated/scrubbed these two opaque history subtrees.
+ // Their business-data keys must survive the renderer download, not get scrubbed again.
+ const opaque={secret:'business secret label',password:'not a credential field',authorization:'a resource heading',apiKey:'literal business key',token:'opaque resource token',path:'/a/resource/path',serverId:'original-server',text:'\n中文 🐧\r\n<script>literal text</script>',nested:[{accessToken:'literal content',credentials:{cookie:'not browser state'}}]};
+ const backup={format:'rikka-desktop',version:1,state:{providers:[{id:'p',apiKey:'CONFIG_SECRET'}],settings:{nested:{password:'CONFIG_SECRET'}},sessions:[{id:'s',secret:'CONFIG_SECRET',messages:[{role:'assistant',content:'Visible original text',password:'CONFIG_SECRET',toolInvocations:[{id:'approval',name:'mcp_resource_read',arguments:{serverId:'original-server',uri:'custom://resource'},result:opaque}],toolTranscript:[{role:'tool',result:opaque}]}]}],collections:{mcp:[{id:'remote',secret:'CONFIG_SECRET'}]},unrelated:{toolInvocations:[{secret:'CONFIG_SECRET'}],toolTranscript:[{password:'CONFIG_SECRET'}]}}};
+ const originalBackup=JSON.stringify(backup);A=mock();let portable;A.request=async()=>JSON.parse(originalBackup);A.download=async(name,content)=>{portable=JSON.parse(content);};await S.handleClick(b('backup-export'),A);
+ assert.deepEqual(portable.state.sessions[0].messages[0].toolInvocations,backup.state.sessions[0].messages[0].toolInvocations);
+ assert.deepEqual(portable.state.sessions[0].messages[0].toolTranscript,backup.state.sessions[0].messages[0].toolTranscript);
+ assert(!JSON.stringify(portable).includes('CONFIG_SECRET'));assert.equal(JSON.stringify(backup),originalBackup);
+ assert(S.render('backup',A).includes('工具参数与结果原文'));
  A=mock();A.form=async()=>({json:'{'});await assert.rejects(()=>S.handleClick(b('backup-import'),A),/有效 JSON/);
  A=mock();A.form=async()=>({json:'{"version":1,"providers":[]}'});await S.handleClick(b('backup-import'),A);assert.equal(A.calls[0][1],'/api/import');
  A=mock();let notice='';A.form=async()=>({json:'{"format":"rikka-desktop","version":1,"state":{}}'});A.toast=message=>{notice=message;};A.request=async()=>({ok:true,warnings:[{code:'group-aliases-collapsed',message:'<unsafe provider text>'}]});await S.handleClick(b('backup-import'),A);assert(notice.includes('1 个模型组'));assert(notice.includes('首个成员的成本'));assert(!notice.includes('unsafe'));

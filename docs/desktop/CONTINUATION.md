@@ -1,4 +1,42 @@
-# Desktop 接续入口 · 受控只读工具交付
+# Desktop 接续入口 · 双端联编与 MCP 资源
+
+## 最新接续 · 同步上游和统一双端构建（2027-01-01）
+
+当前分支 `feat/desktop-shared-build`。已用独立 merge commit `118399b` 合入 `origin/main` 的 `82ce5bf`（6 个上游提交，含 Android learning 完整性/验证工具），未改本地或远端 `main`。同步前未提交 MCP 工作区已留补丁/未跟踪文件备份及 Git stash，合并后完整恢复。
+
+- 构建入口仍只有 `.github/workflows/build-apk.yml`：默认 `all` 在同一次运行构建 Android APK 与 Windows x64 / Linux x64 / macOS arm64 Desktop；保留 mobile/desktop 单端选项和 main-only Release 边界。
+- 本轮补上游 learning 验证器标准库门禁及输入路径；新增实参契约确保 canonical MCP 策略进入编译/JUnit，并锁住 npm MCP 资源 UI 回归。构建、签名和产物结果以本轮 Actions 运行及其 artifact 为准，不拿旧三平台运行替代。
+- 合并后全新本地 JVM `--rerun-tasks` 构建成功：shared **87** + service **139** = **226**，25 XML，零失败/错误/跳过；**17/17** 道监督回归、MCP UI **121**、上游验证器 **43**、工作流契约 **15**、双端/MCP 接线 **6 个反例 + 1 基线**全部通过。项目证据 `continuation-evidence/unified-build-20270101/preflight-v2/RESULTS.json` 与 `workflow-mutations/RESULTS.json`。初次后台 preflight-v1 进程中断、completed=0，不算通过；随后 v2 有界分阶段重跑，所有步骤 exit=0 且 cleanupComplete=true。待推送文本凭证扫描580项无命中（不等于完整保密证明）。
+- **本轮远端 target=all 运行尚待完成，当前段落不声称远端全绿。** 详细用法：[BUILD-CI.md](BUILD-CI.md)。下面 MCP 冻结证据和不可变交付均保留为合并前历史来源；工作流/验收输入本轮发生变化，旧 audit 的当前树一致性不能代替本轮验证，不应改写旧 provenance 补绿。
+
+---
+
+# 历史里程碑 · MCP 资源本地交付（合并前）
+
+## 最新里程碑（覆盖下面所有旧交接结论）
+
+日期：2027-01-01。分支 `feat/desktop-shared-build`，基准 `f69814e`。受控文件工具旧里程碑已提交且上轮三平台 CI 通过；**本轮新增 MCP 及收尾修复仍是未提交工作区**，没有推送或触发新远端构建，`main` 未动。不能再用旧段落的 `4bd4bbd` 或“未做 MCP 执行”判断当前状态。
+
+- 最新能力：[MCP-RESOURCES.md](MCP-RESOURCES.md)；验收：[MCP-RESOURCES-ACCEPTANCE.md](qa/MCP-RESOURCES-ACCEPTANCE.md)。共享库新增资源工具/参数/URI 策略，Desktop 无认证 Streamable HTTP 只执行 resources/list/read，默认关闭、范围二次确认、每调用审批。Android 继续依赖同一 shared-core，不虚称其执行器已换用此适配器。
+- 本轮修复独立探针发现的三个产品缺陷：设置页备份误删工具不透明业务键、审批完成停止按钮不刷新、停止后迟到轮询恢复 running。另修验收假绿：按任务强制工具存在性、恰好两资源定义及精确已选 server enum，合成模型发调用前即检查；不是有才校验。
+- 修后唯一来源证据 `docs/desktop/qa/mcp-resources/final-fixed-20270101/BUILD-PROVENANCE.json`：编译前冻结生产/测试，再强制 `--rerun-tasks` 重编；shared **87** + service **139** = **226**、25 XML，零失败/错误/跳过；15 道回归；MCP UI **121**、交付反例 **41**、监督器 **21** 通过。
+- 源码版和全新包各 **2 次**真实 Electron 冷启，五条功能线同跑；每模式 MCP 10 次合成模型请求/7 次 MCP 请求，拒绝 0 请求，初始化中停止和重启不复权通过。包 28 项输入、runtime 75 成员与本轮新构建一致，全部最终步骤监督清理无残留。准确 no-sandbox/本地合成网络范围见验收报告。
+- `docs/desktop/qa/mcp-resources/final-20270101/` 是本轮初次中断的失败记录（kotlin passed=false/completed=0），保留，不是最终来源；上轮 preflight 也不替代 final-fixed。
+- 新不可变交付已实际创建并验证：项目 `deliveries/mcp-resources-20270101/`，标准库 verifier **passed=true**，174 个外层校验文件、155 个程序成员、2801 个源码成员逐字节/模式/链接通过；归档前独立再复查 **15/15**。准确文件与哈希见 `DELIVERY.json` / `SHA256SUMS`。
+- 独立解包已完成：项目 `continuation-evidence/mcp-resources-extracted-20270101/EXTRACTED-VERIFICATION.json` **passed=true、9/9**；解包程序另 **2 次冷启动**五线验收，全部命令 exit=0 且监督清理完整。解包源码无 .git/node_modules/service/build；旁路依赖从宿主 npm 缓存离线 ci，不借原工程依赖/构建。本轮总计源码2+新包2+解包2=**6次**真实冷启动。不可变归档内文档保留归档时的条件说明，不回写；归档后闭环以本入口及项目 `continuation-evidence/MCP-RESOURCES-CLOSED-20270101.md` 为准。
+- 修复后独立定点复核完成：四项修复均确证，无可举证新阻断项；独立路径/多轮探针3/3，MCP UI121/121、Python41/41，61项生产/97项验收输入与25份XML重新核对一致。证据已转存项目 `continuation-work/mcp-close-20270101/final-review/`，这是只读/VM复核，不冒充额外GUI重放。
+- 下一条功能线仍需产品化扩展：认证/OAuth、stdio、远端任意工具、工作流/定时执行、子任务工具循环、自动记忆召回/项目隔离、技能自动执行。Mobile/Desktop 还未全功能等价；共库不等于并发写同一数据目录。
+- 本轮未做远端发布、跨平台真机、完整 APK、签名/公证或安装包验收。继续开发无需重做已有受控工具/MCP 资源层，先复查最新闭环证据再接下一功能线。
+
+```sh
+python3 scripts/desktop_delivery.py verify ../deliveries/mcp-resources-20270101
+python3 scripts/desktop_delivery.py audit --evidence docs/desktop/qa/mcp-resources/final-fixed-20270101 --unpacked src/desktop/dist/linux-arm64-unpacked
+python3 scripts/desktop_extracted.py --delivery ../deliveries/mcp-resources-20270101 --output ../continuation-evidence/mcp-resources-extracted-new
+```
+
+---
+
+# 历史里程碑 · 受控只读工具交付（以下不是最新状态）
 
 ## 最新里程碑（覆盖下方旧交接结论）
 

@@ -28,7 +28,7 @@ import zipfile
 # verify must stay standalone/stdlib-only; import supervision lazily in recheck.
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_JUNIT = {'shared-core': 77, 'service': 108}
+EXPECTED_JUNIT = {'shared-core': 87, 'service': 139}
 EXPECTED_STAGES = {'kotlin': 1, 'regression': 15, 'native': 1, 'package': 3}
 RECHECK_SPECS = (
     ('shared-core', ('scripts/check_shared_core.py',), '.'),
@@ -49,7 +49,7 @@ RECHECK_SPECS = (
 )
 RECHECK_NAMES = tuple(spec[0] for spec in RECHECK_SPECS)
 NON_PYTHON_CHECKS = {'node-ui', 'diff-whitespace'}
-ACCEPTANCE = 'docs/desktop/qa/CONTROLLED-TOOLS-ACCEPTANCE.md'
+ACCEPTANCE = 'docs/desktop/qa/MCP-RESOURCES-ACCEPTANCE.md'
 SCOPE = 'Linux ARM64 / Ubuntu 24.04 Android PRoot / Xvfb / explicit --no-sandbox; not an installer or cross-platform acceptance'
 
 
@@ -367,6 +367,55 @@ def audit_controlled_tools(directory, runs):
             'fixtureRequests': 12, 'crashRecoveryClaimed': False}
 
 
+def audit_mcp_resources(directory, runs):
+    need(isinstance(runs, list) and len(runs) == 2, 'Missing MCP-resource cold starts')
+    first, second = (runs[0].get('mcpResources', {}), runs[1].get('mcpResources', {}))
+    first_flags = ('realPreload', 'defaultOff', 'previewNoNetwork', 'explicitMcpOnlyScopeWithoutLocalDirectory',
+                   'perCallEndpointApproval', 'listReadNativeRoundTrip', 'denialZeroMcpRequests',
+                   'rawTextLfCrlfAndHtmlSafe', 'stopDuringInitializePreventsFurtherDispatch',
+                   'followUpNoToolsWithHistory', 'portableHistoryNoRuntimeEndpoint', 'pendingLeftForColdRestart')
+    second_flags = ('realPreload', 'noAutomaticConnection', 'oldDecisionRejected', 'noAuthorityRestored', 'safeVisibleTextHistory')
+    need(all(first.get(key) is True for key in first_flags)
+         and all(second.get(key) is True for key in second_flags), 'MCP-resource native evidence incomplete')
+    need(first.get('evidence') == second.get('evidence') == 'mcp-resources-evidence.json', 'Unexpected MCP evidence path')
+    need(second.get('shutdownScope') == 'Graceful window close and new cold launch, not crash/SIGKILL', 'MCP recovery scope changed')
+    evidence = read_json(directory / 'mcp-resources-evidence.json')
+    need(evidence.get('privateReasoningCaptured') is False and evidence.get('fixtureErrors') == [], 'Invalid MCP privacy/fixture evidence')
+    checks = evidence.get('runs', [])
+    need(len(checks) == 2 and [check.get('coldStart') for check in checks] == [1, 2]
+         and all(check.get('passed') is True for check in checks)
+         and [check.get('checks') for check in checks] == [first, second], 'MCP evidence/run mismatch')
+    remote = evidence.get('mcpRequests', [])
+    need([entry.get('method') for entry in remote] == [
+        'initialize', 'notifications/initialized', 'resources/list',
+        'initialize', 'notifications/initialized', 'resources/read', 'initialize'],
+        'Unexpected MCP method/count; no remote tools or automatic replay allowed')
+    requests = evidence.get('modelRequests', [])
+    need(len(requests) == 10, 'MCP model exchange count mismatch')
+    for task, expected in (('native-mcp-default-off', 1), ('native-mcp-deny', 2), ('native-mcp-list', 2),
+                           ('native-mcp-read', 2), ('native-mcp-follow-up', 1), ('native-mcp-stop', 1), ('native-mcp-recovery', 1)):
+        need(sum(entry.get('task') == task for entry in requests) == expected, 'Missing MCP model task: ' + task)
+    selected = evidence.get('selectedServerId')
+    need(isinstance(selected, str) and bool(selected.strip()) and len(selected) <= 128,
+         'Missing selected MCP server identity')
+    for request in requests:
+        expected_tools = request.get('task') not in ('native-mcp-default-off', 'native-mcp-follow-up')
+        need(request.get('hasTools') is expected_tools, 'MCP model tools missing or unexpectedly enabled')
+        names, enums = request.get('toolNames'), request.get('serverEnums')
+        if expected_tools:
+            need(isinstance(names, list) and len(names) == 2 and
+                 sorted(names) == ['mcp_resource_read', 'mcp_resources_list'], 'MCP-only model tool scope changed')
+            need(enums == [[selected], [selected]], 'MCP selected server enum missing or changed')
+        else:
+            need(names == [] and enums == [], 'Tools-off model request included tool definitions')
+    for name in ('mcp-resources-explicit-endpoint-review.png', 'mcp-resources-per-call-approval.png',
+                 'mcp-resources-native-mcp-read-complete.png', 'mcp-resources-cold-history-no-authority.png'):
+        need(name in evidence.get('screenshots', []) and (directory / name).is_file()
+             and (directory / name).stat().st_size > 0, 'Missing MCP screenshot: ' + name)
+    return {'coldStarts': 2, 'perCallApproval': True, 'noAuthorityRestored': True,
+            'mcpRequests': 7, 'modelRequests': 10, 'remoteToolsCallAllowed': False, 'remoteSideEffectsGuaranteedAbsent': False}
+
+
 def audit_evidence(evidence, live_repo=None, unpacked=None):
     provenance = audit_build_provenance(evidence, live_repo, unpacked)
     stages = {}
@@ -408,7 +457,8 @@ def audit_evidence(evidence, live_repo=None, unpacked=None):
         need(data['runs'][1]['explicitContext']['noAutomaticResend'], 'Cold restart resend evidence missing')
         reports[mode] = {'coldStarts': 2, 'gracefulShutdowns': 2, 'noResidualPIDs': True,
                          'responseGateInstrumentation': True, 'fullyUninstrumented': False,
-                         'controlledTools': audit_controlled_tools(evidence / mode, data['runs'])}
+                         'controlledTools': audit_controlled_tools(evidence / mode, data['runs']),
+                         'mcpResources': audit_mcp_resources(evidence / mode, data['runs'])}
         if unpacked:
             need(digest(unpacked / 'rikkaminis') == data['executableSHA256'], 'Native executable changed')
     equality = read_json(evidence / 'package-input-equality.json')
@@ -607,7 +657,7 @@ def create(args):
     write_json(staging / 'BINARY-MANIFEST.json', binary_manifest)
     write_json(staging / 'AUDIT.json', audit)
     acceptance = (repo / ACCEPTANCE).read_text(encoding='utf-8')
-    (staging / 'CONTROLLED-TOOLS-ACCEPTANCE.md').write_text(acceptance.replace('](controlled-tools/final/', '](evidence/'), encoding='utf-8')
+    (staging / 'MCP-RESOURCES-ACCEPTANCE.md').write_text(acceptance.replace('](mcp-resources/final-20270101/', '](evidence/'), encoding='utf-8')
     shutil.copy2(repo / 'docs/desktop/CONTINUATION.md', staging / 'CONTINUATION.md')
     shutil.copy2(args.readme, staging / 'README.md')
     tools = staging / 'verification-tools'
@@ -615,9 +665,9 @@ def create(args):
     shutil.copy2(Path(__file__), tools / 'desktop_delivery.py')
     version = read_json(repo / 'src/desktop/package.json')['version']
     base = source_manifest['baseHEAD'][:7]
-    names = [('RikkaMinis-' + version + '-linux-arm64-controlled-tools.tar.gz', binary_paths, unpacked,
+    names = [('RikkaMinis-' + version + '-linux-arm64-mcp-resources.tar.gz', binary_paths, unpacked,
               'RikkaMinis-' + version + '-linux-arm64', binary_manifest, 'BINARY-MANIFEST.json'),
-             ('RikkaMinis-source-' + base + '-working-tree-controlled-tools.tar.gz', paths, repo,
+             ('RikkaMinis-source-' + base + '-working-tree-mcp-resources.tar.gz', paths, repo,
               'RikkaMinis-source', source_manifest, 'SOURCE-MANIFEST.json')]
     archives = []
     for name, files, root, prefix, data, manifest_name in names:

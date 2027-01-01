@@ -28,8 +28,8 @@ def main():
     core = ROOT / 'src/shared/core/src'
     sources = [core / 'main/kotlin/com/openminis/app/data/model/ThinkingLevel.kt']
     sources += [core / ('main/kotlin/com/openminis/core/' + name + '.kt')
-                for name in ('ProviderProtocol', 'ToolProtocol', 'WorkspaceToolPolicy')]
-    tests = ('ToolProtocolTest', 'WorkspaceToolPolicyTest', 'StreamCompletionTest')
+                for name in ('ProviderProtocol', 'ToolProtocol', 'WorkspaceToolPolicy', 'McpResourcePolicy')]
+    tests = ('ToolProtocolTest', 'WorkspaceToolPolicyTest', 'StreamCompletionTest', 'McpResourcePolicyTest')
     sources += [core / ('test/kotlin/com/openminis/core/' + name + '.kt') for name in tests]
     with tempfile.TemporaryDirectory(prefix='shared-tools-portability-') as temporary:
         classes = Path(temporary) / 'classes'

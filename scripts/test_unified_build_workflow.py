@@ -36,6 +36,14 @@ class UnifiedBuild(unittest.TestCase):
         self.assertIn('required: false\n        default: all\n        options: [all, mobile, desktop]', HEADER)
         self.assertIn("inputs.target == 'desktop' && 'build-desktop' || 'build-apk'", HEADER)
         self.assertIn('cancel-in-progress: true', HEADER)
+        self.assertIn("run-name: Build ${{ inputs.target || 'all' }}", HEADER)
+
+    def test_upstream_learning_guards_share_the_same_entry(self):
+        for path in ('scripts/test_android_learning_verification.py', 'scripts/android-learning/**',
+                     'verification/android-learning/**'):
+            self.assertIn(f"- '{path}'", HEADER)
+        self.assertIn("python3 -m unittest discover -s scripts -p 'test_android_learning_verification.py'",
+                      JOBS['workflow-check'])
 
     def test_routing(self):
         self.assertIn('python3 scripts/test_unified_build_workflow.py', JOBS['workflow-check'])
@@ -192,10 +200,55 @@ class UnifiedBuild(unittest.TestCase):
         offsets = [DESKTOP.index(marker) for marker in ordered]
         self.assertEqual(offsets, sorted(offsets))
         harness = (ROOT / 'scripts/test_shared_tools.py').read_text(encoding='utf-8')
-        for name in ('ToolProtocol', 'WorkspaceToolPolicy', 'StreamCompletionTest'):
+        for name in ('ToolProtocol', 'WorkspaceToolPolicy', 'StreamCompletionTest',
+                     'McpResourcePolicy', 'McpResourcePolicyTest'):
             self.assertIn(name, harness)
         self.assertIn("'-jvm-target', '17'", harness)
         self.assertIn('org.junit.runner.JUnitCore', harness)
+
+    def test_shared_mcp_gate_relocates_compiles_and_executes_canonical_tests(self):
+        with tempfile.TemporaryDirectory(prefix='mcp-harness-contract-') as temporary:
+            root = Path(temporary) / 'standalone-source'
+            script = root / 'scripts/test_shared_tools.py'
+            script.parent.mkdir(parents=True)
+            script.write_bytes((ROOT / 'scripts/test_shared_tools.py').read_bytes())
+            cache = root / 'cached-gradle'
+            lib = cache / 'wrapper/lib'
+            lib.mkdir(parents=True)
+            deps = cache / 'caches/modules-2/files-2.1'
+            deps.mkdir(parents=True)
+            for name in ('kotlin-stdlib-2.1.0.jar', 'kotlin-test-2.1.0.jar',
+                         'kotlin-test-junit-2.1.0.jar', 'kotlinx-serialization-core-jvm-1.7.3.jar',
+                         'kotlinx-serialization-json-jvm-1.7.3.jar', 'junit-4.13.2.jar',
+                         'hamcrest-core-1.3.jar', 'annotations-13.0.jar'):
+                (deps / name).touch()
+            helper = mock.Mock()
+            helper.gradle_lib.return_value = lib
+            with mock.patch.dict('sys.modules', {'test_shared_group_routing': helper}), \
+                    mock.patch.dict('os.environ', {'GRADLE_USER_HOME': str(cache)}), \
+                    mock.patch('subprocess.run') as run, mock.patch('builtins.print'):
+                module = runpy.run_path(str(script))
+                self.assertEqual(module['ROOT'], root)
+                module['main']()
+            self.assertEqual(run.call_count, 2)
+            compiler, junit = (call.args[0] for call in run.call_args_list)
+            core = 'src/shared/core/src/'
+            sources = [Path(path).relative_to(root).as_posix() for path in compiler
+                       if str(path).endswith('.kt')]
+            self.assertCountEqual(sources, [
+                core + 'main/kotlin/com/openminis/app/data/model/ThinkingLevel.kt',
+                *[core + 'main/kotlin/com/openminis/core/' + name + '.kt' for name in (
+                    'ProviderProtocol', 'ToolProtocol', 'WorkspaceToolPolicy', 'McpResourcePolicy')],
+                *[core + 'test/kotlin/com/openminis/core/' + name + '.kt' for name in (
+                    'ToolProtocolTest', 'WorkspaceToolPolicyTest', 'StreamCompletionTest', 'McpResourcePolicyTest')],
+            ])
+            self.assertEqual(junit[junit.index('org.junit.runner.JUnitCore') + 1:], [
+                'com.openminis.core.' + name for name in (
+                    'ToolProtocolTest', 'WorkspaceToolPolicyTest', 'StreamCompletionTest', 'McpResourcePolicyTest')
+            ])
+            self.assertEqual(compiler[compiler.index('-jvm-target') + 1], '17')
+            for call in run.call_args_list:
+                self.assertEqual(call.kwargs, {'check': True, 'cwd': root})
 
     def test_package_script_contract(self):
         package = ROOT / 'src/desktop/package.json'
@@ -208,6 +261,7 @@ class UnifiedBuild(unittest.TestCase):
         self.assertIn('subagent-ui.test.cjs', scripts['test'])
         self.assertIn('form-focus.test.cjs', scripts['test'])
         self.assertIn('tools-ui.test.cjs', scripts['test'])
+        self.assertIn('mcp-resources-ui.test.cjs', scripts['test'])
         self.assertIn('python ../../scripts/test_shared_group_routing.py', DESKTOP)
         self.assertIn('python ../../scripts/test_shared_execution.py', DESKTOP)
         self.assertIn('runtime.cjs', scripts['runtime'])

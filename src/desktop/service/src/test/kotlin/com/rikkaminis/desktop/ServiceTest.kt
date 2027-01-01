@@ -36,7 +36,11 @@ class ServiceTest {
         DesktopService(Store(data), token).use { service ->
             service.start()
             call(service, "GET", "state", auth = "wrong", expected = 401)
-            assertTrue(call(service, "GET", "health").jsonObject.b("sharedCore"))
+            val health = call(service, "GET", "health").jsonObject
+            assertTrue(health.b("sharedCore"))
+            val capabilities = health["capabilities"]!!.jsonObject
+            assertTrue(capabilities.b("mcpResources")); assertFalse(capabilities.b("mcpRemoteTools"))
+            assertEquals("unauthenticated-streamable-http-per-call-approval", capabilities.s("mcpResourceMode"))
             assertTrue(call(service, "GET", "state").jsonObject.a("providers").isEmpty())
             val project = call(service, "POST", "projects", obj("name" to str("Local"), "directory" to str(root.toString()))).jsonObject.s("id")
             call(service, "PATCH", "projects/$project", obj("name" to str("Renamed")))

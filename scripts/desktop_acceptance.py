@@ -76,14 +76,14 @@ def main():
                                    ':shared-core:test', ':service:test', ':service:installDist'], desktop)],
         'regression': [(name, list(arguments) if name in NON_PYTHON_CHECKS else [sys.executable, *arguments], repo / cwd)
                        for name, arguments, cwd in RECHECK_SPECS],
-        'native': [('native-final', [sys.executable, 'tests/native_smoke.py', '--groups', '--subagents', '--context', '--tools',
+        'native': [('native-final', [sys.executable, 'tests/native_smoke.py', '--groups', '--subagents', '--context', '--tools', '--mcp-resources',
                                      *flag, '--output', str(out / 'native')], desktop)],
         'package': [
             ('package-build', ['npm', 'run', 'pack', '--', '--linux', '--arm64'], desktop),
             ('package-static', [sys.executable, '-S', 'tests/package_smoke.py', '--unpacked', 'dist/linux-arm64-unpacked',
                                 '--static-only', '--output', str(out / 'package')], desktop),
             ('package-native', [sys.executable, 'tests/package_smoke.py', '--unpacked', 'dist/linux-arm64-unpacked',
-                                '--groups', '--subagents', '--context', '--tools', *flag, '--output', str(out / 'package')], desktop),
+                                '--groups', '--subagents', '--context', '--tools', '--mcp-resources', *flag, '--output', str(out / 'package')], desktop),
         ],
     }[args.stage]
     need(not (out / (args.stage + '-results.json')).exists(), 'Do not overwrite previous stage evidence; use a new output directory')

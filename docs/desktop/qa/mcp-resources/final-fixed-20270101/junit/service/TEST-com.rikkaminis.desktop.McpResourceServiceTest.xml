@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.McpResourceServiceTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2027-01-01T07:27:42" hostname="localhost" time="11.846">
+  <properties/>
+  <testcase name="stopWhileInitializeIsBlockedReturnsPromptlyAndForbidsInitializedAndResourceRequest" classname="com.rikkaminis.desktop.McpResourceServiceTest" time="0.589"/>
+  <testcase name="threeProtocolsMcpOnlyListReadApprovalExactTextHistoryAndPortableBackup" classname="com.rikkaminis.desktop.McpResourceServiceTest" time="4.212"/>
+  <testcase name="stopPendingApprovalAndNewRunCannotReuseTheOldIdentity" classname="com.rikkaminis.desktop.McpResourceServiceTest" time="0.817"/>
+  <testcase name="disabledStdioAndLegacySseConfigurationsCannotBePreviewedOrBound" classname="com.rikkaminis.desktop.McpResourceServiceTest" time="0.517"/>
+  <testcase name="malformedOrMixedModelBatchesFailBeforeFirstApprovalAndFirstNetworkCall" classname="com.rikkaminis.desktop.McpResourceServiceTest" time="1.754"/>
+  <testcase name="resourceReadHistoryAcceptsTwoExactKeysButRejectsDuplicateAndExtraKeys" classname="com.rikkaminis.desktop.McpResourceServiceTest" time="0.002"/>
+  <testcase name="denyAndExactDecisionIdentityNeverGrantReusableAuthority" classname="com.rikkaminis.desktop.McpResourceServiceTest" time="0.8"/>
+  <testcase name="admissionRejectsMissingConfirmationStaleUnknownAndOffRefsBeforeSaving" classname="com.rikkaminis.desktop.McpResourceServiceTest" time="0.975"/>
+  <testcase name="configChangeOrDeletionWhilePendingRejectsApprovalWithoutConnecting" classname="com.rikkaminis.desktop.McpResourceServiceTest" time="2.177"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

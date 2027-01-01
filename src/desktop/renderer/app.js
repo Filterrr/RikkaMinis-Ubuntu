@@ -25,9 +25,10 @@
     if(!$('#dialog-root').childElementCount&&$('#command-modal').hidden)$('#message-input')?.focus();
   }
   let toolOptIn=null, toolModeBusy=false;
-  const toolDecisions=new Set(), toolConsumed=new Set(), toolSnapshots=new Map(), toolMessageSnapshots=new Map();
+  const toolDecisions=new Set(), toolConsumed=new Set(), toolSnapshots=new Map(), toolMessageSnapshots=new Map(), sessionSnapshots=new Map();
   let toolOptInRevision=0;
-  const toolsBoundary='本次发送才启用受控只读工具 file_list({path:string}) 与 file_read({path:string})，默认关闭，不会授予写文件、命令、网络、MCP 或子任务权限。服务端在发送前绑定当前项目的固定目录及文件系统根身份，不可用即拒绝；每次完整调用仍需单独审批，不能会话级放行。目录列表最多 200 项、序列化 64 KiB，UTF-8 文本读取最多 64 KiB；拒绝穿越、符号链接、二进制和错误编码。审批最长等待 300 秒；每轮最多 8 次调用，整次运行最多 4 个工具响应轮、8 次调用。文件在审批期间可能变化，批准的是固定目录中的相对路径，不是内容快照；执行时再次复核。调用、参数、读取结果、错误与最终回答会进入可见会话、本地历史和备份，完整成功轮在后续对话可能再次发送给所选服务商；模型组可能涉及多个服务商。文件可能含敏感数据或恶意指令，工具数据不等于系统指令。停止只能阻止后续读取，不能撤销已读取或已发送的数据；重启、导入和备份不恢复执行或审批权限。此能力不是对抗同用户进程、硬链接或内核的 OS 沙箱，安全目录能力不可用的平台会拒绝。本次启用及后续携带工具历史时，Anthropic / Claude 自动禁用 thinking，不保留或重建私有思考块；其他协议和普通无工具历史聊天不变。';
+  const toolsBoundary='本次发送才启用受控只读工具 file_list({path:string}) 与 file_read({path:string})，默认关闭；默认仅文件工具，不会授予写文件、命令或子任务权限。只有另行勾选并二次确认的 MCP 资源服务才允许网络资源调用。勾选文件工具时，服务端在发送前绑定当前项目的固定目录及文件系统根身份，不可用即拒绝；每次完整调用仍需单独审批，不能会话级放行。目录列表最多 200 项、序列化 64 KiB，UTF-8 文本读取最多 64 KiB；拒绝穿越、符号链接、二进制和错误编码。审批最长等待 300 秒；每轮最多 8 次调用，整次运行最多 4 个工具响应轮、8 次调用。文件在审批期间可能变化，批准的是固定目录中的相对路径，不是内容快照；执行时再次复核。调用、参数、读取结果、错误与最终回答会进入可见会话、本地历史和备份，完整成功轮在后续对话可能再次发送给所选服务商；模型组可能涉及多个服务商。文件可能含敏感数据或恶意指令，工具数据不等于系统指令。停止只能阻止后续读取，不能撤销已读取或已发送的数据；重启、导入和备份不恢复执行或审批权限。此能力不是对抗同用户进程、硬链接或内核的 OS 沙箱，安全目录能力不可用的平台会拒绝。本次启用及后续携带工具历史时，Anthropic / Claude 自动禁用 thinking，不保留或重建私有思考块；其他协议和普通无工具历史聊天不变。';
+  const mcpBoundary='MCP 仅支持无认证 Streamable HTTP 的 resources/list 与 resources/read，不支持 tools/call、OAuth、自定义 auth/header、stdio 执行或旧 SSE 连接。预览只读取已保存配置，不联网、不探测远端；确认预览也不建立连接，只有发送后逐次审批的调用才可能连接。远端只读提示和资源方法限制不证明服务无副作用。每次调用单独审阅固定 endpoint、serverId 和完整 URI / 参数；远端数据是不可信普通文本，可能含敏感信息或恶意指令。结果、参数、错误进入历史、备份并可能在后续轮发送给模型服务商；停止不能撤销已发送的远端请求或副作用。配置变更后必须重新确认；导入不恢复审批权限。最多选择 4 个服务。';
   let contextSelection=null, contextBusy=false;
   const contextBoundary='仅将显式选择的 skills / memory 工作区条目作为普通文本附加，不是自动项目记忆，不自动召回、不授权工具、不执行代码，也不传给子任务。原文可能包含恶意指令或敏感数据；正文、附件和下方完整原文将发送至所选服务商（模型组可能涉及多个服务商），成为可见 user 消息、历史和备份的一部分，后续轮会重发。最多 8 项、单项 32 KiB、拼接 128 KiB；发送前服务端核对 revision，变化时 409 拒绝，请重新预览确认。';
   let subagentStarting=false, subagentIntent=null, subagentRevision=0;
@@ -123,7 +124,7 @@
       if(created.length)fresh.sessions=[...(fresh.sessions||[]),...created];
       if(revision!==subagentRevision)fresh.agentRuns=A.state.agentRuns||[];
       A.state=fresh;subagentRevision++;
-      normalizeState();
+      normalizeState();invalidateToolDrafts();
       const projectId=A.state.projects.some(p=>p.id===A.currentProject)?A.currentProject:A.state.projects[0]?.id||'';
       if(A.currentSession&&!A.state.sessions.some(s=>s.id===A.currentSession))discardSessionDraft(A.currentSession,projectId);
       else if(projectId!==A.currentProject)switchContext(A.currentSession,projectId);
@@ -189,6 +190,7 @@
     if(changedProject){projectFiles=[];fileError='';fileDirectory='';A.file=null;consoleHistory=projectConsoles.get(A.currentProject)||[];}
   }
   function restoreDraft(){
+    invalidateToolDrafts();
     const saved=localDrafts.get(draftKey());draft=saved?.text||'';attachments=saved?.attachments?.slice()||[];contextSelection=saved?.context||null;toolOptIn=saved?.toolOptIn||null;
     const input=$('#message-input');if(input)input.value=draft;
   }
@@ -199,14 +201,33 @@
     sessionCreations.delete(sessionId);
     for(const [key,targetId] of pendingNewSessions)if(targetId===sessionId)pendingNewSessions.delete(key);
   }
-  function toolDraftBinding(){
-    const projectId=session()?.projectId||A.currentProject;
-    return JSON.stringify({projectId,directory:A.state.projects.find(p=>p.id===projectId)?.directory||''});
+  function executableMcp(row){
+    if(!row||row.enabled!==true||row.transport!=='streamable-http'||typeof row.id!=='string'||!row.id.trim()||typeof row.url!=='string'||(row.command!=null&&(typeof row.command!=='string'||row.command.trim()))||(row.args!=null&&(!Array.isArray(row.args)||row.args.length)))return false;
+    if(Object.keys(row).some(key=>/auth|headers?|env|token|secret|password|credential|api.?key/i.test(key)))return false;
+    try{
+      const url=new URL(row.url);
+      return !url.username&&!url.password&&!url.search&&!url.hash&&!/[?#]/.test(row.url)&&
+        (url.protocol==='https:'||url.protocol==='http:'&&(/^(127\.)(\d{1,3}\.){2}\d{1,3}$/.test(url.hostname)||url.hostname==='[::1]'));
+    }catch(_){return false;}
+  }
+  function toolBinding(projectId,ids=[]){
+    return JSON.stringify({projectId,directory:A.state.projects.find(p=>p.id===projectId)?.directory||'',...(ids.length?{mcp:ids.map(id=>({id,config:JSON.stringify((A.state.collections.mcp||[]).find(row=>row.id===id))||null}))}:{})});
+  }
+  function toolDraftBinding(ids=[]){return toolBinding(session()?.projectId||A.currentProject,ids);}
+  function validToolBinding(opt,key){
+    const bound=JSON.parse(opt.binding),ids=(opt.mcpRefs||[]).map(ref=>ref.id),target=key&&A.state.sessions.find(row=>row.id===key);
+    return (!bound.projectId||A.state.projects.some(row=>row.id===bound.projectId))&&(!target||target.kind!=='subagent'&&(target.projectId||'')===bound.projectId)&&opt.binding===toolBinding(bound.projectId,ids)&&ids.every(id=>executableMcp((A.state.collections.mcp||[]).find(row=>row.id===id)));
+  }
+  function invalidateToolDrafts(){
+    for(const [key,saved] of localDrafts)if(saved.toolOptIn&&!validToolBinding(saved.toolOptIn,key)){
+      const {toolOptIn:stale,...rest}=saved;localDrafts.set(key,rest);
+    }
+    if(toolOptIn&&!validToolBinding(toolOptIn,draftKey()))toolOptIn=null;
   }
   function assertToolDraftBinding(){
-    if(toolOptIn&&toolOptIn.binding!==toolDraftBinding()){
-      toolOptIn=null;saveDraft();refreshComposer();
-      throw Error('项目或固定目录已变化，本次工具选择已关闭；请重新显式确认。');
+    if(toolOptIn&&(!validToolBinding(toolOptIn)||toolOptIn.binding!==toolDraftBinding((toolOptIn.mcpRefs||[]).map(ref=>ref.id)))){
+      invalidateToolDrafts();toolOptIn=null;saveDraft();refreshComposer();
+      throw Error('项目、固定目录或 MCP 配置已变化，本次工具选择已关闭；请重新显式确认。');
     }
   }
   async function toggleToolMode(){
@@ -214,14 +235,46 @@
     saveDraft();
     if(toolOptIn){toolOptIn=null;saveDraft();refreshComposer();return;}
     const key=draftKey(),epoch=navigationEpoch,generation=draftEpoch,binding=toolDraftBinding();
+    const rows=(A.state.collections.mcp||[]).filter(executableMcp).map(row=>({...row})),configs=rows.map(row=>JSON.stringify(row));
+    const ensureCurrent=()=>{
+      if(draftKey()!==key||navigationEpoch!==epoch||draftEpoch!==generation||isSubagent())throw Error('页面或草稿已切换，请在目标草稿重新确认工具风险。');
+      if(binding!==toolDraftBinding())throw Error('项目或目录已变化，请重新显式确认工具风险。');
+    };
     toolModeBusy=true;
     try{
-      const values=await A.form({title:'仅本次发送 · 受控只读工具',description:toolsBoundary,submitLabel:'确认本次启用',fields:[{name:'confirmTools',type:'checkbox',required:true,value:false,label:'我已阅读完整风险说明，确认仅为当前草稿的本次发送启用受控只读工具；每次调用仍需另行审批'}]});
+      const values=await A.form({title:'仅本次发送 · 受控只读工具',description:toolsBoundary+' '+mcpBoundary,submitLabel:'确认本次选择',fields:[
+        {name:'confirmTools',type:'checkbox',required:true,value:false,label:'我已阅读完整风险说明，确认仅为当前草稿的本次发送启用受控只读工具；每次调用仍需另行审批'},
+        {name:'workspaceTools',type:'checkbox',value:true,label:'启用当前项目固定目录的 file_list / file_read（取消可仅使用 MCP，无需本地目录）'},
+        ...rows.map(row=>({name:'mcp_'+row.id,type:'checkbox',value:false,label:`MCP 资源 · ${row.name||row.id} · serverId=${row.id} · ${row.url}`}))]});
       if(!values)return;
-      if(draftKey()!==key||navigationEpoch!==epoch||draftEpoch!==generation||isSubagent())throw Error('页面或草稿已切换，请在目标草稿重新确认工具风险。');
+      ensureCurrent();
       if(values.confirmTools!==true)throw Error('必须明确确认工具风险。');
-      if(binding!==toolDraftBinding())throw Error('项目或目录已变化，请重新显式确认工具风险。');
-      toolOptIn={confirmed:true,revision:++toolOptInRevision,binding};saveDraft();refreshComposer();
+      const workspaceTools=values.workspaceTools!==false,selected=rows.filter(row=>values['mcp_'+row.id]===true);
+      if(selected.length>4)throw Error('MCP 最多选择 4 个服务。');
+      if(!workspaceTools&&!selected.length)throw Error('至少选择文件工具或一个 MCP 资源服务。');
+      const ids=selected.map(row=>row.id);
+      const selectedBinding=toolDraftBinding(ids);
+      const ensureSelected=()=>{
+        ensureCurrent();
+        if(selectedBinding!==toolDraftBinding(ids)||selected.some(row=>configs[rows.indexOf(row)]!==JSON.stringify((A.state.collections.mcp||[]).find(item=>item.id===row.id))))throw Error('MCP 配置已变化，请重新显式确认。');
+      };
+      ensureSelected();
+      let mcpRefs=[];
+      if(ids.length){
+        const preview=await A.request('POST','/api/mcp/resources/preview',{serverIds:ids});
+        ensureSelected();
+        if(!Array.isArray(preview?.servers)||preview.servers.length!==ids.length||new Set(preview.servers.map(row=>row.id)).size!==ids.length||preview.servers.some(row=>!ids.includes(row.id)||typeof row.name!=='string'||typeof row.url!=='string'||row.url!==selected.find(item=>item.id===row.id)?.url||typeof row.revision!=='string'||!row.revision.trim()))throw Error('MCP 配置预览身份无效，请重新选择。');
+        // Freeze exactly what is reviewed; no refs are saved into server configuration.
+        const servers=preview.servers.map(({id,name,url,revision})=>({id,name,url,revision}));
+        const confirmed=await A.form({title:'二次确认 · 本次 MCP 资源范围',description:mcpBoundary,submitLabel:'确认本次 MCP 范围',fields:[
+          {name:'mcpReview',label:'完整固定 endpoint / serverId / 配置 revision / scope',type:'textarea',readOnly:true,rows:16,value:toolText({scope:['resources/list','resources/read'],workspaceTools,servers})},
+          {name:'confirmMcp',type:'checkbox',required:true,value:false,label:'我已核对完整 endpoint、serverId 与资源范围，理解远端可能有副作用，仅确认本次发送；调用仍逐次审批'}]});
+        if(!confirmed)return;
+        ensureSelected();
+        if(confirmed.confirmMcp!==true)throw Error('必须明确确认 MCP 资源风险。');
+        mcpRefs=servers.map(({id,revision})=>({id,revision}));
+      }
+      toolOptIn={confirmed:true,revision:++toolOptInRevision,binding:selectedBinding,...(mcpRefs.length?{workspaceTools,mcpRefs}:{})};saveDraft();refreshComposer();
     }finally{toolModeBusy=false;}
   }
   function toolText(value){return typeof value==='string'?value:JSON.stringify(value??null,null,2);}
@@ -232,8 +285,19 @@
   function toolKey(sessionId,messageId,record){return JSON.stringify([sessionId,messageId,record.id,record.runId]);}
   const toolPhase=status=>({pending:0,approved:1,running:2,complete:3,error:3,denied:3,expired:3,cancelled:3,interrupted:3,stopped:3}[status]??3);
   // Approval IDs are single-use. Keep the strongest server-observed record across late GETs.
+  function acceptSessionSnapshot(fresh){
+    const previous=sessionSnapshots.get(fresh.id)||A.state.sessions.find(s=>s.id===fresh.id);
+    const latest=previous?.messages?.filter(m=>m.role==='assistant').at(-1);
+    const incoming=fresh.messages.filter(m=>m.role==='assistant').at(-1);
+    // Each send appends a new assistant ID. A late GET must not erase a newer
+    // turn, and a confirmed idle turn cannot run again under the same ID.
+    if(latest&&!fresh.messages.some(m=>m.id===latest.id))return {...fresh,messages:previous.messages,running:previous.running};
+    if(previous?.running===false&&latest?.id===incoming?.id)return {...fresh,running:false};
+    return fresh;
+  }
   function protectToolSession(fresh){
     if(!fresh||!Array.isArray(fresh.messages))return fresh;
+    fresh=acceptSessionSnapshot(fresh);
     const messages=fresh.messages.map(message=>{
       const messageKey=JSON.stringify([fresh.id,message.id]),previous=toolMessageSnapshots.get(messageKey);
       if(!Array.isArray(message.toolInvocations)&&!previous)return message;
@@ -251,7 +315,15 @@
       if(previous&&typeof previous.content==='string'&&typeof merged.content==='string'&&previous.content.startsWith(merged.content))merged.content=previous.content;
       toolMessageSnapshots.set(messageKey,merged);return merged;
     });
-    return {...fresh,messages};
+    const merged={...fresh,messages};sessionSnapshots.set(fresh.id,merged);return merged;
+  }
+  const isMcpTool=name=>name==='mcp_resources_list'||name==='mcp_resource_read';
+  function validMcpRecord(record){
+    if(!isMcpTool(record.name))return true;
+    const args=record.arguments;
+    if(!args||typeof args!=='object'||Array.isArray(args)||typeof record.serverId!=='string'||!record.serverId.trim()||typeof record.endpoint!=='string'||!record.endpoint.trim()||typeof record.serverName!=='string'||args.serverId!==record.serverId)return false;
+    const keys=Object.keys(args).sort().join(',');
+    return record.name==='mcp_resources_list'?keys==='serverId':keys==='serverId,uri'&&typeof args.uri==='string'&&!!args.uri.trim();
   }
   function pendingTool(identity){
     const s=A.state.sessions.find(s=>s.id===identity.sessionId);
@@ -260,6 +332,7 @@
     const latest=(s?.messages||[]).filter(m=>m.role==='assistant').at(-1);
     if(!s||s.kind==='subagent'||!s.running||m?.role!=='assistant'||latest?.id!==m.id||!['streaming','running'].includes(m.status)||record?.status!=='pending'||!record.id||!record.runId||!Number.isFinite(record.expiresAt)||record.expiresAt<=Date.now()||toolConsumed.has(toolKey(s.id,m.id,record)))return null;
     if(m.runId&&m.runId!==record.runId||s.runId&&s.runId!==record.runId)return null;
+    if(!validMcpRecord(record))return null;
     return {s,m,record};
   }
   function renderToolInvocations(message){
@@ -267,7 +340,7 @@
       const identity={sessionId:A.currentSession,messageId:message.id,approvalId:record.id,runId:record.runId};
       const key=toolKey(A.currentSession,message.id,record),pending=pendingTool(identity);
       const controls=pending&&!isSubagent()?['approve','deny'].map(decision=>`<button type="button" data-action="tool-${decision}" data-session-id="${esc(identity.sessionId)}" data-message-id="${esc(identity.messageId)}" data-approval-id="${esc(identity.approvalId)}" data-run-id="${esc(identity.runId)}" ${toolDecisions.has(key)?'disabled':''}>${decision==='approve'?'审阅并批准本次':'拒绝本次'}</button>`).join(''):'';
-      return `<section class="tool-invocation" data-approval-id="${esc(record.id)}"><header><strong>${esc(record.name)}</strong><span>${esc(record.status)}</span></header><dl><dt>会话 / 消息 / 运行 / 审批</dt><dd>${toolPre([A.currentSession,message.id,record.runId,record.id].join(' / '))}</dd><dt>固定目录（不是当前目录的别名）</dt><dd>${toolPre(record.directory)}</dd><dt>完整参数</dt><dd>${toolPre(toolText(record.arguments))}</dd></dl>${Object.hasOwn(record,'result')?`<details class="tool-result"><summary>展开完整结果（普通文本）</summary>${toolPre(toolText(record.result))}${typeof record.result?.content==='string'?toolPre(record.result.content,'tool-result-content'):''}</details>`:''}${Object.hasOwn(record,'error')?`<div class="tool-error"><strong>错误</strong>${toolPre(toolText(record.error))}</div>`:''}<div class="tool-decisions">${controls}</div></section>`;
+      return `<section class="tool-invocation" data-approval-id="${esc(record.id)}"><header><strong>${esc(record.name)}</strong><span>${esc(record.status)}</span></header><dl><dt>会话 / 消息 / 运行 / 审批</dt><dd>${toolPre([A.currentSession,message.id,record.runId,record.id].join(' / '))}</dd>${isMcpTool(record.name)?`<dt>固定 endpoint</dt><dd>${toolPre(record.endpoint)}</dd><dt>serverId / serverName</dt><dd>${toolPre(toolText({serverId:record.serverId,serverName:record.serverName}))}</dd>`:''}<dt>固定目录（不是当前目录的别名）</dt><dd>${toolPre(record.directory)}</dd><dt>完整参数</dt><dd>${toolPre(toolText(record.arguments))}</dd></dl>${Object.hasOwn(record,'result')?`<details class="tool-result"><summary>展开完整结果（普通文本）</summary>${toolPre(toolText(record.result))}${typeof record.result?.content==='string'?toolPre(record.result.content,'tool-result-content'):''}${Array.isArray(record.result?.contents)?record.result.contents.map(item=>typeof item?.text==='string'?toolPre(item.text,'tool-result-content'):'').join(''):''}</details>`:''}${Object.hasOwn(record,'error')?`<div class="tool-error"><strong>错误</strong>${toolPre(toolText(record.error))}</div>`:''}<div class="tool-decisions">${controls}</div></section>`;
     }).join('');
   }
   function refreshToolMessages(sessionId){
@@ -278,8 +351,13 @@
     const fresh=protectToolSession(await A.request('GET',`/api/sessions/${encodeURIComponent(sessionId)}`));
     if(fresh.id!==sessionId)throw Error('审批会话响应身份不匹配。');
     const index=A.state.sessions.findIndex(s=>s.id===sessionId);
+    const runningChanged=index>=0&&!!A.state.sessions[index].running!==!!fresh.running;
     if(index>=0)A.state.sessions[index]=fresh;
     refreshToolMessages(sessionId);
+    if(runningChanged&&A.currentSession===sessionId&&A.screen==='chat'){
+      refreshRunningComposer();
+      const el=$('#workspace-content'),top=el?.scrollTop;renderWorkspace();if(el)el.scrollTop=top;
+    }
   }
   async function decideTool(identity,decision){
     if(fixture||isSubagent()||!['approve','deny'].includes(decision)||A.screen==='settings'||A.currentSession!==identity.sessionId)return;
@@ -290,9 +368,9 @@
     const epoch=navigationEpoch,snapshot=JSON.stringify(found.record);
     try{
       if(decision==='approve'){
-        const values=await A.form({title:'审批本次固定目录读取',description:toolsBoundary,submitLabel:'批准本次读取',fields:[
-          {name:'toolReview',label:'本次完整调用身份、固定目录和参数',type:'textarea',readOnly:true,rows:16,value:toolText({...identity,name:found.record.name,directory:found.record.directory,arguments:found.record.arguments})},
-          {name:'confirmRead',type:'checkbox',required:true,value:false,label:'我已审阅完整参数、固定目录和身份，理解读取、发送及历史风险，只批准这一次访问'}]});
+        const values=await A.form({title:isMcpTool(found.record.name)?'审批本次远端 MCP 资源调用':'审批本次固定目录读取',description:toolsBoundary+' '+mcpBoundary,submitLabel:'批准本次读取',fields:[
+          {name:'toolReview',label:'本次完整调用身份、固定 endpoint / 目录和完整 URI / 参数',type:'textarea',readOnly:true,rows:16,value:toolText({...identity,name:found.record.name,directory:found.record.directory,...(isMcpTool(found.record.name)?{endpoint:found.record.endpoint,serverId:found.record.serverId,serverName:found.record.serverName}:{}),arguments:found.record.arguments})},
+          {name:'confirmRead',type:'checkbox',required:true,value:false,label:'我已审阅完整 URI / 参数、固定 endpoint / 目录和身份，理解读取、发送及历史风险，只批准这一次访问'}]});
         if(!values)return;
         if(values.confirmRead!==true)throw Error('必须明确确认本次读取。');
       }
@@ -307,6 +385,11 @@
   function contextChips(){
     const refs=contextSelection?.contextRefs||[];
     return `<div id="context-selection" class="context-selection">${refs.length?`<div class="attachment-chips">${refs.map((ref,i)=>`<button type="button" data-action="context-remove" data-index="${i}" title="移除此上下文">${esc(ref.kind)} · ${esc(contextSelection.items.find(item=>item.kind===ref.kind&&item.id===ref.id)?.name||ref.id)} ${R.icon('x')}</button>`).join('')}</div><div class="context-actions"><button type="button" data-action="context-preview">${contextSelection.confirmed?'再次预览':'预览并重新确认'}</button><button type="button" data-action="context-clear">清空上下文</button><small>${contextSelection.confirmed?'已确认原文；发送后进入历史、备份并在后续轮重发':'选择已更改，发送前必须重新预览确认'}</small></div>`:''}</div>`;
+  }
+  function refreshRunningComposer(){
+    saveDraft();const input=$('#message-input'),focused=document.activeElement===input;
+    refreshComposer();if(focused)focusComposer();
+    const header=$('.chat-header');if(header)header.outerHTML=chatHeader();
   }
   function refreshComposer(){
     if(A.screen==='settings')return;
@@ -352,7 +435,7 @@
     }finally{contextBusy=false;}
   }
   function render() {
-    saveDraft(); const main=$('#main-view'); renderVersion++;
+    invalidateToolDrafts();saveDraft(); const main=$('#main-view'); renderVersion++;
     if(fixture) {
       main.innerHTML=A.screen==='settings'?R.renderSettings():A.screen==='artifact'?R.renderArtifact():R.renderChat();
       $$('.main-navigation .nav-item').forEach(el=>el.classList.toggle('active',el.dataset.screen==='chat'&&A.screen!=='settings'));
@@ -550,8 +633,8 @@
         const s=await A.request('POST','/api/sessions',{title:content.slice(0,24),projectId:projectId||undefined,modelId});
         targetId=s.id;pendingNewSessions.set(sourceKey,targetId);acceptCreatedSession(s);
       }
-      if(frozen.toolOptIn){const bound=JSON.parse(frozen.toolOptIn.binding);const current=A.state.projects.find(p=>p.id===bound.projectId);const target=A.state.sessions.find(s=>s.id===targetId);if((current?.directory||'')!==bound.directory||(target?.projectId&&target.projectId!==bound.projectId))throw Error('项目或固定目录已变化，未发送工具请求；请重新显式确认。');}
-      const result=await A.request('POST',`/api/sessions/${encodeURIComponent(targetId)}/messages`,{content,modelId,thinkingLevel,attachments:frozen.attachments,...(frozen.toolOptIn?.confirmed?{toolMode:'read_only'}:{}),...(frozen.context?.contextRefs.length?{contextRefs:frozen.context.contextRefs.map(({kind,id,revision})=>({kind,id,revision}))}:{})});
+      if(frozen.toolOptIn){const bound=JSON.parse(frozen.toolOptIn.binding),target=A.state.sessions.find(s=>s.id===targetId);if(!validToolBinding(frozen.toolOptIn)||(target?.projectId&&target.projectId!==bound.projectId)){invalidateToolDrafts();throw Error('项目、固定目录或 MCP 配置已变化，未发送工具请求；请重新显式确认。');}}
+      const result=await A.request('POST',`/api/sessions/${encodeURIComponent(targetId)}/messages`,{content,modelId,thinkingLevel,attachments:frozen.attachments,...(frozen.toolOptIn?.confirmed?{toolMode:'read_only',...(frozen.toolOptIn.mcpRefs?.length?{workspaceTools:frozen.toolOptIn.workspaceTools,mcpRefs:frozen.toolOptIn.mcpRefs.map(({id,revision})=>({id,revision}))}:{})}:{}),...(frozen.context?.contextRefs.length?{contextRefs:frozen.context.contextRefs.map(({kind,id,revision})=>({kind,id,revision}))}:{})});
       activeRun=result.runId||'';
       // Save the currently visible editor, then clean/migrate only the frozen source.
       saveDraft();
@@ -604,8 +687,9 @@
       let fresh, chatChanged=false, runningChanged=false;
       if(oldSession&&(oldSession.running||oldSession.kind==='subagent')){
         fresh=protectToolSession(await A.request('GET',`/api/sessions/${encodeURIComponent(selectedId)}`));
-        chatChanged=JSON.stringify(oldSession)!==JSON.stringify(fresh);
-        runningChanged=!!oldSession.running!==!!fresh.running;
+        const current=A.state.sessions.find(s=>s.id===selectedId);
+        chatChanged=JSON.stringify(current)!==JSON.stringify(fresh);
+        runningChanged=!!current?.running!==!!fresh.running;
         const i=A.state.sessions.findIndex(v=>v.id===fresh.id);if(i>=0)A.state.sessions[i]=fresh;
       }
       // Never render settings on a polling tick: unsaved provider secrets/forms must survive.
@@ -614,10 +698,7 @@
         const scroller=$('.messages-scroll'),atEnd=scroller&&scroller.scrollTop+scroller.clientHeight>=scroller.scrollHeight-100;
         const messages=$('.messages-content');if(messages)messages.innerHTML=renderMessages();
         if(runningChanged&&!isSubagent()){
-          saveDraft();const input=$('#message-input'),focused=document.activeElement===input;
-          const el=$('.composer-wrap');if(el)el.outerHTML=composer();
-          const next=$('#message-input');if(next){next.value=draft;if(focused)focusComposer();}
-          const header=$('.chat-header');if(header)header.outerHTML=chatHeader();
+          refreshRunningComposer();
         }
         if(atEnd)scrollMessages();
       }

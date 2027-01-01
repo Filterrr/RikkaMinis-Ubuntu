@@ -1,4 +1,5 @@
 name: Build RikkaMinis Android APK and Desktop
+run-name: Build ${{ inputs.target || 'all' }} · ${{ github.ref_name }}
 
 on:
   push:
@@ -9,6 +10,9 @@ on:
       - 'src/shared/**'
       - 'assets/launcher-p2/**'
       - 'scripts/test_unified_build_workflow.py'
+      - 'scripts/test_android_learning_verification.py'
+      - 'scripts/android-learning/**'
+      - 'verification/android-learning/**'
       - 'scripts/generate_desktop_tokens.py'
       - 'scripts/check_shared_core.py'
       - 'scripts/test_shared_regression_inputs.py'
@@ -33,7 +37,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: Build target
+        description: 'all builds Android APK and Windows/Linux/macOS Desktop in this run'
         type: choice
         required: false
         default: all
@@ -66,6 +70,7 @@ jobs:
       - run: |
           python3 scripts/test_unified_build_workflow.py
           python3 scripts/test_shared_regression_inputs.py
+          python3 -m unittest discover -s scripts -p 'test_android_learning_verification.py'
           python3 -m unittest discover -s src/desktop/tests -p 'test_package_smoke.py'
           python3 -m unittest discover -s tests -p 'test_desktop_delivery.py'
           python3 -m unittest discover -s tests -p 'test_acceptance_process.py'

@@ -8,11 +8,11 @@
 | `mobile` | 是 | 跳过 |
 | `desktop` | 跳过，包括 NDK 和 Go | 三个平台 |
 
-路径过滤只决定是否启动，不按文件分流。`src/android/**`、`src/desktop/**`（含 resources 图标）、`src/shared/**`、`assets/launcher-p2/**`、`deps/**`、统一工作流及列入 paths 的校验脚本均可触发。手动验证桌面时建议选功能分支和 `desktop`，不需要 Android 密钥。桌面专用运行使用独立并发组，不取消同分支正在发布的 APK。
+路径过滤只决定是否启动，不按文件分流。`src/android/**`、`src/desktop/**`（含 resources 图标）、`src/shared/**`、`assets/launcher-p2/**`、`deps/**`、`scripts/android-learning/**`、`verification/android-learning/**`、统一工作流及列入 paths 的校验脚本均可触发。双端联编选择功能分支和默认 `all`，同一次运行生成 APK 及三个 Desktop 平台产物；运行标题显示 `Build all · <分支>`。只验证桌面时可选 `desktop`，不需要 Android 密钥。桌面专用运行使用独立并发组，不取消同分支正在发布的 APK。
 
 ## 依赖与发布边界
 
-`workflow-check` 在两条路径前执行离线契约测试、共享迁移回归、Kotlin → CSS 令牌一致性与单一模型来源校验（含双端 shared-core 依赖和 wrapper 一致性）。源码清单检查也覆盖不经 Gradle 的 P1 / 子代理 / 回合意图 / 无 token 回归入口；P1 的 `--check-sources` 不下载工具链、不编译、不创建输出，防止模型迁移后 Android 发布门禁仍引用旧路径。Android-only 的 `checks` 同样运行 `:shared-core:test`。随后 Android `prepare` 一次性生成原生输入，`checks` 和 `build` 并行；构建验证签名、APK 内容并等待同 SHA 的 `checks` 成功后才上传 APK。只有 `main` 能更新 `android-latest`。固定 debug 签名用于升级兼容，并非生产签名。
+`workflow-check` 在两条路径前执行离线契约测试、共享迁移回归、Kotlin → CSS 令牌一致性与单一模型来源校验（含双端 shared-core 依赖和 wrapper 一致性），并运行合入上游的 Android learning 验证器 **43 项标准库测试**；此处不启动模拟器、不冒充 API 35 UI 验证。MCP 门禁契约会捕获实际编译/JUnit 参数，要求 canonical `McpResourcePolicy` 及其测试被执行，并锁住 `npm test` 中的资源 UI 回归，不能仅靠注释或名称字符串报绿。源码清单检查也覆盖不经 Gradle 的 P1 / 子代理 / 回合意图 / 无 token 回归入口；P1 的 `--check-sources` 不下载工具链、不编译、不创建输出，防止模型迁移后 Android 发布门禁仍引用旧路径。Android-only 的 `checks` 同样运行 `:shared-core:test`。随后 Android `prepare` 一次性生成原生输入，`checks` 和 `build` 并行；构建验证签名、APK 内容并等待同 SHA 的 `checks` 成功后才上传 APK。只有 `main` 能更新 `android-latest`。固定 debug 签名用于升级兼容，并非生产签名。
 
 Desktop 矩阵只依赖 `workflow-check`，不下载 Android 产物。各平台独立失败，不取消其他平台；桌面失败会使整次运行失败，但**不会撤销或阻止**通过 Android 门禁的 APK 发布。每个 runner 使用匹配架构的 Temurin 17 和 Node 22，在 `src/desktop` 执行：
 
@@ -58,6 +58,7 @@ Desktop **仅上传 Actions artifact**，不发 Release，无 Windows 发布者�
 ```bash
 python3 scripts/test_unified_build_workflow.py -v
 python3 scripts/test_shared_regression_inputs.py -v
+python3 -m unittest discover -s scripts -p 'test_android_learning_verification.py' -v
 python3 -m unittest discover -s src/desktop/tests -p 'test_package_smoke.py' -v
 python3 -m unittest discover -s tests -p 'test_desktop_delivery.py' -v
 python3 scripts/check_shared_core.py

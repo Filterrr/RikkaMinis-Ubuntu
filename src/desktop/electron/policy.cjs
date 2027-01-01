@@ -17,6 +17,7 @@ const routes = [
   ['POST', /^\/providers\/[\w.-]+\/test$/],
   ['POST', /^\/sessions\/[\w.-]+\/tool-approvals\/[\w.-]+\/decision$/],
   ['POST', /^\/context\/preview$/],
+  ['POST', /^\/mcp\/resources\/preview$/],
   ['GET POST', /^\/collections\/[\w-]+$/],
   ['PATCH DELETE', /^\/collections\/[\w-]+\/[\w.-]+$/],
 ];

@@ -52,12 +52,13 @@ class DesktopService(val store: Store, private val token: String, port: Int = 0)
             val (k,v) = pair.split('=', limit = 2); URLDecoder.decode(k, Charsets.UTF_8) to URLDecoder.decode(v, Charsets.UTF_8)
         }
         when {
-            method == "GET" && resource == "health" -> return obj("version" to str("1.0.0"), "platform" to str(System.getProperty("os.name")), "sharedCore" to bool(true), "capabilities" to obj("terminal" to bool(true), "files" to bool(true), "notifications" to bool(false), "androidDevice" to bool(false), "textSubagents" to bool(true), "explicitContext" to bool(true), "agentTools" to bool(true), "agentToolMode" to str("read-only-per-call-approval")))
+            method == "GET" && resource == "health" -> return obj("version" to str("1.0.0"), "platform" to str(System.getProperty("os.name")), "sharedCore" to bool(true), "capabilities" to obj("terminal" to bool(true), "files" to bool(true), "notifications" to bool(false), "androidDevice" to bool(false), "textSubagents" to bool(true), "explicitContext" to bool(true), "agentTools" to bool(true), "agentToolMode" to str("read-only-per-call-approval"), "mcpResources" to bool(true), "mcpResourceMode" to str("unauthenticated-streamable-http-per-call-approval"), "mcpRemoteTools" to bool(false)))
             method == "GET" && resource == "state" -> return synchronized(store) { store.snapshot().patch(obj("agentRuns" to subagents.list())) }
             resource == "subagent-runs" && method == "GET" && itemId == null -> return subagents.list()
             resource == "subagent-runs" && method == "GET" && itemId != null && p.size == 2 -> return subagents.get(itemId)
             resource == "subagent-runs" && method == "POST" && itemId != null && p.getOrNull(2) == "stop" && p.size == 3 -> return subagents.stop(itemId)
             method == "POST" && resource == "sessions" && itemId != null && p.size == 5 && p[2] == "tool-approvals" && p[4] == "decision" -> return upstream.decideTool(itemId, p[3], body)
+            method == "POST" && p == listOf("mcp", "resources", "preview") -> return upstream.previewMcp(body)
             method == "POST" && resource == "context" && p.size == 2 && itemId == "preview" -> return context.preview(body)
             method == "PATCH" && resource == "settings" -> return store.settings(body)
             method == "GET" && resource == "files" -> return files.list(query["projectId"].orEmpty(), query["path"].orEmpty())
