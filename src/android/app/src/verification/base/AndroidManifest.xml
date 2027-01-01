@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- This replaces MAIN manifest only in the explicitly opted-in configuration. -->
+    <application android:name="android.app.Application"
+        android:allowBackup="false" android:usesCleartextTraffic="false"
+        android:label="Full chat OFFLINE verification" android:theme="@style/Theme.Minis" />
+</manifest>

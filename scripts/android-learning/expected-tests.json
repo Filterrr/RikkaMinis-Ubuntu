@@ -13,6 +13,26 @@
     "chineseRequiredRecordExplanationAndConfirmAreLocalized",
     "reapprovalSendOnceStillWorksWithoutSelectingAndCannotReplay"
   ],
+  "com.openminis.app.verification.ProjectSubmitHostInteractionTest": [
+    "productionEntryOpensLessonDialogAndCancelNeverWrites",
+    "naturalCorrectionSendOnceDoesNotLearn",
+    "confirmSavesSelectedRecordAndDispatchesExactlyOneTrace",
+    "composerEditAutomaticallyClosesPendingApproval",
+    "composerAbaInOneUiTurnAutomaticallyClosesPendingApproval",
+    "projectSwitchAutomaticallyClosesAndStaleCallbackCannotWriteEitherProject",
+    "memoryOffAutomaticallyClosesPendingApproval",
+    "attachmentChangeAutomaticallyClosesPendingApproval",
+    "attachmentAbaInOneUiTurnInvalidatesOldApproval",
+    "memoryAbaInOneUiTurnInvalidatesOldApproval",
+    "busyRepeatedEntryStartsOnlyOneProductionPreparation",
+    "pauseBeforeEntryRejectsGestureAndResumeDoesNotReplay",
+    "pauseDuringSessionLoadCancelsAndNeverStartsPreparationAfterResume",
+    "pauseDuringPreparationCancelsWithoutDispatchOrReplay",
+    "pauseDuringConfirmationCancelsBeforePersistenceAndNeverReplays",
+    "leavingCompositionCancelsSuspendedPreparation",
+    "preferencesUseProductionEntryOnceSaveAndCancelPaths",
+    "resumeDialogOpensOnlyCapturedTargetAndNeverSends"
+  ],
   "com.openminis.app.verification.LearningRestartTest": [
     "seedState",
     "verifyAfterProcessRestart",

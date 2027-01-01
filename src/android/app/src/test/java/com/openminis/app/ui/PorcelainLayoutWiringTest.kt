@@ -147,10 +147,17 @@ class PorcelainLayoutWiringTest {
         assertTrue(send.contains("} else Modifier,"))
     }
 
-    @Test fun `send click keeps enabled gate legacy indication and original dispatch`() {
-        val send = source("ui/chat/ChatScreen.kt").substringAfter("val canActivate = hasContent")
-            .replace(Regex("\\s+"), " ")
-        assertTrue(send.contains("val sendAction: () -> Unit = { performSendOrEnqueue(inputText) }"))
+    @Test fun `send click keeps enabled gate legacy indication and live owner dispatch`() {
+        val chat = source("ui/chat/ChatScreen.kt").replace(Regex("\\s+"), " ")
+        val send = chat.substringAfter("val canActivate = hasContent")
+        assertTrue(send.contains("val sendAction: () -> Unit = { performSendOrEnqueue() }"))
+        assertTrue("saved gestures read authoritative text, not the composing frame",
+            chat.contains("val performSendOrEnqueue: () -> Unit = { submit(viewModel.inputText.value, null) }"))
+        assertTrue("submit still flushes delayed persistence before the production adapter",
+            chat.contains("val submit: (String, String?) -> Unit = { raw, menu -> viewModel.flushComposerInputEffects() projectSubmit(raw, menu) }"))
+        assertTrue(chat.contains("rememberProjectSubmit(viewModel, sendNow, onMoveToSession)"))
+        assertFalse("captured composing text must never be passed back by a saved click",
+            send.contains("performSendOrEnqueue(inputText)"))
         assertTrue(send.contains("val sendClickModifier = if (porcelain) { Modifier.clickable( interactionSource = sendInteraction, indication = androidx.compose.foundation.LocalIndication.current, enabled = canActivate, onClick = sendAction, ) } else { Modifier.clickable(enabled = canActivate, onClick = sendAction) }"))
         assertTrue(send.contains(".clip(CircleShape) .then(sendClickModifier)"))
         assertFalse(send.contains("onLongClick"))

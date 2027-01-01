@@ -19,7 +19,7 @@ modules = {
     'project': 'ProjectPolicy ProjectStore ProjectSchema',
     # ProjectStore.delete clears the project's on-disk reply preferences.
     'conversation': 'ProjectReplies ProjectPreferences AnalysisOrder TaskFocus ProjectMemorySpace',
-    'ui/chat': 'SessionWriteGate',
+    'ui/chat': 'SessionWriteGate ComposerInputEffects',
     'ui/project': 'ProjectBindingBridge ProjectPickerViewModel',
     'ui/workflow': 'WorkflowRunViewModel WorkflowTemplatesViewModel',
     'ui/artifacts': 'ArtifactsViewModel EditCanvasViewModel',

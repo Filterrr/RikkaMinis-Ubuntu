@@ -780,6 +780,8 @@ class ChatViewModel(
      */
     private val _inputText = MutableStateFlow("")
     val inputText: StateFlow<String> = _inputText.asStateFlow()
+    // The process listener must not retain a released session owner.
+    private var safeModeListenerUnsubscribe: (() -> Unit)? = null
 
     // [T-context-exhausted-dialog] iOS-parity prompt for send-at-capacity. When
     // the context reaches EXHAUSTED the send is NOT silently dropped (Android
@@ -839,10 +841,29 @@ class ChatViewModel(
      * lastTrueCaretEnd.
      */
     fun setInputText(value: String, caretOverride: Int? = null) {
-        composerRevision++
+        composerInputEffects.cancel()
+        reviseProjectComposer()
         _inputText.value = value
         if (caretOverride != null) _pendingCaret.value = caretOverride
         syncComposerDraft(value)
+    }
+
+    /** Publish the real editor value/revision NOW; coalesce only draft/menu effects. */
+    internal fun setInputTextFromIme(value: String, caret: Int, debounce: Boolean) {
+        if (_inputText.value != value) {
+            reviseProjectComposer()
+            _inputText.value = value
+        }
+        composerInputEffects.submit(value, caret, debounce)
+    }
+
+    internal fun flushComposerInputEffects() = composerInputEffects.flush()
+
+    internal fun updateComposerCaret(caret: Int) {
+        val text = _inputText.value
+        if (!composerInputEffects.updateCaret(text, caret)) {
+            updateMentionMenuState(text = text, caret = caret.coerceIn(0, text.length))
+        }
     }
 
     /**
@@ -853,11 +874,32 @@ class ChatViewModel(
      * Blanking the composer (manual clear or send) frees the draft slot.
      */
     @Volatile private var composerRevision = 0L
+    // Text and attachment StateFlows conflate ABA changes; approvals need a version too.
+    private val _projectComposerRevision = MutableStateFlow(0L)
+    internal val projectComposerRevision = _projectComposerRevision.asStateFlow()
+    internal fun reviseProjectComposer() {
+        composerRevision++
+        _projectComposerRevision.value = composerRevision
+    }
+    internal fun replaceProjectAttachments(value: List<InputAttachment>) {
+        if (_attachments.value == value) return
+        reviseProjectComposer()
+        _attachments.value = value
+    }
     private var sessionComposerDraftEnabled = false
     @Volatile
     private var composerWriteJob: Deferred<Unit>? = null
     @Volatile
     private var newSessionJob: Job? = null
+    private val composerInputEffects = ComposerInputEffects(
+        scope = viewModelScope,
+        currentText = { _inputText.value },
+        apply = { text, caret ->
+            syncComposerDraft(text)
+            updateSlashMenuState(text)
+            updateMentionMenuState(text = text, caret = caret)
+        },
+    )
 
     private fun syncComposerDraft(value: String) {
         if (sessionComposerDraftEnabled && realSessionId.isNotEmpty()) {
@@ -3633,6 +3675,7 @@ class ChatViewModel(
         val newValue = !_memoryEnabled.value
         lastDirectCorrection = null
         lastOption = null
+        reviseProjectComposer()
         _memoryEnabled.value = newValue
         if (!newValue) {
             discardMemoryLifecycle()
@@ -5142,7 +5185,7 @@ class ChatViewModel(
         // cold start. loadSession() is idempotent (re-checks isSafeMode
         // on entry; sessionLoaded gate prevents double-population), so
         // this is a clean "now finish the work you skipped" hook.
-        com.openminis.app.crash.CrashFrequencyDetector
+        safeModeListenerUnsubscribe = com.openminis.app.crash.CrashFrequencyDetector
             .registerSafeModeClearedListener {
                 viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main) {
                     runCatching { loadSession() }
@@ -6826,7 +6869,7 @@ class ChatViewModel(
         _cachedLatestMarker = null
         toolLoopDetector.reset()
         _canResume.value = false
-        _attachments.value = emptyList()
+        replaceProjectAttachments(emptyList())
         _hasInjectedShareContent.value = false
         // T261: tool-detail sheet is per-session UI state — clear it so a
         // newly cleared chat doesn't briefly flash a stale tool's sheet
@@ -8259,7 +8302,7 @@ class ChatViewModel(
                 withContext(Dispatchers.Main.immediate) {
                     if (reference != null) restoreReferenceDraft(submission)
                     else if (_inputText.value.isEmpty()) setInputText(text)
-                    _attachments.value = currentAttachments + _attachments.value
+                    replaceProjectAttachments(currentAttachments + _attachments.value)
                     _error.value = "No provider configured"
                 }
                 return@launch
@@ -15487,6 +15530,9 @@ class ChatViewModel(
     }
 
     override fun onCleared() {
+        safeModeListenerUnsubscribe?.invoke()
+        safeModeListenerUnsubscribe = null
+        composerInputEffects.cancel()
         memoryLifecycleApprovals.close()
         projectTrial.clear()
         super.onCleared()

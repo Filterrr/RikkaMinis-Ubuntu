@@ -11,13 +11,14 @@ def method(name):
   elif s[i]=='}':level-=1
   i+=1
  return s[start:i]
-methods='\n'.join(method(x) for x in ['fun setInputText(', 'private fun syncComposerDraft(', 'fun beginNewSessionFromThisChat(', 'suspend fun promoteDraftIfNeeded('])
+methods='\n'.join(method(x) for x in ['fun setInputText(', 'internal fun reviseProjectComposer(', 'private fun syncComposerDraft(', 'fun beginNewSessionFromThisChat(', 'suspend fun promoteDraftIfNeeded('])
 # Execute the production restore block verbatim, with only the surrounding DB loader isolated.
 a=s.index('            val restoreComposerRevision =');b=s.index('            _sessionTitle.value =',a)
 restore=s[a:b].replace('return@launch','return')
 header='''package audit
 import android.content.Context
 import com.openminis.app.data.ComposerDraftStore
+import com.openminis.app.ui.chat.ComposerInputEffects
 import com.openminis.app.data.SessionComposerDraft
 import com.openminis.app.data.SessionTitleSanitizer
 import kotlinx.coroutines.*
@@ -61,9 +62,11 @@ class DraftVM(val context:Context,val sessionId:String,val chatRepository:Repo) 
  val _planMode=MutableStateFlow(false)
  val _pendingCaret=MutableStateFlow<Int?>(null)
  var composerRevision=0L
+ val _projectComposerRevision=MutableStateFlow(0L)
  var sessionComposerDraftEnabled=false
  var composerWriteJob:Deferred<Unit>?=null
  var newSessionJob:Job?=null
+ private val composerInputEffects=ComposerInputEffects(viewModelScope, { _inputText.value }, { text, _ -> syncComposerDraft(text) })
  val MAX_PERSISTED_DRAFT_CHARS=5000
  var modelUserSelected=false
  var thinkingLevelUserSelected=false

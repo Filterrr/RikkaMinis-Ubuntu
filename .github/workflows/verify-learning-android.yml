@@ -2,7 +2,7 @@ name: Verify isolated Android learning (API 35)
 
 on:
   push:
-    branches: [feat/v35-android-verification]
+    branches: [feat/v36-production-submit]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   offline-learning:
-    if: github.ref == 'refs/heads/feat/v35-android-verification'
+    if: github.ref == 'refs/heads/feat/v36-production-submit'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -39,7 +39,7 @@ jobs:
         with:
           cache-read-only: ${{ github.event_name != 'push' }}
       - name: Test host verification guards
-        run: python3 -m unittest discover -s scripts -p test_android_learning_verification.py -v
+        run: python3 -m unittest discover -s scripts -p 'test_android_learning*.py' -v
       - name: Install compile SDK and tools
         run: sdkmanager 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
       - name: Freeze verification source inputs

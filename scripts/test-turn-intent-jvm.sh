@@ -59,6 +59,7 @@ EOF
   "$P/data/repository/MemoryLifecycle.kt" "$P/data/repository/MemoryLifecycleJson.kt" "$P/data/repository/MemoryRecord.kt" "$T/data/repository/MemoryLifecycleTest.kt" \
   "$P/backup/MemoryBackup.kt" "$T/backup/MemoryBackupTest.kt" "$P/tools/MemoryMetadataWriteGuard.kt" \
   "$P/ui/chat/MemoryLifecycleState.kt" "$T/ui/chat/MemoryLifecycleStateTest.kt" \
+  "$P/ui/chat/ComposerInputEffects.kt" "$T/ui/chat/ComposerInputEffectsTest.kt" \
   "$P/data/repository/RecallRelation.kt" "$P/data/repository/RecallValidity.kt" "$P/data/repository/RecallPrice.kt" "$T/data/repository/RecallRelationTest.kt" "$T/data/repository/RecallQualifierSafetyTest.kt" \
   "$T/data/repository/RecallAssertionIsolationAuditTest.kt" "$T/data/repository/RecallMultiClauseTest.kt" \
   "$P/data/repository/RecallSourceNotes.kt" "$T/data/repository/RecallSourceV20Test.kt" "$T/data/repository/RecallSourceRepairTest.kt" \
@@ -92,7 +93,7 @@ EOF
   "$P/agent/SystemPromptAssembler.kt" "$P/agent/PlanModeGate.kt" \
   "$T/ProductionSources.kt" "$T/conversation/TurnIntentTest.kt" "$T/ui/chat/ProjectPromptCacheTest.kt" \
   "$T/conversation/ProjectRepliesTest.kt" "$T/conversation/ProjectActionsTest.kt" \
-  "$T/conversation/ProjectBusinessPreferencesTest.kt" "$T/conversation/ProjectBusinessPreferenceActionsTest.kt" "$T/conversation/ProjectPreferenceWiringTest.kt" \
+  "$T/conversation/ProjectBusinessPreferencesTest.kt" "$T/conversation/ProjectBusinessPreferenceActionsTest.kt" "$T/conversation/ProjectPreferenceWiringTest.kt" "$T/conversation/ProjectSubmitWiringTest.kt" \
   "$T/conversation/TaskAmendmentTest.kt" "$T/conversation/RevisionRiskTest.kt" "$T/conversation/TaskPlanTest.kt" "$T/conversation/TaskCheckpointTest.kt" "$T/conversation/TaskFocusTest.kt" "$T/conversation/PendingTurnQueueTest.kt" \
   "$P/conversation/SemanticTurnHint.kt" "$P/data/model/LLMStreamChunk.kt" "$T/conversation/SemanticTurnHintTest.kt" \
   "$T/ui/chat/ChatMessageJsonTest.kt" "$T/ui/chat/ChatViewModelMessageParserTest.kt" \
@@ -127,10 +128,11 @@ java -ea -cp "$BUILD/test.jar:$CP:$KOTLIN_HOME/lib/kotlin-stdlib.jar" org.junit.
   com.openminis.app.conversation.TurnIntentTest \
   com.openminis.app.conversation.ProjectResumeTest com.openminis.app.conversation.ProjectResumeSqlTest \
   com.openminis.app.conversation.ProjectRepliesTest com.openminis.app.conversation.ProjectActionsTest com.openminis.app.conversation.ProjectPreferencesTest \
-  com.openminis.app.conversation.ProjectBusinessPreferencesTest com.openminis.app.conversation.ProjectBusinessPreferenceActionsTest com.openminis.app.conversation.ProjectPreferenceWiringTest \
+  com.openminis.app.conversation.ProjectBusinessPreferencesTest com.openminis.app.conversation.ProjectBusinessPreferenceActionsTest com.openminis.app.conversation.ProjectPreferenceWiringTest com.openminis.app.conversation.ProjectSubmitWiringTest \
   com.openminis.app.conversation.ReferenceGateTest com.openminis.app.conversation.ContextOptionTest \
   com.openminis.app.conversation.TaskAmendmentTest com.openminis.app.conversation.RevisionRiskTest com.openminis.app.conversation.TaskPlanTest com.openminis.app.conversation.TaskCheckpointTest com.openminis.app.conversation.TaskFocusTest com.openminis.app.conversation.SemanticTurnHintTest \
   com.openminis.app.conversation.PendingTurnQueueTest \
+  com.openminis.app.ui.chat.ComposerInputEffectsTest \
   com.openminis.app.ui.chat.ProjectPromptCacheTest \
   com.openminis.app.ui.chat.ChatMessageJsonTest \
   com.openminis.app.ui.chat.ChatViewModelMessageParserTest \

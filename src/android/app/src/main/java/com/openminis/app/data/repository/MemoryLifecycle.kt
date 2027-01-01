@@ -28,6 +28,14 @@ internal class MemoryLifecycle(private val directory: File) {
         private val marker = Regex("(?m)^[ \\t]*<!-- \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} -->[ \\t]*$")
         fun normalized(section: String): String = section.replace("\r\n", "\n").replace('\r', '\n').trimEnd()
         fun fingerprint(section: String): String = FileTransactions.sha256(normalized(section).toByteArray())
+        const val BODY_KEY_ALGORITHM = "stamped-body-v1"
+        private val firstStamp = Regex("^<!-- \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} -->\n")
+        /** Not a locator: remove only one standard wrapper at offset zero, never body comments. */
+        fun bodyFingerprint(section: String): String {
+            val lf = section.replace("\r\n", "\n").replace('\r', '\n')
+            val body = firstStamp.replaceFirst(lf, "").trimEnd()
+            return FileTransactions.sha256((BODY_KEY_ALGORITHM + "\n" + body).toByteArray(Charsets.UTF_8))
+        }
         /** Same complete section boundaries and newline normalization as MemoryRecall. */
         fun sections(text: String): List<String> {
             val normalized = text.replace("\r\n", "\n").replace('\r', '\n')
@@ -101,6 +109,7 @@ internal class MemoryLifecycle(private val directory: File) {
                     confidence = MemoryConfidence.UNVERIFIED, confirmation = MemoryConfirmation.UNCONFIRMED,
                     state = MemoryState.ACTIVE,
                 )
+                validateBodyKey(record, original)
                 entries += Entry(record, original)
             }
         }
@@ -111,24 +120,41 @@ internal class MemoryLifecycle(private val directory: File) {
         record.state != MemoryState.ACTIVE || record.validFrom?.let { today < it } == true ||
             record.validUntil?.let { today > it } == true
 
-    /** A missing original and a renumbered duplicate do not erase an inactive fingerprint. */
-    private fun blocked(snapshot: Snapshot, today: LocalDate): Set<String> =
-        (snapshot.sidecarBytes?.let(::decode).orEmpty() + snapshot.entries.map { it.record })
-            .filter { inactive(it, today) }.mapTo(mutableSetOf()) { it.fingerprint }
+    private fun validateBodyKey(record: MemoryRecord, original: String) {
+        require(record.revokedBodyFingerprint == null || record.revokedBodyFingerprint == bodyFingerprint(original)) {
+            "Revoked body key does not match exact source"
+        }
+    }
 
-    private fun view(entry: Entry, today: LocalDate, blocked: Set<String> = emptySet()): MemoryRecordView {
+    private data class Blocked(val exact: Set<String> = emptySet(), val bodies: Set<String> = emptySet()) {
+        fun excludes(section: String): Boolean = fingerprint(section) in exact || bodyFingerprint(section) in bodies
+    }
+
+    /** Current entries override saved rows by id, including a pending -> active preview. */
+    private fun blocked(snapshot: Snapshot, today: LocalDate, entries: List<Entry> = snapshot.entries): Blocked {
+        val records = snapshot.preservingHistory(snapshot.sidecarBytes?.let(::decode).orEmpty(), entries.map { it.record })
+        return Blocked(records.filter { inactive(it, today) }.mapTo(mutableSetOf()) { it.fingerprint },
+            records.mapNotNullTo(mutableSetOf()) { it.revokedBodyFingerprint })
+    }
+
+    private fun view(entry: Entry, today: LocalDate, blocked: Blocked = Blocked()): MemoryRecordView {
         val r = entry.record
         val outside = r.validFrom?.let { today < it } == true || r.validUntil?.let { today > it } == true
-        val historical = r.fingerprint in blocked && !inactive(r, today)
-        val effective = r.state == MemoryState.ACTIVE && !outside && !historical
+        val historical = r.fingerprint in blocked.exact && !inactive(r, today)
+        val bodyRevoked = bodyFingerprint(entry.original) in blocked.bodies && !inactive(r, today)
+        val effective = r.state == MemoryState.ACTIVE && !outside && !historical && !bodyRevoked
         val invalidation = when {
             outside -> MemoryInvalidation.OUTSIDE_VALIDITY_WINDOW
             historical -> MemoryInvalidation.INACTIVE_IDENTICAL_SOURCE
+            bodyRevoked -> MemoryInvalidation.REVOKED_IDENTICAL_BODY
             else -> MemoryInvalidation.NONE
         }
         val effectiveRecord = r.copy(invalidation = invalidation)
         val label = "state=${r.state}; effective=$effective; confidence=${r.confidence}; confirmation=${r.confirmation}" +
-            if (invalidation != MemoryInvalidation.NONE) "; invalidation=$invalidation" else ""
+            (if (invalidation != MemoryInvalidation.NONE) "; invalidation=$invalidation" else "") +
+            (if (r.state == MemoryState.REVOKED) {
+                if (r.revokedBodyFingerprint == null) "; revocation=exact source only" else "; revocation=$BODY_KEY_ALGORITHM (same body, current scope)"
+            } else "")
         val summary = entry.original.lineSequence().filter { it.isNotBlank() && !it.trimStart().startsWith("<!--") }
             .joinToString(" ").take(160)
         return MemoryRecordView(effectiveRecord, entry.original, summary, effective, label)
@@ -164,7 +190,8 @@ internal class MemoryLifecycle(private val directory: File) {
         locked {
             val snapshot = readSnapshot()
             val saved = snapshot.sidecarBytes?.let(::decode).orEmpty()
-            snapshot.entries.all { view(it, today).effective } && saved.all {
+            val blocked = blocked(snapshot, today)
+            snapshot.entries.all { view(it, today, blocked).effective } && saved.all {
                 it.state == MemoryState.ACTIVE && it.validFrom?.let { from -> today < from } != true &&
                     it.validUntil?.let { until -> today > until } != true
             }
@@ -173,9 +200,9 @@ internal class MemoryLifecycle(private val directory: File) {
 
     /** Fails closed on unreadable/invalid metadata; an unavailable scope must not revive revoked entries. */
     fun exclusion(today: LocalDate = LocalDate.now()): (String) -> Boolean = try {
-        val fingerprints = locked { blocked(readSnapshot(), today) }
-        // Saved tombstones also exclude copies whose original file is gone or renumbered.
-        val predicate: (String) -> Boolean = { section -> fingerprint(section) in fingerprints }
+        val blocked = locked { blocked(readSnapshot(), today) }
+        // Both exact history and explicitly approved body tombstones survive missing originals.
+        val predicate: (String) -> Boolean = { section -> blocked.excludes(section) }
         predicate
     } catch (_: Exception) { { _: String -> true } }
 
@@ -237,7 +264,7 @@ internal class MemoryLifecycle(private val directory: File) {
         val old = removed.single().record
         require(previous.count { it.record.fingerprint == old.fingerprint } == 1) { "Identical source is ambiguous; use lifecycle management" }
         require(old.state == MemoryState.ACTIVE || old.state == MemoryState.PENDING) { "Inactive history cannot be edited into a new active record" }
-        require(old.fingerprint !in blocked(snapshot, LocalDate.now()) || old.state == MemoryState.PENDING ||
+        require(!blocked(snapshot, LocalDate.now()).excludes(removed.single().original) || old.state == MemoryState.PENDING ||
             old.validFrom != null || old.validUntil != null) { "Identical inactive history cannot be revived by editing" }
         val now = System.currentTimeMillis()
         val oldHistory = old.copy(state = MemoryState.REVOKED, updatedAt = now)
@@ -294,8 +321,11 @@ internal class MemoryLifecycle(private val directory: File) {
     fun prepare(change: MemoryChange, today: LocalDate = LocalDate.now()): MemoryApproval = locked {
         val snapshot = readSnapshot()
         val changed = transform(snapshot.entries, change, System.currentTimeMillis())
-        val deltas = snapshot.entries.zip(changed).filter { (a, b) -> a.record != b.record }
-            .map { (a, b) -> MemoryRecordDelta(view(a, today), view(b, today)) }
+        val beforeBlocked = blocked(snapshot, today)
+        val afterBlocked = blocked(snapshot, today, changed)
+        val deltas = snapshot.entries.zip(changed).map { (a, b) ->
+            MemoryRecordDelta(view(a, today, beforeBlocked), view(b, today, afterBlocked))
+        }.filter { it.before != it.after }
         require(deltas.isNotEmpty()) { "No lifecycle change" }
         MemoryApproval(owner, scope, snapshot.revision, change, deltas).also { approvals[it] = true }
     }
@@ -314,9 +344,12 @@ internal class MemoryLifecycle(private val directory: File) {
                 val snapshot = readSnapshot()
                 if (snapshot.revision != approval.revision) return@locked MemoryApprovalResult.Rejected("Memory changed; review again")
                 val changed = transform(snapshot.entries, approval.change, System.currentTimeMillis())
-                // Persist exactly the displayed proposed metadata, including timestamps.
-                val proposed = approval.changes.associate { it.after.record.id to it.after.record.copy(invalidation = MemoryInvalidation.NONE) }
-                check(changed.filter { it.record.id in proposed }.size == proposed.size)
+                // Persist real metadata deltas only. Effective invalidations are derived, never stored.
+                val proposed = approval.changes.filter {
+                    it.before.record.copy(invalidation = MemoryInvalidation.NONE) != it.after.record.copy(invalidation = MemoryInvalidation.NONE)
+                }.associate { it.after.record.id to it.after.record.copy(invalidation = MemoryInvalidation.NONE) }
+                val actual = snapshot.entries.zip(changed).filter { (a, b) -> a.record != b.record }.map { it.second.record.id }.toSet()
+                check(actual == proposed.keys)
                 val records = snapshot.preservingHistory(snapshot.sidecarBytes?.let(::decode).orEmpty(), changed.map { proposed[it.record.id] ?: it.record })
                 FileTransactions.commit(listOf(FileTransactions.Change(sidecar, snapshot.sidecarBytes, encode(records))))
                 MemoryApprovalResult.Applied
@@ -336,7 +369,9 @@ internal class MemoryLifecycle(private val directory: File) {
             }
             is MemoryChange.Revoke -> {
                 require(target.state == MemoryState.ACTIVE || target.state == MemoryState.PENDING) { "Already inactive" }
-                mapOf(target.id to target.copy(state = MemoryState.REVOKED, updatedAt = now))
+                val original = entries.single { it.record.id == target.id }.original
+                mapOf(target.id to target.copy(state = MemoryState.REVOKED, updatedAt = now,
+                    revokedBodyFingerprint = bodyFingerprint(original)))
             }
             is MemoryChange.Activate -> {
                 require(target.state == MemoryState.PENDING) { "Only pending records can be activated; write a new record instead of reviving history" }
@@ -396,7 +431,7 @@ internal class MemoryLifecycle(private val directory: File) {
             val records = decode(bytes, sourceScope)
             // Require metadata for EVERY incoming section; an omitted pending/revoked row
             // must not silently become a new ACTIVE legacy import on the receiving device.
-            val locators = records.map { Triple(it.file, it.fingerprint, it.occurrence) }.toSet()
+            val locators = records.associateBy { Triple(it.file, it.fingerprint, it.occurrence) }
             var count = 0
             for ((name, raw) in incoming) {
                 val occurrences = mutableMapOf<String, Int>()
@@ -405,7 +440,8 @@ internal class MemoryLifecycle(private val directory: File) {
                     val hash = fingerprint(section)
                     val occurrence = occurrences.getOrDefault(hash, 0)
                     occurrences[hash] = occurrence + 1
-                    require(Triple(name, hash, occurrence) in locators) { "Backup source missing lifecycle metadata" }
+                    val record = requireNotNull(locators[Triple(name, hash, occurrence)]) { "Backup source missing lifecycle metadata" }
+                    validateBodyKey(record, section)
                 }
             }
             encode(records.map { it.copy(scope = scope) })
@@ -455,8 +491,10 @@ internal class MemoryLifecycle(private val directory: File) {
             put("confirmation", r.confirmation.name); put("state", r.state.name)
             put("replaces", r.replaces); put("replacedBy", r.replacedBy)
             put("validFrom", r.validFrom?.toString()); put("validUntil", r.validUntil?.toString())
+            put("revokedBodyFingerprint", r.revokedBodyFingerprint ?: JSONObject.NULL)
         })
-        val bytes = JSONObject().put("version", 1).put("scope", scope).put("records", rows).toString(2).toByteArray()
+        val bytes = JSONObject().put("version", 2).put("scope", scope).put("bodyKeyAlgorithm", BODY_KEY_ALGORITHM)
+            .put("records", rows).toString(2).toByteArray()
         require(bytes.size <= MAX_SIDECAR_BYTES) { "Lifecycle sidecar byte limit" }
         decode(bytes) // Never persist state which this version cannot strictly read.
         return bytes
@@ -466,11 +504,19 @@ internal class MemoryLifecycle(private val directory: File) {
         require(bytes.size <= MAX_SIDECAR_BYTES)
         val decoder = Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
         val root = MemoryLifecycleJson.parse(decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString())
-        require(root.keys == setOf("version", "scope", "records")) { "Unknown lifecycle fields" }
-        require(root["version"] == 1L && root["scope"] == expectedScope) { "Invalid lifecycle version or scope" }
+        val v2 = when (root["version"]) {
+            1L -> false
+            2L -> true
+            else -> error("Invalid lifecycle version")
+        }
+        val rootKeys = setOf("version", "scope", "records") + if (v2) setOf("bodyKeyAlgorithm") else emptySet()
+        require(root.keys == rootKeys) { "Unknown or missing lifecycle fields" }
+        require(root["scope"] == expectedScope) { "Invalid lifecycle scope" }
+        if (v2) require(root["bodyKeyAlgorithm"] == BODY_KEY_ALGORITHM) { "Unknown body key algorithm" }
         val rows = root["records"] as? List<*> ?: error("records must be an array")
         require(rows.size <= MAX_RECORDS)
-        val required = setOf("id", "scope", "file", "fingerprint", "occurrence", "source", "createdAt", "updatedAt", "confidence", "confirmation", "state")
+        val required = setOf("id", "scope", "file", "fingerprint", "occurrence", "source", "createdAt", "updatedAt", "confidence", "confirmation", "state") +
+            if (v2) setOf("revokedBodyFingerprint") else emptySet()
         val allowed = required + setOf("sourceReference", "replaces", "replacedBy", "validFrom", "validUntil")
         val uuid = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
         val hash = Regex("[0-9a-f]{64}")
@@ -507,11 +553,13 @@ internal class MemoryLifecycle(private val directory: File) {
             MemoryRecord(text("id"), text("scope"), text("file"), text("fingerprint"), source,
                 optional("sourceReference"), number("createdAt"), number("updatedAt"), confidence, confirmation, state,
                 optional("replaces"), optional("replacedBy"), optional("validFrom")?.let(LocalDate::parse),
-                optional("validUntil")?.let(LocalDate::parse), occurrence = occurrence.toInt())
+                optional("validUntil")?.let(LocalDate::parse), occurrence = occurrence.toInt(),
+                revokedBodyFingerprint = if (v2) optional("revokedBodyFingerprint") else null)
         }
         require(result.map { it.id }.distinct().size == result.size) { "Duplicate lifecycle ids" }
         require(result.map { Triple(it.file, it.fingerprint, it.occurrence) }.distinct().size == result.size) { "Duplicate record locator" }
         require(result.all { uuid.matches(it.id) && hash.matches(it.fingerprint) && it.scope == expectedScope && daily.matches(it.file) &&
+            (it.revokedBodyFingerprint == null || (it.state == MemoryState.REVOKED && hash.matches(it.revokedBodyFingerprint))) &&
             it.createdAt >= 0 && it.updatedAt >= it.createdAt && (it.sourceReference?.length ?: 0) <= 512 &&
             (it.replaces == null || uuid.matches(it.replaces)) && (it.replacedBy == null || uuid.matches(it.replacedBy)) &&
             (it.confirmation == MemoryConfirmation.USER_CONFIRMED) == (it.confidence == MemoryConfidence.USER_ATTESTED) &&

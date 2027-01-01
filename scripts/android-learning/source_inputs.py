@@ -45,6 +45,7 @@ def inputs(reports=REPORTS):
             if path.is_file():
                 files.add(path)
     files.update((ROOT / "scripts/test_android_learning_verification.py",
+                  ROOT / "scripts/test_android_learning_processes.py",
                   ROOT / ".github/workflows/verify-learning-android.yml"))
     android = ROOT / "src/android"
     # The invoked Gradle wrapper and its pinned distribution are build inputs too.

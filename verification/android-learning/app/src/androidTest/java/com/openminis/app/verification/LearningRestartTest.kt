@@ -19,17 +19,32 @@ class LearningRestartTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val directory get() = File(context.filesDir, "restart-proof")
     private val witness get() = File(directory, "witness.json")
+    private fun argument(name: String): String {
+        val value = checkNotNull(InstrumentationRegistry.getArguments().getString(name)) { "Missing $name" }
+        check(UUID.fromString(value).toString() == value) { "Invalid $name" }
+        return value
+    }
+    private val runId get() = argument("verificationRunId")
+    private val nonce get() = argument("verificationNonce")
     private fun identityIsIsolated() {
         assertEquals("com.rikkaminis.verification.learning", context.packageName)
         assertEquals(PackageManager.PERMISSION_DENIED, context.checkSelfPermission(Manifest.permission.INTERNET))
     }
     private fun assertDifferentProcess(saved: JSONObject) {
+        assertEquals("witness belongs to another run", runId, saved.getString("runId"))
+        assertNotEquals("phase challenge replayed", nonce, saved.getString("nonce"))
         assertNotEquals("process was not restarted", saved.getInt("pid"), Process.myPid())
         assertNotEquals("in-memory witness survived", saved.getString("processToken"), ProcessWitness.token)
     }
     private fun write(data: JSONObject, phase: String) {
         data.put("phase", phase).put("pid", Process.myPid()).put("processToken", ProcessWitness.token)
+            .put("runId", runId).put("nonce", nonce)
         witness.writeText(data.toString(2))
+        val export = File(checkNotNull(context.getExternalFilesDir(null)), "verification-processes/$phase.json")
+        check(export.parentFile!!.mkdirs() || export.parentFile!!.isDirectory)
+        // One phase, one exclusive file. Never silently replace earlier process evidence.
+        check(export.createNewFile()) { "Process witness already exists: $export" }
+        export.writeText(data.toString(2))
     }
 
     @Test fun seedState() {

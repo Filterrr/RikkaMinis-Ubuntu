@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- High-priority merger barriers also remove permissions/components from AAR manifests.
+         No Internet, startup provider, service, receiver, or user-facing launcher survives. -->
+    <permission tools:node="removeAll" />
+    <uses-permission tools:node="removeAll" />
+    <uses-permission-sdk-23 tools:node="removeAll" />
+    <uses-feature tools:node="removeAll" />
+    <queries tools:node="removeAll" />
+    <application android:name="android.app.Application"
+        android:allowBackup="false" android:usesCleartextTraffic="false"
+        android:testOnly="true"
+        tools:remove="android:appComponentFactory,android:backupAgent,android:manageSpaceActivity">
+        <activity-alias tools:node="removeAll" />
+        <provider tools:node="removeAll" />
+        <service tools:node="removeAll" />
+        <receiver tools:node="removeAll" />
+        <meta-data tools:node="removeAll" />
+        <!-- Keep the final-APK single-Activity allowlist strict. This transitive Play
+             Services auth Activity is compiled but must never be installed here. -->
+        <activity android:name="com.google.android.gms.common.api.GoogleApiActivity"
+            tools:node="remove" />
+        <activity android:name="com.openminis.app.verification.fullchat.FullChatVerificationActivity"
+            android:exported="false" android:windowSoftInputMode="adjustResize" />
+    </application>
+</manifest>

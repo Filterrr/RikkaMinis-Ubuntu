@@ -4,6 +4,8 @@ import android.content.Context
 import com.openminis.app.conversation.*
 import com.openminis.app.data.db.ProjectLessonDatabase
 import com.openminis.app.data.db.RoomLessonStorage
+import com.openminis.app.data.db.ProjectReplyDatabase
+import com.openminis.app.data.db.RoomReplyStorage
 import com.openminis.app.data.repository.MemoryRecordView
 import com.openminis.app.data.repository.MemoryRepository
 import com.openminis.app.tools.MemoryTools
@@ -18,23 +20,37 @@ internal class LearningFixture(val context: Context, val root: File) : AutoClose
         Files.createTempDirectory(context.cacheDir.toPath(), "learning-ui-").toFile())
 
     private var database: ProjectLessonDatabase? = null
+    private var replyDatabase: ProjectReplyDatabase? = null
+    private lateinit var replyStorage: RoomReplyStorage
     lateinit var storage: RoomLessonStorage
         private set
     var input = ProjectInput(TurnScope("session-one", "A", 1), 1, "", false, true, false, false)
-    val actions = ProjectActions({ root }, { input }, { it.scope.projectId },
+    // A controllable suspension at a real production collaborator, not an alternate action.
+    var beforeActiveProject: suspend (ProjectInput) -> Unit = {}
+    var resumeTarget: ResumeTarget? = null
+    val actions = ProjectActions({ root }, { input }, { beforeActiveProject(it); it.scope.projectId },
         lessonStorage = object : LessonStorage {
             override fun snapshot(projectId: String, legacy: () -> LessonBook,
                 update: (LessonBook) -> LessonBook?, onCommitted: () -> Unit): LessonBook =
                 storage.snapshot(projectId, legacy, update, onCommitted)
         },
-        bindingRecords = { records(checkNotNull(it.scope.projectId)) })
+        replyStorage = object : ReplyStorage {
+            override fun snapshot(projectId: String, legacy: () -> PreferenceBook,
+                update: (PreferenceBook) -> PreferenceBook?): PreferenceBook =
+                replyStorage.snapshot(projectId, legacy, update)
+        },
+        bindingRecords = { records(checkNotNull(it.scope.projectId)) },
+        lookup = { _, _ -> resumeTarget })
 
     init { root.mkdirs(); reopen() }
 
     fun reopen() {
         database?.close()
+        replyDatabase?.close()
         database = ProjectLessonDatabase.open(context, File(root, "lessons.db"))
         storage = RoomLessonStorage(checkNotNull(database))
+        replyDatabase = ProjectReplyDatabase.open(context, File(root, "replies.db"))
+        replyStorage = RoomReplyStorage(checkNotNull(replyDatabase))
     }
 
     fun seedFiles() {
@@ -51,6 +67,7 @@ internal class LearningFixture(val context: Context, val root: File) : AutoClose
         ProjectMemorySpace.access(root, id) { MemoryRepository(it).listMemoryRecords() }
     fun record(marker: String = "AMBER-41"): MemoryRecordView = records().single { marker in it.original }
     fun read(id: String = "A"): LessonBook = io { ProjectLessons.read(root, id, storage) }
+    fun replies(id: String = "A"): ReplyProfile = io { ProjectReplies.read(root, id, replyStorage) }
     fun dialog(text: String, session: String = "session-one", project: String = "A"): ProjectDialog.Lessons {
         input = input.copy(text = text, revision = input.revision + 1,
             scope = TurnScope(session, project, input.scope.bindingRevision + 1))
@@ -83,6 +100,6 @@ internal class LearningFixture(val context: Context, val root: File) : AutoClose
         }
     }
     fun <T> io(block: suspend () -> T): T = runBlocking(Dispatchers.IO) { block() }
-    override fun close() { database?.close(); database = null }
+    override fun close() { database?.close(); database = null; replyDatabase?.close(); replyDatabase = null }
     fun delete() { close(); check(root.deleteRecursively()) }
 }
