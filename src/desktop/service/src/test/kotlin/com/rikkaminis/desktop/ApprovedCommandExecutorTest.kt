@@ -75,11 +75,11 @@ class ApprovedCommandExecutorTest {
     @Test fun rebuildsMinimalEnvironmentRatherThanInheritingCredentialsOrStartupHooks() = fixture { root ->
         val supplied = mapOf("PATH" to "/untrusted/path", "HOME" to "/secret/home", "HOST_TOOL_SECRET_SENTINEL" to "secret",
             "AWS_SECRET_ACCESS_KEY" to "secret", "BASH_ENV" to "/startup", "LD_PRELOAD" to "/inject",
-            "LANG" to "en_US.UTF-8", "LC_ALL" to "../unsafe", "LC_SECRET" to "secret", "TMPDIR" to root.toString())
+            "LANG" to "en_US.UTF-8", "LC_ALL" to "../unsafe", "LC_SECRET" to "secret", "TMPDIR" to "/tmp/approved-command-fixture")
         val environment = ApprovedCommandExecutor.safeEnvironment(supplied, windows = false)
         assertEquals(setOf("PATH", "LANG", "TMPDIR"), environment.keys)
         assertEquals("/usr/bin:/bin:/usr/sbin:/sbin", environment["PATH"])
-        assertEquals(root.toString(), environment["TMPDIR"])
+        assertEquals("/tmp/approved-command-fixture", environment["TMPDIR"])
         posix()
         val result = run(root, "printf '%s|%s|%s' \"\${HOST_TOOL_SECRET_SENTINEL-unset}\" \"\${HOME-unset}\" \"\${PATH-unset}\"")
         assertEquals("unset|unset|/usr/bin:/bin:/usr/sbin:/sbin", result.text("stdout"))
