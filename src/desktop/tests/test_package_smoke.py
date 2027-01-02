@@ -47,8 +47,12 @@ class PackageSmoke(unittest.TestCase):
         (resources / 'app.asar').write_bytes(struct.pack('<4I', 4, len(header) + 8, len(header) + 4, len(header)) + header)
         libs = resources / 'service/lib'
         libs.mkdir(parents=True)
-        for name, classes in [('service.jar', ['com/rikkaminis/desktop/MainKt.class']),
-                              ('shared-core.jar', ['com/openminis/core/ProviderProtocol.class'])]:
+        for name, classes in [('service.jar', ['com/rikkaminis/desktop/MainKt.class',
+                                              'com/rikkaminis/desktop/DesktopAutomation.class',
+                                              'com/rikkaminis/desktop/AutomationDefinitions.class',
+                                              'com/rikkaminis/desktop/AutomationHistory.class']),
+                              ('shared-core.jar', ['com/openminis/core/ProviderProtocol.class',
+                                                   'com/openminis/core/AutomationPolicy.class'])]:
             with zipfile.ZipFile(libs / name, 'w') as z:
                 for cls in classes:
                     z.writestr(cls, b'test fixture')
@@ -149,6 +153,135 @@ class PackageSmoke(unittest.TestCase):
             (resources / 'app.asar').write_bytes(b'truncated')
             with self.assertRaisesRegex(RuntimeError, 'Truncated'):
                 inspect(root)
+
+
+    def test_each_missing_automation_class_fails(self):
+        for jar_name, entry in [('service.jar', 'com/rikkaminis/desktop/'+name+'.class') for name in
+                                ('DesktopAutomation', 'AutomationDefinitions', 'AutomationHistory')] + [
+                                ('shared-core.jar', 'com/openminis/core/AutomationPolicy.class')]:
+            with self.subTest(entry=entry), tempfile.TemporaryDirectory() as temp:
+                root, resources = self.package(temp)
+                jar = resources / 'service/lib' / jar_name
+                with zipfile.ZipFile(jar) as archive:
+                    members = {name: archive.read(name) for name in archive.namelist() if name != entry}
+                with zipfile.ZipFile(jar, 'w') as archive:
+                    for name, content in members.items():
+                        archive.writestr(name, content)
+                with self.assertRaisesRegex(RuntimeError, 'Automation'):
+                    inspect(root)
+
+    def test_automation_class_in_wrong_jar_fails(self):
+        for jar_name, entry, other in (
+            ('service.jar', 'com/rikkaminis/desktop/DesktopAutomation.class', 'shared-core.jar'),
+            ('shared-core.jar', 'com/openminis/core/AutomationPolicy.class', 'service.jar'),
+        ):
+            with self.subTest(entry=entry), tempfile.TemporaryDirectory() as temp:
+                root, resources = self.package(temp)
+                jar = resources / 'service/lib' / jar_name
+                with zipfile.ZipFile(jar) as archive:
+                    members = {name: archive.read(name) for name in archive.namelist() if name != entry}
+                with zipfile.ZipFile(jar, 'w') as archive:
+                    for name, content in members.items():
+                        archive.writestr(name, content)
+                with zipfile.ZipFile(resources / 'service/lib' / other, 'a') as archive:
+                    archive.writestr(entry, b'test fixture')
+                with self.assertRaisesRegex(RuntimeError, 'Automation'):
+                    inspect(root)
+
+
+class HostNativeFixtureContract(unittest.TestCase):
+    """Validate the actual model fixture BEFORE it can emit any approved operation."""
+    def fixture(self):
+        from native_host_tools import NativeHostTools
+        helper = NativeHostTools()
+        self.addCleanup(helper.close)
+        return helper
+
+    def body(self, task):
+        # Independent schemas: do not obtain expected fields from the implementation.
+        import copy
+        scopes = {
+            'native-host-create': ('file_write',), 'native-host-overwrite': ('file_write',),
+            'native-host-deny-write': ('file_write',),
+            'native-host-read': ('file_list', 'file_read'), 'native-host-read-replaced': ('file_list', 'file_read'),
+            'native-host-command': ('shell_execute',), 'native-host-deny-command': ('shell_execute',),
+            'native-host-stop-pending': ('shell_execute',), 'native-host-stop-running': ('shell_execute',),
+            'native-host-recovery': ('shell_execute',),
+        }
+        fields = {
+            'file_list': {'path': {'type': 'string'}}, 'file_read': {'path': {'type': 'string'}},
+            'file_write': {'path': {'type': 'string'}, 'content': {'type': 'string'}, 'expectedSha256': {'type': 'string'}},
+            'shell_execute': {'command': {'type': 'string'}, 'timeoutSeconds': {'type': 'integer', 'minimum': 1, 'maximum': 120}},
+        }
+        body = {'messages': [{'role': 'user', 'content': task}]}
+        if task in scopes:
+            body['tools'] = [{'type': 'function', 'function': {
+                'name': name, 'description': 'Synthetic schema contract', 'strict': True,
+                'parameters': {'type': 'object', 'properties': copy.deepcopy(fields[name]),
+                               'required': list(fields[name]), 'additionalProperties': False}}} for name in scopes[task]]
+        return body
+
+    def test_exact_scopes_and_text_only_baseline(self):
+        helper = self.fixture()
+        for task in ('native-host-create', 'native-host-overwrite', 'native-host-read', 'native-host-read-replaced',
+                     'native-host-command', 'native-host-deny-write', 'native-host-deny-command',
+                     'native-host-stop-pending', 'native-host-stop-running', 'native-host-recovery',
+                     'native-host-default-off', 'native-host-follow-up', 'native-host-after-restart'):
+            with self.subTest(task=task):
+                helper._validate_model_scope(task, self.body(task))
+
+    def test_missing_changed_and_extra_definitions_never_pass(self):
+        import copy
+        helper = self.fixture()
+        bad = []
+        item = self.body('native-host-create'); del item['tools']; bad.append(item)
+        item = self.body('native-host-create'); item['tools'] = []; bad.append(item)
+        item = self.body('native-host-create'); item['tools'] *= 2; bad.append(item)
+        for key, value in (('strict', False), ('strict', 1), ('name', 'shell_execute')):
+            item = self.body('native-host-create'); item['tools'][0]['function'][key] = value; bad.append(item)
+        for key, value in (('required', ['path']), ('additionalProperties', True), ('additionalProperties', 0), ('type', 'array')):
+            item = self.body('native-host-create'); item['tools'][0]['function']['parameters'][key] = value; bad.append(item)
+        item = self.body('native-host-create'); item['tools'][0]['function']['parameters']['properties']['secret'] = {'type': 'string'}; bad.append(item)
+        item = self.body('native-host-command'); item['tools'][0]['function']['parameters']['properties']['timeoutSeconds']['maximum'] = 121; bad.append(item)
+        item = self.body('native-host-default-off'); item['tools'] = []; bad.append(item)
+        item = self.body('native-host-read'); item['tools'].pop(); bad.append(item)
+        for index, body in enumerate(bad):
+            with self.subTest(index=index), self.assertRaises(AssertionError):
+                helper._validate_model_scope(body['messages'][-1]['content'], copy.deepcopy(body))
+
+    def test_real_http_rejects_missing_tools_before_emitting_call(self):
+        import urllib.error
+        import urllib.request
+        helper = self.fixture()
+        body = self.body('native-host-create'); del body['tools']
+        request = urllib.request.Request(f'http://{helper.host}:{helper.server.server_port}/v1/chat/completions',
+            data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            opener.open(request, timeout=3)
+        self.assertEqual(error.exception.code, 422)
+        self.assertEqual(helper.hits, [])
+        self.assertEqual(helper.fixture_errors, ['AssertionError'])
+
+    def test_sse_preserves_authored_arguments_and_close_removes_only_own_fixture(self):
+        import urllib.request
+        helper = self.fixture()
+        root = helper.root
+        body = self.body('native-host-create')
+        request = urllib.request.Request(f'http://{helper.host}:{helper.server.server_port}/v1/chat/completions',
+            data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(request, timeout=3) as response:
+            wire = response.read().decode('utf-8')
+        events = [json.loads(line[6:]) for line in wire.splitlines() if line.startswith('data: ') and line != 'data: [DONE]']
+        calls = [call for event in events for call in event['choices'][0]['delta'].get('tool_calls', [])]
+        arguments = json.loads(''.join(call['function'].get('arguments', '') for call in calls))
+        self.assertEqual(arguments, {'path': 'host-中文.txt', 'content': helper.CONTENT, 'expectedSha256': ''})
+        self.assertIn('\r\n', arguments['content']); self.assertIn('<script>', arguments['content'])
+        self.assertFalse((root / 'host-中文.txt').exists())
+        self.assertEqual(helper.fixture_errors, [])
+        helper.close(); helper.close()
+        self.assertFalse(root.exists()); self.assertIsNone(helper.server); self.assertIsNone(helper.thread)
 
 
 if __name__ == '__main__':

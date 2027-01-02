@@ -1,5 +1,8 @@
 package com.rikkaminis.desktop
 
+import com.openminis.app.tools.SubagentAllowedTools
+import com.openminis.core.ExplicitSubagentToolPolicy
+import com.openminis.core.HostToolPolicy
 import com.openminis.core.McpResourcePolicy
 import com.openminis.core.ToolProtocol
 import com.openminis.core.WorkspaceToolPolicy
@@ -10,25 +13,57 @@ import java.util.concurrent.*
 class DesktopTools(private val store: Store) {
     private val workspace = ControlledWorkspace(store)
     private val mcp = McpResources(store)
-    data class Binding(val workspace: ControlledWorkspace.Binding?, val servers: List<McpResources.Binding>)
+    private val commands = ApprovedCommandExecutor()
+    data class Binding(val workspace: ControlledWorkspace.Binding?, val servers: List<McpResources.Binding>,
+        val workspaceTools: Boolean = true, val writeTools: Boolean = false, val commandTools: Boolean = false,
+        val allowedNames: Set<String>? = null, val parentSessionId: String? = null, val projectId: String? = null)
     private class Pending(val sessionId: String, val runId: String, val messageId: String,
         val binding: Binding, val call: ToolProtocol.Call, val check: () -> Unit) {
         val answer = CompletableFuture<Boolean>()
     }
     private val pending = mutableMapOf<String, Pending>() // Store owns the lifecycle lock.
     private val active = mutableMapOf<String, CompletableFuture<*>>()
+    private val processes = mutableMapOf<String, Process>()
     fun preview(body: JsonObject) = mcp.preview(body)
     fun bind(projectId: String, body: JsonObject): Binding {
-        val local = body["workspaceTools"]?.let {
-            requireApi(it is JsonPrimitive && !it.isString && it.booleanOrNull != null, "workspaceTools must be a boolean")
+        fun flag(name: String, default: Boolean): Boolean = body[name]?.let {
+            requireApi(it is JsonPrimitive && !it.isString && it.booleanOrNull != null, "$name must be a boolean")
             it.jsonPrimitive.boolean
-        } ?: true
+        } ?: default
+        val local = flag("workspaceTools", true)
+        val write = flag("writeTools", false)
+        val command = flag("commandTools", false)
+        val approved = body.s("toolMode") == "approved"
+        requireApi(approved || body.keys.none { it in setOf("writeTools", "commandTools") }, "Host tool scopes require approved mode")
+        requireApi(!approved || write || command, "Approved mode must explicitly select a write or command scope")
         val servers = mcp.bind(body["mcpRefs"])
-        requireApi(local || servers.isNotEmpty(), "Select workspace tools or at least one MCP resource server")
-        return Binding(if (local) workspace.bind(projectId) else null, servers)
+        requireApi(local || write || command || servers.isNotEmpty(), "Select at least one tool scope")
+        return Binding(if (local || write || command) workspace.bind(projectId) else null, servers, local, write, command)
+    }
+    /** One validated binding is returned to the caller and installed directly in the live Run. */
+    fun bindSubagent(parent: JsonObject, options: JsonObject, requireRevision: Boolean): Pair<Binding, JsonObject> {
+        val normalized = ExplicitSubagentToolPolicy.normalize(options, requireRevision)
+        requireApi(normalized.s("toolMode") == "read_only", "Explicit read-only scope is required")
+        val binding = bind(parent.s("projectId"), normalized).copy(allowedNames = ExplicitSubagentToolPolicy.allowedTools(normalized),
+            parentSessionId = parent.s("id"), projectId = parent.s("projectId"))
+        val servers = JsonArray(binding.servers.sortedBy { it.id }.map {
+            obj("id" to str(it.id), "name" to str(it.name), "url" to str(it.url), "revision" to str(it.revision))
+        })
+        val publicScope = JsonObject(normalized - "scopeRevision").patch(obj(
+            "parentSessionId" to str(parent.s("id")), "projectId" to str(parent.s("projectId")),
+            "directory" to str(binding.workspace?.directory.orEmpty()), "servers" to servers,
+            "toolNames" to JsonArray(binding.allowedNames!!.sorted().map(::str))))
+        // Include the secure descriptor's directory identity, not just its pathname. No file reads or network.
+        val revision = java.security.MessageDigest.getInstance("SHA-256").digest(publicScope.patch(obj(
+            "directoryIdentity" to str(binding.workspace?.identity.orEmpty()))).toString().toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        requireApi(!requireRevision || normalized.s("scopeRevision") == revision,
+            "Subagent scope changed; preview and confirm it again", 409)
+        return binding to publicScope.patch(obj("scopeRevision" to str(revision)))
     }
     fun definitions(binding: Binding): JsonArray = JsonArray(
-        (if (binding.workspace != null) WorkspaceToolPolicy.definitions().toList() else emptyList()) +
+        ((if (binding.workspace != null && binding.workspaceTools) WorkspaceToolPolicy.definitions().toList() else emptyList()) +
+            HostToolPolicy.definitions(binding.writeTools, binding.commandTools).toList() +
             (if (binding.servers.isNotEmpty()) McpResourcePolicy.definitions().map { element ->
                 val definition = element.jsonObject
                 val function = definition["function"]!!.jsonObject
@@ -39,13 +74,20 @@ class DesktopTools(private val store: Store) {
                     "description" to str("Explicitly selected MCP servers: " + binding.servers.joinToString("; ") { "${it.id} (${it.name})" })))
                 definition.patch(obj("function" to function.patch(obj("parameters" to parameters.patch(obj(
                     "properties" to properties.patch(obj("serverId" to identifier))))))))
-            } else emptyList()))
+            } else emptyList())).filter { definition ->
+                SubagentAllowedTools.isAllowed(definition.jsonObject["function"]!!.jsonObject.s("name"), binding.allowedNames)
+            })
     fun validate(binding: Binding, call: ToolProtocol.Call) {
+        requireApi(SubagentAllowedTools.isAllowed(call.name, binding.allowedNames), "Tool is not allowed for this run", 409)
         if (McpResourcePolicy.isTool(call.name)) {
             val args = McpResourcePolicy.arguments(call.name, call.arguments)
             requireApi(binding.servers.any { it.id == args.serverId }, "MCP server was not selected for this run", 409)
+        } else if (HostToolPolicy.isTool(call.name)) {
+            requireApi(binding.workspace != null && (if (call.name == "file_write") binding.writeTools else binding.commandTools),
+                "Host tool scope was not selected for this run", 409)
+            HostToolPolicy.validate(call.name, call.arguments)
         } else {
-            requireApi(binding.workspace != null, "Workspace tools were not selected for this run", 409)
+            requireApi(binding.workspace != null && binding.workspaceTools, "Workspace tools were not selected for this run", 409)
             WorkspaceToolPolicy.path(call.name, call.arguments)
         }
     }
@@ -55,11 +97,22 @@ class DesktopTools(private val store: Store) {
     }
     private fun verify(binding: Binding, call: ToolProtocol.Call) {
         validate(binding, call)
+        if (binding.parentSessionId != null) {
+            val parent = store.find("sessions", binding.parentSessionId)
+            requireApi(parent.s("kind") !in setOf("subagent", "automation") && parent.s("projectId") == binding.projectId,
+                "Subagent parent scope changed", 409)
+            binding.workspace?.let(workspace::verify)
+            binding.servers.forEach(mcp::verify)
+            return
+        }
         if (McpResourcePolicy.isTool(call.name)) mcp.verify(server(binding, call))
         else workspace.verify(binding.workspace ?: throw ApiError(409, "Workspace tools are unavailable"))
     }
     /** Caller holds Store: no new network submission can race a completed stop. */
-    fun cancel(runId: String) { active.remove(runId)?.cancel(true) }
+    fun cancel(runId: String) {
+        active.remove(runId)?.cancel(true)
+        processes.remove(runId)?.let(commands::cancel)
+    }
 
     private fun update(sessionId: String, messageId: String, approvalId: String, change: (JsonObject) -> JsonObject) {
         val session = store.find("sessions", sessionId)
@@ -141,6 +194,7 @@ class DesktopTools(private val store: Store) {
             if (!approved) {
                 finished = true
                 return obj("error" to str(if (remote) "User did not approve this tool call; no MCP server was accessed"
+                    else if (HostToolPolicy.isTool(call.name)) "User did not approve this tool call; no write or command was executed"
                     else "User did not approve this tool call; no file was accessed"))
             }
             synchronized(store) {
@@ -154,10 +208,22 @@ class DesktopTools(private val store: Store) {
                         check(); verify(binding, call)
                         start().also { active[runId] = it }
                     }
-                } else synchronized(store) { check(); workspace.execute(binding.workspace!!, call.name, call.arguments) }
+                } else if (call.name == "shell_execute") {
+                    commands.execute(binding.workspace!!.directory, call.arguments) { start ->
+                        synchronized(store) {
+                            check(); verify(binding, call)
+                            start().also { processes[runId] = it }
+                        }
+                    }
+                } else synchronized(store) {
+                    check(); verify(binding, call)
+                    if (call.name == "file_write") workspace.write(binding.workspace!!, call.arguments)
+                    else workspace.execute(binding.workspace!!, call.name, call.arguments)
+                }
             } catch (failure: Exception) {
                     if (failure is InterruptedException || Thread.currentThread().isInterrupted) throw InterruptedException()
                     val error = if (remote) "MCP resource request failed; no successful result is available" else
+                        if (HostToolPolicy.isTool(call.name)) "Approved host tool failed; effects may already have occurred; inspect the project before retrying" else
                         "Workspace tool failed; path, directory, type or read limit changed"
                     synchronized(store) {
                         check()
@@ -176,6 +242,7 @@ class DesktopTools(private val store: Store) {
         } finally {
             synchronized(store) {
                 active.remove(runId)?.let { if (!it.isDone) it.cancel(true) }
+                processes.remove(runId)?.let { if (it.isAlive) commands.cancel(it) }
                 pending.remove(approvalId)
                 waiting(false)
                 if (!finished) {

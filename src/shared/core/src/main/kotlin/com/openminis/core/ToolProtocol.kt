@@ -6,7 +6,11 @@ import kotlinx.serialization.json.*
 /** Native tools only; text/thinking request settings remain owned by [ProviderProtocol]. */
 object ToolProtocol {
     private const val MAX_CALLS = 8
-    private const val MAX_ARGUMENTS = 65536
+    const val MAX_ARGUMENT_BYTES = 65536
+    // Opted-in host writes need room for JSON escaping (32 KiB of LF can be 192 KiB).
+    // Keep ordinary/read-only collector admission unchanged.
+    const val MAX_HOST_ARGUMENT_BYTES = 256 * 1024
+    private fun argumentLimit(calls: List<Call>) = if (calls.any { HostToolPolicy.isTool(it.name) }) MAX_HOST_ARGUMENT_BYTES else MAX_ARGUMENT_BYTES
     // Keep the original stream's UTF-16 capacity; this is NOT a UTF-8 byte limit.
     // Count authored text only, excluding the platform's inter-round separators.
     const val MAX_RESPONSE_TEXT_UNITS = 4 * 1024 * 1024
@@ -36,7 +40,7 @@ object ToolProtocol {
         calls.forEach { c ->
             label(c.id); label(c.name)
             size += bytes(c.arguments.toString())
-            if (size > MAX_ARGUMENTS) invalid()
+            if (size > argumentLimit(calls)) invalid()
             if (c.providerMetadata.keys.any { it != "thoughtSignature" }) invalid()
             c.providerMetadata["thoughtSignature"]?.let { validatedSignature(str(it)) }
         }
@@ -157,7 +161,8 @@ object ToolProtocol {
      * Once malformed, the collector remains failed; no partial calls can then escape.
      */
     class Collector(private val type: String, private val idPrefix: String = "",
-                    private val rejectAnthropicThinking: Boolean = false) {
+                    private val rejectAnthropicThinking: Boolean = false,
+                    private val allowHostTools: Boolean = false) {
         private data class Pending(var id: String = "", var name: String = "",
                                    val arguments: StringBuilder = StringBuilder(),
                                    var initial: JsonObject? = null, var metadata: JsonObject = JsonObject(emptyMap()))
@@ -175,7 +180,7 @@ object ToolProtocol {
         }
         private fun append(p: Pending, s: String) {
             argumentBytes += bytes(s)
-            if (argumentBytes > MAX_ARGUMENTS) invalid()
+            if (argumentBytes > if (allowHostTools) MAX_HOST_ARGUMENT_BYTES else MAX_ARGUMENT_BYTES) invalid()
             p.arguments.append(s)
         }
         private fun finish(reason: String) {
@@ -194,11 +199,46 @@ object ToolProtocol {
             if (p.isString) invalid()
             return p.intOrNull ?: invalid()
         }
+        /** Observe only structured native signals before envelope/routing checks can fail.
+         * Ambiguous routing consumes fallback safety, never permission to accept/execute a call.
+         * Explicit other candidates and Gemini thought parts remain ignored as before.
+         */
+        private fun observeBeforeValidation(o: JsonObject) {
+            if (type == "anthropic") {
+                val kind = ProviderProtocol.text(o, "type")
+                if (kind == "content_block_start" &&
+                    (o["content_block"] as? JsonObject)?.let { ProviderProtocol.text(it, "type") } == "tool_use" ||
+                    kind == "content_block_delta" &&
+                    (o["delta"] as? JsonObject)?.let { ProviderProtocol.text(it, "type") } == "input_json_delta") {
+                    observedCall = true
+                }
+                return
+            }
+            val key = if (type == "gemini") "candidates" else "choices"
+            val candidates = o[key] as? JsonArray ?: return
+            for (element in candidates) {
+                val candidate = element as? JsonObject ?: continue
+                val route = candidate["index"] as? JsonPrimitive
+                if (route != null && !route.isString && route.intOrNull?.let { it != 0 } == true) continue
+                if (type == "gemini") {
+                    val parts = (candidate["content"] as? JsonObject)?.get("parts") as? JsonArray ?: continue
+                    if (parts.any { item ->
+                        val part = item as? JsonObject
+                        part != null && (part["thought"] as? JsonPrimitive)?.booleanOrNull != true &&
+                            part["functionCall"] != null
+                    }) observedCall = true
+                } else {
+                    val calls = (candidate["delta"] as? JsonObject)?.get("tool_calls")
+                    if (calls != null && (calls !is JsonArray || calls.isNotEmpty())) observedCall = true
+                }
+            }
+        }
         fun accept(data: String) {
             if (failed) invalid()
             try {
                 if (data.trim() == "[DONE]") { terminal = true; return }
                 val o = parse(data)
+                observeBeforeValidation(o)
                 if (o["error"] != null || ProviderProtocol.text(o, "type") == "error") invalid()
                 when (type) {
                     "anthropic" -> anthropic(o)

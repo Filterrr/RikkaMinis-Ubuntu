@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.openminis.core.CoreTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2027-01-01T12:31:57" hostname="localhost" time="0.157">
+  <properties/>
+  <testcase name="preservesModelAndThinkingBehavior" classname="com.openminis.core.CoreTest" time="0.127"/>
+  <testcase name="buildsProviderRequestsAndParsesSse" classname="com.openminis.core.CoreTest" time="0.027"/>
+  <testcase name="decodesAllWireFormats" classname="com.openminis.core.CoreTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

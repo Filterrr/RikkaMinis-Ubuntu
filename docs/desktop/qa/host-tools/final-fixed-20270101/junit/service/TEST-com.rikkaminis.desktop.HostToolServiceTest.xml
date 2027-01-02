@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.HostToolServiceTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2027-01-01T12:32:50" hostname="localhost" time="22.366">
+  <properties/>
+  <testcase name="commandsBoundTimeoutPipeDrainBothOutputStreamsAndStdinEofWithoutHoldingStore" classname="com.rikkaminis.desktop.HostToolServiceTest" time="3.621"/>
+  <testcase name="malformedOrUnselectedHostCallRejectsEntireBatchBeforeAnyApprovalOrEffect" classname="com.rikkaminis.desktop.HostToolServiceTest" time="0.834"/>
+  <testcase name="escaped32KiBWriteAnd16KiBCommandStreamExactlyAndBackupRoundTripsWithoutAuthority" classname="com.rikkaminis.desktop.HostToolServiceTest" time="1.93"/>
+  <testcase name="malformedOuterRoutingIndexLocksAlwaysFallbackBeforeHostCommandApproval" classname="com.rikkaminis.desktop.HostToolServiceTest" time="6.377"/>
+  <testcase name="concurrentFileAppearanceOrChangedReadHashNeverOverwritesNewerContent" classname="com.rikkaminis.desktop.HostToolServiceTest" time="0.726"/>
+  <testcase name="expiredCrossSessionWrongRunAndStoppedWriteCannotExecute" classname="com.rikkaminis.desktop.HostToolServiceTest" time="0.602"/>
+  <testcase name="writeOnlyAndCommandOnlyAdvertiseExactlySelectedScopeWithoutWorkspaceReads" classname="com.rikkaminis.desktop.HostToolServiceTest" time="2.19"/>
+  <testcase name="threeProtocolsCreateReadHashReplaceAndShellRequireFourDistinctApprovals" classname="com.rikkaminis.desktop.HostToolServiceTest" time="2.537"/>
+  <testcase name="ordinaryReadOnlyAndChildRequestsRejectAnySmuggledHostScopeBeforePersistence" classname="com.rikkaminis.desktop.HostToolServiceTest" time="0.851"/>
+  <testcase name="changedProjectAndReplacedRootIdentityInvalidatePendingHostWrite" classname="com.rikkaminis.desktop.HostToolServiceTest" time="0.88"/>
+  <testcase name="deniedCreateAndShellNeverExecuteAndDecisionsCannotReplay" classname="com.rikkaminis.desktop.HostToolServiceTest" time="0.577"/>
+  <testcase name="approvedHostEffectThenUpstreamFailureNeverFallsBackToSecondModel" classname="com.rikkaminis.desktop.HostToolServiceTest" time="0.604"/>
+  <testcase name="restartAndImportOfPendingWriteNeverRestoreExecutableApproval" classname="com.rikkaminis.desktop.HostToolServiceTest" time="0.635"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

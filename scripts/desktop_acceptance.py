@@ -35,10 +35,22 @@ def acceptance_inputs(repo):
             candidate = repo / argument
             if candidate.is_file():
                 files.append(candidate)
-    files += [repo / '.github/workflows/build-apk.yml',
+    files += [repo / '.github/workflows/build-apk.yml', repo / 'scripts/release_bundle.py',
               repo / 'scripts/test_shared_group_routing.py', repo / 'scripts/run_subagent_tests.sh',
               repo / 'scripts/test-turn-intent-jvm.sh']
     files += tree_files(repo / 'scripts/p1-regression') + tree_files(repo / 'scripts/subagent-no-token-regression')
+    # Standalone portability harnesses compile/read real Android production and test sources.
+    # Freeze transitive inputs too; their script filename alone cannot bind the tested DTO.
+    files += tree_files(repo / 'src/android/app/src')
+    for relative in ('settings.gradle.kts', 'build.gradle.kts', 'app/build.gradle.kts',
+                     'gradle/wrapper/gradle-wrapper.jar', 'gradle/wrapper/gradle-wrapper.properties'):
+        path = repo / 'src/android' / relative
+        if path.is_file():
+            files.append(path)
+    for relative in ('docs/desktop/AUTOMATION.md', 'docs/desktop/qa/AUTOMATION-ACCEPTANCE.md'):
+        path = repo / relative
+        if path.is_file():
+            files.append(path)
     # Python writes __pycache__ while running; those are caches, not test inputs.
     return manifest(set(p for p in files if '__pycache__' not in p.parts), repo)
 
@@ -76,14 +88,14 @@ def main():
                                    ':shared-core:test', ':service:test', ':service:installDist'], desktop)],
         'regression': [(name, list(arguments) if name in NON_PYTHON_CHECKS else [sys.executable, *arguments], repo / cwd)
                        for name, arguments, cwd in RECHECK_SPECS],
-        'native': [('native-final', [sys.executable, 'tests/native_smoke.py', '--groups', '--subagents', '--context', '--tools', '--mcp-resources',
+        'native': [('native-final', [sys.executable, 'tests/native_smoke.py', '--groups', '--subagents', '--context', '--tools', '--mcp-resources', '--host-tools', '--automation',
                                      *flag, '--output', str(out / 'native')], desktop)],
         'package': [
             ('package-build', ['npm', 'run', 'pack', '--', '--linux', '--arm64'], desktop),
             ('package-static', [sys.executable, '-S', 'tests/package_smoke.py', '--unpacked', 'dist/linux-arm64-unpacked',
                                 '--static-only', '--output', str(out / 'package')], desktop),
             ('package-native', [sys.executable, 'tests/package_smoke.py', '--unpacked', 'dist/linux-arm64-unpacked',
-                                '--groups', '--subagents', '--context', '--tools', '--mcp-resources', *flag, '--output', str(out / 'package')], desktop),
+                                '--groups', '--subagents', '--context', '--tools', '--mcp-resources', '--host-tools', '--automation', *flag, '--output', str(out / 'package')], desktop),
         ],
     }[args.stage]
     need(not (out / (args.stage + '-results.json')).exists(), 'Do not overwrite previous stage evidence; use a new output directory')

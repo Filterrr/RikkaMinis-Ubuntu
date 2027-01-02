@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.openminis.core.HostToolPolicyTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2027-01-01T12:31:57" hostname="localhost" time="0.048">
+  <properties/>
+  <testcase name="definitionsAreSelectedExplicitlyAndUseExactStrictSchemas" classname="com.openminis.core.HostToolPolicyTest" time="0.003"/>
+  <testcase name="rejectsMissingUnknownOrNestedArguments" classname="com.openminis.core.HostToolPolicyTest" time="0.009"/>
+  <testcase name="knownToolsOnly" classname="com.openminis.core.HostToolPolicyTest" time="0.0"/>
+  <testcase name="rejectsAbsoluteTraversalWindowsPathsAndNonFileNames" classname="com.openminis.core.HostToolPolicyTest" time="0.007"/>
+  <testcase name="validatesWriteUtf8ByteBoundsAndInvalidSequences" classname="com.openminis.core.HostToolPolicyTest" time="0.019"/>
+  <testcase name="commandsAreBoundedExplicitAndNonInteractive" classname="com.openminis.core.HostToolPolicyTest" time="0.007"/>
+  <testcase name="rejectsMalformedHashesAndNonStringFields" classname="com.openminis.core.HostToolPolicyTest" time="0.001"/>
+  <testcase name="createAndHashPreconditionAcceptExactUnicodeText" classname="com.openminis.core.HostToolPolicyTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

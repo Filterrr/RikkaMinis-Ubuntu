@@ -17,8 +17,8 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT.parent
-DELIVERY = PROJECT / 'deliveries/mcp-resources-20270101'
-OUT = PROJECT / 'continuation-evidence/mcp-resources-extracted-20270101'
+DELIVERY = PROJECT / 'deliveries/automation-20270102'
+OUT = PROJECT / 'continuation-evidence/automation-extracted-20270102'
 ENV = dict(os.environ)
 node = PROJECT / 'toolchains/node-v22.24.0-linux-arm64/bin'
 if node.is_dir():
@@ -126,12 +126,14 @@ def verify(out, delivery_dir, timeout):
         ('extracted-delivery-negative', ['python3', '-m', 'unittest', 'discover', '-s', str(source / 'tests'), '-p', 'test_desktop_delivery.py', '-v']),
         ('extracted-acceptance-process', ['python3', '-m', 'unittest', 'discover', '-s', str(source / 'tests'), '-p', 'test_acceptance_process.py', '-v']),
         ('relocated-android-prompt', ['python3', str(source / 'scripts/test_shared_prompt_context.py')]),
+        ('relocated-shared-automation', ['python3', str(source / 'scripts/test_shared_automation.py')]),
+        ('extracted-automation-fixture', ['python3', '-m', 'unittest', 'discover', '-s', str(source / 'src/desktop/tests'), '-p', 'test_native_automation_fixture.py', '-v']),
         ('extracted-workflow', ['python3', str(source / 'scripts/test_unified_build_workflow.py'), '-v']),
         ('extracted-shared-core', ['python3', str(source / 'scripts/check_shared_core.py')]),
         ('extracted-node-deps', ['npm', '--prefix', str(dependencies), 'ci', '--offline', '--ignore-scripts', '--no-audit', '--no-fund']),
         ('extracted-node-ui', ['npm', '--prefix', str(source / 'src/desktop'), 'test']),
         ('extracted-package-native', ['python3', str(source / 'src/desktop/tests/package_smoke.py'), '--unpacked', str(application),
-                                      '--groups', '--subagents', '--context', '--tools', '--mcp-resources', '--no-sandbox', '--output', str(out / 'package-native')]),
+                                      '--groups', '--subagents', '--context', '--tools', '--mcp-resources', '--host-tools', '--automation', '--no-sandbox', '--output', str(out / 'package-native')]),
     ]
     return run_steps(source, out, steps, extracted, load_runner(source), timeout)
 

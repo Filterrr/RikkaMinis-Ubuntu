@@ -7,13 +7,13 @@
 
 # RikkaMinis · Ubuntu
 
-**不止于对话，让手机成为你的 AI 工作台。**
+**从手机到桌面，同一套核心，你的 AI 工作台。**
 
-接入你选择的模型，把 Ubuntu、浏览器、子智能体与设备工具放进同一段对话。
+Mobile 承载 Ubuntu 与设备工具，Desktop 提供原生桌面工作区；共用 Kotlin 核心、统一构建发布，持续对齐体验。
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20%7C%20arm64--v8a-2E7A82?style=flat-square&logo=android&logoColor=white)](#快速开始) [![Build](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/workflows/build-apk.yml/badge.svg?branch=main)](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/workflows/build-apk.yml) [![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04-E95420?style=flat-square&logo=ubuntu&logoColor=white)](#为什么是-ubuntu-版) [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-16343F?style=flat-square)](LICENSE)
 
-**[下载 APK](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest)** · [界面预览](#界面预览) · [快速开始](#快速开始) · [开发构建](BUILDING.md) · [反馈问题](https://github.com/Filterrr/RikkaMinis-Ubuntu/issues)
+**[下载 Mobile / Desktop](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest)** · [平台与能力](#平台与能力) · [界面预览](#界面预览) · [快速开始](#快速开始) · [开发构建](BUILDING.md) · [反馈问题](https://github.com/Filterrr/RikkaMinis-Ubuntu/issues)
 
 **简体中文** · [English](README_EN.md)
 
@@ -23,11 +23,24 @@
 
 ## 认识 RikkaMinis
 
-RikkaMinis Ubuntu 是一个面向 **Android 的个人 AI 智能体工作台**：聊天是入口，真正的工作由手机上的 Linux 工具环境、浏览器和设备集成完成。你可以让它整理文件、分析资料、编写并运行脚本，也可以把独立任务交给不同的子智能体。
+RikkaMinis Ubuntu 是一个覆盖 **Android Mobile 与 Windows / Linux / macOS Desktop 的个人 AI 工作台**。聊天是入口：Mobile 把 Ubuntu、浏览器与设备集成放到手机上；Desktop 将模型、会话、项目文件与子任务放进瓷羽三栏工作区。
 
-本项目基于 [OpenMinis](https://github.com/OpenMinis/OpenMinis) ，聊天界面与交互受 [RikkaHub](https://github.com/rikkahub/rikkahub) 启发，持续打磨 Ubuntu 沙箱、多智能体体验和瓷羽日夜界面。
+本项目基于 [OpenMinis](https://github.com/OpenMinis/OpenMinis)，聊天界面与交互受 [RikkaHub](https://github.com/rikkahub/rikkahub) 启发。双端直接依赖同一份 `src/shared/core` Kotlin 库，共享模型、路由、提示词、预算与工具策略等平台无关逻辑，平台能力分别适配，避免两份业务代码各自漂移。
 
 > **本地运行的是工具环境，不等于模型离线运行。** Claude、GPT、Gemini 等模型通过你配置的提供方访问；需要相应账号、API 密钥或兼容服务，费用和可用性由提供方决定。
+
+## 平台与能力
+
+| 平台 | 安装包 | 工具环境与状态 |
+| :--- | :--- | :--- |
+| **Mobile · Android 8.0+** | arm64-v8a APK | 内置 Ubuntu Base 24.04 / PRoot、浏览器与按授权使用的设备工具。 |
+| **Desktop · Windows x64** | NSIS `.exe`、`.zip` | Electron 窗口 + 本机 JVM 服务，安装包内置 Java；预览版。 |
+| **Desktop · Linux x64** | `.AppImage`、`.deb`、`.zip` | 同一桌面应用与本机工具链，不内置 Android 的 Ubuntu rootfs；预览版。 |
+| **Desktop · macOS arm64** | `.dmg`、`.zip` | Apple Silicon 原生构建，安装包内置 Java；预览版。 |
+
+Desktop 已有三协议流式文本聊天、服务商 / 模型组、会话持久化与备份、显式技能 / 记忆引用、逐次审批的文件和宿主命令、受控 MCP 资源读取及子任务只读工具；定时与串行工作流仅支持**应用保持运行期间、显式确认的文本执行**。
+
+**共库、同批发布，不等于当前全功能等价或自动同步数据。** Desktop 尚不提供 Android 浏览器 / 设备集成、完整多模态、MCP OAuth / stdio / 任意 tools/call、自动记忆召回或 OS 后台唤醒；两个平台不共写同一数据目录。桌面完整能力、使用步骤与限制见 [Desktop 说明](src/desktop/README.md)。上方品牌图和下方截图展示的是 Android，并非桌面运行证明。
 
 ## 界面预览
 
@@ -54,7 +67,9 @@ RikkaMinis Ubuntu 是一个面向 **Android 的个人 AI 智能体工作台**：
 </details>
 
 
-## 从聊天，到真正完成工作
+## Mobile · 从聊天，到真正完成工作
+
+下表为 Android 能力；Desktop 当前支持范围以上方平台说明及其专用文档为准。
 
 | 能力 | 你能做什么 |
 | :--- | :--- |
@@ -84,13 +99,28 @@ RikkaMinis Ubuntu 是一个面向 **Android 的个人 AI 智能体工作台**：
 
 ### 1 · 安装应用
 
-前往 **[Releases 下载 APK](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest)**，选择 `RikkaMinis-arm64-v8a.apk`，按 Android 提示允许该来源安装。
+前往 **[统一 Releases](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest)**，按系统选择安装包。保留 `android-latest` 标签与原 APK 文件名，兼容已有下载链接；首次双端发布前，页面仍可能只有旧 APK。
+
+**Android**：选择 `RikkaMinis-arm64-v8a.apk`，按系统提示允许该来源安装。
 
 - **系统**：Android **8.0+**（API 26）。
 - **架构**：仅 **arm64-v8a**，不提供 32 位或 x86 安装包。
 - **存储**：预留 Ubuntu 环境解包及后续安装工具所需空间；rootfs 已随 APK 附带。
 
-`android-latest` 指向**最新成功发布的构建**，不保证与主线最新提交同步。纯 README / 图片改动不触发 APK 构建。
+**Desktop**：Windows 选 `*-win-x64.exe` 或 ZIP；Linux 选 `*-linux-x86_64.AppImage`、`*-linux-amd64.deb` 或 `*-linux-x64.zip`；Apple Silicon 选 `*-mac-arm64.dmg` 或 ZIP。包名包含 `基础版本-beta.<运行号>`，桌面包内置 Java，无需另外安装 JDK。Linux 仍需系统 GTK / Electron 依赖，AppImage 需要 FUSE 2 或先解包；具体要求见 [桌面构建与包说明](src/desktop/resources/BUILD.md)。
+
+> Desktop 暂无 Windows 发布者签名或 Apple 公证，系统可能提示风险或阻止打开。不要为了运行预览包全局关闭系统保护；打包校验通过也不等于所有平台安装器和 GUI 已实机验收。
+
+发布规则：`build-apk.yml` 默认 `target=all`，仅 `main` 上 **APK 与全部三个 Desktop 平台通过**才更新统一 Release；`mobile` / `desktop` 单端验证及功能分支只保留 Actions artifacts，不更新下载页。纯 README / 图片改动不触发构建。Release 是**最近一次成功联合发布**，不保证等于主线最新提交；构建 commit、运行链接、各端版本和实际产物 attempt 见 `BUILD-INFO.json`。
+
+下载 `SHA256SUMS` 与所需包到同一目录，可只校验已下载文件：
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS  # Linux / Windows Git Bash
+# macOS 对单个文件运行 shasum -a 256 <文件名>，与清单对应行比对。
+```
+
+摘要只证明文件一致性，不证明发布者身份。历史 `android-latest` Git tag 不强制移动，页面自动生成的 Source code 归档不保证对应本次二进制，应使用 `BUILD-INFO.json` 的源码 SHA。滚动资产由多个 API 请求更新，并非原子切换；细节与失败重跑见 [统一构建发布说明](docs/desktop/BUILD-CI.md)。
 
 ### 2 · 接入模型
 
@@ -98,9 +128,9 @@ RikkaMinis Ubuntu 是一个面向 **Android 的个人 AI 智能体工作台**：
 
 ### 3 · 按需启用工具
 
-- 首次打开终端时等待 Ubuntu 环境初始化，之后由智能体或你自己安装需要的软件包。
+- Mobile 首次打开终端时等待 Ubuntu 环境初始化，之后按需安装工具；Desktop 使用本机工具，不运行手机的 PRoot 环境。
 - 在设置中管理 **技能、MCP、记忆与子智能体**；无需一次性配置所有集成。
-- 只授予当前任务需要的设备权限。悬浮窗、无障碍和 Shizuku 均是按功能选用，不是普通聊天的前置条件。
+- Mobile 只授予当前任务需要的设备权限；悬浮窗、无障碍和 Shizuku 不是普通聊天前置条件。Desktop 文件 / 宿主命令需要显式选择范围、确认与逐调用审批；项目工作目录不是 OS 沙箱。
 
 <details>
 <summary><b>升级与 APK 校验</b></summary>
@@ -131,7 +161,7 @@ python3 scripts/apk_cert_sha256.py RikkaMinis-arm64-v8a.apk
 
 **对话内容会发送给你选用的模型服务；网页、MCP 和平台工具也会连接对应服务。** 运行脚本、访问外部文件夹和设备自动化前，请确认任务范围与授权。
 
-> **备份请当作密码文件保管。** 当前备份流程会携带 API 密钥、环境变量及可导出的 OAuth 等凭据，口令加密默认未开启。导出或上传前建议启用加密，不要把未加密备份提交到公开仓库或分享给他人。
+> **Mobile 备份请当作密码文件保管。** Android 备份流程可能携带 API 密钥、环境变量及可导出的 OAuth 等凭据，口令加密默认未开启；导出前建议启用加密。Desktop 备份采用独立格式，默认不导出凭证或目录绑定，也不等于能完整恢复手机备份。两端的对话、文件与工具结果都可能含敏感信息，不要公开分享。
 
 - 备份并非 Ubuntu 系统整盘镜像；聊天附件是否包含以备份选项和结果摘要为准。
 - Android 文件夹授权不能随备份迁移到另一台设备，恢复后需重新授予。
@@ -155,7 +185,9 @@ git clone --recurse-submodules https://github.com/Filterrr/RikkaMinis-Ubuntu.git
 cd RikkaMinis-Ubuntu
 ```
 
-**构建需要 JDK 17、Android SDK 36、NDK r28、Go / gomobile 等工具链**，不是只跑一次 Gradle：PRoot、rclone AAR 与 crash handler 需要先生成。完整顺序、签名说明和排障见 **[BUILDING.md](BUILDING.md)**；构建流水线以 [build-apk.yml](.github/workflows/build-apk.yml) 为准。
+- **Mobile**：JDK 17、Android SDK 36、NDK r28、Go / gomobile；PRoot、rclone AAR 与 crash handler 需要先生成，不能只跑一次 Gradle。详见 **[BUILDING.md](BUILDING.md)**。
+- **Desktop**：Node 22.12+、JDK 17 和目标桌面系统；无需 Android SDK。详见 **[Desktop 开发运行](src/desktop/README.md#开发运行)**。
+- **共库与发布**：双端直接依赖 `src/shared/core`，只维护一个 [build-apk.yml](.github/workflows/build-apk.yml)；完整矩阵、质量门禁与发布策略见 [统一构建说明](docs/desktop/BUILD-CI.md)。
 
 <details>
 <summary><b>仓库导航</b></summary>
@@ -165,7 +197,9 @@ src/android/       Kotlin / Jetpack Compose Android 应用
   app/src/main/
     assets/        Ubuntu rootfs、内置技能与资源
     jniLibs/       原生辅助库及构建产物
-src/shared/        与上游共享的资源与规则
+src/desktop/       Electron 窗口 / IPC、瓷羽三栏 UI、Kotlin JVM 服务
+src/shared/core/   Android 与 Desktop 直接依赖的共享 Kotlin 业务库
+src/shared/        其他共享资源与规则
 deps/              PRoot、rclone 及原生组件构建脚本
 assets/readme/     首页品牌图与 Android UI 展示素材
 docs/              功能说明、设计与接口规范
@@ -193,7 +227,7 @@ scripts/           验证、扫描和开发辅助工具
 
 **你的模型，你的工具，你的工作台。**
 
-[下载体验](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest) ·
+[下载 Mobile / Desktop](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest) ·
 [查看源码](https://github.com/Filterrr/RikkaMinis-Ubuntu) ·
 [English](README_EN.md)
 

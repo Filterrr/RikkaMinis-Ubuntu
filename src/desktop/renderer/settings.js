@@ -47,15 +47,192 @@
   }
   const schemas = {
     groups: {title:'模型分组',icon:'layers',description:'有序模型组可用于聊天、通用默认模型和显式文本子任务。Agent Loop 字段仅保留配置，未执行。',fields:[field('name','分组名称','',{required:true}),field('description','用途说明'),field('memberModelIds','有序成员引用（每行一个，调整行序即可排序）','',{type:'textarea',rows:7,help:'从参考列表复制 providerId:modelId。最多 64 个，不可重复；清空保存显式空组，不会退回旧默认模型。'}),field('strategy','选择策略','fallback',{type:'select',options:groupStrategies}),field('fallbackStrategy','失败切换范围','default',{type:'select',options:[{value:'default',label:'默认：HTTP / 连接错误 / 空响应'},{value:'always',label:'始终：另含协议 / 解码异常（取消与已输出文本除外）'}]}),field('enabled','启用模型组',true,{type:'checkbox'}),field('defaultThinkingLevel','组默认思考强度（留空跟随全局）','',{type:'select',options:[{value:'',label:'跟随全局'},...['OFF','LOW','MEDIUM','HIGH','XHIGH','MAX','ULTRA'].map(value=>({value,label:value}))]}),field('memberCosts','成员相对成本（JSON 对象，可选）','{}',{type:'textarea',rows:3,help:'例如 {"providerId:modelId": 1}；整数范围 0～1000000，供低成本优先策略使用。'}),field('defaultModelId','旧默认聊天模型（仅旧组缺少成员字段时兼容）','',{type:'model'}),field('agentModelId','Agent Loop 模型（保留，未执行）','',{type:'model'}),field('subAgentModelId','子智能体模型（保留，未执行）','',{type:'model'})]},
-    agents: {title:'子智能体',icon:'bot',description:'首版支持显式启动独立文本推理；不发送父历史、附件或全局 Soul，不含文件、命令、MCP 或移动端自主工具执行。模型组可能向多个服务商发送任务。',fields:[field('name','名称','',{required:true}),field('description','职责说明'),field('modelId','模型或模型组（留空跟随父会话 → 全局）','',{type:'model'}),field('maxMinutes','默认预算（整数分钟，1～120）',5,{type:'number',required:true}),field('thinkingLevel','思考强度（留空继承模型组 → 全局）','',{type:'select',options:[{value:'',label:'继承模型组 → 全局'},...['OFF','LOW','MEDIUM','HIGH','XHIGH','MAX','ULTRA']]}),field('systemPrompt','角色 systemPrompt','',{type:'textarea',rows:6}),field('enabled','启用配置',true,{type:'checkbox'})]},
+    agents: {title:'子智能体',icon:'bot',description:'显式启动独立文本推理子任务，默认 text-only；不发送父历史、附件或全局 Soul。只读文件 / MCP 资源仅本次另行选择、服务端预览及二次确认后启用，真实子会话逐次审批；角色配置本身不含文件权限或 MCP 授权；角色不保存工具授权，不含写文件、宿主命令或递归子任务。模型组可能向多个服务商发送任务。',fields:[field('name','名称','',{required:true}),field('description','职责说明'),field('modelId','模型或模型组（留空跟随父会话 → 全局）','',{type:'model'}),field('maxMinutes','默认预算（整数分钟，1～120）',5,{type:'number',required:true}),field('thinkingLevel','思考强度（留空继承模型组 → 全局）','',{type:'select',options:[{value:'',label:'继承模型组 → 全局'},...['OFF','LOW','MEDIUM','HIGH','XHIGH','MAX','ULTRA']]}),field('systemPrompt','角色 systemPrompt','',{type:'textarea',rows:6}),field('enabled','启用配置',true,{type:'checkbox'})]},
     skills: {title:'技能',icon:'blocks',description:'工作区技能原文条目；启用仅表示可供选择。在聊天输入框显式选择、预览并确认后才发送，不自动召回、不授权工具、不执行代码，也不传给子任务。原文进入可见消息、历史和备份，后续轮会重发。',fields:[field('name','技能名称','',{required:true}),field('description','说明'),field('content','技能内容','',{type:'textarea',rows:8,required:true}),field('enabled','启用配置',true,{type:'checkbox'})]},
     mcp: {title:'MCP 集成',icon:'plug',description:'仅支持无认证 Streamable HTTP 的 resources/list / resources/read：聊天中显式选择、预览并二次确认范围，每次调用仍需逐次审批。保存、加载及预览配置均不联网，不自动连接；stdio 与旧 SSE 仅保存配置、不执行。不支持 OAuth / auth、自定义 headers 或 tools/call。远端只读提示不证明服务无副作用；结果进入历史与备份并可能在后续轮发送给模型服务商。',fields:[field('name','服务名称','',{required:true}),field('transport','传输方式','streamable-http',{type:'select',options:[{value:'stdio',label:'标准输入输出（stdio，仅配置）'},{value:'sse',label:'旧 SSE（仅配置）'},{value:'streamable-http',label:'Streamable HTTP'}]}),field('command','启动命令（stdio）'),field('args','参数（JSON 字符串数组）','[]',{type:'textarea',rows:3,help:'仅保存配置，不执行命令。'}),field('url','服务地址（完整 endpoint）','',{help:'资源调用仅允许 HTTPS 或字面量回环 HTTP；无认证、query、fragment。HTTP 资源配置需清空 stdio 命令与参数。'}),field('enabled','启用配置',false,{type:'checkbox'})]},
     memory: {title:'工作区记忆条目',icon:'brain',description:'工作区 memory 原文条目，不是自动项目记忆。启用仅表示可供选择；在聊天输入框显式选择、预览确认后才发送。原文进入可见消息、历史和备份，后续轮会重发；不自动召回、不授权工具、不执行代码，也不传给子任务。',fields:[field('name','标题','',{required:true}),field('content','记忆内容','',{type:'textarea',rows:7,required:true}),field('tags','标签（逗号分隔）'),field('enabled','启用配置',true,{type:'checkbox'})]},
-    schedules: {title:'定时任务',icon:'activity',description:'仅保存定时任务元数据；未接入执行器，不会自动运行。',fields:[field('name','任务名称','',{required:true}),field('cron','Cron 表达式','',{required:true,help:'保存表达式，不代表任务已排程。'}),field('timezone','时区','Asia/Shanghai'),field('prompt','任务提示词','',{type:'textarea',rows:5}),field('modelId','模型','',{type:'model'}),field('enabled','启用配置（非运行状态）',false,{type:'checkbox'})]},
-    workflows: {title:'工作流',icon:'layers',description:'仅保存工作流步骤元数据；未接入执行器，不会自动运行。',fields:[field('name','工作流名称','',{required:true}),field('description','说明'),field('steps','步骤（JSON 对象数组）','[]',{type:'textarea',rows:8,required:true,help:'例如 [{"name":"分析","prompt":"分析输入"}]；仅保存配置。'}),field('enabled','启用配置（非运行状态）',false,{type:'checkbox'})]}
+    schedules: {title:'定时任务',icon:'activity',description:'仅应用打开时执行文本任务；启用配置不等于已布防。不会唤醒系统或发送通知，重启后需要重新布防。',fields:[field('name','任务名称','',{required:true}),field('triggerAtMillis','一次性触发时间（epoch 毫秒；0 或留空不设置）',0,{type:'number'}),field('cron','Cron 表达式（可选）','',{help:'标准五字段：分钟 小时 日 月 星期；支持列表、范围、步长。Cron 与一次性时间至少设置一个才能预览运行。'}),field('timezone','IANA 时区','Asia/Shanghai'),field('prompt','任务提示词原文','',{type:'textarea',rows:7}),field('modelId','模型或模型组','',{type:'model'}),field('maxMinutes','总预算（整数分钟，1～30）',10,{type:'number'}),field('enabled','启用配置（不自动布防）',false,{type:'checkbox'})]},
+    workflows: {title:'工作流',icon:'layers',description:'显式确认后顺序执行 1～16 个文本步骤；启用或导入不自动运行。不含工具、文件、MCP 或历史，只传显式输入和上一步完整输出。',fields:[field('name','工作流名称','',{required:true}),field('description','说明'),field('modelId','默认模型或模型组','',{type:'model'}),field('maxMinutes','总预算（整数分钟，1～30）',10,{type:'number'}),field('steps','步骤 JSON 原文','[]',{type:'textarea',rows:10,required:true,help:'1～16 项，例如 [{"name":"分析","prompt":"分析输入","modelId":"provider:model"}]；modelId 可留空继承工作流默认模型，提示词保留原文。'}),field('enabled','启用配置（不自动执行）',false,{type:'checkbox'})]}
   };
+  const automationStates = new WeakMap();
+  let automationRequestCounter = 0;
+  const automationBoundary = '仅文本推理：不使用工具、文件、MCP、父会话历史、附件、Soul 或自动记忆。工作流每步只接收显式初始输入和上一步完整输出（作为标记的 JSON 数据）。模型组可能将原文发送至多个已配置服务商并产生付费请求；停止不能撤销已发送的数据或费用。全局最多 4 个运行，每个来源最多 1 个，不排队、不补跑。定时任务仅应用打开时触发，不唤醒系统、不发送通知；启用配置不等于已布防，重启或导入后须重新布防。';
+  function automationState(A) {
+    if (!automationStates.has(A)) automationStates.set(A,{pending:new Set(),intents:new Map(),errors:new Map(),generation:0,sequence:0,accepted:0});
+    return automationStates.get(A);
+  }
+  // One gate covers settings GETs, full-state reloads and read-only transcript polling.
+  // Run IDs are immutable: stale responses must not revive any terminal run or step.
+  function beginAutomationRead(A){const ui=automationState(A);return {generation:ui.generation,sequence:++ui.sequence};}
+  function noteAutomationMutation(A){const ui=automationState(A);ui.generation++;ui.accepted=++ui.sequence;}
+  const terminalAutomation=value=>value&&['complete','error','stopped','timed_out','interrupted','skipped'].includes(value.status);
+  function mergeAutomationRun(previous,incoming){
+    if(!previous)return incoming;
+    if(terminalAutomation(previous))return previous;
+    const oldSteps=arr(previous.steps);
+    return {...incoming,...(previous.stopRequested?{stopRequested:true}:{}),steps:arr(incoming.steps).map((step,index)=>{
+      const old=oldSteps[index];return old&&(terminalAutomation(old)||old.status==='running'&&step.status==='pending')?old:step;
+    })};
+  }
+  function acceptAutomationStatus(A,status,ticket){
+    if(!status||!Array.isArray(status.armed)||!Array.isArray(status.runs))throw new Error('执行器状态响应无效');
+    const ui=automationState(A);
+    if(ticket&&(ticket.generation!==ui.generation||ticket.sequence<ui.accepted))return false;
+    const current=automationStatus(A),old=new Map(arr(current.runs).map(run=>[run.id,run]));
+    const runs=status.runs.map(run=>{const value=mergeAutomationRun(old.get(run.id),run);old.delete(run.id);return value;}).concat([...old.values()]);
+    const merged={...status,runs},changed=JSON.stringify(A.state.automation)!==JSON.stringify(merged);
+    A.state.automation=merged;A.state.automationRuns=runs;ui.accepted=ticket?.sequence??++ui.sequence;
+    return changed;
+  }
+  function acceptAutomationRun(A,run,ticket){
+    if(!run||typeof run.id!=='string'||!run.id)throw new Error('自动化运行响应无效');
+    const status=automationStatus(A),runs=arr(status.runs),found=runs.some(row=>row.id===run.id);
+    return acceptAutomationStatus(A,{...status,runs:found?runs.map(row=>row.id===run.id?run:row):runs.concat(run)},ticket);
+  }
+  async function mutateAutomation(A,method,url,body){
+    noteAutomationMutation(A);
+    try{const result=await A.request(method,url,body);noteAutomationMutation(A);if(result?.id&&result?.status)acceptAutomationRun(A,result);return result;}
+    catch(error){noteAutomationMutation(A);throw error;}
+  }
+  function validateBudget(value) {
+    if (!Number.isInteger(value) || value < 1 || value > 30) throw new Error('总预算必须为 1～30 的整数分钟');
+  }
+  function validateAutomation(source,kind) {
+    if (!source || source.enabled !== true) throw new Error('请先保存并启用来源配置；启用不会自动布防');
+    validateBudget(source.maxMinutes == null ? 10 : source.maxMinutes);
+    const model = value => typeof value === 'string' && value.trim() && value.length <= 512;
+    const prompt = value => typeof value === 'string' && value.trim() && value.length <= 65536;
+    if (kind === 'schedule') {
+      if (!prompt(source.prompt)) throw new Error('任务提示词必须为非空文本，最多 65536 字符');
+      if (!model(source.modelId)) throw new Error('请设置任务模型或模型组');
+      const at = source.triggerAtMillis == null ? 0 : source.triggerAtMillis;
+      if (!Number.isSafeInteger(at) || at < 0 || at > 8640000000000000) throw new Error('一次性时间必须是有效的非负 epoch 毫秒整数');
+      if (source.cron != null && typeof source.cron !== 'string') throw new Error('Cron 必须是五字段文本');
+      const cron = (source.cron || '').trim();
+      if (!at && !cron) throw new Error('请设置一次性触发时间或五字段 Cron');
+      if (cron && cron.split(/\s+/).length !== 5) throw new Error('Cron 必须包含五字段：分钟 小时 日 月 星期');
+      if (typeof source.timezone !== 'string' || !source.timezone.trim()) throw new Error('请填写 IANA 时区');
+      try { new Intl.DateTimeFormat('en',{timeZone:source.timezone}); } catch (_) { throw new Error('无效的 IANA 时区'); }
+    } else {
+      if (!Array.isArray(source.steps) || source.steps.length < 1 || source.steps.length > 16) throw new Error('工作流需要 1～16 个步骤');
+      for (const step of source.steps) {
+        if (!step || typeof step !== 'object' || Array.isArray(step) || Object.keys(step).some(k=>!['name','prompt','modelId'].includes(k)) ||
+          (Object.prototype.hasOwnProperty.call(step,'name') && (typeof step.name !== 'string' || !step.name.trim() || step.name.length > 120)) || !prompt(step.prompt) ||
+          (Object.prototype.hasOwnProperty.call(step,'modelId') && (typeof step.modelId !== 'string' || step.modelId.length > 512)) || !model(step.modelId || source.modelId)) throw new Error('步骤需要有效的 name / prompt / modelId 文本；提示词不可为空，必须有有效的默认或步骤模型');
+      }
+    }
+  }
+  function automationStatus(A) { return A.state.automation || {armed:[],runs:arr(A.state.automationRuns),available:false,mode:'text-only-app-open',maxActive:4}; }
+  function automationPage(A,key,items) {
+    const schema=schemas[key], kind=key==='schedules'?'schedule':'workflow', status=automationStatus(A), ui=automationState(A);
+    const attrs=id=>`data-collection="${key}" data-id="${escape(A,id)}"`;
+    const control=(action,label,id,disabled=false)=>button(A,'automation-'+action,label,null,`${attrs(id)} ${disabled?'disabled':''}`);
+    const cards=items.map(item=>{
+      const armed=arr(status.armed).find(a=>a.sourceId===item.id), pending=ui.pending.has(item.id);
+      const active=arr(status.runs).some(r=>r.sourceId===item.id && r.status==='running');
+      return `<div class="settings-form-card" data-automation-source="${escape(A,item.id)}"><h3>${escape(A,item.name || item.id)}</h3><p>${escape(A,item.description || '')}</p><p>${item.enabled===true?'配置已启用（不是执行授权）':'配置已停用'} · ${armed?'已布防':'未布防'}${armed?` · 下次 ${escape(A,date(armed.nextRunAtMillis))} · epoch ${escape(A,armed.nextRunAtMillis)} · revision ${escape(A,armed.revision)}`:''}</p><div class="settings-row-actions">${button(A,'collection-edit','编辑',null,`${attrs(item.id)} ${pending?'disabled':''}`)}${button(A,'collection-delete','删除',null,`${attrs(item.id)} ${pending?'disabled':''}`)}${control('preview','预览原文',item.id,pending||item.enabled!==true)}${control('run','预览并运行一次',item.id,pending||item.enabled!==true||active)}${kind==='schedule'?control('arm','预览并布防',item.id,pending||item.enabled!==true):''}${armed?control('disarm','撤销布防',item.id,pending):''}</div>${ui.errors.has(item.id)?`<p role="alert" class="message-error">${escape(A,ui.errors.get(item.id))}</p>`:''}</div>`;
+    }).join('');
+    const runs=arr(status.runs).filter(r=>r.kind===kind).slice().sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0)).slice(0,50);
+    return heading(A,schema.title,schema.description,button(A,'collection-add','新增','plus',`data-collection="${key}"`,'primary-button'))+notice(A,automationBoundary)+
+      notice(A,`执行器：${status.available===true?'可用':'未确认可用，请显式刷新'} · text-only-app-open · 全局最多 ${Number(status.maxActive)||4} 个运行`)+
+      (cards||empty('暂无配置；保存、启用或导入都不会自动运行。'))+
+      heading(A,kind==='schedule'?'定时任务运行记录':'工作流运行记录','状态来自本地服务；不会自动刷新覆盖未保存字段。',control('refresh','刷新状态',''))+
+      (ui.errors.has('')?`<p role="alert" class="message-error">${escape(A,ui.errors.get(''))}</p>`:'')+
+      (runs.map(run=>`<section class="settings-form-card" data-automation-source="${escape(A,run.sourceId)}"><h3>${escape(A,run.name || run.id)}</h3><p>状态：${escape(A,run.status)} · ${escape(A,date(run.createdAt))}${run.finishedAt!=null?` → ${escape(A,date(run.finishedAt))}`:''}</p><p>runId：${escape(A,run.id)}</p>${run.error?`<p role="alert" class="message-error">${escape(A,run.error)}</p>`:''}<ol>${arr(run.steps).map(step=>`<li>${escape(A,step.name)} · ${escape(A,step.status)} ${step.sessionId?button(A,'automation-transcript','打开只读会话',null,`data-session-id="${escape(A,step.sessionId)}"`):''}</li>`).join('')}</ol>${run.status==='running'?button(A,'automation-stop','停止此运行',null,`data-id="${escape(A,run.sourceId)}" data-run-id="${escape(A,run.id)}" ${ui.pending.has(run.sourceId)?'disabled':''}`):''}</section>`).join('')||empty('暂无真实运行记录。'));
+  }
+  async function refreshAutomation(A) {
+    const ticket=beginAutomationRead(A);
+    const status=await A.request('GET','/api/automation/status');
+    acceptAutomationStatus(A,status,ticket);
+  }
+  function automationRequestId() {
+    if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+    if (window.crypto?.getRandomValues) return 'automation-'+Array.from(window.crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16)).join('-');
+    return `automation-${Date.now().toString(36)}-${++automationRequestCounter}-${Math.random().toString(36).slice(2)}`;
+  }
+  async function automationClick(b,A) {
+    const action=b.dataset.saction.slice('automation-'.length), ui=automationState(A), id=b.dataset.id || '';
+    if (action==='transcript') {
+      if (!A.openSession) throw new Error('当前应用未提供只读会话打开接口，请更新桌面控制器');
+      await A.openSession(b.dataset.sessionId); return true;
+    }
+    if (!['preview','run','arm','disarm','stop','refresh'].includes(action)) return false;
+    if (ui.pending.has(id)) return true;
+    ui.pending.add(id); ui.errors.delete(id); b.disabled=true;
+    const siblings=b.closest?.('[data-automation-source]')?.querySelectorAll('button') || [];
+    const disabled=Array.from(siblings,el=>[el,el.disabled]);
+    for (const [el] of disabled) el.disabled=true;
+    try {
+      if (action==='refresh') { await refreshAutomation(A); return true; }
+      if (action==='disarm') {
+        await mutateAutomation(A,'DELETE',`/api/automation/arms/${enc(id)}`); await refreshAutomation(A); return true;
+      }
+      if (action==='stop') {
+        const run=arr(automationStatus(A).runs).find(r=>r.id===b.dataset.runId && r.sourceId===id);
+        if (!run || run.status!=='running') throw new Error('运行已不存在或不在执行中，请刷新');
+        await mutateAutomation(A,'POST',`/api/automation/runs/${enc(run.id)}/stop`,{}); await refreshAutomation(A); return true;
+      }
+      const key=b.dataset.collection, kind=key==='schedules'?'schedule':key==='workflows'?'workflow':null;
+      if (!kind || action==='arm' && kind!=='schedule') throw new Error('无效的执行来源');
+      // Freeze saved configuration before any async dialog. Unsaved fields never imply a grant.
+      const source=JSON.parse(JSON.stringify(arr(A.state.collections?.[key]).find(s=>s.id===id) || null));
+      validateAutomation(source,kind);
+      const signature=JSON.stringify(source);
+      const ensureCurrent=()=>{
+        if (JSON.stringify(arr(A.state.collections?.[key]).find(s=>s.id===id) || null)!==signature) throw new Error('配置已变化，请重新预览确认');
+      };
+      let input='';
+      if (action!=='arm') {
+        const values=await A.form({title:'本次显式输入',description:automationBoundary,submitLabel:'获取无网络执行预览',fields:[field('input','本次输入原文（可为空；保留空白）','',{type:'textarea',rows:7})]});
+        if (!values) return true;
+        if (typeof values.input!=='string' || values.input.length>262144) throw new Error('输入必须为文本，最多 262144 字符');
+        input=values.input;
+      }
+      ensureCurrent();
+      const preview=await A.request('POST','/api/automation/preview',{kind,sourceId:id,input});
+      ensureCurrent();
+      if (!preview || preview.sourceId!==id || preview.kind!==kind || typeof preview.revision!=='string' || !preview.revision || preview.capability!=='text-only' ||
+        !Array.isArray(preview.modelIds) || !preview.modelIds.length || preview.modelIds.some(m=>typeof m!=='string'||!m) || preview.input!==input ||
+        !Number.isInteger(preview.timeoutSeconds) || preview.timeoutSeconds<60 || preview.timeoutSeconds>1800 ||
+        (kind==='schedule' && typeof preview.prompt!=='string') ||
+        (kind==='workflow' && (!Array.isArray(preview.steps) || preview.steps.length<1 || preview.steps.length>16 || preview.steps.some(s=>!s || typeof s.name!=='string'||typeof s.prompt!=='string'||typeof s.modelId!=='string')))) throw new Error('执行预览响应无效，未授予执行权限');
+      const frozen=JSON.parse(JSON.stringify(preview));
+      const fields=[field('models','精确模型引用（包含模型组可能使用的服务商模型）',frozen.modelIds.join('\n'),{type:'raw',readOnly:true,rows:5}),
+        field('scope','固定身份、范围与总预算',JSON.stringify({sourceId:id,kind,name:frozen.name,revision:frozen.revision,capability:frozen.capability,mode:'text-only-app-open',timeoutSeconds:frozen.timeoutSeconds,...(frozen.nextRunAtMillis!=null?{nextRunAtMillis:frozen.nextRunAtMillis}:{})},null,2),{type:'raw',readOnly:true,rows:10}),
+        field('inputReview','输入完整原文',frozen.input,{type:'raw',readOnly:true,rows:6}),
+        ...(kind==='schedule'?[field('promptReview','任务提示词完整原文',frozen.prompt,{type:'raw',readOnly:true,rows:8})]:frozen.steps.flatMap((step,index)=>[
+          field('stepModel'+index,`步骤 ${index+1} · ${step.name} · 精确模型`,step.modelId,{type:'raw',readOnly:true,rows:2}),
+          field('stepPrompt'+index,`步骤 ${index+1} 提示词完整原文`,step.prompt,{type:'raw',readOnly:true,rows:8})])),
+        ...(action==='preview'?[]:[field('confirmAutomation',action==='arm'?'我已核对原文、精确模型、范围和预算，确认本次应用生命周期内布防，理解可能产生付费请求':'我已核对原文、精确模型、范围和预算，确认仅运行一次，理解可能产生付费请求',false,{type:'checkbox',required:true})])];
+      const confirmed=await A.form({title:action==='preview'?'惰性原文预览（不执行）':action==='arm'?'二次确认 · 定时布防':'二次确认 · 运行一次',description:automationBoundary,fields,submitLabel:action==='preview'?'关闭预览':action==='arm'?'确认布防（可能付费）':'确认运行（可能付费）'});
+      if (!confirmed || action==='preview') return true;
+      if (confirmed.confirmAutomation!==true) throw new Error('必须明确确认本次文本执行风险');
+      ensureCurrent();
+      if (action==='arm') await mutateAutomation(A,'POST','/api/automation/arms',{sourceId:id,revision:frozen.revision});
+      else {
+        const body={kind,sourceId:id,revision:frozen.revision,input:frozen.input};
+        // Keep the whole frozen preview in the identity: changed prompts/models/budget get a new ID.
+        const intentSignature=JSON.stringify({body,modelIds:frozen.modelIds,prompt:frozen.prompt,steps:frozen.steps,timeoutSeconds:frozen.timeoutSeconds});
+        if (ui.intents.get(id)?.signature!==intentSignature) ui.intents.set(id,{signature:intentSignature,requestId:automationRequestId()});
+        await mutateAutomation(A,'POST','/api/automation/runs',{...body,requestId:ui.intents.get(id).requestId});
+        ui.intents.delete(id);
+      }
+      await refreshAutomation(A);
+      return true;
+    } catch (error) {
+      ui.errors.set(id,String(error?.message || error));
+      throw error;
+    } finally {
+      ui.pending.delete(id); b.disabled=false;
+      for (const [el,wasDisabled] of disabled) el.disabled=wasDisabled;
+      // Never run a timer or repaint an unrelated settings form (especially provider keys).
+      if (!A.setting || ['schedules','workflows'].includes(A.setting)) A.render();
+    }
+  }
+
   function collectionsPage(A,key) {
     const s = schemas[key], items = arr((A.state.collections || {})[key]);
+    if (['schedules','workflows'].includes(key)) return automationPage(A,key,items);
     if (key === 'groups') {
       const labels = modelOptions(A,false), label = ref => labels.find(o=>o.value===ref)?.label || `${ref}（当前不可用）`;
       return heading(A,s.title,s.description,button(A,'collection-add','新增','plus','data-collection="groups"','primary-button')) + notice(A,groupWarning) + notice(A,'Desktop 首版不包含移动端同凭据三次退避、多 key 或健康熔断。') + (items.length ? items.map(item => `<div class="settings-form-card"><div class="section-heading"><div><h2>${escape(A,item.name || '未命名')}</h2><p>${escape(A,item.description || '')}</p><p>${item.enabled === false ? '已停用' : '已启用'} · ${escape(A,groupStrategies.find(s=>s.value===(item.strategy || 'fallback'))?.label || item.strategy)} · ${item.fallbackStrategy === 'always' ? '始终切换' : '默认切换'}</p></div><div class="settings-row-actions">${button(A,'collection-edit','编辑',null,`data-collection="groups" data-id="${escape(A,item.id)}"`)}${button(A,'collection-delete','删除',null,`data-collection="groups" data-id="${escape(A,item.id)}"`)}</div></div><p class="settings-help">组引用：${escape(A,`group:${item.id}`)}</p>${groupMembers(item).length ? `<ol>${groupMembers(item).map(ref=>`<li>${escape(A,label(ref))}</li>`).join('')}</ol>` : empty('空组：发送将被拒绝，不会自动选择其他模型。')}<p class="settings-help">Agent Loop / 旧子智能体默认字段仅保留；显式文本子任务通过角色选择具体模型或 group:id。</p></div>`).join('') : empty('暂无模型分组，点击“新增”配置有序成员。'));
@@ -103,7 +280,8 @@
     const message = path.length === 5 && path[0] === 'state' && path[1] === 'sessions' &&
       Number.isInteger(path[2]) && path[3] === 'messages' && Number.isInteger(path[4]);
     return Object.fromEntries(Object.entries(value).filter(([key]) =>
-      !/api.?key|secret|password|authorization|access.?token|refresh.?token|credential/i.test(key)
+      !/api.?key|secret|password|authorization|access.?token|refresh.?token|credential/i.test(key) &&
+      !['armed','arms','grants','executionGrants','requestId','requestIds','idempotencyKeys'].includes(key)
     ).map(([key,child]) => [key,message && ['toolInvocations','toolTranscript'].includes(key) ? child : noSecrets(child,[...path,key])]));
   }
   async function providerForm(A,p) {
@@ -144,7 +322,7 @@
       if (key === 'groups' && f.name === 'memberCosts') value = JSON.stringify(current?.memberCosts || {},null,2);
       if (['args','steps'].includes(f.name) && typeof value !== 'string') value = JSON.stringify(value,null,2);
       if (f.name === 'tags' && Array.isArray(value)) value = value.join(', ');
-      const options = f.type === 'model' ? modelOptions(A,true,key==='agents') : null;
+      const options = f.type === 'model' ? modelOptions(A,true,['agents','schedules','workflows'].includes(key)) : null;
       if (options && value && !options.some(o=>o.value===value)) options.push({value,label:`当前配置（不可用）：${value}`});
       return {...f,value,...(options ? {type:'select',options} : {})};
     });
@@ -153,7 +331,8 @@
     if (!v) return;
     const body = {};
     for (const f of schema.fields) {
-      let val = f.type === 'checkbox' ? bool(v[f.name]) : String(v[f.name] == null ? '' : v[f.name]).trim();
+      let val = f.type === 'checkbox' ? bool(v[f.name]) : String(v[f.name] == null ? '' : v[f.name]);
+      if (!(['schedules','workflows'].includes(key) && ['prompt','steps'].includes(f.name))) val = typeof val === 'string' ? val.trim() : val;
       if (f.required && !val) throw new Error(`${f.label}不能为空`);
       if (['args','steps'].includes(f.name)) {
         val = json(val || '[]',f.label);
@@ -161,6 +340,14 @@
       }
       if (f.name === 'tags') val = val.split(/[,，]/).map(x=>x.trim()).filter(Boolean);
       body[f.name] = val;
+    }
+    if (['schedules','workflows'].includes(key)) {
+      body.maxMinutes = body.maxMinutes === '' ? 10 : Number(body.maxMinutes);
+      validateBudget(body.maxMinutes);
+      if (key === 'schedules') {
+        body.triggerAtMillis = body.triggerAtMillis === '' ? 0 : Number(body.triggerAtMillis);
+        if (!Number.isSafeInteger(body.triggerAtMillis) || body.triggerAtMillis < 0 || body.triggerAtMillis > 8640000000000000) throw new Error('一次性时间必须是有效的非负 epoch 毫秒整数');
+      }
     }
     if (key === 'agents') {
       body.maxMinutes=Number(body.maxMinutes);
@@ -209,7 +396,9 @@
   }
   async function handleClick(b,A) {
     const action = b.dataset.saction; if (!action) return false;
+    if (action.startsWith('automation-')) return automationClick(b,A);
     const p = provider(A), id = b.dataset.id, key = b.dataset.collection;
+    if (['schedules','workflows'].includes(key) && automationState(A).pending.has(id)) return true;
     if (action === 'provider-select') { A.currentProvider = id; A.render(); }
     else if (action === 'provider-add') await providerForm(A,null);
     else if (action === 'provider-import') await importJson(A,true);
@@ -258,7 +447,7 @@
     else if (action === 'collection-add' || action === 'collection-edit') await collectionForm(A,key,action==='collection-edit' ? id : null);
     else if (action === 'collection-delete') {
       if (!schemas[key]) throw new Error('不支持的配置分类');
-      if (await A.confirm('删除此本地配置？此操作不可撤销。')) { await A.request('DELETE',`/api/collections/${key}/${enc(id)}`); await A.reload(); }
+      if (await A.confirm('删除此本地配置？此操作不可撤销。'+(['schedules','workflows'].includes(key)?' 删除仅阻止后续启动，已经开始的运行仍会继续；要停止请求，请单独点击停止此运行。':''))) { await A.request('DELETE',`/api/collections/${key}/${enc(id)}`); await A.reload(); }
     } else if (action === 'backup-export') { const data = await A.request('GET','/api/export'); await A.download(`minis-desktop-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(noSecrets(data))); }
     else if (action === 'backup-import') await importJson(A,false);
     else if (action === 'project-add' || action === 'project-edit') {
@@ -270,5 +459,6 @@
     else return false;
     return true;
   }
-  window.DesktopSettings = {render:(key,A)=>key==='providers' ? providersPage(A) : genericPage(A,key),handleClick};
+  window.DesktopSettings = {render:(key,A)=>key==='providers' ? providersPage(A) : genericPage(A,key),handleClick,
+    beginAutomationRead,noteAutomationMutation,acceptAutomationStatus,acceptAutomationRun};
 })();

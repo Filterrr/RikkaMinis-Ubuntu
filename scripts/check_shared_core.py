@@ -15,8 +15,9 @@ REGRESSION_MODELS = {
     'scripts/test-turn-intent-jvm.sh': ('LLMModel.kt', 'ThinkingLevel.kt'),
     'scripts/subagent-no-token-regression/run.sh': ('LLMModel.kt', 'ThinkingLevel.kt'),
 }
+PERMISSION_HELPER = 'SubagentAllowedTools.kt'
 REGRESSION_HELPERS = {
-    'scripts/run_subagent_tests.sh': EXECUTION_HELPERS,
+    'scripts/run_subagent_tests.sh': EXECUTION_HELPERS + (PERMISSION_HELPER,),
     'scripts/subagent-no-token-regression/run.sh': EXECUTION_HELPERS,
 }
 REGRESSION_PROMPTS = {
@@ -31,7 +32,7 @@ REGRESSION_INPUTS = {
 def canonical_input(name):
     if name == 'PromptContext.kt':
         return 'src/shared/core/src/main/kotlin/com/openminis/core/PromptContext.kt'
-    package = 'tools' if name in EXECUTION_HELPERS else 'data/model'
+    package = 'tools' if name in EXECUTION_HELPERS or name == PERMISSION_HELPER else 'data/model'
     return f'src/shared/core/src/main/kotlin/com/openminis/app/{package}/{name}'
 
 def check_regression_inputs(root=ROOT):
@@ -44,7 +45,7 @@ def check_regression_inputs(root=ROOT):
             assert canonical in text, f'{relative}: compile the canonical shared {name}'
             text = text.replace(canonical, '<shared-input>')
         assert not re.search(r'data/model/(?:LLMModel|ThinkingLevel)\.kt', text), f'{relative}: stale mobile model input'
-        assert not re.search(r'tools/Subagent(?:BudgetClock|RoleLimits)\.kt', text), f'{relative}: stale mobile helper input'
+        assert not re.search(r'tools/Subagent(?:BudgetClock|RoleLimits|AllowedTools)\.kt', text), f'{relative}: stale mobile helper input'
         assert not re.search(r'(?:agent|core)/PromptContext\.kt', text), f'{relative}: stale platform prompt input'
     for script in (root / 'scripts').rglob('*'):
         if script.suffix not in ('.sh', '.py') or script.name.startswith(('check_shared', 'test_shared')):
@@ -98,7 +99,58 @@ def check_execution_helpers(root=ROOT):
         for call in calls:
             assert call in text, f'Desktop {name} no longer consumes shared {call}'
 
+def check_automation(root=ROOT):
+    """Reject renamed forks as well as disconnected platform consumers."""
+    canonical = root / 'src/shared/core/src/main/kotlin/com/openminis/core/AutomationPolicy.kt'
+    assert canonical.is_file(), 'Missing canonical automation policy'
+    declaration = re.compile(r'\b(?:class|object)\s+AutomationPolicy\b')
+    for directory in (root / 'src/android/app/src', root / 'src/desktop/service/src'):
+        for path in directory.rglob('*.kt'):
+            assert path.name != 'AutomationPolicy.kt' and not declaration.search(path.read_text()), f'Platform automation copy found: {path}'
+    schedule = (root / 'src/android/app/src/main/java/com/openminis/app/data/ScheduledTaskStore.kt').read_text()
+    for name in ('MIN_MINUTES', 'MAX_MINUTES', 'DEFAULT_MINUTES'):
+        assert f'com.openminis.core.AutomationPolicy.{name}' in schedule, 'Android automation budget must consume canonical shared constants'
+    assert 'com.openminis.core.AutomationPolicy.clampMinutes(raw)' in schedule, 'Android automation budget must consume shared clamp'
+    service = root / 'src/desktop/service/src/main/kotlin/com/rikkaminis/desktop'
+    consumers = {'DesktopAutomation.kt': ('AutomationPolicy.nextCron(', 'AutomationPolicy.validatedSteps(', 'AutomationPolicy.stepPrompt(', 'AutomationPolicy.outputLimit('),
+                 'Upstream.kt': ('AutomationPolicy.validateOutputDelta(',)}
+    for name, calls in consumers.items():
+        text = (service / name).read_text()
+        for call in calls:
+            assert call in text, f'Desktop automation must consume shared {call}'
+    assert 'src/shared/core/src/main/kotlin/com/openminis/core/AutomationPolicy.kt' in (root / 'scripts/run_subagent_tests.sh').read_text(), 'Android standalone harness missing canonical automation input'
+
+def check_subagent_tools(root=ROOT):
+    """Both runtimes must execute the same allowlist predicate; a schema-only gate is insufficient."""
+    canonical = root / canonical_input(PERMISSION_HELPER)
+    assert canonical.is_file(), 'Missing canonical subagent permission gate'
+    policy = root / 'src/shared/core/src/main/kotlin/com/openminis/core/ExplicitSubagentToolPolicy.kt'
+    assert policy.is_file(), 'Missing canonical explicit child selection policy'
+    declaration = re.compile(r'(?m)^\s*(?:(?:internal|public|private)\s+)?(?:class|object)\s+(?:SubagentAllowedTools|ExplicitSubagentToolPolicy)\b')
+    for directory in (root / 'src/android/app/src', root / 'src/desktop/service/src'):
+        for path in directory.rglob('*.kt'):
+            assert path.name not in (PERMISSION_HELPER, policy.name) and not declaration.search(path.read_text()), f'Platform subagent policy copy found: {path}'
+    runner = (root / 'src/android/app/src/main/java/com/openminis/app/tools/SubagentRunner.kt').read_text()
+    assert re.search(r'if\s*\(!SubagentAllowedTools\.isAllowed\(name,\s*allowedTools,\s*disallowedTools\)\)', runner), 'Android dispatcher must consume the shared subagent gate'
+    service = root / 'src/desktop/service/src/main/kotlin/com/rikkaminis/desktop'
+    desktop = (service / 'DesktopTools.kt').read_text()
+    assert 'import com.openminis.app.tools.SubagentAllowedTools' in desktop, 'Desktop must import the canonical subagent gate'
+    assert re.search(r'requireApi\(SubagentAllowedTools\.isAllowed\(call\.name,\s*binding\.allowedNames\)', desktop), 'Desktop dispatcher must consume the shared subagent gate'
+    assert 'SubagentAllowedTools.isAllowed(definition.' in desktop, 'Desktop schema must consume the shared subagent gate'
+    for name in ('DesktopSubagents.kt', 'Upstream.kt', 'DesktopTools.kt'):
+        text = (service / name).read_text()
+        assert 'ExplicitSubagentToolPolicy.normalize(' in text, f'{name} must consume canonical child selection policy'
+    harness = (root / 'scripts/test_shared_subagent_tools.py').read_text()
+    for relative in ('main/kotlin/com/openminis/app/tools/SubagentAllowedTools.kt',
+                     'main/kotlin/com/openminis/core/ExplicitSubagentToolPolicy.kt',
+                     'test/kotlin/com/openminis/core/ExplicitSubagentToolPolicyTest.kt'):
+        assert relative in harness, 'Shared child harness missing canonical input: ' + relative
+    assert canonical_input(PERMISSION_HELPER) in (root / 'scripts/run_subagent_tests.sh').read_text(), 'Android standalone harness missing shared subagent gate'
+
+
 def check():
+    check_subagent_tools()
+    check_automation()
     check_regression_inputs()
     check_prompt_context()
     check_execution_helpers()
@@ -116,7 +168,7 @@ def check():
     ):
         router = (ROOT / relative).read_text()
         assert 'GroupRouting.select(' in router and 'GroupRouting.fallbackOrder(' in router, f'{relative}: use the shared ordering engine'
-    for name in ('GroupRouting.kt',):
+    for name in ('GroupRouting.kt', 'AutomationPolicy.kt'):
         assert (SHARED / 'com/openminis/core' / name).is_file(), f'Missing shared router: {name}'
         for directory in (DESKTOP / 'service/src', ANDROID / 'app/src'):
             assert not list(directory.rglob(name)), f'Duplicate group ordering in {directory}'

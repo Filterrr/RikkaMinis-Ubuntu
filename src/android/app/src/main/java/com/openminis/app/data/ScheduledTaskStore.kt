@@ -106,12 +106,12 @@ data class ScheduledTask(
         const val MAX_TASKS = 50
 
         /** [feat/scheduled-agent] Budget bounds for one automatic run. */
-        const val MIN_AGENT_MINUTES = 1
-        const val MAX_AGENT_MINUTES = 30
-        const val DEFAULT_AGENT_MINUTES = 10
+        const val MIN_AGENT_MINUTES = com.openminis.core.AutomationPolicy.MIN_MINUTES
+        const val MAX_AGENT_MINUTES = com.openminis.core.AutomationPolicy.MAX_MINUTES
+        const val DEFAULT_AGENT_MINUTES = com.openminis.core.AutomationPolicy.DEFAULT_MINUTES
 
         fun clampAgentMinutes(raw: Int): Int =
-            raw.coerceIn(MIN_AGENT_MINUTES, MAX_AGENT_MINUTES)
+            com.openminis.core.AutomationPolicy.clampMinutes(raw)
 
         /** 未知/损坏的 mode 一律回落到 notify：宁可只提醒，也不擅自跑 agent。 */
         fun normalizeMode(raw: String?): String =

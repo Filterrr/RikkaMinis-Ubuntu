@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.SubagentBackupTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2027-01-01T22:13:42" hostname="localhost" time="8.307">
+  <properties/>
+  <testcase name="deletedHistoricalRoleIsPreservedAsAnUnboundFreshIdentity" classname="com.rikkaminis.desktop.SubagentBackupTest" time="0.111"/>
+  <testcase name="repeatedImportWithLiteralDestinationCollisionsNeverCrossLinksGraphs" classname="com.rikkaminis.desktop.SubagentBackupTest" time="0.124"/>
+  <testcase name="graphTamperingMissingEndpointsOrphansAndCyclesAreAtomic" classname="com.rikkaminis.desktop.SubagentBackupTest" time="2.313"/>
+  <testcase name="runWhitelistTypesCapabilityTaskBudgetAndTimestampsAreValidatedAtomically" classname="com.rikkaminis.desktop.SubagentBackupTest" time="4.323"/>
+  <testcase name="oldBackupWithoutRunsStillImportsButCannotDowngradeAChildToRoot" classname="com.rikkaminis.desktop.SubagentBackupTest" time="0.237"/>
+  <testcase name="importingActiveHistoryMakesNoUpstreamRequestAndCannotResumeChild" classname="com.rikkaminis.desktop.SubagentBackupTest" time="0.402"/>
+  <testcase name="terminalStatusesBudgetsAndOptionalTimesRoundTripWithoutPrivateOrUnknownRunFields" classname="com.rikkaminis.desktop.SubagentBackupTest" time="0.247"/>
+  <testcase name="rawRunningExportKeepsHistoryButFiltersPrivateKeysSecretsAndPaths" classname="com.rikkaminis.desktop.SubagentBackupTest" time="0.13"/>
+  <testcase name="portableRoundTripRemapsAllGraphEdgesAndKeepsTextAndReadOnlyChildren" classname="com.rikkaminis.desktop.SubagentBackupTest" time="0.419"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -46,7 +46,8 @@ class WorkspaceTransfer(
         }
         private fun cleanMetadata(value: JsonElement): JsonElement = when (value) {
             is JsonObject -> JsonObject(value.filterKeys { !secret(it) && it !in setOf("hasKey", "requestId", "requestHash") }.mapValues { (key, child) ->
-                if (normalized(key) in pathNames && child is JsonPrimitive && child.isString && absolutePath(child.content)) str("")
+                if (key in setOf("input", "prompt", "code", "result", "arguments", "steps")) child
+                else if (normalized(key) in pathNames && child is JsonPrimitive && child.isString && absolutePath(child.content)) str("")
                 else cleanMetadata(child)
             })
             is JsonArray -> JsonArray(value.map(::cleanMetadata))
@@ -58,8 +59,9 @@ class WorkspaceTransfer(
         val snapshot = store.snapshot()
         // Generic metadata scrubbing must NEVER visit tool result objects. Their keys
         // (token/path/sessionId/etc.) are user data, not credentials or routing fields.
-        val withoutSessions = JsonObject(snapshot - "sessions")
+        val withoutSessions = JsonObject(snapshot - setOf("sessions", "automationRuns", "automation", "automationArms", "arms", "activeRuns", "grants"))
         val safe = cleanMetadata(withoutSessions).jsonObject.patch(obj(
+            "automationRuns" to JsonArray(snapshot.a("automationRuns").map { AutomationHistory.public(it.jsonObject) }),
             "projects" to JsonArray(snapshot.a("projects").map { element ->
                 cleanMetadata(element).jsonObject.patch(obj("directory" to str("")))
             }),
@@ -114,7 +116,7 @@ class WorkspaceTransfer(
             for (key in listOf("thinkingLevel", "error")) if (key in run) string(run, key)
             requireApi(run.s("agentId").isNotBlank(), "Missing historical agent identity")
             requireApi(run.s("task").isNotBlank() && run.s("task").length <= 256 * 1024, "Invalid subagent task")
-            requireApi(run.s("capability") == "text-only", "Unsupported subagent capability")
+            requireApi(run.s("capability") in setOf("text-only", "read-only-tools"), "Unsupported subagent capability")
             requireApi(run.s("status") in setOf("running", "complete", "error", "stopped", "timed_out", "interrupted"), "Invalid subagent status")
             val seconds = run["timeoutSeconds"]
             requireApi(seconds is JsonPrimitive && !seconds.isString && seconds.intOrNull in 1..7200, "Invalid subagent budget")
@@ -137,7 +139,7 @@ class WorkspaceTransfer(
         }
         sessions.forEach { session ->
             val kind = string(session, "kind", "normal")
-            requireApi(kind in setOf("normal", "subagent"), "Unsupported session kind")
+            requireApi(kind in setOf("normal", "subagent", "automation"), "Unsupported session kind")
             if (kind == "subagent") requireApi(session.s("id") in children, "Orphan subagent child")
             else requireApi("agentRunId" !in session && "parentSessionId" !in session, "Normal session has subagent references")
         }
@@ -155,16 +157,27 @@ class WorkspaceTransfer(
         val sessionMap = idMap(sessions)
         val runs = subagentRuns(incoming, sessions)
         val runMap = idMap(runs)
+        val automationRuns = AutomationHistory.validated(incoming, sessions)
+        val automationRunMap = idMap(automationRuns)
+        requireApi(runMap.keys.intersect(automationRunMap.keys).isEmpty(), "Reused run id across history kinds")
         val collections = incoming["collections"]?.let { objectValue(it, "Collections") } ?: obj()
         val rawCollections = collectionNames.associateWith { records(collections, it) }
         // Validate source groups BEFORE remapping: deduplication must not make
         // malformed/unknown fields or repeated literal members look acceptable.
         val collectionRecords = rawCollections.mapValues { (name, values) ->
-            if (name == "groups") values.map(ModelGroups::normalize) else values
+            when (name) {
+                "groups" -> values.map(ModelGroups::normalize)
+                "schedules", "workflows" -> values.map { AutomationDefinitions.normalize(name, it) }
+                else -> values
+            }
         }
         val collectionMaps = collectionRecords.mapValues { idMap(it.value) }
         // Deleted roles remain history without binding to a destination role with the same id.
         runs.forEach { run -> collectionMaps.getValue("agents").getOrPut(run.s("agentId")) { id() } }
+        automationRuns.forEach { run ->
+            val collection = if (run.s("kind") == "schedule") "schedules" else "workflows"
+            collectionMaps.getValue(collection).getOrPut(run.s("sourceId")) { id() }
+        }
         // Resolve portable identities against the SOURCE, never against models already
         // installed in the destination. A once-unique bare id may collide after merging.
         val sourceModels = providers.flatMap { provider ->
@@ -192,10 +205,12 @@ class WorkspaceTransfer(
                         "projectId" -> str(projectMap[raw].orEmpty())
                         "sessionId", "parentSessionId", "childSessionId" -> str(sessionMap[raw].orEmpty())
                         "agentRunId" -> str(runMap[raw].orEmpty())
+                        "automationRunId" -> str(automationRunMap[raw].orEmpty())
                         "providerId", "providerInstanceId" -> str(providerMap[raw].orEmpty())
                         "groupId" -> str(collectionMaps["groups"]?.get(raw).orEmpty())
                         "agentId" -> str(collectionMaps["agents"]?.get(raw).orEmpty())
                         "workflowId" -> str(collectionMaps["workflows"]?.get(raw).orEmpty())
+                        "scheduleId" -> str(collectionMaps["schedules"]?.get(raw).orEmpty())
                         else -> child
                     }
                 } else if (key == "memberModelIds" && child is JsonArray) JsonArray(child.map {
@@ -209,7 +224,8 @@ class WorkspaceTransfer(
                         costs[canonical] = cost
                     }
                     JsonObject(costs)
-                } else remap(child)
+                } else if (key in setOf("input", "prompt", "content", "code", "result", "arguments", "toolTranscript", "toolInvocations")) child
+                else remap(child)
             })
             else -> value
         }
@@ -233,7 +249,7 @@ class WorkspaceTransfer(
                 obj("id" to str(id()), "role" to str(role), "content" to str(string(message, "content")),
                     "createdAt" to timestamp(message, "createdAt"), "status" to str(if (status == "streaming") "interrupted" else status))
                     .patch(if ("error" in message) obj("error" to str(string(message, "error"))) else obj())
-                    .patch(remap(JsonObject(message.filterKeys { it in setOf("modelId", "requestedModelId", "groupId", "agentRunId", "parentSessionId", "childSessionId", "sessionId", "agentId", "projectId", "providerId", "providerInstanceId") }.mapValues { (_, v) ->
+                    .patch(remap(JsonObject(message.filterKeys { it in setOf("modelId", "requestedModelId", "groupId", "agentRunId", "automationRunId", "parentSessionId", "childSessionId", "sessionId", "agentId", "projectId", "providerId", "providerInstanceId") }.mapValues { (_, v) ->
                         requireApi(v is JsonPrimitive && v.isString, "Invalid message routing reference")
                         v
                     })).jsonObject)
@@ -258,6 +274,9 @@ class WorkspaceTransfer(
                     if (value.s("kind") == "subagent") remap(obj("kind" to str("subagent"),
                         "agentRunId" to str(value.s("agentRunId")), "parentSessionId" to str(value.s("parentSessionId")),
                         "agentId" to str(value.s("agentId")))).jsonObject
+                    else if (value.s("kind") == "automation") obj("kind" to str("automation"),
+                        "automationRunId" to str(automationRunMap.getValue(value.s("automationRunId"))),
+                        "automationStepIndex" to value.getValue("automationStepIndex"))
                     else if ("kind" in value) obj("kind" to str("normal")) else obj()))
         }
         runs.forEach { run ->
@@ -265,6 +284,18 @@ class WorkspaceTransfer(
             if (run.s("status") == "running") mapped = mapped.patch(obj("status" to str("interrupted"),
                 "finishedAt" to num(now()), "error" to str("Imported history; task was not resubmitted")))
             store.put("agentRuns", mapped)
+        }
+        automationRuns.forEach { run ->
+            val collection = if (run.s("kind") == "schedule") "schedules" else "workflows"
+            val mapped = run.patch(obj("id" to str(automationRunMap.getValue(run.s("id"))),
+                "sourceId" to str(collectionMaps.getValue(collection).getValue(run.s("sourceId"))),
+                "steps" to JsonArray(run.a("steps").map { value ->
+                    val step = value.jsonObject
+                    step.patch(obj("sessionId" to str(sessionMap.getValue(step.s("sessionId"))),
+                        "modelId" to str(model(step.s("modelId"))),
+                        "modelIds" to JsonArray(step.a("modelIds").map { str(model(it.jsonPrimitive.content)) })))
+                })))
+            store.put("automationRuns", AutomationHistory.recovered(AutomationHistory.public(mapped), "Imported history"))
         }
         collectionRecords.forEach { (name, values) -> values.forEach { value ->
             val newId = collectionMaps.getValue(name).getValue(value.s("id"))
@@ -288,7 +319,7 @@ class WorkspaceTransfer(
             } else remap(value).jsonObject
             val mapped = mappedValue.patch(obj("id" to str(newId), "createdAt" to timestamp(value, "createdAt"))).let {
                 // Resource connections always require a new explicit opt-in after restore.
-                if (name == "mcp") it.patch(obj("enabled" to bool(false))) else it
+                if (name in setOf("mcp", "schedules", "workflows")) it.patch(obj("enabled" to bool(false))) else it
             }
             store.collectionPut(name, mapped)
         } }

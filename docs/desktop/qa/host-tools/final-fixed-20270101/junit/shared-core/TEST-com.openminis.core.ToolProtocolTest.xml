@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.openminis.core.ToolProtocolTest" tests="33" skipped="0" failures="0" errors="0" timestamp="2027-01-01T12:31:57" hostname="localhost" time="0.159">
+  <properties/>
+  <testcase name="malformedRoutingEnvelopesCannotHideAnObservedFirstTool" classname="com.openminis.core.ToolProtocolTest" time="0.004"/>
+  <testcase name="geminiRoundtripKeepsNamesIdsAndOpaqueSignatureOnly" classname="com.openminis.core.ToolProtocolTest" time="0.002"/>
+  <testcase name="anthropicToolsAndLaterToolHistoryDisableThinkingWithoutReconstructingPrivateBlocks" classname="com.openminis.core.ToolProtocolTest" time="0.007"/>
+  <testcase name="toolPresenceMustAgreeWithTheNativeFinishReason" classname="com.openminis.core.ToolProtocolTest" time="0.003"/>
+  <testcase name="malformedEventsAndErrorsNeverExposeSecretPayloadOrCause" classname="com.openminis.core.ToolProtocolTest" time="0.002"/>
+  <testcase name="argumentLimitIsUtf8BytesAcrossAllCallsAndFragments" classname="com.openminis.core.ToolProtocolTest" time="0.014"/>
+  <testcase name="historyRemainsEncodedWhenNewToolsAreDisabled" classname="com.openminis.core.ToolProtocolTest" time="0.0"/>
+  <testcase name="malformedFirstToolSignalsRemainObservedAndCannotEnableFallback" classname="com.openminis.core.ToolProtocolTest" time="0.001"/>
+  <testcase name="textAndUsageOnlyEventsAreIgnored" classname="com.openminis.core.ToolProtocolTest" time="0.0"/>
+  <testcase name="callerNamespacesMissingGeminiIdsAcrossMultipleResponses" classname="com.openminis.core.ToolProtocolTest" time="0.002"/>
+  <testcase name="prohibitedOrTruncatedCompletionFailsEvenWithParseableArguments" classname="com.openminis.core.ToolProtocolTest" time="0.002"/>
+  <testcase name="duplicateIdsAreRejectedAcrossAllProviders" classname="com.openminis.core.ToolProtocolTest" time="0.0"/>
+  <testcase name="everyCharacterCanBeItsOwnArgumentFragment" classname="com.openminis.core.ToolProtocolTest" time="0.002"/>
+  <testcase name="openAiFragmentationInterleavesCallsAndSortsByIndex" classname="com.openminis.core.ToolProtocolTest" time="0.001"/>
+  <testcase name="anthropicRoundtripMergesParallelResults" classname="com.openminis.core.ToolProtocolTest" time="0.0"/>
+  <testcase name="ninthCallIsRejectedForEveryProvider" classname="com.openminis.core.ToolProtocolTest" time="0.002"/>
+  <testcase name="geminiMissingIdsAreStableAndSeparateEventsAccumulate" classname="com.openminis.core.ToolProtocolTest" time="0.0"/>
+  <testcase name="anthropicFragmentsMultipleIndicesAndZeroArguments" classname="com.openminis.core.ToolProtocolTest" time="0.001"/>
+  <testcase name="unexpectedAnthropicThinkingInAToolExchangeFailsClosedWithoutRetainingPayload" classname="com.openminis.core.ToolProtocolTest" time="0.001"/>
+  <testcase name="geminiPrivateThoughtAndOtherCandidateAreNeverCalls" classname="com.openminis.core.ToolProtocolTest" time="0.0"/>
+  <testcase name="emptyToolsPreserveEveryPlainTextAndThinkingRequest" classname="com.openminis.core.ToolProtocolTest" time="0.002"/>
+  <testcase name="geminiOpaqueSignatureUsesTheSameBoundAtCollectionAndEncoding" classname="com.openminis.core.ToolProtocolTest" time="0.102"/>
+  <testcase name="geminiOmittedArgsMeanZeroArgumentsAndMalformedContainersFail" classname="com.openminis.core.ToolProtocolTest" time="0.001"/>
+  <testcase name="labelsAreBoundedAndMandatory" classname="com.openminis.core.ToolProtocolTest" time="0.001"/>
+  <testcase name="completionValidationRequiresReasonForCallsAndExplicitTerminalForText" classname="com.openminis.core.ToolProtocolTest" time="0.001"/>
+  <testcase name="argumentsHaveStrictObjectShapeAndMustBeComplete" classname="com.openminis.core.ToolProtocolTest" time="0.002"/>
+  <testcase name="selectedOpenAiChoiceOnly" classname="com.openminis.core.ToolProtocolTest" time="0.0"/>
+  <testcase name="explicitOtherCandidatesAndThoughtPartsDoNotBecomeSelectedToolObservations" classname="com.openminis.core.ToolProtocolTest" time="0.001"/>
+  <testcase name="openAiRoundtripKeepsNativeDefinitionsAndCanonicalHistory" classname="com.openminis.core.ToolProtocolTest" time="0.0"/>
+  <testcase name="toolDefinitionsPreserveThinkingForOtherProtocols" classname="com.openminis.core.ToolProtocolTest" time="0.0"/>
+  <testcase name="canonicalHelpersProduceOpenAiMessages" classname="com.openminis.core.ToolProtocolTest" time="0.001"/>
+  <testcase name="invalidCanonicalCallsAndUnmatchedResultsAreRejected" classname="com.openminis.core.ToolProtocolTest" time="0.001"/>
+  <testcase name="anthropicNonemptyInitialInputIsSupported" classname="com.openminis.core.ToolProtocolTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

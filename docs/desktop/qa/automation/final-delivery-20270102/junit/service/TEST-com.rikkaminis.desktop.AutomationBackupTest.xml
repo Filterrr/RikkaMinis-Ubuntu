@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.AutomationBackupTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2027-01-01T22:32:30" hostname="localhost" time="7.675">
+  <properties/>
+  <testcase name="roundTripRemapsGraphAndPreservesExactAuthoredJsonText" classname="com.rikkaminis.desktop.AutomationBackupTest" time="1.025"/>
+  <testcase name="legacyIncompleteDefinitionsRemainInertButUnknownExecutionMetadataIsRejected" classname="com.rikkaminis.desktop.AutomationBackupTest" time="0.172"/>
+  <testcase name="runningImportAndRoundTripNeverDispatchProviderOrRestoreArms" classname="com.rikkaminis.desktop.AutomationBackupTest" time="0.446"/>
+  <testcase name="recoveryOnlyChangesInflightStepsAndPublicOnlyDropsPrivateTopLevelKeys" classname="com.rikkaminis.desktop.AutomationBackupTest" time="0.001"/>
+  <testcase name="legacyBackupWithoutAutomationStillImportsAndRoutingCannotDowngrade" classname="com.rikkaminis.desktop.AutomationBackupTest" time="0.219"/>
+  <testcase name="boundsTypesAndCapabilityArePreflighted" classname="com.rikkaminis.desktop.AutomationBackupTest" time="2.865"/>
+  <testcase name="automationCannotBeParentOfAnOtherwiseValidSubagentGraph" classname="com.rikkaminis.desktop.AutomationBackupTest" time="0.127"/>
+  <testcase name="authorOwnedLegacyStepObjectsAreNotDeepCleanedOrRecursivelyRemapped" classname="com.rikkaminis.desktop.AutomationBackupTest" time="0.174"/>
+  <testcase name="malformedGraphOrScopesAreRejectedWithoutChangingMemoryDiskOrCredentials" classname="com.rikkaminis.desktop.AutomationBackupTest" time="2.267"/>
+  <testcase name="sameLiteralSourceIdInBothKindsUsesSeparateNamespacesWithinOneBackup" classname="com.rikkaminis.desktop.AutomationBackupTest" time="0.097"/>
+  <testcase name="deletedSourceNeverBindsDestinationAndKindNamespacesRemainIndependent" classname="com.rikkaminis.desktop.AutomationBackupTest" time="0.28"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

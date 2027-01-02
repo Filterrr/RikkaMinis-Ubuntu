@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.GroupRoutingServiceTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2027-01-01T12:43:30" hostname="localhost" time="9.145">
+  <properties/>
+  <testcase name="providerQualifiedIdentityWinsAndSameNameProvidersRemainIndependent" classname="com.rikkaminis.desktop.GroupRoutingServiceTest" time="0.613"/>
+  <testcase name="unavailableGroupsRejectWithoutSavingMessagesAndMembersAreFiltered" classname="com.rikkaminis.desktop.GroupRoutingServiceTest" time="1.102"/>
+  <testcase name="httpNetworkEmptyAndProtocolFallbackRespectPolicyAndAttemptUsage" classname="com.rikkaminis.desktop.GroupRoutingServiceTest" time="2.98"/>
+  <testcase name="stopDoesNotFallbackAndPersistsFinalStateAndThinkingOverrides" classname="com.rikkaminis.desktop.GroupRoutingServiceTest" time="0.548"/>
+  <testcase name="publishedTextNeverSwitchesAndAllProtocolsRequireCompletionAtEof" classname="com.rikkaminis.desktop.GroupRoutingServiceTest" time="2.381"/>
+  <testcase name="oversizedLocalEventCannotTriggerFallbackEvenWithAlwaysPolicy" classname="com.rikkaminis.desktop.GroupRoutingServiceTest" time="0.326"/>
+  <testcase name="roundRobinAdvancesOnlyOnAcceptanceAndResetsAfterRestart" classname="com.rikkaminis.desktop.GroupRoutingServiceTest" time="0.703"/>
+  <testcase name="cheapestFirstUsesCostsAndDefaultSessionAndExplicitTargetsAgree" classname="com.rikkaminis.desktop.GroupRoutingServiceTest" time="0.491"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

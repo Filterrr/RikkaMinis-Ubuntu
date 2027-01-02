@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.ApprovedCommandExecutorTest" tests="15" skipped="0" failures="0" errors="0" timestamp="2027-01-01T22:12:09" hostname="localhost" time="2.479">
+  <properties/>
+  <testcase name="deadlineAlsoBoundsDescendantsHoldingOutputPipesAfterShellExits" classname="com.rikkaminis.desktop.ApprovedCommandExecutorTest" time="1.162"/>
+  <testcase name="exactOutputLimitIsNotTruncatedAndInvalidUtf8IsLabelled" classname="com.rikkaminis.desktop.ApprovedCommandExecutorTest" time="0.034"/>
+  <testcase name="rejectedSubmissionNeverStartsAndRepeatedFactoryInvocationCannotStartTwice" classname="com.rikkaminis.desktop.ApprovedCommandExecutorTest" time="0.041"/>
+  <testcase name="timesOutAndReturnsWithoutWaitingForLongRunningChild" classname="com.rikkaminis.desktop.ApprovedCommandExecutorTest" time="1.03"/>
+  <testcase name="cancellationDoesNotWaitForRootProcess" classname="com.rikkaminis.desktop.ApprovedCommandExecutorTest" time="0.024"/>
+  <testcase name="alreadyInterruptedExecutionNeverInvokesSubmission" classname="com.rikkaminis.desktop.ApprovedCommandExecutorTest" time="0.004"/>
+  <testcase name="validatesArgumentsBeforeSubmissionAndNeverSilentlyClampsTimeout" classname="com.rikkaminis.desktop.ApprovedCommandExecutorTest" time="0.011"/>
+  <testcase name="startsInGivenDirectoryClosesStdinAndDoesNotModifyFiles" classname="com.rikkaminis.desktop.ApprovedCommandExecutorTest" time="0.029"/>
+  <testcase name="capsEachStreamWhileDrainingBothToCompletion" classname="com.rikkaminis.desktop.ApprovedCommandExecutorTest" time="0.015"/>
+  <testcase name="rebuildsMinimalEnvironmentRatherThanInheritingCredentialsOrStartupHooks" classname="com.rikkaminis.desktop.ApprovedCommandExecutorTest" time="0.009"/>
+  <testcase name="replacementDecodingCannotExpandOutputBeyondByteLimit" classname="com.rikkaminis.desktop.ApprovedCommandExecutorTest" time="0.064"/>
+  <testcase name="buildsExplicitWindowsShellEnvironmentWithoutUserPathOrComspec" classname="com.rikkaminis.desktop.ApprovedCommandExecutorTest" time="0.009"/>
+  <testcase name="interruptionCancelsProcessAndPropagatesInsteadOfReturningSuccessfulResult" classname="com.rikkaminis.desktop.ApprovedCommandExecutorTest" time="0.023"/>
+  <testcase name="failedRegistrationAfterSpawningStillCancelsTheCreatedProcess" classname="com.rikkaminis.desktop.ApprovedCommandExecutorTest" time="0.012"/>
+  <testcase name="capturesStreamsExitCodeAndMetadata" classname="com.rikkaminis.desktop.ApprovedCommandExecutorTest" time="0.007"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

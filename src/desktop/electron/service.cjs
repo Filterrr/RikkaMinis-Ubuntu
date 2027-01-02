@@ -44,7 +44,9 @@ function request(port, token, method, route, body, timeout = 45000) {
         const text = result?.error;
         const safe = typeof text === 'string' && text.length <= 180 && !text.includes(token) &&
           !/[\x00-\x1f]|bearer|api.?key\s*[:=]|sk-[\w-]+/i.test(text);
-        reject(Error(safe && text ? text : `本地请求失败 (${res.statusCode})`));
+        const error=Error(safe && text ? text : `本地请求失败 (${res.statusCode})`);
+        if(Number.isInteger(res.statusCode)&&res.statusCode>=400&&res.statusCode<=599)error.httpStatus=res.statusCode;
+        reject(error);
       });
     });
     function failed() { reject(Error('本地服务连接中断')); }

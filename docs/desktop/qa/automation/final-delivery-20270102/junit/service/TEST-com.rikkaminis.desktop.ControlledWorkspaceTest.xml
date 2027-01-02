@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.ControlledWorkspaceTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2027-01-01T22:32:56" hostname="localhost" time="0.416">
+  <properties/>
+  <testcase name="readsAndListsDeterministicallyWithoutModifyingFilesOrStore" classname="com.rikkaminis.desktop.ControlledWorkspaceTest" time="0.051"/>
+  <testcase name="boundsBytesEntriesAndOutputAndRejectsBinaryOrInvalidUtf8" classname="com.rikkaminis.desktop.ControlledWorkspaceTest" time="0.309"/>
+  <testcase name="rejectsSymlinkRootParentAndLeafIncludingInternalLinks" classname="com.rikkaminis.desktop.ControlledWorkspaceTest" time="0.031"/>
+  <testcase name="rejectsChangedDeletedAndReplacedProjectRoots" classname="com.rikkaminis.desktop.ControlledWorkspaceTest" time="0.024"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

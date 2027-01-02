@@ -1,20 +1,29 @@
-# Android 与 Desktop 统一构建
+# Mobile 与 Desktop 统一构建发布
 
-唯一入口：Actions → **Build RikkaMinis Android APK and Desktop**（`.github/workflows/build-apk.yml`）。选择分支后点 Run workflow，`target` 控制构建范围：
+唯一入口：Actions → **Build RikkaMinis**（`.github/workflows/build-apk.yml`）。选择分支后点 Run workflow，`target` 控制构建范围：
 
-| 事件 / target | Android | Desktop |
-| --- | --- | --- |
-| `main` 命中 push 路径、手动省略输入或 `all` | 是 | 三个平台 |
-| `mobile` | 是 | 跳过 |
-| `desktop` | 跳过，包括 NDK 和 Go | 三个平台 |
+| 事件 / target | Mobile · Android | Desktop | 发布行为 |
+| --- | --- | --- | --- |
+| `main` 命中 push 路径，或 main 手动 `all` / 省略输入 | 是 | 三个平台 | 全部成功后统一更新 Release |
+| 功能分支手动 `all` / 省略输入 | 是 | 三个平台 | 仅 Actions artifacts，不发布 |
+| 任意分支手动 `mobile` | 是 | 跳过 | 仅 artifacts，不更新 Release |
+| 任意分支手动 `desktop` | 跳过，包括 NDK 和 Go | 三个平台 | 仅 artifacts，不需要 Android 签名密钥 |
 
-路径过滤只决定是否启动，不按文件分流。`src/android/**`、`src/desktop/**`（含 resources 图标）、`src/shared/**`、`assets/launcher-p2/**`、`deps/**`、`scripts/android-learning/**`、`verification/android-learning/**`、统一工作流及列入 paths 的校验脚本均可触发。双端联编选择功能分支和默认 `all`，同一次运行生成 APK 及三个 Desktop 平台产物；运行标题显示 `Build all · <分支>`。只验证桌面时可选 `desktop`，不需要 Android 密钥。桌面专用运行使用独立并发组，不取消同分支正在发布的 APK。
+路径过滤只决定是否启动，不按文件分流。`src/android/**`、`src/desktop/**`、`src/shared/**`、`assets/launcher-p2/**`、`deps/**`、发布脚本、统一工作流及列入 paths 的校验脚本均可触发；单纯 README / 图片改动不触发。运行标题显示 `Build all · <分支>`。同一 ref 的 push 和手动 all 共用并发组，取消旧的在途构建；mobile / desktop 分别隔离，单端验证不会取消联合发布。取消不等于版本保证，发布脚本另做防回滚检查。
 
 ## 依赖与发布边界
 
-`workflow-check` 在两条路径前执行离线契约测试、共享迁移回归、Kotlin → CSS 令牌一致性与单一模型来源校验（含双端 shared-core 依赖和 wrapper 一致性），并运行合入上游的 Android learning 验证器 **43 项标准库测试**；此处不启动模拟器、不冒充 API 35 UI 验证。MCP 门禁契约会捕获实际编译/JUnit 参数，要求 canonical `McpResourcePolicy` 及其测试被执行，并锁住 `npm test` 中的资源 UI 回归，不能仅靠注释或名称字符串报绿。源码清单检查也覆盖不经 Gradle 的 P1 / 子代理 / 回合意图 / 无 token 回归入口；P1 的 `--check-sources` 不下载工具链、不编译、不创建输出，防止模型迁移后 Android 发布门禁仍引用旧路径。Android-only 的 `checks` 同样运行 `:shared-core:test`。随后 Android `prepare` 一次性生成原生输入，`checks` 和 `build` 并行；构建验证签名、APK 内容并等待同 SHA 的 `checks` 成功后才上传 APK。只有 `main` 能更新 `android-latest`。固定 debug 签名用于升级兼容，并非生产签名。
+```text
+workflow-check ─┬─ prepare ─┬─ checks ───────────────┐
+                │           └─ build（等 checks） ───┤
+                └─ desktop（Win / Linux / mac） ────┴─ release（仅 main + all）
+```
 
-Desktop 矩阵只依赖 `workflow-check`，不下载 Android 产物。各平台独立失败，不取消其他平台；桌面失败会使整次运行失败，但**不会撤销或阻止**通过 Android 门禁的 APK 发布。每个 runner 使用匹配架构的 Temurin 17 和 Node 22，在 `src/desktop` 执行：
+`workflow-check` 在两端构建前执行离线工作流 / 发布包契约、共享迁移回归、Kotlin → CSS 令牌和单一模型来源检查（含双端 shared-core 依赖、wrapper 一致性），并运行 Android learning 验证器、进程证据及 fullchat 标准库宿主门禁。fullchat 正向 native/CLI 用例没有官方缓存 AAR 时明确 skip；此处不下载替代二进制、不启动模拟器，也不冒充 API 35 UI 验证。专用 Android 验证工作流负责官方 AAR 和真机证据。P1 / 子任务等独立入口也检查 canonical shared 来源。
+
+Android `prepare` 只构建一次原生输入，交给并行 `checks` / `build`；`checks` 运行 shared-core 与完整 Android 单测、P1 回归和 instrumented 编译。`build` 验证 APK 签名 / 内容，等同 SHA 的 checks 成功后才上传，不直接发布。Desktop 矩阵只依赖 workflow-check，不下载 APK 或接触签名密钥，各平台失败不取消其他平台，但**任一平台失败 / 取消 / 跳过均阻止联合 Release**。只有独立 release job 持有 `contents: write`，其他构建 job 是只读仓库权限；build 另有 `actions: read` 查询 tests。
+
+每个 Desktop runner 使用匹配架构的 Temurin 17 和 Node 22，在 `src/desktop` 执行：
 
 ```bash
 bash ./gradlew --no-daemon --stacktrace :shared-core:test :service:test :service:installDist
@@ -26,8 +35,12 @@ npm test
 node tests/settings.test.cjs renderer/settings.js
 npm run runtime
 ./runtime/bin/java -version
+DESKTOP_VERSION=$(python ../../scripts/release_bundle.py desktop-version)
 # 仅执行下表中与当前系统及架构匹配的一条打包命令
+# 追加 --config.extraMetadata.version="$DESKTOP_VERSION"
 ```
+
+CI 的 Desktop 版本由 `package.json` 基础版本追加 `-beta.<GITHUB_RUN_NUMBER>`，通过 extraMetadata 注入打包内的应用元数据及文件名，不修改 package.json / lockfile。本地构建仍使用基础版本。Android 保留 `1.0.0-beta.<运行号>` / `220000000 + 运行号`；双端版本号不强行相同，靠同 SHA / run 关联。Windows 数字文件版本与 macOS bundle 字段仍由 electron-builder 处理，不把 SemVer 注入当成所有 OS 版本字段已验证。
 
 使用干净签出，保留 `src/desktop/gradle/wrapper`、锁文件及已生成的 PNG/ICO/ICNS。Windows 用 Git Bash；Ubuntu 24.04 需要 `libgtk-3-0t64 libfuse2t64 xz-utils`。`runtime` 用当前 JDK 的 jlink 生成，不能复用其他平台的目录。`dist` 先检查服务和图标，再以 `--publish never` 调用 electron-builder。
 
@@ -43,14 +56,32 @@ npm run runtime
 
 ## 下载与复核
 
-从对应运行的 **Artifacts** 下载 `RikkaMinis-desktop-<后缀>` 并解开外层压缩包。每种格式必须恰好有一个非空文件；CI 对 `dist` 源文件生成 `SHA256SUMS`，再按清单复核待上传副本。未上传 unpacked 目录、blockmap 或更新元数据。在解压目录运行：
+从 [统一 Release](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest) 下载，或从具体运行的 **Artifacts** 下载 `RikkaMinis-apk` / `RikkaMinis-desktop-<后缀>` 并解开外层压缩包。四个 artifact 各有 `BUILD-METADATA.json` 和 `SHA256SUMS`；每种格式必须恰好有一个符合版本 / 平台 / 架构的非空文件。Linux AppImage 的架构名为 `x86_64`，deb 为 `amd64`，ZIP 为 `x64`。不上传 unpacked、blockmap 或更新配置。在完整下载 / 解压目录运行：
 
 ```bash
 sha256sum -c SHA256SUMS       # Linux / Windows Git Bash
 shasum -a 256 -c SHA256SUMS   # macOS
 ```
 
-Desktop **仅上传 Actions artifact**，不发 Release，无 Windows 发布者签名、Apple Developer ID 签名或公证；macOS 可能包含本地 ad-hoc 签名。系统可能警告或阻止启动。清单只能检查内容一致性，不能验证发布者身份。打包成功不等同于真机安装或 GUI 验收。
+只下载部分 Release 包时，Linux / Git Bash 使用 `sha256sum --ignore-missing -c SHA256SUMS`；macOS 可用 `shasum -a 256 <文件>` 与对应清单行比较。
+
+### 联合 Release 契约
+
+1. release job 用四次精确 artifact 名下载当前 run，分别放入子目录，不使用 pattern / merge-multiple 或跨 run 输入。
+2. `scripts/release_bundle.py assemble` 用标准库先逐一校验文件集合、摘要、版本、SHA、repository、runId / runNumber，再合并 **1 APK + 7 Desktop 包**。缺件、额外文件、空文件、重复清单、越界路径、链接和来源不符全部拒绝，不产生半成品发布目录。
+3. 输出 `assets/` 内八个包、统一 `BUILD-INFO.json` 与总 `SHA256SUMS`，另有不上传的 `RELEASE-NOTES.md`；APK 保持 `RikkaMinis-arm64-v8a.apk`，桌面包保留版本名。Android 暂存还会核对 AGP `output-metadata.json` 的真实 versionName / versionCode。
+4. `publish` 只允许 main + all + push / workflow_dispatch，再次校验本地 bundle 后才调用 GitHub。保留 **android-latest** URL，Release 名称改为 Mobile + Desktop。首次发布可创建 draft，校验后公开；已有公开 Release 不主动转 draft。
+5. 先上传版本化桌面包，再替换稳定 APK、BUILD-INFO 和总摘要。必须取得全部远端资产的 `uploaded` 状态、精确长度与 GitHub SHA-256 digest，并读回 BUILD-INFO；缺少 digest 失败关闭，不降级为仅比较大小。检查后只删除匹配本工作流命名规则的旧 Desktop 包，保留未知手工资产，最后更新发布说明。
+6. 防旧 run 回滚：比较上次 BUILD-INFO 的 runNumber 和现存 `-beta.<运行号>` 桌面资产水位；更旧 run 拒绝，同 run 重试必须保持 runId / SHA。现存 Git tag **不强制移动**，避免破坏旧标签引用；自动 Source code 归档不是当次二进制源码凭据，使用 BUILD-INFO 的 SHA 或对应 commit 页面获取源码。
+
+**发布不是原子事务。** 对已有公开 Release，API 请求之间存在混合状态；取消 / 网络失败也可能留下部分资产，不能拿旧发布说明当作新包已发布完成的证明。成功结束并且总摘要 / BUILD-INFO 一致才算收口。若需要不可变版本，可后续另行设计正式 tag 发布，此流程不擅自改标签策略。
+
+### 失败与重跑
+
+- 构建失败可重跑失败 job：`upload-artifact overwrite: true` 只替换当前 run 的对应 artifact；其他成功 job 保留，BUILD-METADATA 允许实际 buildAttempt 小于等于当前发布 attempt，来源必须仍是同 run / SHA，BUILD-INFO 逐项记录，不谎称全都来自当前 attempt。
+- 发布失败通常重跑失败的 release job 即可，不必重编成功包；如已存在同批桌面包，脚本幂等覆盖并继续检查 / 清旧包。若 GitHub 留下零字节 `state=starter` 的 BUILD-INFO，只有可用桌面版本水位才允许同批或更新批修复，旧批仍被拒绝。
+- **已标 uploaded 但损坏 / 无法读取的 BUILD-INFO 不自动删除。** 需维护者核对运行与已有资产后人工修复；无有效水位的 starter 也需人工处理。403、缺摘要或远端字节不符必须先排障，不能绕过校验。
+- Desktop 无 Windows 发布者签名、Apple Developer ID 签名或公证；macOS 可能含本地 ad-hoc 签名。Android 保留固定 debug 签名以兼容升级，并非生产签名。摘要不证明发布者身份，打包不等于真机安装 / GUI 验收，联合发布不代表功能完全对齐。
 
 失败时查看对应 job 日志及 `desktop-tests-<平台>-<架构>-<尝试次数>`（保留 7 天），含当时已有的 Gradle / Node 测试日志和 XML、HTML 报告。若在测试启动前失败，可能没有报告。
 
@@ -58,8 +89,12 @@ Desktop **仅上传 Actions artifact**，不发 Release，无 Windows 发布者�
 
 ```bash
 python3 scripts/test_unified_build_workflow.py -v
+python3 scripts/test_release_bundle.py -v
 python3 scripts/test_shared_regression_inputs.py -v
 python3 -m unittest discover -s scripts -p 'test_android_learning_verification.py' -v
+python3 -m unittest discover -s scripts -p 'test_android_learning_processes.py' -v
+python3 verification/fullchat/test_check_apks.py
+python3 verification/fullchat/test_guards.py
 python3 -m unittest discover -s src/desktop/tests -p 'test_package_smoke.py' -v
 python3 -m unittest discover -s tests -p 'test_desktop_delivery.py' -v
 python3 scripts/check_shared_core.py

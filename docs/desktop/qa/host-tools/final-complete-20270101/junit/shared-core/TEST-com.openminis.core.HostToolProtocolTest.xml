@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.openminis.core.HostToolProtocolTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2027-01-01T12:42:46" hostname="localhost" time="0.245">
+  <properties/>
+  <testcase name="hostOptInDoesNotExpandCanonicalOrdinaryToolBudget" classname="com.openminis.core.HostToolProtocolTest" time="0.036"/>
+  <testcase name="largeMalformedHostPayloadPermanentlyPoisonsCollectorWithoutLeakingContent" classname="com.openminis.core.HostToolProtocolTest" time="0.007"/>
+  <testcase name="encodedAdmissionDoesNotReplaceContentPolicyValidation" classname="com.openminis.core.HostToolProtocolTest" time="0.006"/>
+  <testcase name="maximumEscapedWriteWorksAcrossAllNativeProtocolsAndHistoryReplay" classname="com.openminis.core.HostToolProtocolTest" time="0.081"/>
+  <testcase name="aggregateCanonicalHostBudgetRemainsBoundedAcrossCalls" classname="com.openminis.core.HostToolProtocolTest" time="0.024"/>
+  <testcase name="unicodeEscapedMaximumWriteAndMaximumCommandAreAdmittedWithoutChangingBytes" classname="com.openminis.core.HostToolProtocolTest" time="0.073"/>
+  <testcase name="highEncodedBudgetRequiresExplicitCollectorOptIn" classname="com.openminis.core.HostToolProtocolTest" time="0.018"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

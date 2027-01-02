@@ -14,6 +14,15 @@ test('accept exact contract routes and encoded file query values', () => {
   assert.equal(prepare('POST','/api/subagent-runs/run-1/stop',{}),'{}');
   for (const [method,route] of [['POST','/api/subagent-runs'],['DELETE','/api/subagent-runs/run'],['POST','/api/subagent-runs/run/extend'],['GET','/api/subagent-runs?parent=a'],['POST','/api/sessions/a/subagent-runs/extra']]) assert.throws(()=>prepare(method,route,{}));
 });
+test('subagent tool preview permits only one exact local scope route', () => {
+  const body={toolMode:'read_only',workspaceTools:true,mcpRefs:[]};
+  assert.equal(prepare('POST','/api/sessions/parent/subagent-tools/preview',body),JSON.stringify(body));
+  for(const [method,route] of [
+    ['GET','/api/sessions/parent/subagent-tools/preview'],['PATCH','/api/sessions/parent/subagent-tools/preview'],
+    ['POST','/api/sessions/parent/subagent-tools/preview/extra'],['POST','/api/sessions/parent/subagent-tools/preview?execute=1'],
+    ['POST','/api/subagent-tools/preview'],['POST','/api/sessions/parent/subagent-tools/execute'],
+  ])assert.throws(()=>prepare(method,route,body));
+});
 test('context preview is the only new read-only context bridge route', () => {
   const refs = {contextRefs:[{kind:'memory',id:'note'}]};
   assert.equal(prepare('POST','/api/context/preview',refs), JSON.stringify(refs));
@@ -31,6 +40,17 @@ test('MCP resource preview is pure selection, not a remote execution IPC route',
     ['POST','/api/mcp/resources/read'], ['POST','/api/mcp/tools/call'],
     ['POST','/api/mcp/execute'], ['POST','/api/mcp/connect'],
   ]) assert.throws(() => prepare(method,path,body));
+});
+test('automation bridge permits only reviewed text execution lifecycle routes', () => {
+  for (const path of ['/api/automation/status','/api/automation/runs/run-1']) assert.equal(prepare('GET',path),undefined);
+  for (const path of ['/api/automation/preview','/api/automation/runs','/api/automation/arms','/api/automation/runs/run-1/stop']) assert.equal(prepare('POST',path,{}),'{}');
+  assert.equal(prepare('DELETE','/api/automation/arms/source-1'),undefined);
+  for (const [method,path] of [
+    ['POST','/api/automation/status'],['DELETE','/api/automation/runs/run-1'],
+    ['PATCH','/api/automation/arms/source-1'],['GET','/api/automation/arms'],
+    ['POST','/api/automation/runs/run-1/retry'],['POST','/api/automation/runs/run-1/stop/extra'],
+    ['POST','/api/automation/arms?enabled=1'],['POST','/api/automation/execute'],
+  ]) assert.throws(()=>prepare(method,path,method==='GET'||method==='DELETE'?undefined:{}));
 });
 test('once-only tool decisions have exactly one bridge route', () => {
   const decision={decision:'approve',runId:'run-1'};
@@ -134,8 +154,8 @@ test('proxy binds to loopback, authenticates, rejects non-JSON and times out', a
   try {
     const { port } = server.address();
     assert.deepEqual(await request(port, token, 'GET', '/api/health'), { ok: true });
-    await assert.rejects(request(port, token, 'GET', '/api/export'), /格式错误/);
-    await assert.rejects(request(port, token, 'POST', '/api/projects', {}), /本地请求失败 \(400\)/);
-    await assert.rejects(request(port, token, 'GET', '/api/state', undefined, 30), /请求超时/);
+    await assert.rejects(request(port, token, 'GET', '/api/export'), error=>/格式错误/.test(error.message)&&error.httpStatus===undefined);
+    await assert.rejects(request(port, token, 'POST', '/api/projects', {}), error=>/本地请求失败 \(400\)/.test(error.message)&&error.httpStatus===400);
+    await assert.rejects(request(port, token, 'GET', '/api/state', undefined, 30), error=>/请求超时/.test(error.message)&&error.httpStatus===undefined);
   } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });

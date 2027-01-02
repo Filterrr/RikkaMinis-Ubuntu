@@ -1,0 +1,326 @@
+{
+  "schema": 1,
+  "mode": "package",
+  "platform": "Linux",
+  "hostArch": "aarch64",
+  "noSandboxExplicit": true,
+  "runs": [
+    {
+      "coldStart": 1,
+      "electronPID": 11069,
+      "debugPort": 53511,
+      "electronVersion": "Chrome/156.0.8078.159",
+      "sharedCore": true,
+      "realIPC": true,
+      "contextIsolation": true,
+      "preloadSandboxed": null,
+      "contextIsolationEvidence": "Distinct Electron Isolated Context plus frozen contextBridge",
+      "rendererNodeDisabled": true,
+      "viewport": {
+        "width": 1600,
+        "height": 1000,
+        "scrollWidth": 1600
+      },
+      "jvm": [
+        {
+          "pid": 11131,
+          "executable": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/dist/linux-arm64-unpacked/resources/runtime/bin/java",
+          "arch": "arm64"
+        }
+      ],
+      "settingsHashIPC": true,
+      "providerHasKey": true,
+      "savedKeyInputEmpty": true,
+      "credentialNotEchoed": true,
+      "blankSavePreservesKey": true,
+      "persistedAcrossColdStart": false,
+      "modelGroups": {
+        "realPreload": true,
+        "groupSettingsUI": true,
+        "roundRobin": [
+          "alpha",
+          "beta"
+        ],
+        "fallback503": true,
+        "unknownTargetBlocked": true,
+        "restartCursorReset": false,
+        "groupThinkingWire": true,
+        "groupThinkingRetained": true,
+        "aliasImportWarningUI": true,
+        "textErrorNoFallback": true,
+        "stopNoFallback": true,
+        "stoppedStatePersisted": false,
+        "requestedTargetPreserved": true,
+        "actualModelVisible": true,
+        "localRequests": 7
+      },
+      "subagents": {
+        "realPreload": true,
+        "roleEditorUI": true,
+        "explicitTaskUI": true,
+        "textOnlyNoTools": true,
+        "noParentOrSoulInheritance": true,
+        "groupAndRoleThinking": true,
+        "idleParentPolls": true,
+        "readonlyChild": true,
+        "nativeChildStop": true,
+        "nativeBudgetTimeout": true,
+        "settingsUnsavedKeyPreserved": true,
+        "parentUnchanged": true,
+        "localRequests": 3
+      },
+      "explicitContext": {
+        "realPreload": true,
+        "explicitSelectionAndConfirmation": true,
+        "fullReviewedText": true,
+        "staleReferenceRejectedBeforeMessage": true,
+        "failureDraftRetained": true,
+        "successfulSelectionCleared": true,
+        "upstreamEqualsVisibleSnapshot": true,
+        "notPromotedToSystem": true,
+        "noToolsGranted": true,
+        "unselectedAbsent": true,
+        "historyResendExplicitlyVerified": true,
+        "exportPreservesVisibleSnapshot": true,
+        "htmlEscaped": true,
+        "leadingNewlinesExact": true,
+        "draftRaces": {
+          "realPreloadAndJvm": true,
+          "productionComposerAndSessionMenu": true,
+          "responseGateInstrumentation": true,
+          "fullyUninstrumented": false,
+          "gateRunsOriginalIpcBeforeHoldingResponse": true,
+          "deleteRestoresNewProjectTextAttachmentAndConfirmedContext": true,
+          "attachmentMethod": "synthetic DataTransfer File text drop; no native chooser or path grant",
+          "createAndMessagePendingEditsFollowCreated": true,
+          "backgroundMigrationPreservesCurrent": true,
+          "openCreatedRestoresEditedConfirmedContext": true,
+          "followupUsesSameBackendSession": true,
+          "exactRequestTargetsAndBackendUserHistory": true,
+          "uiCreateCalls": 2,
+          "uiMessageCalls": 4,
+          "backendUserMessagesPerCreatedSession": [
+            2,
+            2
+          ],
+          "isolatedProjectIds": [
+            "b8e60617-5bd9-4580-adcc-a985c9363175",
+            "8bb22f62-e403-4a63-8816-31ae79c6bfe5",
+            "7a9808dc-1da3-4cdf-a447-f65d80ce46ae"
+          ],
+          "createdSessionIds": [
+            "50fa1a4b-c4e2-4061-9638-8c3634f3b962",
+            "2a9040cd-9b14-491b-8151-2d1d3732d453"
+          ],
+          "modelId": "4692facf-7062-4caf-bf02-83edaf75483a:context-local",
+          "screenshots": [
+            "draft-deleted-session-restores-new-project.png",
+            "draft-background-created-restores-pending-edit.png"
+          ],
+          "deletePendingNavigationTested": false,
+          "coldRestartPersistenceTested": false
+        },
+        "loopbackRequests": 6
+      },
+      "controlledTools": {
+        "realPreload": true,
+        "defaultOff": true,
+        "explicitOptInCheckbox": true,
+        "perCallReadConfirmation": true,
+        "fixedDirectoryAndFullArgumentsVisible": true,
+        "readBytesCreatedAfterPending": true,
+        "approvedReadAndListRoundTrip": true,
+        "htmlEscaped": true,
+        "duplicateCrossSessionWrongRunAndExtraFieldsRejected": true,
+        "denialReturnsErrorWithoutData": true,
+        "stopCancelsApproval": true,
+        "settingsUnsavedInputPreserved": true,
+        "draftOptInIsolated": true,
+        "followUpToolsOffWithVisibleHistory": true,
+        "pendingLeftForColdRestart": true,
+        "loopbackRequests": 12,
+        "evidence": "tools-evidence.json"
+      },
+      "mcpResources": {
+        "realPreload": true,
+        "defaultOff": true,
+        "previewNoNetwork": true,
+        "explicitMcpOnlyScopeWithoutLocalDirectory": true,
+        "perCallEndpointApproval": true,
+        "listReadNativeRoundTrip": true,
+        "denialZeroMcpRequests": true,
+        "rawTextLfCrlfAndHtmlSafe": true,
+        "stopDuringInitializePreventsFurtherDispatch": true,
+        "followUpNoToolsWithHistory": true,
+        "portableHistoryNoRuntimeEndpoint": true,
+        "pendingLeftForColdRestart": true,
+        "evidence": "mcp-resources-evidence.json"
+      },
+      "hostTools": {
+        "realPreload": true,
+        "defaultOff": true,
+        "exactSelectedSchemasValidatedBeforeCalls": true,
+        "twoStageHostScopeAndPerCallUIConsent": true,
+        "createReadHashMatchingOverwrite": true,
+        "realShellStdoutStderrExitCwd": true,
+        "denyWriteCommandZeroSideEffects": true,
+        "pendingCommandStopNoExecution": true,
+        "runningCommandStopOwnGatedFixture": true,
+        "rawLfCrlfUnicodeHtmlSafe": true,
+        "portableBusinessKeysAndTranscriptPreserved": true,
+        "pendingLeftForGenuineColdRestart": true,
+        "evidence": "host-tools-evidence.json"
+      },
+      "shutdownClickAckLost": false,
+      "remainingPIDs": [],
+      "gracefulShutdown": true
+    },
+    {
+      "coldStart": 2,
+      "electronPID": 14344,
+      "debugPort": 42897,
+      "electronVersion": "Chrome/156.0.8078.159",
+      "sharedCore": true,
+      "realIPC": true,
+      "contextIsolation": true,
+      "preloadSandboxed": null,
+      "contextIsolationEvidence": "Distinct Electron Isolated Context plus frozen contextBridge",
+      "rendererNodeDisabled": true,
+      "viewport": {
+        "width": 1600,
+        "height": 1000,
+        "scrollWidth": 1600
+      },
+      "jvm": [
+        {
+          "pid": 14388,
+          "executable": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/dist/linux-arm64-unpacked/resources/runtime/bin/java",
+          "arch": "arm64"
+        }
+      ],
+      "settingsHashIPC": true,
+      "providerHasKey": true,
+      "savedKeyInputEmpty": true,
+      "credentialNotEchoed": true,
+      "blankSavePreservesKey": true,
+      "persistedAcrossColdStart": true,
+      "modelGroups": {
+        "realPreload": true,
+        "groupSettingsUI": false,
+        "roundRobin": [
+          "alpha",
+          "beta"
+        ],
+        "fallback503": false,
+        "unknownTargetBlocked": false,
+        "restartCursorReset": true,
+        "groupThinkingWire": false,
+        "groupThinkingRetained": true,
+        "aliasImportWarningUI": false,
+        "textErrorNoFallback": false,
+        "stopNoFallback": false,
+        "stoppedStatePersisted": true,
+        "requestedTargetPreserved": true,
+        "actualModelVisible": true,
+        "localRequests": 9
+      },
+      "subagents": {
+        "coldRestartTerminalHistory": true,
+        "parentUnchanged": true,
+        "realPreload": true
+      },
+      "explicitContext": {
+        "coldRestartVisibleSnapshot": true,
+        "noAutomaticResend": true,
+        "draftSelectionNotPersisted": true
+      },
+      "controlledTools": {
+        "realPreload": true,
+        "noAutomaticResend": true,
+        "oldDecisionRejected": true,
+        "noApprovalAuthorityRestored": true,
+        "draftOptInNotPersisted": true,
+        "approvedHistoryVisibleAndEscaped": true,
+        "recoveredApprovalStatus": "cancelled",
+        "shutdownScope": "Real graceful window close and cold restart; not a SIGKILL/crash test",
+        "loopbackRequestsUnchanged": 12,
+        "evidence": "tools-evidence.json"
+      },
+      "mcpResources": {
+        "realPreload": true,
+        "noAutomaticConnection": true,
+        "oldDecisionRejected": true,
+        "noAuthorityRestored": true,
+        "safeVisibleTextHistory": true,
+        "shutdownScope": "Graceful window close and new cold launch, not crash/SIGKILL",
+        "evidence": "mcp-resources-evidence.json"
+      },
+      "hostTools": {
+        "realPreload": true,
+        "noAutomaticResend": true,
+        "noRecoveredAuthority": true,
+        "oldPendingAndCompletedApprovalsNotReplayable": true,
+        "exactHistoryAndPortableBusinessKeys": true,
+        "newSendToolsOff": true,
+        "recoveredApprovalStatus": "cancelled",
+        "shutdownScope": "Real graceful close and cold restart; NOT a SIGKILL/crash test",
+        "evidence": "host-tools-evidence.json"
+      },
+      "shutdownClickAckLost": false,
+      "remainingPIDs": [],
+      "gracefulShutdown": true
+    }
+  ],
+  "passed": true,
+  "scope": "This Linux host only; no Windows, macOS or Android claim",
+  "executableSHA256": "0dca064c81722c82fa847d252c7585e3852c3568aad1fbb1c22a60cbd5147d93",
+  "cleanup": {
+    "remainingPIDs": [],
+    "errors": [],
+    "isolatedDataRemoved": true
+  },
+  "package": {
+    "unpacked": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/dist/linux-arm64-unpacked",
+    "platform": "linux",
+    "appBinaryPlatform": "linux",
+    "javaBinaryPlatform": "linux",
+    "appArch": [
+      "arm64"
+    ],
+    "javaArch": [
+      "arm64"
+    ],
+    "java": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/dist/linux-arm64-unpacked/resources/runtime/bin/java",
+    "appAsar": "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/src/desktop/dist/linux-arm64-unpacked/resources/app.asar",
+    "appAsarSHA256": "175d2cf059600c5c6fae0ebdc15648cf5674f714b4bccd3dd56f6f4924600989",
+    "javaSHA256": "f0ca577d8469862a3d79f09f178939178bb4287e1e361e5f66e59a1fa1584ab3",
+    "jars": [
+      {
+        "name": "annotations-13.0.jar",
+        "sha256": "ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478"
+      },
+      {
+        "name": "kotlin-stdlib-2.1.0.jar",
+        "sha256": "d6f91b7b0f306cca299fec74fb7c34e4874d6f5ec5b925a0b4de21901e119c3f"
+      },
+      {
+        "name": "kotlinx-serialization-core-jvm-1.7.3.jar",
+        "sha256": "f0adde45864144475385cf4aa7e0b7feb27f61fcf9472665ed98cc971b06b1eb"
+      },
+      {
+        "name": "kotlinx-serialization-json-jvm-1.7.3.jar",
+        "sha256": "b1e9138499ed8d20375edda3f2b1c95f3103a258eff6af9edc5ea07100f2b29c"
+      },
+      {
+        "name": "service.jar",
+        "sha256": "6a915a163c826a7859ca5b7968a38ce0e50d1bbf797cf52d6112a44395e52368"
+      },
+      {
+        "name": "shared-core.jar",
+        "sha256": "df7c69384f189a87661bf95c1bb1ce8db83df6d132dc430c5028f3cb76694226"
+      }
+    ],
+    "staticPassed": true,
+    "staticDoesNotProveRuntime": true
+  }
+}

@@ -10,9 +10,13 @@ on:
       - 'src/shared/**'
       - 'assets/launcher-p2/**'
       - 'scripts/test_unified_build_workflow.py'
+      - 'scripts/release_bundle.py'
+      - 'scripts/test_release_bundle.py'
       - 'scripts/test_android_learning_verification.py'
+      - 'scripts/test_android_learning_processes.py'
       - 'scripts/android-learning/**'
       - 'verification/android-learning/**'
+      - 'verification/fullchat/**'
       - 'scripts/generate_desktop_tokens.py'
       - 'scripts/check_shared_core.py'
       - 'scripts/test_shared_regression_inputs.py'
@@ -20,6 +24,8 @@ on:
       - 'scripts/test_shared_execution.py'
       - 'scripts/test_shared_prompt_context.py'
       - 'scripts/test_shared_tools.py'
+      - 'scripts/test_shared_subagent_tools.py'
+      - 'scripts/test_shared_automation.py'
       - 'scripts/test_shared_palette.py'
       - 'scripts/desktop_delivery.py'
       - 'scripts/desktop_acceptance.py'
@@ -38,22 +44,17 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'all builds Android APK and Windows/Linux/macOS Desktop in this run'
+        description: 'all: build both and publish together on main; mobile/desktop: artifacts only'
         type: choice
         required: false
         default: all
         options: [all, mobile, desktop]
 
-# [audit-RC6] Serialize overlapping builds of the SAME ref. The release path
-# replaces the rolling android-latest asset in place (same tag every build), so
-# two concurrent `main` runs could interleave and let an OLDER (lower
-# versionCode) build overwrite a NEWER one — or race each other mid-upload and
-# leave android-latest pointing at a stale/failed artifact. Grouping by ref
-# (here: every run of this workflow, keyed on the branch/tag being built) plus
-# cancel-in-progress drops the stale one so only the newest completes.
+# Push and manual all share a group. Single-target validation cannot cancel a
+# unified release. release_bundle.py also rejects a rerun older than published
+# provenance: cancellation/concurrency alone cannot prevent rolling downgrades.
 concurrency:
-  # Desktop-only dispatches must not cancel an in-flight APK release.
-  group: ${{ inputs.target == 'desktop' && 'build-desktop' || 'build-apk' }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'all' }}
   cancel-in-progress: true
 
 # The release optimizer and the full test suite each get their own runner.
@@ -70,9 +71,16 @@ jobs:
           persist-credentials: false
       - run: |
           python3 scripts/test_unified_build_workflow.py
+          python3 scripts/test_release_bundle.py
           python3 scripts/test_shared_regression_inputs.py
           python3 -m unittest discover -s scripts -p 'test_android_learning_verification.py'
+          python3 -m unittest discover -s scripts -p 'test_android_learning_processes.py'
+          # Host-only guards: positive native cases explicitly skip without an official cached AAR.
+          # The dedicated fullchat workflow supplies that AAR and runs real Android acceptance.
+          python3 verification/fullchat/test_check_apks.py
+          python3 verification/fullchat/test_guards.py
           python3 -m unittest discover -s src/desktop/tests -p 'test_package_smoke.py'
+          python3 -m unittest discover -s src/desktop/tests -p 'test_native_automation_fixture.py'
           python3 -m unittest discover -s tests -p 'test_desktop_delivery.py'
           python3 -m unittest discover -s tests -p 'test_acceptance_process.py'
           python3 scripts/generate_desktop_tokens.py --check
@@ -356,7 +364,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: read  # Check the parallel job before exposing a signed APK.
-      contents: write  # Existing main-only rolling release.
+      contents: read  # Publishing is isolated in the all-target release job.
     steps:
       - *checkout
       - *jdk
@@ -525,63 +533,19 @@ jobs:
             esac
           done
 
+      - name: Stage verified APK artifact and provenance
+        run: |
+          python3 scripts/release_bundle.py stage --target mobile \
+            --source src/android/app/build/outputs/apk/release --output mobile-artifacts
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v7
         with:
           name: RikkaMinis-apk
-          path: src/android/app/build/outputs/apk/release/app-release.apk
+          path: mobile-artifacts/
           if-no-files-found: error
           compression-level: 0
-
-      # Rename to a versioned, arch-tagged filename mirroring the official
-      # release naming (RikkaMinis-<versionName>-arm64-v8a.apk). The filename is
-      # FIXED (base version only, no -beta suffix): the rolling android-latest
-      # release must keep exactly one asset, and a suffix would make the name
-      # change every build, accumulating stale assets. The full per-build
-      # version is reported in the release body instead.
-      - name: Stage release asset
-        if: github.ref == 'refs/heads/main'
-        id: stage
-        run: |
-          VN="1.0.0${MINIS_VERSION_NAME_SUFFIX:-}"
-          VC="${MINIS_VERSION_CODE:-22}"
-          OUT="RikkaMinis-arm64-v8a.apk"
-          cp src/android/app/build/outputs/apk/release/app-release.apk "$OUT"
-          echo "version=$VN" >> "$GITHUB_OUTPUT"
-          echo "versionCode=$VC" >> "$GITHUB_OUTPUT"
-          echo "asset=$OUT" >> "$GITHUB_OUTPUT"
-          ls -la "$OUT"
-
-      # Publish the APK to a rolling Release so it can be downloaded directly
-      # from the repo's Releases page — same tag every build, asset replaced
-      # in place, so the download link is stable.
-      #
-      # IMPORTANT: publishing is gated to the default branch. Without the gate
-      # a `workflow_dispatch` run against a feature branch (used to validate
-      # branch builds in CI) would overwrite android-latest with a test
-      # build — exactly how the rolling release got polluted on 2026-08-05.
-      # Feature-branch builds still surface the APK in the run's Artifacts
-      # tab; only `main` may replace the official download asset.
-      - name: Publish to Releases
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: android-latest
-          name: "RikkaMinis Android (latest build)"
-          body: |
-            Automated Android build — always the newest commit on `main`.
-
-            - Version: `${{ steps.stage.outputs.version }}` (versionCode `${{ steps.stage.outputs.versionCode }}`)
-            - Commit: ${{ github.sha }}
-            - ABI: arm64-v8a
-            - Release build (R8-minified, signed with the fixed debug key so
-              it installs over previous builds)
-
-            Download the `.apk` below and open it on your device to install.
-
-          files: ${{ steps.stage.outputs.asset }}
-          prerelease: true
-          make_latest: "true"
+          overwrite: true  # Replace only this run's artifact when a job is rerun.
 
   desktop:
     name: Desktop ${{ matrix.platform }}-${{ matrix.arch }} (unsigned)
@@ -650,6 +614,10 @@ jobs:
         run: python ../../scripts/test_shared_prompt_context.py
       - name: Verify shared tools protocol without platform sources (no Android SDK)
         run: python ../../scripts/test_shared_tools.py
+      - name: Verify explicit child scopes and original Android runtime permission gate (no Android SDK)
+        run: python ../../scripts/test_shared_subagent_tools.py
+      - name: Verify shared automation and Android budget consumer (no Android SDK)
+        run: python ../../scripts/test_shared_automation.py
       - name: Verify Android stack contrast with canonical shared palette (no Android SDK)
         run: python ../../scripts/test_shared_palette.py
       - name: Install locked dependencies and test host and settings
@@ -662,50 +630,18 @@ jobs:
         run: |
           npm run runtime
           ./runtime/bin/java -version
+          DESKTOP_VERSION=$(python ../../scripts/release_bundle.py desktop-version)
           # package.json's dist script already sets electron-builder --publish never.
-          npm run dist -- --${{ matrix.platform }} ${{ matrix.targets }} --${{ matrix.arch }}
+          npm run dist -- --${{ matrix.platform }} ${{ matrix.targets }} --${{ matrix.arch }} \
+            --config.extraMetadata.version="$DESKTOP_VERSION"
       - name: Verify unpacked app, service and bundled JVM (static only)
         run: |
           set -o pipefail
           python tests/package_smoke.py --unpacked '${{ matrix.unpacked }}' --output package-check --static-only 2>&1 | tee package-test.log
-      - name: Require every format and verify SHA256SUMS
-        env:
-          EXTENSIONS: ${{ matrix.extensions }}
+      - name: Require every format and verify SHA256SUMS and provenance
         run: |
-          node <<'NODE'
-          const fs = require('node:fs');
-          const {createHash} = require('node:crypto');
-          const {pipeline} = require('node:stream/promises');
-          const assert = require('node:assert/strict');
-          async function digest(file) {
-            const hash = createHash('sha256');
-            await pipeline(fs.createReadStream(file), hash);
-            return hash.digest('hex');
-          }
-          async function stage() {
-            fs.mkdirSync('artifacts');
-            const entries = fs.readdirSync('dist', {withFileTypes: true});
-            const lines = [];
-            for (const ext of process.env.EXTENSIONS.split(' ')) {
-              const matches = entries.filter(e => e.isFile() && e.name.endsWith('.' + ext));
-              assert.equal(matches.length, 1, `Expected one .${ext} package`);
-              const name = matches[0].name;
-              assert.match(name, /^[A-Za-z0-9][A-Za-z0-9._-]+$/);
-              const source = `dist/${name}`;
-              assert.ok(fs.statSync(source).size > 0, `Empty ${name}`);
-              lines.push(`${await digest(source)}  ${name}`);
-              fs.copyFileSync(source, `artifacts/${name}`);
-            }
-            const manifest = 'artifacts/SHA256SUMS';
-            fs.writeFileSync(manifest, lines.join('\n') + '\n');
-            for (const line of fs.readFileSync(manifest, 'utf8').trim().split('\n')) {
-              const [expected, name] = line.split('  ');
-              assert.equal(await digest(`artifacts/${name}`), expected, name);
-              console.log(line);
-            }
-          }
-          stage().catch(error => { console.error(error); process.exitCode = 1; });
-          NODE
+          python ../../scripts/release_bundle.py stage --target '${{ matrix.platform }}-${{ matrix.arch }}' \
+            --source dist --output artifacts
       - name: Upload verified unsigned Desktop packages
         uses: actions/upload-artifact@v7
         with:
@@ -713,6 +649,7 @@ jobs:
           path: src/desktop/artifacts/
           if-no-files-found: error
           compression-level: 0
+          overwrite: true  # Re-run failed jobs may reuse the other platforms' artifacts.
       - name: Preserve available test evidence on failure
         if: failure()
         uses: actions/upload-artifact@v7
@@ -727,3 +664,52 @@ jobs:
             src/shared/core/build/reports/tests/test/
           retention-days: 7
           if-no-files-found: warn
+
+  # Only the complete same-run set may update the public rolling release.
+  # A skipped/failed/cancelled dependency leaves the existing release untouched.
+  release:
+    name: Publish Mobile + Desktop
+    needs: [workflow-check, checks, build, desktop]
+    if: >-
+      ${{ success() && github.ref == 'refs/heads/main' &&
+          (inputs.target == '' || inputs.target == 'all') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      RIKKA_BUILD_TARGET: ${{ inputs.target || 'all' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # No run-id/pattern/merge-multiple: exact names from THIS workflow run,
+      # isolated directories retain each checksum manifest and build attempt.
+      - name: Download verified Mobile artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: RikkaMinis-apk
+          path: release-input/RikkaMinis-apk
+      - name: Download verified Windows artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: RikkaMinis-desktop-win-x64-unsigned
+          path: release-input/RikkaMinis-desktop-win-x64-unsigned
+      - name: Download verified Linux artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: RikkaMinis-desktop-linux-x64-unsigned
+          path: release-input/RikkaMinis-desktop-linux-x64-unsigned
+      - name: Download verified macOS artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: RikkaMinis-desktop-mac-arm64-unsigned
+          path: release-input/RikkaMinis-desktop-mac-arm64-unsigned
+      - name: Verify complete same-run release bundle
+        run: python3 scripts/release_bundle.py assemble --input release-input --output release-bundle
+      - name: Publish verified Mobile and Desktop together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release_bundle.py publish --bundle release-bundle
+      - name: Summarize published release
+        run: |
+          cat release-bundle/RELEASE-NOTES.md >> "$GITHUB_STEP_SUMMARY"

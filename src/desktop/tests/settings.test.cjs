@@ -1,6 +1,6 @@
 /* Run: node settings.test.cjs [path/to/settings.js] */
 const fs=require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
-const source=fs.readFileSync(process.argv[2] || require('node:path').join(__dirname,'../renderer/settings.js'),'utf8');
+const source=fs.readFileSync(process.argv[2] || (fs.existsSync(require('node:path').join(__dirname,'settings.js')) ? require('node:path').join(__dirname,'settings.js') : require('node:path').join(__dirname,'../renderer/settings.js')),'utf8');
 const context={window:{},URL,console,document:{getElementById:()=>({value:'saved soul'})}};
 vm.runInNewContext(source,context,{filename:'settings.js'});
 const S=context.window.DesktopSettings;
@@ -15,7 +15,7 @@ function b(action,extra={}) {return {dataset:{saction:action,...extra},disabled:
  assert(S.render('providers',A).includes('尚未测试连接'));
  assert(S.render('providers',A).includes('type="password" value=""'));
  assert(S.render('usage',A).includes('3'));
- assert(S.render('schedules',A).includes('未接入执行器'));
+ assert(S.render('schedules',A).includes('启用配置不等于已布防'));
  assert(S.render('env',A).includes('未提供环境变量'));
  assert(S.render('permissions',A).includes('不可用'));
  assert.equal(await S.handleClick(b('not-owned'),A),false);

@@ -7,13 +7,13 @@
 
 # RikkaMinis · Ubuntu
 
-**More than a conversation. A workspace that gets things done.**
+**From phone to desktop. One shared core. Your AI workspace.**
 
-Bring your own models. Put Ubuntu, a browser, sub-agents and device tools in the same conversation.
+Ubuntu and device tools on Mobile. A native-host workspace on Desktop. Shared Kotlin logic, one build and release pipeline, and an experience being brought together.
 
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20%7C%20arm64--v8a-2E7A82?style=flat-square&logo=android&logoColor=white)](#quick-start) [![Build](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/workflows/build-apk.yml/badge.svg?branch=main)](https://github.com/Filterrr/RikkaMinis-Ubuntu/actions/workflows/build-apk.yml) [![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04-E95420?style=flat-square&logo=ubuntu&logoColor=white)](#why-the-ubuntu-edition) [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-16343F?style=flat-square)](LICENSE)
 
-**[Download APK](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest)** · [UI preview](#ui-preview) · [Quick start](#quick-start) · [Build guide](BUILDING.md) · [Report an issue](https://github.com/Filterrr/RikkaMinis-Ubuntu/issues)
+**[Download Mobile / Desktop](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest)** · [Platforms & capabilities](#platforms--capabilities) · [UI preview](#ui-preview) · [Quick start](#quick-start) · [Build guide](BUILDING.md) · [Report an issue](https://github.com/Filterrr/RikkaMinis-Ubuntu/issues)
 
 [简体中文](README.md) · **English**
 
@@ -23,11 +23,24 @@ Bring your own models. Put Ubuntu, a browser, sub-agents and device tools in the
 
 ## Meet RikkaMinis
 
-RikkaMinis Ubuntu is a **personal AI workspace for Android**. Chat is the entry point; a Linux tool environment, browser and device integrations do the work on your phone. Organize files, research topics, write and run scripts, or hand independent tasks to specialized sub-agents.
+RikkaMinis Ubuntu is a **personal AI workspace for Android Mobile and Windows / Linux / macOS Desktop**. Chat is the entry point: Mobile integrates Ubuntu, a browser and device tools; Desktop brings models, conversations, project files and sub-tasks into a Porcelain three-pane workspace.
 
-Built on [OpenMinis](https://github.com/OpenMinis/OpenMinis), with chat interactions inspired by [RikkaHub](https://github.com/rikkahub/rikkahub), this fork focuses on its Ubuntu sandbox, multi-agent workflows and Porcelain light/dark interface.
+Built on [OpenMinis](https://github.com/OpenMinis/OpenMinis), with chat interactions inspired by [RikkaHub](https://github.com/rikkahub/rikkahub). Both platforms directly depend on the same `src/shared/core` Kotlin library for platform-independent models, routing, prompts, budgets and tool policies. Platform adapters stay separate rather than copying business logic.
 
 > **Local tools do not mean offline model inference.** Claude, GPT, Gemini and other models are accessed through the providers you configure. Bring the required account, API key or compatible endpoint; availability and charges depend on that provider.
+
+## Platforms & capabilities
+
+| Platform | Packages | Tool environment & status |
+| :--- | :--- | :--- |
+| **Mobile · Android 8.0+** | arm64-v8a APK | Bundled Ubuntu Base 24.04 / PRoot, browser and permission-based device tools. |
+| **Desktop · Windows x64** | NSIS `.exe`, `.zip` | Electron window + native-host JVM service, with Java bundled; preview. |
+| **Desktop · Linux x64** | `.AppImage`, `.deb`, `.zip` | The same Desktop application and host tools, not the Android Ubuntu rootfs; preview. |
+| **Desktop · macOS arm64** | `.dmg`, `.zip` | Native Apple Silicon build with Java bundled; preview. |
+
+Desktop includes streaming text chat for three protocols, provider/model-group management, persistent sessions and backups, explicit skill/memory context, individually approved file and host-command calls, controlled MCP resource reads, and optional read-only tools for explicit sub-tasks. Schedules and sequential workflows are limited to **explicitly confirmed text execution while the application stays open**.
+
+**A shared library and same-run release do not imply complete feature parity or automatic data synchronization.** Desktop does not yet offer Android browser/device integrations, full multimodal support, MCP OAuth/stdio/arbitrary tools/call, automatic memory recall or OS background wake-up. Platforms do not concurrently write one data directory. See the [Desktop guide](src/desktop/README.md) for exact capabilities and limits. The existing hero artwork and captures below depict Android, not proof of a Desktop runtime.
 
 ## UI preview
 
@@ -56,7 +69,9 @@ Rendered from the project's existing HTML design study, **not captured from the 
 </details>
 
 
-## From a conversation to a finished task
+## Mobile · From a conversation to a finished task
+
+The following table describes Android. Desktop's current scope is documented above and in its dedicated guide.
 
 | Capability | What you can do |
 | :--- | :--- |
@@ -86,13 +101,28 @@ To work on your files, grant access to the relevant directory in **Settings → 
 
 ### 1 · Install
 
-Go to **[Releases](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest)**, download `RikkaMinis-arm64-v8a.apk`, and allow installation from that source when Android asks.
+Go to the **[unified Releases page](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest)** and choose your platform. The legacy `android-latest` tag and APK filename remain for existing links; before the first unified release, the page may still contain only the older APK.
+
+**Android:** download `RikkaMinis-arm64-v8a.apk` and allow installation from that source when Android asks.
 
 - **OS:** Android **8.0+** (API 26).
 - **Architecture:** **arm64-v8a** only; no 32-bit or x86 APK.
 - **Storage:** Leave room for the bundled Ubuntu rootfs to unpack and for additional tools.
 
-`android-latest` is the **latest successfully published build**, not necessarily the newest source commit. README and image-only changes do not trigger an APK build.
+**Desktop:** Windows uses `*-win-x64.exe` or ZIP; Linux uses `*-linux-x86_64.AppImage`, `*-linux-amd64.deb` or `*-linux-x64.zip`; Apple Silicon uses `*-mac-arm64.dmg` or ZIP. Filenames include `base-version-beta.<run-number>`. Java is bundled, so users do not need a separate JDK. Linux still needs GTK/Electron system libraries; AppImage needs FUSE 2 or extraction. See [Desktop package requirements](src/desktop/resources/BUILD.md).
+
+> Desktop has no Windows publisher signing or Apple notarization; the OS may warn or block opening it. Do not globally disable OS protections to run a preview package. Packaging checks are not native installer/GUI acceptance on every platform.
+
+`build-apk.yml` defaults to `target=all`. Only **main with a successful APK and all three Desktop platforms** updates the unified release. Single-target `mobile` / `desktop` runs and feature branches produce Actions artifacts only. README/image-only edits do not trigger builds. The release is the **most recent successful joint publication**, not necessarily main HEAD; `BUILD-INFO.json` records the commit, run, platform versions and actual artifact build attempts.
+
+Download `SHA256SUMS` beside the packages. To verify only the files you downloaded:
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS  # Linux / Windows Git Bash
+# macOS: shasum -a 256 <filename>, then compare its row in SHA256SUMS.
+```
+
+Checksums prove content consistency, not publisher identity. The existing `android-latest` Git tag is not force-moved, so its automatic Source code archive may not correspond to these binaries: use the source SHA from `BUILD-INFO.json`. Rolling assets update through separate API calls, not an atomic transaction. See the [unified CI/release guide](docs/desktop/BUILD-CI.md) for details and recovery.
 
 ### 2 · Connect a model
 
@@ -100,9 +130,9 @@ Open **Settings → Providers / Model Groups**, configure your service and crede
 
 ### 3 · Enable the tools you need
 
-- Let the Ubuntu environment initialize when you first open the terminal, then install tools as needed.
+- On Mobile, let Ubuntu initialize when you first open the terminal. Desktop uses host tools, not the phone's PRoot environment.
 - Manage **Skills, MCP, Memory and Sub-agents** in settings; you do not have to configure every integration at once.
-- Grant only the device access a task needs. Overlay, Accessibility and Shizuku are optional features, not prerequisites for ordinary chat.
+- On Mobile, grant only the device access a task needs; Overlay, Accessibility and Shizuku are optional. Desktop file/host-command access requires explicit scope confirmation and per-call approval; the project working directory is not an OS sandbox.
 
 <details>
 <summary><b>Upgrades and APK verification</b></summary>
@@ -133,7 +163,7 @@ The tool environment uses **Ubuntu Base 24.04 + PRoot**, managed separately from
 
 **Conversation content goes to your selected model service. Websites, MCP servers and platform tools connect to their respective services too.** Local tools do not imply that all data stays on-device. Review task scope and authorization before running scripts, accessing external folders or automating device actions.
 
-> **Treat a backup like a password file.** The current backup flow carries credentials such as API keys, environment variables and exportable OAuth data. Passphrase encryption is off by default. Enable encryption before exporting or uploading, and never publish an unencrypted backup in a public repository.
+> **Treat Mobile backups like password files.** Android backups may carry API keys, environment variables and exportable OAuth data; passphrase encryption is off by default. Enable encryption before exporting. Desktop has its own backup format and does not export credentials or directory bindings by default; this is not complete phone-backup migration. Conversations, files and tool results on either platform may contain sensitive content: do not share them publicly.
 
 - A backup is not a whole Ubuntu system image. Check backup options and the result summary for attachment coverage.
 - Android folder-access grants cannot move to another device with a backup; grant access again after restoring.
@@ -157,7 +187,9 @@ git clone --recurse-submodules https://github.com/Filterrr/RikkaMinis-Ubuntu.git
 cd RikkaMinis-Ubuntu
 ```
 
-**Building requires JDK 17, Android SDK 36, NDK r28, Go / gomobile and the supporting toolchain.** A plain Gradle invocation is not enough: build PRoot, the rclone AAR and the crash handler first. See **[BUILDING.md](BUILDING.md)** for the full sequence, signing and troubleshooting. The [APK workflow](.github/workflows/build-apk.yml) is the source of truth for CI.
+- **Mobile:** JDK 17, Android SDK 36, NDK r28 and Go/gomobile. Build PRoot, the rclone AAR and the crash handler before Gradle; see **[BUILDING.md](BUILDING.md)**.
+- **Desktop:** Node 22.12+, JDK 17 and the matching desktop OS; no Android SDK required. See **[Desktop development](src/desktop/README.md#开发运行)**.
+- **Shared core & releases:** both platforms depend directly on `src/shared/core` and use one [build-apk.yml](.github/workflows/build-apk.yml). Matrix, gates and publication rules are documented in the [unified build guide](docs/desktop/BUILD-CI.md).
 
 <details>
 <summary><b>Repository map</b></summary>
@@ -167,7 +199,9 @@ src/android/       Kotlin / Jetpack Compose Android app
   app/src/main/
     assets/        Ubuntu rootfs, bundled skills and resources
     jniLibs/       Native helpers and build outputs
-src/shared/        Resources and rules shared with upstream
+src/desktop/       Electron window/IPC, Porcelain three-pane UI, Kotlin JVM service
+src/shared/core/   Shared Kotlin business library consumed by Android and Desktop
+src/shared/        Other shared resources and rules
 deps/              PRoot, rclone and native build scripts
 assets/readme/     Homepage artwork and Android UI gallery
 docs/              Features, design and interface specifications
@@ -195,7 +229,7 @@ Released under **[GNU GPL v3.0](LICENSE)**. Third-party components retain their 
 
 **Your models. Your tools. Your workspace.**
 
-[Download](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest) ·
+[Download Mobile / Desktop](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest) ·
 [Source](https://github.com/Filterrr/RikkaMinis-Ubuntu) ·
 [简体中文](README.md)
 

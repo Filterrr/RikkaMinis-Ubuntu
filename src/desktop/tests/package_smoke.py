@@ -100,14 +100,19 @@ def inspect(unpacked):
     jars = sorted((resources/'service/lib').glob('*.jar'))
     require(bool(jars), 'Service lib JARs missing')
     entries = set()
+    entries_by_jar = {}
     jar_evidence = []
     for jar in jars:
         with zipfile.ZipFile(jar) as z:
             require(z.testzip() is None, 'Corrupt JAR: '+jar.name)
-            entries.update(z.namelist())
+            entries_by_jar[jar.name] = set(z.namelist())
+            entries.update(entries_by_jar[jar.name])
         jar_evidence.append({'name': jar.name, 'sha256': sha256(jar)})
     require('com/rikkaminis/desktop/MainKt.class' in entries, 'Desktop service main class missing')
     require(any('shared' in p.name for p in jars), 'Shared core JAR missing')
+    for name in ('DesktopAutomation', 'AutomationDefinitions', 'AutomationHistory'):
+        require('com/rikkaminis/desktop/'+name+'.class' in entries_by_jar.get('service.jar', set()), 'Automation service class missing or in wrong JAR: '+name)
+    require('com/openminis/core/AutomationPolicy.class' in entries_by_jar.get('shared-core.jar', set()), 'Automation policy missing from shared core JAR')
     return executable, {'unpacked':str(root), 'platform':target,
         'appBinaryPlatform':app_platform, 'javaBinaryPlatform':java_platform,
         'appArch': sorted(app_arch), 'javaArch': sorted(java_arch), 'java':str(java.resolve()), 'appAsar':str(asar),

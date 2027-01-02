@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.openminis.core.AutomationPolicyTest" tests="25" skipped="0" failures="0" errors="0" timestamp="2027-01-01T22:31:55" hostname="localhost" time="0.436">
+  <properties/>
+  <testcase name="historicalSecondOffsetsSkipDaysNotMillionsOfMinutes" classname="com.openminis.core.AutomationPolicyTest" time="0.053"/>
+  <testcase name="impossibleDatesAndEpochExhaustionFailClearly" classname="com.openminis.core.AutomationPolicyTest" time="0.024"/>
+  <testcase name="defaultsAndPromptBytesArePreserved" classname="com.openminis.core.AutomationPolicyTest" time="0.025"/>
+  <testcase name="stepPromptExactIndividualAndAggregateLimits" classname="com.openminis.core.AutomationPolicyTest" time="0.063"/>
+  <testcase name="fallOverlapReturnsBothRealInstantsInOrder" classname="com.openminis.core.AutomationPolicyTest" time="0.016"/>
+  <testcase name="exactTextLengthLimitsAndWhitespaceRules" classname="com.openminis.core.AutomationPolicyTest" time="0.011"/>
+  <testcase name="constantsAndClampAreCanonical" classname="com.openminis.core.AutomationPolicyTest" time="0.0"/>
+  <testcase name="validExplicitZonesOnly" classname="com.openminis.core.AutomationPolicyTest" time="0.002"/>
+  <testcase name="everyFieldIsStrictStringNotNullOrCoerced" classname="com.openminis.core.AutomationPolicyTest" time="0.003"/>
+  <testcase name="listsOneThroughSixteenAndStrictObjectTypes" classname="com.openminis.core.AutomationPolicyTest" time="0.007"/>
+  <testcase name="responseDeltasRejectBeforeSavingWithoutSplittingUnicodeOrNormalizingText" classname="com.openminis.core.AutomationPolicyTest" time="0.0"/>
+  <testcase name="minuteHourDayMonthAndYearRollover" classname="com.openminis.core.AutomationPolicyTest" time="0.002"/>
+  <testcase name="leapDayAndCenturyGapWithinEightYears" classname="com.openminis.core.AutomationPolicyTest" time="0.004"/>
+  <testcase name="springGapSkipsNonexistentLocalTime" classname="com.openminis.core.AutomationPolicyTest" time="0.001"/>
+  <testcase name="sundayZeroAndSevenAreEquivalentIncludingRanges" classname="com.openminis.core.AutomationPolicyTest" time="0.002"/>
+  <testcase name="calendarSearchAgreesWithIndependentUtcMinuteOracleAcrossDst" classname="com.openminis.core.AutomationPolicyTest" time="0.169"/>
+  <testcase name="starStepsUseStandardUnrestrictedDaySemantics" classname="com.openminis.core.AutomationPolicyTest" time="0.001"/>
+  <testcase name="malformedCronNeverLeaksIndexOrIntegerExceptions" classname="com.openminis.core.AutomationPolicyTest" time="0.003"/>
+  <testcase name="minuteBoundaryIsStrictEvenForMillisecondsAndNegativeEpoch" classname="com.openminis.core.AutomationPolicyTest" time="0.005"/>
+  <testcase name="listsRangesAndStepsAcrossFields" classname="com.openminis.core.AutomationPolicyTest" time="0.002"/>
+  <testcase name="outputBudgetsAreFrozenPerStepWithinAggregateRemaining" classname="com.openminis.core.AutomationPolicyTest" time="0.0"/>
+  <testcase name="dayAndWeekdayUseOrWhenBothRestricted" classname="com.openminis.core.AutomationPolicyTest" time="0.001"/>
+  <testcase name="rejectsAllExtraScopeAndToolFields" classname="com.openminis.core.AutomationPolicyTest" time="0.0"/>
+  <testcase name="halfHourOverlapAndSkippedWholeDate" classname="com.openminis.core.AutomationPolicyTest" time="0.001"/>
+  <testcase name="promptUsesOneLabeledJsonObjectWithoutDataSubstitution" classname="com.openminis.core.AutomationPolicyTest" time="0.039"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,5 +1,7 @@
 # 受控只读工具 · 执行边界 v1
 
+> 本页记录只读工具里程碑，不代表当前总能力。后续独立范围见 [MCP 资源](MCP-RESOURCES.md) 与 [宿主写入/命令](HOST-TOOLS.md)；不改写旧交付证据。
+
 状态：已实现并完成冻结重编、回归及新包验收，见 [最终验收](qa/CONTROLLED-TOOLS-ACCEPTANCE.md)。交付目标 `controlled-tools-20270101` 以实际校验文件为准；旧交付 `explicit-context-extracted-20270101` 不含本功能。独立解包另有结果报告，不由本状态推定通过。
 
 ## 本轮刻意只做两项

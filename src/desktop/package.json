@@ -13,7 +13,7 @@
   },
   "scripts": {
     "start": "electron .",
-    "test": "node --test scripts/host.test.cjs && node tests/settings.test.cjs && node tests/group-picker.test.cjs && node tests/subagent-ui.test.cjs && node tests/context-ui.test.cjs && node tests/draft-isolation.test.cjs && node tests/form-focus.test.cjs && node tests/tools-ui.test.cjs && node tests/tools-raw-text.test.cjs && node tests/mcp-resources-ui.test.cjs",
+    "test": "node --test scripts/host.test.cjs && node tests/settings.test.cjs && node tests/group-picker.test.cjs && node tests/subagent-ui.test.cjs && node tests/subagent-tools-ui.test.cjs && node tests/context-ui.test.cjs && node tests/draft-isolation.test.cjs && node tests/form-focus.test.cjs && node tests/tools-ui.test.cjs && node tests/tools-raw-text.test.cjs && node tests/mcp-resources-ui.test.cjs && node tests/host-tools-ui.test.cjs && node tests/automation-ui.test.cjs && node tests/automation-controller.test.cjs && node tests/automation-state.test.cjs",
     "test:host": "node --test scripts/host.test.cjs",
     "test:settings": "node tests/settings.test.cjs",
     "icons": "python3 scripts/icons.py",

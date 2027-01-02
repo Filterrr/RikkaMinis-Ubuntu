@@ -24,3 +24,6 @@ textarea[name="contextPreview"]{white-space:pre-wrap;overflow-wrap:anywhere;min-
 .production .tool-decisions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.production .tool-decisions button{border:1px solid var(--line);border-radius:6px;padding:6px 10px;color:var(--accent);font-size:11px}.production .tool-decisions button:disabled{opacity:.5;cursor:wait}
 .production [data-action="tool-mode"]{width:auto;gap:5px;font-size:10px;white-space:nowrap}.production [data-action="tool-mode"][aria-pressed="true"]{color:var(--accent);background:var(--accent-wash);border-radius:5px}
 textarea[name="toolReview"]{white-space:pre-wrap;overflow-wrap:anywhere;min-height:240px;font-family:monospace}
+/* Immutable execution reviews keep original text nodes, including CR/LF and leading whitespace. */
+.dialog-raw{margin:0;padding:10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);font:11px/1.9 monospace;white-space:pre-wrap;overflow-wrap:anywhere;min-height:40px;max-height:320px;overflow:auto;user-select:text}
+.dialog-raw:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

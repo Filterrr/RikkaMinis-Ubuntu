@@ -1,0 +1,32 @@
+{
+  "passed": true,
+  "completed": 1,
+  "expected": 1,
+  "stage": "kotlin",
+  "steps": [
+    {
+      "name": "kotlin-final",
+      "command": [
+        "bash",
+        "./gradlew",
+        "--offline",
+        "--no-daemon",
+        "--rerun-tasks",
+        ":shared-core:test",
+        ":service:test",
+        ":service:installDist"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 196.36,
+      "log": "kotlin-final.log",
+      "logSHA256": "4e3e2b11c09a8ef405c3c0259c721d2bd654a2bd09437fe5f35e4868423c14e0"
+    }
+  ]
+}
