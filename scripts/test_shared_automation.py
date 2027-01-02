@@ -22,13 +22,13 @@ def main():
             raise SystemExit('Missing cached dependency: ' + name)
         jars.append(str(matches[0]))
     cp = os.pathsep.join(jars)
-    source = ANDROID.read_text()
+    source = ANDROID.read_text(encoding='utf-8')
     source = source[source.index('data class ScheduledTask('):source.index('/**\n * 读写')]
     # The entire public DTO/companion is actual Android source, only Context/JSON/file IO omitted.
     with tempfile.TemporaryDirectory(prefix='shared-automation-') as temporary:
         temp = Path(temporary)
         android = temp / 'ScheduledTask.kt'
-        android.write_text('package com.openminis.app.data\n' + source)
+        android.write_text('package com.openminis.app.data\n' + source, encoding='utf-8')
         check = temp / 'AndroidAutomationCheck.kt'
         check.write_text('''package com.openminis.app.data
 object AndroidAutomationCheck {
@@ -44,7 +44,7 @@ object AndroidAutomationCheck {
   println("PASS Android canonical automation budget consumer; existing mode/routing defaults unchanged")
  }
 }
-''')
+''', encoding='utf-8')
         sources = [CORE / 'main/kotlin/com/openminis/core/AutomationPolicy.kt', CORE / 'test/kotlin/com/openminis/core/AutomationPolicyTest.kt', android, check]
         classes = temp / 'classes'
         subprocess.run(['java','-cp',str(gradle_lib() / '*'),'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler',
