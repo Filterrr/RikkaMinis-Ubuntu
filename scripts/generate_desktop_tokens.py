@@ -19,6 +19,14 @@ def render():
             css=f'#{rgb:06x}'+(f'{alpha:02x}' if alpha!=255 else '')
             tokens.append(f'--{css_name}:{css};')
         output.append(('html' if theme=='Light' else 'html[data-theme=dark]')+'{'+''.join(tokens)+'}')
+    geometry=re.search(r'object PorcelainGeometryTokens \{(.*?)\n\}',text,re.S)
+    if not geometry:
+        raise ValueError('Missing shared PorcelainGeometryTokens')
+    shapes=[]
+    for name,value in re.findall(r'const val (\w+) = (\d+)',geometry[1]):
+        css_name=re.sub(r'([A-Z])',lambda m:'-'+m[1].lower(),name)
+        shapes.append(f'--{css_name}:{value}px;')
+    output.append('html{'+''.join(shapes)+'}')
     return '\n'.join(output)+'\n'
 
 if __name__=='__main__':

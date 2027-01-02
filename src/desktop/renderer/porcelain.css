@@ -1,0 +1,73 @@
+/* Production-only Porcelain parity. The immutable reference fixture keeps its geometry. */
+.production .chat-title-row h1,
+.production .settings-header h1,
+.production .section-heading h2,
+.production .desktop-dialog h2{font-family:var(--serif)}
+
+/* Reading copy and active hints never borrow disabled/decorative opacity. */
+.production .assistant-copy{font-size:13px;line-height:1.75;color:var(--ink)}
+.production .assistant-copy>p,
+.production .assistant-copy>ul,
+.production .assistant-copy>ol,
+.production .assistant-copy li{font-size:inherit;line-height:inherit;color:var(--ink)}
+.production .assistant-copy h2,
+.production .assistant-copy h3,
+.production .assistant-copy h4{font-family:var(--sans);font-weight:600}
+.production .user-message{max-width:74%;padding:10px 15px;font-size:13px;line-height:1.75;background:var(--user-bubble);border-color:var(--bubble-border);border-radius:var(--user-radius) var(--user-radius) var(--user-tail-radius) var(--user-radius);overflow-wrap:anywhere}
+.production .dialog-description,
+.production .dialog-field small,
+.production .composer textarea::placeholder,
+.production .provider-fields input::placeholder,
+.production .settings-textarea::placeholder{color:var(--secondary-text);opacity:1}
+.production .context-actions{color:var(--secondary-text)}
+.production .context-actions button{border-color:var(--line)}
+
+/* Share the shape hierarchy, not screen widths or mobile touch-target density. */
+.production .composer{border-color:var(--input-border);border-radius:var(--input-radius)}
+.production .composer textarea{font-size:13px;line-height:1.75}
+.production .desktop-dialog,
+.production .providers-column,
+.production .provider-detail,
+.production .settings-form-card,
+.production .settings-bottom-card,
+.production .settings-stat{border-radius:var(--card-radius)}
+.production .plan-card,
+.production .agent-card,
+.production .tool-invocation{border-radius:var(--stack-radius)}
+.production .environment-icon,
+.production .setting-feature-icon{border-radius:var(--icon-radius)}
+.production .environment-icon{background:var(--tile-teal);color:var(--on-tile-teal)}
+.production .new-chat,
+.production .primary-button,
+.production .send-button,
+.production .stop-button{background:var(--action-fill)!important;color:var(--on-action)!important;border-color:var(--action-fill)}
+/* Long labels yield space to actions, never the reverse. */
+.production .chat-header>div:first-child{min-width:0;flex:1}
+.production .chat-header-actions{flex-shrink:0}
+.production .chat-title-row{min-width:0}
+.production .chat-title-row h1{min-width:0}
+.production .chat-title-row .project-chip{min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;flex-shrink:1}
+.production .conversation-subtitle{min-width:0}
+.production .conversation-subtitle>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.production .composer-bottom .model-picker{min-width:0;max-width:min(220px,40%);flex:0 1 auto}
+.production .model-picker>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.production .composer-bottom .think-picker{flex-shrink:0}
+.production .send-button{width:36px;min-width:36px;height:36px;flex:0 0 36px;border-radius:50%}
+.production .new-chat:hover,
+.production .primary-button:hover,
+.production .send-button:hover{filter:brightness(.94)}
+.production .send-button:active:not(:disabled){transform:scale(.94)}
+.production .send-button{transition:transform 120ms ease,background 150ms ease,color 150ms ease}
+.production .project-item{border:1px solid transparent}
+.production .project-item.selected{background:var(--surface);border-color:var(--line)}
+.production .project-delete:hover,
+.production .project-delete:focus-visible{color:var(--on-error-container);background:var(--error-container)}
+.production .message-error{color:var(--on-error-container);background:var(--error-container);border-color:var(--error-container)}
+.production .tool-error{color:var(--error)}
+.production .desktop-dialog[data-tone="danger"]>footer .primary-button{background:var(--error-container)!important;color:var(--on-error-container)!important;border-color:var(--error-container)}
+.production .desktop-dialog[data-tone="danger"]>footer .primary-button:focus-visible{outline-color:var(--error)}
+
+/* Keep code/result text selectable and full; alignment must not hide review content. */
+.production .dialog-raw,
+.production .tool-invocation pre{border-radius:var(--icon-radius)}
+@media(prefers-reduced-motion:reduce){.production .send-button:active:not(:disabled){transform:none}}

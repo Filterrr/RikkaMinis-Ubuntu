@@ -107,7 +107,7 @@ class DesktopService(val store: Store, private val token: String, port: Int = 0)
                     val value = project.patch(JsonObject(body.filterKeys { it == "name" })).let { if (body.containsKey("directory")) it.patch(obj("directory" to str(projectDirectory(body.s("directory"))))) else it }
                     store.put(resource, value); store.save(); return value
                 }
-                if (method == "DELETE") { store.delete(resource, itemId); return ok() }
+                if (method == "DELETE") { store.deleteProject(itemId); return ok() }
             }
             resource == "sessions" -> {
                 if (method == "POST" && itemId == null) return synchronized(store) {

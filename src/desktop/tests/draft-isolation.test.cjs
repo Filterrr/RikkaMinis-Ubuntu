@@ -226,14 +226,15 @@ test('real reload restores new:one when current session disappeared remotely', a
   assert(m.renders()>renders,'real reload invokes actual render');
 });
 
-test('real reload restores destination project draft when new:project disappears', async()=>{
-  const m=setup(); m.navigate('','two'); const expected=await m.fullDraft('new two destination');
-  m.navigate('','one'); await m.fullDraft('new one orphan');
+test('real reload recovers an orphan project draft without overwriting a surviving project draft', async()=>{
+  const m=setup(); m.navigate('','two'); const destination=await m.fullDraft('new two destination');
+  m.navigate('','one'); const orphan=await m.fullDraft('new one orphan');
   m.backend.projects=m.backend.projects.filter(p=>p.id!=='one');
   await m.A.reload();
-  assert.equal(m.A.currentProject,'two','fallback selects surviving project');
-  assertDraft(m,expected,'project fallback restores rather than overwrites target');
-  assert.equal(m.T.getSaved('new:one').text,'new one orphan','source new draft remains independent');
+  assert.equal(m.A.currentProject,'','deleted project draft moves to personal workspace');
+  assertDraft(m,orphan,'full orphan draft remains reachable instead of hidden under a deleted id');
+  assert.equal(m.T.getSaved('new:one'),undefined,'unreachable source key is retired');
+  m.navigate('','two');assertDraft(m,destination,'surviving project draft is never overwritten');
 });
 
 for (const stage of ['create','message']) test(`implicit create + send migrates same-place edits made during ${stage} and creates only once`, async()=>{

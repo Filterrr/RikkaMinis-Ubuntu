@@ -14,7 +14,10 @@
   let modalResolve = null, activeRun = '', renderVersion = 0, currentWorkspace = 'tasks', workspaceClosed = false, sidebarClosed = false;
   let fileDirectory = '', commandBusy = false, sendBusy = false, navigationEpoch = 0, draftEpoch = 0;
   const localDrafts = new Map(), projectConsoles = new Map(), pendingNewSessions = new Map();
+  const recoveredDrafts=[];
   let sessionCreationRevision=0;
+  let stateReadSequence=0, acceptedStateRead=0, projectMutationRevision=0, pendingProjectMutations=0;
+  let projectIdle=Promise.resolve(), resolveProjectIdle;
   const sessionCreations=new Map();
   function acceptCreatedSession(created){
     sessionCreations.set(created.id,++sessionCreationRevision);
@@ -166,7 +169,7 @@
   async function openSession(id){
     if(!id)return;const fresh=protectToolSession(await A.request('GET',`/api/sessions/${encodeURIComponent(id)}`));
     const i=A.state.sessions.findIndex(s=>s.id===fresh.id);if(i<0)A.state.sessions.push(fresh);else A.state.sessions[i]=fresh;
-    switchContext(fresh.id,fresh.projectId||A.currentProject);A.navigate('chat');scrollMessages();
+    switchContext(fresh.id,fresh.projectId||'');A.navigate('chat');scrollMessages();
   }
   const A = window.DesktopApp = {
     state: state0(), screen:'chat', setting:'providers', currentProvider:'', currentSession:'', currentProject:'',
@@ -176,15 +179,49 @@
     async request(method, path, body) {
       if (!bridge?.request) throw new Error('当前为浏览器预览。真实配置、聊天和文件操作请在 Desktop 应用中使用。');
       const mutation=!['GET','HEAD'].includes(method);
+      // A session PATCH can change the same project binding as a project write.
+      // Fence both so a poll started after project creation cannot erase the rebind.
+      const sessionBindingMutation=method==='PATCH'&&/^\/api\/sessions\/[^/]+$/.test(path)&&Object.prototype.hasOwnProperty.call(body||{},'projectId');
+      const projectMutation=mutation&&(/^\/api\/projects(?:\/|$)/.test(path)||sessionBindingMutation);
+      const sessionRead=method==='GET'&&/^\/api\/sessions\/[^/]+$/.test(path)||method==='POST'&&path==='/api/sessions';
+      const projectRevision=projectMutationRevision, projectPending=pendingProjectMutations;
+      if(projectMutation){
+        projectMutationRevision++;
+        if(pendingProjectMutations++===0)projectIdle=new Promise(resolve=>{resolveProjectIdle=resolve;});
+      }
       if(mutation)window.DesktopSettings?.noteAutomationMutation?.(A);
-      try{return await bridge.request(method, path, body);}
-      finally{if(mutation)window.DesktopSettings?.noteAutomationMutation?.(A);}
+      try{
+        const result=await bridge.request(method, path, body);
+        if(sessionRead&&result&&(projectPending||pendingProjectMutations||projectRevision!==projectMutationRevision)){
+          // A late session GET or creation POST cannot restore a deleted binding.
+          const current=A.state.sessions.find(s=>s.id===result.id);
+          return {...result,projectId:current?current.projectId??null:A.state.projects.some(p=>p.id===result.projectId)?result.projectId:null};
+        }
+        return result;
+      }
+      finally{
+        if(projectMutation){
+          projectMutationRevision++;
+          if(--pendingProjectMutations===0)resolveProjectIdle();
+        }
+        if(mutation)window.DesktopSettings?.noteAutomationMutation?.(A);
+      }
     },
-    async reload({preserveSettings=false}={}) {
+    async reload({preserveSettings=false,waitForProjects=false}={}) {
+      if(waitForProjects)while(pendingProjectMutations)await projectIdle;
+      const sequence=++stateReadSequence;
+      const projectRevision=projectMutationRevision, projectPending=pendingProjectMutations;
       const revision=subagentRevision;
       const creationRevision=sessionCreationRevision;
       const automationTicket=window.DesktopSettings?.beginAutomationRead?.(A);
       const fresh=await A.request('GET','/api/state');
+      if(sequence<acceptedStateRead)return false;
+      // Reads predating or overlapping a project write cannot restore deleted rows
+      // or session bindings. A confirmed write still needs one post-mutation read.
+      if(projectPending||pendingProjectMutations||projectRevision!==projectMutationRevision){
+        if(waitForProjects)return A.reload({preserveSettings,waitForProjects});
+        return false;
+      }
       fresh.sessions=(fresh.sessions||[]).map(protectToolSession);
       // Only bridge creations confirmed after this GET began. Existing/missing sessions
       // remain server-authoritative; a newer server copy always wins over a POST payload.
@@ -196,20 +233,27 @@
         if(fresh.automation)window.DesktopSettings.acceptAutomationStatus(A,fresh.automation,automationTicket);
         fresh.automation=A.state.automation;fresh.automationRuns=A.state.automation?.runs||A.state.automationRuns||[];
       }
+      acceptedStateRead=sequence;
       A.state=fresh;subagentRevision++;
       normalizeState();invalidateToolDrafts();
-      const projectId=A.state.projects.some(p=>p.id===A.currentProject)?A.currentProject:A.state.projects[0]?.id||'';
+      const active=A.state.sessions.find(s=>s.id===A.currentSession);
+      const projectId=active?(A.state.projects.some(p=>p.id===active.projectId)?active.projectId:''):(A.state.projects.some(p=>p.id===A.currentProject)?A.currentProject:'');
+      const orphanedProject=!active&&!A.currentSession&&A.currentProject&&projectId!==A.currentProject?A.currentProject:'';
+      if(orphanedProject)moveProjectDraftToPersonal(orphanedProject);
       if(A.currentSession&&!A.state.sessions.some(s=>s.id===A.currentSession))discardSessionDraft(A.currentSession,projectId);
       else if(projectId!==A.currentProject)switchContext(A.currentSession,projectId);
+      if(orphanedProject)localDrafts.delete('new:'+orphanedProject);
       if (A.currentProvider && !A.state.providers.some(p=>p.id===A.currentProvider)) A.currentProvider = '';
       if(!preserveSettings||A.screen!=='settings')A.render();
+      else{updateSidebar();R.hydrateIcons?.();}
+      return true;
     },
     render,
     async openSession(sessionId) {
       await A.reload({preserveSettings:true});
       const target=A.state.sessions.find(s=>s.id===sessionId);
       if(!target)throw new Error('步骤会话已不可用，请刷新运行记录。');
-      switchContext(target.id,target.projectId||A.currentProject);A.navigate('chat');scrollMessages();await loadFiles();
+      switchContext(target.id,target.projectId||'');A.navigate('chat');scrollMessages();await loadFiles();
     },
     navigate(screen) { navigationEpoch++; A.screen = ['chat','artifact','settings'].includes(screen) ? screen : 'chat'; $('#command-modal').hidden = true; A.render(); if(screen==='artifact') loadFiles(); },
     setSetting(key) { navigationEpoch++; A.setting=key; A.screen='settings'; A.render(); },
@@ -221,7 +265,7 @@
     },
     async selectDirectory() { if(!bridge?.selectDirectory) throw new Error('选择本机目录需要 Desktop 应用。'); return bridge.selectDirectory(); },
     form:showForm,
-    confirm(text) { return showForm({title:'确认操作',description:text,fields:[],submitLabel:'确认'}).then(Boolean); }
+    confirm(text,{tone='default',submitLabel='确认'}={}) { return showForm({title:'确认操作',description:text,fields:[],tone,submitLabel}).then(Boolean); }
   };
   function normalizeState() {
     const s=A.state; for(const k of ['projects','sessions','providers','agentRuns','automationRuns','usage','events']) if(!Array.isArray(s[k]))s[k]=[];
@@ -256,6 +300,29 @@
   }
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(A.state.settings.theme==='system')applyTheme('system');});
   function draftKey() { return A.currentSession || 'new:' + A.currentProject; }
+  const hasDraftContent=value=>!!(value&&(value.text||value.attachments?.length||value.context));
+  function moveProjectDraftToPersonal(projectId){
+    saveDraft();const sourceKey='new:'+projectId,saved=localDrafts.get(sourceKey);
+    if(!saved)return;
+    const {toolOptIn:stale,...recovered}=saved;
+    const destination=localDrafts.get('new:');
+    // Preserve both drafts without merging their text/attachments or restoring grants.
+    if(hasDraftContent(recovered)){
+      if(!hasDraftContent(destination))localDrafts.set('new:',recovered);
+      else if(JSON.stringify(destination)!==JSON.stringify(recovered))recoveredDrafts.push(recovered);
+    }
+    localDrafts.delete(sourceKey);pendingNewSessions.delete(sourceKey);
+    A.toast('项目已删除；未发送草稿保留在个人工作台。');
+  }
+  function restoreRecoveredDraft(){
+    if(!recoveredDrafts.length){switchContext('','');A.navigate('chat');return;}
+    const active=localDrafts.get('new:');
+    const recovered=recoveredDrafts.shift();
+    if(hasDraftContent(active))recoveredDrafts.push(active);
+    localDrafts.set('new:',recovered);
+    if(draftKey()==='new:'){draftEpoch++;restoreDraft();if(A.screen!=='settings')A.render();}
+    else{switchContext('','');A.navigate('chat');}
+  }
   function saveDraft() {
     const input=$('#message-input'); if(input)draft=input.value;
     localDrafts.set(draftKey(),{text:draft,attachments:attachments.slice(),context:contextSelection,...(toolOptIn?{toolOptIn}:{})});
@@ -573,12 +640,14 @@
   }
   function updateSidebar() {
     const s=session();
+    const recoverable=recoveredDrafts.length+(hasDraftContent(localDrafts.get('new:'))?1:0);
     $('.nav-count').textContent=A.state.sessions.length;
     $('.running-mark').hidden=!A.state.sessions.some(s=>s.running);
     $$('.main-navigation .nav-item').forEach(el=>el.classList.toggle('active',A.screen!=='settings' && el.dataset.screen==='chat'));
     $('.sidebar-settings').classList.toggle('active',A.screen==='settings');
-    $('.project-list').innerHTML=A.state.projects.map(p=>`<button class="project-item ${p.id===A.currentProject?'selected':''}" data-project-id="${esc(p.id)}">${R.icon(p.id===A.currentProject?'folder-open':'folder')}<span>${esc(p.name)}</span><span>${A.state.sessions.filter(s=>s.projectId===p.id).length}</span></button>`).join('') || '<span class="sidebar-empty">尚未创建项目空间</span>';
+    $('.project-list').innerHTML=A.state.projects.map(p=>`<div class="project-item ${p.id===A.currentProject?'selected':''}"><button type="button" class="project-select" data-project-id="${esc(p.id)}" title="${esc(p.name)}" aria-pressed="${p.id===A.currentProject}">${R.icon(p.id===A.currentProject?'folder-open':'folder')}<span class="project-name">${esc(p.name)}</span><span class="project-count">${A.state.sessions.filter(s=>s.projectId===p.id).length}</span></button><button type="button" class="project-action" data-action="edit-project" data-target-id="${esc(p.id)}" title="编辑项目：${esc(p.name)}" aria-label="编辑项目：${esc(p.name)}">${R.icon('edit')}<span>编辑</span></button><button type="button" class="project-action project-delete" data-action="delete-project" data-target-id="${esc(p.id)}" title="删除项目：${esc(p.name)}" aria-label="删除项目：${esc(p.name)}">${R.icon('trash')}<span>删除</span></button></div>`).join('') || '<span class="sidebar-empty">尚未创建项目空间</span>';
     const sessions=A.state.sessions.filter(s=>!A.currentProject||s.projectId===A.currentProject).sort((a,b)=>(b.updatedAt||b.createdAt)-(a.updatedAt||a.createdAt));
+    if(recoverable)$('.project-list').innerHTML+=`<button type="button" class="text-icon-button" data-action="recover-draft">未发送草稿 · ${recoverable}</button>`;
     $('.conversation-list').innerHTML=sessions.length?`<span class="date-label">最近更新</span>${sessions.map(item=>`<button class="conversation-item ${item.id===A.currentSession?'selected':''}" data-session-id="${esc(item.id)}">${item.id===A.currentSession?'<span class="selected-dot"></span>':''}<strong>${esc(item.title||'新对话')}</strong><small>${item.running?'正在生成…':esc((item.messages||[]).at(-1)?.content?.slice(0,42)||'开始你的第一次提问')}</small><time>${formatTime(item.updatedAt||item.createdAt)}</time></button>`).join('')}`:'<div class="sidebar-empty">这个项目还没有对话。<br>开启新对话，开始工作。</div>';
     $('.environment-card strong').textContent=A.health ? `${A.health.platform||A.platform}` : 'Desktop Runtime';
     $('.environment-card small').innerHTML=`<b class="status-dot ${A.health?'':'offline'}"></b>${A.health?'本地服务已连接':'浏览器预览 · 服务未连接'}`;
@@ -697,9 +766,31 @@
     try{const result=await A.request('POST','/api/terminal',{projectId:context,command});history.push({...result,command,time:Date.now()});projectConsoles.set(context,history);if(A.currentProject===context)renderTerminal();}
     finally{commandBusy=false;if(form?.isConnected)form.querySelectorAll('input,button').forEach(e=>e.disabled=false);}
   }
+  async function editProject(targetId) {
+    if(isReadOnly()){A.toast('子会话只读；请返回父会话操作。');return;}
+    const target=A.state.projects.find(p=>p.id===targetId);if(!target)return;
+    // Freeze the row target before the form yields; navigation is independent.
+    const id=target.id;
+    const values=await A.form({title:'项目空间',fields:[{name:'name',label:'项目名称',value:target.name,required:true}]});
+    if(!values)return;
+    if(isReadOnly()){A.toast('子会话只读；请返回父会话操作。');return;}
+    await A.request('PATCH',`/api/projects/${encodeURIComponent(id)}`,values);
+    await A.reload({preserveSettings:true,waitForProjects:true});
+  }
+  async function deleteProject(targetId) {
+    if(isReadOnly()){A.toast('子会话只读；请返回父会话操作。');return;}
+    const target=A.state.projects.find(p=>p.id===targetId);if(!target)return;
+    const id=target.id,name=target.name;
+    if(!await A.confirm(`删除项目“${name}”？仅移除项目记录；保留所有会话与磁盘文件，会话将解除项目关联。`,{tone:'danger',submitLabel:'删除项目'}))return;
+    if(isReadOnly()){A.toast('子会话只读；请返回父会话操作。');return;}
+    // Do not change selection until the service accepts deletion.
+    await A.request('DELETE',`/api/projects/${encodeURIComponent(id)}`);
+    if(A.currentSession||A.currentProject!==id)moveProjectDraftToPersonal(id);
+    await A.reload({preserveSettings:true,waitForProjects:true});
+  }
   async function manageSession(){
     const target=session();if(!target){A.toast('先开启一个对话。');return;}
-    const targetId=target.id,projectId=target.projectId||A.currentProject;
+    const targetId=target.id,projectId=target.projectId||'';
     const hasChildren=(A.state.agentRuns||[]).some(r=>r.parentSessionId===targetId)||A.state.sessions.some(s=>s.parentSessionId===targetId);
     const v=await A.form({title:'会话管理',description:hasChildren?'此父会话已有子任务历史，为保留任务关系不可删除；仍可重命名。':'',fields:[{name:'title',label:'会话名称',value:target.title,required:true},{name:'action',label:'操作',type:'select',value:'rename',options:[{value:'rename',label:'保存名称'},...(!hasChildren?[{value:'delete',label:'删除此会话（不删除项目文件）'}]:[])]}]});
     if(!v)return;
@@ -715,9 +806,9 @@
     if(sendBusy||isSending)return;sendBusy=true;
     try{
       saveDraft();const sourceKey=draftKey(),projectId=A.currentProject,epoch=navigationEpoch,m=selectedModel();
-      const s=await A.request('POST','/api/sessions',{title:'新对话',projectId:projectId||undefined,modelId:m?.value||selectedModelId()});
+      const s=await A.request('POST','/api/sessions',{title:'新对话',projectId,modelId:m?.value||selectedModelId()});
       acceptCreatedSession(s);
-      if(draftKey()===sourceKey&&navigationEpoch===epoch){switchContext(s.id,s.projectId||projectId);A.screen='chat';}
+      if(draftKey()===sourceKey&&navigationEpoch===epoch){switchContext(s.id,s.projectId||'');A.screen='chat';}
       await A.reload({preserveSettings:true});if(A.screen==='chat'&&A.currentSession===s.id)focusComposer();
     }finally{sendBusy=false;}
   }
@@ -739,7 +830,7 @@
     isSending=true;
     try{
       if(!targetId){
-        const s=await A.request('POST','/api/sessions',{title:content.slice(0,24),projectId:projectId||undefined,modelId});
+        const s=await A.request('POST','/api/sessions',{title:content.slice(0,24),projectId,modelId});
         targetId=s.id;pendingNewSessions.set(sourceKey,targetId);acceptCreatedSession(s);
       }
       if(frozen.toolOptIn){const bound=JSON.parse(frozen.toolOptIn.binding),target=A.state.sessions.find(s=>s.id===targetId);if(!validToolBinding(frozen.toolOptIn)||(target?.projectId&&target.projectId!==bound.projectId)){invalidateToolDrafts();throw Error('项目、固定目录或 MCP 配置已变化，未发送工具请求；请重新显式确认。');}}
@@ -758,7 +849,7 @@
         if(wasNew&&!unchanged&&saved)localDrafts.set(targetId,saved);
         if(stillSource){
           draftEpoch++;
-          if(wasNew){navigationEpoch++;A.currentSession=targetId;A.currentProject=projectId;restoreDraft();}
+          if(wasNew){navigationEpoch++;A.currentSession=targetId;A.currentProject=A.state.sessions.find(s=>s.id===targetId)?.projectId||'';restoreDraft();}
           else if(unchanged){draft='';attachments=[];contextSelection=null;toolOptIn=null;const input=$('#message-input');if(input)input.value='';}
         }
         pendingNewSessions.delete(sourceKey);
@@ -830,10 +921,18 @@
   }
   function scrollMessages(){requestAnimationFrame(()=>{const el=$('.messages-scroll');if(el)el.scrollTop=el.scrollHeight;});}
   async function chooseDirectory(){
+    if(isReadOnly()){A.toast('子会话只读；请返回父会话操作。');return;}
+    const sessionId=A.currentSession,projectId=A.currentProject,epoch=navigationEpoch;
+    const assertTarget=()=>{if(A.currentSession!==sessionId||A.currentProject!==projectId||navigationEpoch!==epoch||isReadOnly())throw Error('页面或会话已切换，请在目标项目重新选择目录。');};
     const path=await A.selectDirectory();if(!path)return;
-    if(!A.currentProject){const p=await A.request('POST','/api/projects',{name:path.split(/[/\\]/).filter(Boolean).at(-1)||'项目空间',directory:path});A.currentProject=p.id;}
-    else await A.request('PATCH',`/api/projects/${encodeURIComponent(A.currentProject)}`,{directory:path});
-    await A.reload();await loadFiles();
+    assertTarget();
+    if(!projectId){
+      const p=await A.request('POST','/api/projects',{name:path.split(/[/\\]/).filter(Boolean).at(-1)||'项目空间',directory:path});
+      assertTarget();
+      if(sessionId)await A.request('PATCH',`/api/sessions/${encodeURIComponent(sessionId)}`,{projectId:p.id});
+      assertTarget();switchContext(sessionId,p.id);
+    }else await A.request('PATCH',`/api/projects/${encodeURIComponent(projectId)}`,{directory:path});
+    await A.reload({preserveSettings:true,waitForProjects:true});await loadFiles();
   }
   function attachmentTarget(){return {key:draftKey(),navigationEpoch,draftEpoch};}
   function commitAttachments(items,target){
@@ -858,13 +957,13 @@
     commitAttachments(items,target);
   }
   function closeDialog(value=null){const root=$('#dialog-root');if(!root.childElementCount)return;root.querySelectorAll('input[type=password]').forEach(e=>e.value='');root.replaceChildren();const resolve=modalResolve;modalResolve=null;resolve?.(value);focusComposer();}
-  function showForm({title,description='',fields=[],submitLabel='保存'}){
+  function showForm({title,description='',fields=[],submitLabel='保存',tone='default'}){
     closeDialog();
     return new Promise(resolve=>{
       const originalText=new Map(fields.filter(f=>['textarea','raw'].includes(f.type)).map(f=>[f.name,String(f.value??'')]));
       const initialText=new Map();
       modalResolve=resolve;
-      $('#dialog-root').innerHTML=`<div class="modal-overlay form-overlay"><form class="desktop-dialog" id="desktop-dialog"><header><h2>${esc(title)}</h2><button type="button" class="icon-button" data-dialog-cancel title="关闭">${R.icon('x')}</button></header>${description?`<p class="dialog-description">${esc(description)}</p>`:''}<div class="dialog-fields">${fields.map(f=>{
+      $('#dialog-root').innerHTML=`<div class="modal-overlay form-overlay"><form class="desktop-dialog" id="desktop-dialog" data-tone="${tone==='danger'?'danger':'default'}"><header><h2>${esc(title)}</h2><button type="button" class="icon-button" data-dialog-cancel title="关闭">${R.icon('x')}</button></header>${description?`<p class="dialog-description">${esc(description)}</p>`:''}<div class="dialog-fields">${fields.map(f=>{
         const id='field-'+f.name, attrs=`id="${esc(id)}" name="${esc(f.name)}" ${f.required?'required':''} ${f.readOnly?'readonly':''} ${f.placeholder?`placeholder="${esc(f.placeholder)}"`:''}`;
         let control=f.type==='raw'?`<pre id="${esc(id)}" class="dialog-raw" data-raw-field="${esc(f.name)}" role="textbox" aria-readonly="true" aria-labelledby="label-${esc(f.name)}" tabindex="0"><span></span></pre>`:f.type==='textarea'?`<textarea ${attrs} rows="${Number(f.rows)||5}">${esc(f.value||'')}</textarea>`:f.type==='select'?`<select ${attrs}>${(f.options||[]).map(o=>`<option value="${esc(typeof o==='string'?o:o.value)}" ${String(typeof o==='string'?o:o.value)===String(f.value)?'selected':''}>${esc(typeof o==='string'?o:o.label)}</option>`).join('')}</select>`:f.type==='checkbox'?`<input ${attrs} type="checkbox" ${f.value?'checked':''}>`:`<input ${attrs} type="${['password','number','url','email'].includes(f.type)?f.type:'text'}" value="${esc(f.value??'')}" autocomplete="off" ${f.type==='password'?'data-secret="true"':''}>`;
         return `<label class="dialog-field ${f.type==='checkbox'?'checkbox-field':''}" for="${esc(id)}"><span id="label-${esc(f.name)}">${esc(f.label||f.name)}</span>${control}${f.help?`<small>${esc(f.help)}</small>`:''}</label>`;
@@ -913,7 +1012,7 @@
     if(b.dataset.setting){A.setSetting(b.dataset.setting);return;}
     if(['tool-approve','tool-deny'].includes(b.dataset.action)){await decideTool({sessionId:b.dataset.sessionId,messageId:b.dataset.messageId,approvalId:b.dataset.approvalId,runId:b.dataset.runId},b.dataset.action==='tool-approve'?'approve':'deny');return;}
     if(b.dataset.action==='tool-mode'){await toggleToolMode();return;}
-    if(b.dataset.sessionId){const target=A.state.sessions.find(s=>s.id===b.dataset.sessionId);switchContext(b.dataset.sessionId,target?.projectId||A.currentProject);A.navigate('chat');scrollMessages();await loadFiles();return;}
+    if(b.dataset.sessionId){const target=A.state.sessions.find(s=>s.id===b.dataset.sessionId);switchContext(b.dataset.sessionId,target?.projectId||'');A.navigate('chat');scrollMessages();await loadFiles();return;}
     if(b.dataset.projectId){const target=A.state.sessions.filter(s=>s.projectId===b.dataset.projectId).sort((a,b)=>b.updatedAt-a.updatedAt)[0];switchContext(target?.id||'',b.dataset.projectId);A.navigate('chat');await loadFiles();return;}
     if(b.dataset.filePath!==undefined){if(b.dataset.fileDirectory==='true')await loadFiles(b.dataset.filePath);else await openFile(b.dataset.filePath);return;}
     if(b.dataset.prompt){$('#message-input').value=b.dataset.prompt;$('#message-input').focus();return;}
@@ -933,11 +1032,12 @@
     if(action==='stop-subagent'){await stopSubagent(b.dataset.runId);return;}
     if(action==='open-subagent'){const r=(A.state.agentRuns||[]).find(r=>r.id===b.dataset.runId);if(r)await openSession(r.childSessionId);return;}
     if(action==='return-parent'){await openSession(session()?.parentSessionId||childRun()?.parentSessionId);return;}
-    if(isReadOnly()&&['stop','more','model','thinking','regenerate','attach','edit-project'].includes(action)){A.toast('子会话只读；请返回父会话操作。');return;}
+    if(isReadOnly()&&['stop','more','model','thinking','regenerate','attach','edit-project','delete-project'].includes(action)){A.toast('子会话只读；请返回父会话操作。');return;}
     if(action==='context-select'){await selectContext();return;}
     if(action==='context-preview'){await selectContext(true);return;}
     if(action==='context-remove'){removeContext(Number(b.dataset.index));return;}
     if(action==='context-clear'){clearContext();return;}
+    if(action==='recover-draft'){saveDraft();restoreRecoveredDraft();return;}
     if(action==='new-chat'){await newChat();return;}
     if(action==='agents'||action==='agent-detail'){A.setSetting('agents');return;}
     if(action==='tools'){A.setSetting('skills');return;}
@@ -951,7 +1051,8 @@
     if(action==='refresh-files'){await loadFiles();return;}
     if(action==='browse-files'){A.navigate('chat');currentWorkspace='files';renderWorkspace();await loadFiles();return;}
     if(action==='project'){const values=await A.form({title:'新建项目空间',description:'项目独立组织会话与工作目录，不会更改原有文件。',fields:[{name:'name',label:'项目名称',required:true}]});if(values){const p=await A.request('POST','/api/projects',values);switchContext('',p.id);await A.reload();}return;}
-    if(action==='edit-project'){if(!project())return;const values=await A.form({title:'项目空间',fields:[{name:'name',label:'项目名称',value:project().name,required:true}]});if(values){await A.request('PATCH',`/api/projects/${encodeURIComponent(A.currentProject)}`,values);await A.reload();}return;}
+    if(action==='edit-project'){await editProject(b.dataset.targetId||A.currentProject);return;}
+    if(action==='delete-project'){await deleteProject(b.dataset.targetId);return;}
     if(action==='model'){const options=modelOptions(), id=selectedModelId();if(id&&!options.some(o=>o.value===id)&&!selectedModel())options.push({value:id,label:`当前配置（不可用）：${id}`});if(!options.length){A.setSetting('providers');return;}const value=await A.form({title:'选择模型或模型组',description:groupWarning,fields:[{name:'modelId',label:'本轮对话模型或模型组',type:'select',value:selectedModel()?.value||id,options}]});if(value){if(A.currentSession)await A.request('PATCH',`/api/sessions/${encodeURIComponent(A.currentSession)}`,value);else await A.request('PATCH','/api/settings',{defaultModelId:value.modelId});await A.reload();}return;}
     if(action==='thinking'){const g=selectedModel()?.group;const value=await A.form({title:'思考强度',description:g?'当前修改此模型组的默认思考档位；是否生效取决于服务商协议。':'是否生效取决于所选模型和服务商的协议能力。',fields:[{name:'thinkingLevel',label:'强度',type:'select',value:effectiveThinking(),options:['OFF','LOW','MEDIUM','HIGH','XHIGH','MAX','ULTRA']}]});if(value){if(g)await A.request('PATCH',`/api/collections/groups/${encodeURIComponent(g.id)}`,{defaultThinkingLevel:value.thinkingLevel});else await A.request('PATCH','/api/settings',value);await A.reload();}return;}
     if(action==='share'){const s=session();if(!s){A.toast('当前没有可导出的会话。');return;}await A.download((s.title||'conversation')+'.md',`# ${s.title}\n\n`+(s.messages||[]).map(m=>`## ${m.role==='user'?'你':'RikkaMinis'}\n\n${m.content}`).join('\n\n'));return;}
@@ -989,7 +1090,7 @@
     const first=params.get('view')||location.hash.slice(1)||'chat';A.screen=['chat','artifact','settings'].includes(first)?first:'chat';
     applyTheme(params.get('theme')||(A.screen==='artifact'?'dark':'light'));
     if(fixture){render();window.APP_READY=Promise.resolve(true);return;}
-    if(bridge){try{A.health=await A.request('GET','/api/health');A.state=await A.request('GET','/api/state');normalizeState();A.currentProject=A.state.projects[0]?.id||'';A.currentSession=A.state.sessions.sort((a,b)=>b.updatedAt-a.updatedAt)[0]?.id||'';if(session()?.projectId)A.currentProject=session().projectId;}catch(err){A.toast('本地服务连接失败：'+err.message);}}
+    if(bridge){try{A.health=await A.request('GET','/api/health');A.state=await A.request('GET','/api/state');normalizeState();A.currentProject=A.state.projects[0]?.id||'';A.currentSession=A.state.sessions.sort((a,b)=>b.updatedAt-a.updatedAt)[0]?.id||'';if(session())A.currentProject=session().projectId||'';}catch(err){A.toast('本地服务连接失败：'+err.message);}}
     if(params.has('theme'))A.state.settings.theme=params.get('theme');
     render();await loadFiles();pollTimer=setInterval(poll,650);window.APP_READY=Promise.resolve(true);
   }

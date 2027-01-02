@@ -9,6 +9,7 @@ import com.openminis.app.data.model.ProviderConfig
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.project.ProjectPolicy
 import com.openminis.app.project.ProjectStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -62,22 +63,50 @@ class ProjectsViewModel(private val context: Context) : ViewModel() {
 
     fun refresh() {
         viewModelScope.launch {
-            _state.value = _state.value.copy(loading = true, error = null)
-            val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    store.listActive().map { project ->
-                        Row(project, dao.countSessionsInProject(project.id))
-                    }
+            refreshRows()
+        }
+    }
+
+    /** Reload even after rejection: deletion may already have detached sessions. */
+    private suspend fun refreshRows() {
+        _state.value = _state.value.copy(loading = true)
+        try {
+            val rows = withContext(Dispatchers.IO) {
+                store.listActive().map { project ->
+                    Row(project, dao.countSessionsInProject(project.id))
                 }
             }
-            _state.value = result.fold(
-                onSuccess = { _state.value.copy(loading = false, rows = it) },
-                onFailure = {
-                    AppLogger.warning(TAG, "project list failed: ${it.message}")
-                    _state.value.copy(loading = false, error = it.message ?: "failed to read projects")
-                },
+            _state.value = _state.value.copy(loading = false, rows = rows)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLogger.warning(TAG, "project list failed: ${e.message}")
+            _state.value = _state.value.copy(
+                loading = false,
+                error = _state.value.error ?: (e.message ?: "failed to read projects"),
             )
         }
+    }
+
+    /** Keep notices separate from loading; a successful reload must not hide a mutation failure. */
+    private suspend fun <T> mutate(
+        operation: String,
+        successMessage: (T) -> String,
+        action: suspend () -> ProjectStore.Result<T>,
+    ) {
+        val outcome = try {
+            withContext(Dispatchers.IO) { action() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLogger.warning(TAG, "project $operation failed: ${e.message}")
+            ProjectStore.Result.Rejected(e.message ?: "failed to $operation project")
+        }
+        _state.value = when (outcome) {
+            is ProjectStore.Result.Ok -> _state.value.copy(error = null, message = successMessage(outcome.value))
+            is ProjectStore.Result.Rejected -> _state.value.copy(error = outcome.reason, message = null)
+        }
+        refreshRows()
     }
 
     fun create(
@@ -88,7 +117,7 @@ class ProjectsViewModel(private val context: Context) : ViewModel() {
         defaultThinkingLevel: String? = null,
     ) {
         viewModelScope.launch {
-            val outcome = withContext(Dispatchers.IO) {
+            mutate("create", { "已创建「${it.name}」" }) {
                 store.create(
                     ProjectStore.Draft(
                         name = name,
@@ -99,11 +128,6 @@ class ProjectsViewModel(private val context: Context) : ViewModel() {
                     ),
                 )
             }
-            _state.value = when (outcome) {
-                is ProjectStore.Result.Ok -> _state.value.copy(message = "已创建「${outcome.value.name}」")
-                is ProjectStore.Result.Rejected -> _state.value.copy(error = outcome.reason)
-            }
-            refresh()
         }
     }
 
@@ -116,7 +140,7 @@ class ProjectsViewModel(private val context: Context) : ViewModel() {
         defaultThinkingLevel: String? = project.defaultThinkingLevel,
     ) {
         viewModelScope.launch {
-            val outcome = withContext(Dispatchers.IO) {
+            mutate("update", { "已保存" }) {
                 store.update(
                     project.id,
                     ProjectStore.Draft(
@@ -129,23 +153,13 @@ class ProjectsViewModel(private val context: Context) : ViewModel() {
                     ),
                 )
             }
-            _state.value = when (outcome) {
-                is ProjectStore.Result.Ok -> _state.value.copy(message = "已保存")
-                is ProjectStore.Result.Rejected -> _state.value.copy(error = outcome.reason)
-            }
-            refresh()
         }
     }
 
     /** 归档：只从列表收起，文件与会话绑定不动。 */
     fun archive(project: ProjectEntity) {
         viewModelScope.launch {
-            val outcome = withContext(Dispatchers.IO) { store.archive(project.id) }
-            _state.value = when (outcome) {
-                is ProjectStore.Result.Ok -> _state.value.copy(message = "已归档「${outcome.value.name}」")
-                is ProjectStore.Result.Rejected -> _state.value.copy(error = outcome.reason)
-            }
-            refresh()
+            mutate("archive", { "已归档「${it.name}」" }) { store.archive(project.id) }
         }
     }
 
@@ -155,13 +169,7 @@ class ProjectsViewModel(private val context: Context) : ViewModel() {
      */
     fun delete(project: ProjectEntity) {
         viewModelScope.launch {
-            val outcome = withContext(Dispatchers.IO) { store.delete(project.id) }
-            _state.value = when (outcome) {
-                is ProjectStore.Result.Ok ->
-                    _state.value.copy(message = "已删除项目，${outcome.value} 个会话被移出（文件保留）")
-                is ProjectStore.Result.Rejected -> _state.value.copy(error = outcome.reason)
-            }
-            refresh()
+            mutate("delete", { "已删除项目，$it 个会话被移出（文件保留）" }) { store.delete(project.id) }
         }
     }
 

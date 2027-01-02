@@ -43,6 +43,9 @@ object PorcelainColors {
     val search = Color(PorcelainTokens.search)
     val success = Color(PorcelainTokens.success)
     val warning = Color(PorcelainTokens.warning)
+    val error = Color(PorcelainTokens.error)
+    val errorContainer = Color(PorcelainTokens.errorContainer)
+    val onErrorContainer = Color(PorcelainTokens.onErrorContainer)
 
     // 夜釉
     val night = Color(PorcelainTokens.night)
@@ -66,6 +69,9 @@ object PorcelainColors {
     val nightSearch = Color(PorcelainTokens.nightSearch)
     val nightSuccess = Color(PorcelainTokens.nightSuccess)
     val nightWarning = Color(PorcelainTokens.nightWarning)
+    val nightError = Color(PorcelainTokens.nightError)
+    val nightErrorContainer = Color(PorcelainTokens.nightErrorContainer)
+    val nightOnErrorContainer = Color(PorcelainTokens.nightOnErrorContainer)
 
     // 功能色块（设置行图标底 / 字）
     val tileTealBg = Color(PorcelainTokens.celadon)
@@ -130,7 +136,7 @@ val PorcelainLightPalette = ChatPalette(
     // 暖米当 FAB 在骨瓷底上几乎融掉（1.2:1）。
     fabAccent = PorcelainColors.teal,
     success = PorcelainColors.success,
-    error = Color(0xFFB4463F),
+    error = PorcelainColors.error,
     terminalThumbBg = PorcelainColors.ink,
 )
 
@@ -176,7 +182,7 @@ val PorcelainDarkPalette = ChatPalette(
     sheetHeaderBorder = PorcelainColors.nightLine,
     fabAccent = PorcelainColors.tide,
     success = PorcelainColors.nightSuccess,
-    error = Color(0xFFE0676B),
+    error = PorcelainColors.nightError,
     terminalThumbBg = Color(0xFF0B1214),
 )
 
@@ -185,7 +191,7 @@ val PorcelainDarkPalette = ChatPalette(
  *
  * 只显式映射本轮已配对核验的瓷羽槽位。其余槽位仍由
  * [androidx.compose.material3.lightColorScheme] / [darkColorScheme] 的默认值
- * 兜底；保存提示的 inverseSurface、备份删除的 errorContainer 等确有消费者，
+ * 兜底；保存提示的 inverseSurface 等确有消费者，错误容器及其文字在此成对映射，
  * 不能把「未自定义」说成「无人使用」，也不据此宣称那些界面已经视觉验收。
  */
 fun porcelainColorScheme(dark: Boolean) = if (dark) {
@@ -215,8 +221,10 @@ fun porcelainColorScheme(dark: Boolean) = if (dark) {
         surfaceContainerHighest = PorcelainColors.nightChip,
         outline = PorcelainColors.nightLine,
         outlineVariant = PorcelainColors.nightLineSoft,
-        error = Color(0xFFE0676B),
+        error = PorcelainColors.nightError,
         onError = PorcelainColors.night,
+        errorContainer = PorcelainColors.nightErrorContainer,
+        onErrorContainer = PorcelainColors.nightOnErrorContainer,
     )
 } else {
     androidx.compose.material3.lightColorScheme(
@@ -245,7 +253,9 @@ fun porcelainColorScheme(dark: Boolean) = if (dark) {
         surfaceContainerHighest = PorcelainColors.paper,
         outline = PorcelainColors.sand,
         outlineVariant = PorcelainColors.sandSoft,
-        error = Color(0xFFB4463F),
+        error = PorcelainColors.error,
         onError = Color(0xFFFFFFFF),
+        errorContainer = PorcelainColors.errorContainer,
+        onErrorContainer = PorcelainColors.onErrorContainer,
     )
 }
