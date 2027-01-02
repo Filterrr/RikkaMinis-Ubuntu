@@ -1,6 +1,7 @@
 package com.openminis.app.ui.project
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,8 +27,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -42,19 +48,28 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.openminis.app.R
 import com.openminis.app.data.db.ProjectEntity
 import com.openminis.app.data.model.ProviderConfig
 import com.openminis.app.ui.chat.localizedName
+import com.openminis.app.ui.components.SwipeRowAction
+import com.openminis.app.ui.components.SwipeRowActions
+import com.openminis.app.ui.theme.LocalChatPalette
+import com.openminis.app.ui.theme.LocalPorcelainStyle
+import com.openminis.core.design.PorcelainGeometryTokens
 
 /**
  * [P2-project-space] 项目列表。
@@ -76,13 +91,53 @@ fun ProjectsScreen(
     // [P-project-defaults] 列表行要显示项目默认模型/思考强度，对话框要用它
     // 选模型 —— 都在这一层收一次。
     val providerConfig by viewModel.providerConfig.collectAsState()
+    ProjectsContent(
+        state = state,
+        providerConfig = providerConfig,
+        onBack = onBack,
+        onOpenSessions = onOpenSessions,
+        onCreate = viewModel::create,
+        onUpdate = viewModel::update,
+        onArchive = viewModel::archive,
+        onDelete = viewModel::delete,
+    )
+}
+
+/** Keep rendering testable without a database-backed ViewModel. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ProjectsContent(
+    state: ProjectsViewModel.UiState,
+    providerConfig: ProviderConfig,
+    onBack: () -> Unit,
+    onOpenSessions: (ProjectEntity) -> Unit,
+    onCreate: (String, String?, Boolean, String?, String?) -> Unit,
+    onUpdate: (ProjectEntity, String, String?, Boolean, String?, String?) -> Unit,
+    onArchive: (ProjectEntity) -> Unit,
+    onDelete: (ProjectEntity) -> Unit,
+) {
     var showCreate by remember { mutableStateOf(false) }
+    var pendingEdit by remember { mutableStateOf<ProjectEntity?>(null) }
     var pendingDelete by remember { mutableStateOf<ProjectEntity?>(null) }
+    val porcelain = LocalPorcelainStyle.current
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.projects_title), fontWeight = FontWeight.SemiBold) },
+                title = {
+                    if (porcelain) {
+                        Text(
+                            stringResource(R.string.projects_title),
+                            fontFamily = FontFamily.Serif,
+                            fontSize = MaterialTheme.typography.titleLarge.fontSize * (21f / 22f),
+                            lineHeight = MaterialTheme.typography.titleLarge.lineHeight * (26f / 28f),
+                            fontWeight = FontWeight.Bold,
+                            color = LocalChatPalette.current.primaryText,
+                        )
+                    } else {
+                        Text(stringResource(R.string.projects_title), fontWeight = FontWeight.SemiBold)
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -110,7 +165,11 @@ fun ProjectsScreen(
                     EmptyState(state.error, modifier = Modifier.align(Alignment.Center))
                 }
                 else -> {
-                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = if (porcelain) PaddingValues(16.dp) else PaddingValues(0.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (porcelain) 16.dp else 0.dp),
+                    ) {
                         (state.message ?: state.error)?.let { notice ->
                             item(key = "notice") { Notice(notice, state.error != null) }
                         }
@@ -119,7 +178,8 @@ fun ProjectsScreen(
                                 row = row,
                                 providerConfig = providerConfig,
                                 onOpen = { onOpenSessions(row.project) },
-                                onArchive = { viewModel.archive(row.project) },
+                                onEdit = { pendingEdit = row.project },
+                                onArchive = { onArchive(row.project) },
                                 onDelete = { pendingDelete = row.project },
                             )
                         }
@@ -139,22 +199,61 @@ fun ProjectsScreen(
             onDismiss = { showCreate = false },
             onConfirm = { name, description, memory, modelBinding, thinkingLevel ->
                 showCreate = false
-                viewModel.create(name, description, memory, modelBinding, thinkingLevel)
+                onCreate(name, description, memory, modelBinding, thinkingLevel)
             },
         )
+    }
+
+    pendingEdit?.let { project ->
+        key(project.id) {
+            ProjectEditorDialog(
+                title = stringResource(R.string.common_edit),
+                initialName = project.name,
+                initialDescription = project.description.orEmpty(),
+                initialMemory = project.memoryOn,
+                providerConfig = providerConfig,
+                initialModelBinding = project.defaultModelBinding,
+                initialThinkingLevel = project.defaultThinkingLevel,
+                onDismiss = { pendingEdit = null },
+                onConfirm = { name, description, memory, modelBinding, thinkingLevel ->
+                    pendingEdit = null
+                    onUpdate(project, name, description, memory, modelBinding, thinkingLevel)
+                },
+            )
+        }
     }
 
     pendingDelete?.let { project ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text(stringResource(R.string.projects_delete_title)) },
+            shape = if (porcelain) RoundedCornerShape(PorcelainGeometryTokens.cardRadius.dp) else AlertDialogDefaults.shape,
+            containerColor = if (porcelain) LocalChatPalette.current.secondaryBg else AlertDialogDefaults.containerColor,
+            title = {
+                if (porcelain) {
+                    Text(
+                        stringResource(R.string.projects_delete_title),
+                        fontFamily = FontFamily.Serif,
+                        fontSize = MaterialTheme.typography.titleLarge.fontSize * (21f / 22f),
+                        lineHeight = MaterialTheme.typography.titleLarge.lineHeight * (26f / 28f),
+                        fontWeight = FontWeight.Bold,
+                    )
+                } else {
+                    Text(stringResource(R.string.projects_delete_title))
+                }
+            },
             text = { Text(stringResource(R.string.projects_delete_body, project.name)) },
             confirmButton = {
-                TextButton(onClick = {
-                    pendingDelete = null
-                    viewModel.delete(project)
-                }) {
-                    Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
+                TextButton(
+                    onClick = {
+                        pendingDelete = null
+                        onDelete(project)
+                    },
+                    colors = if (porcelain) ButtonDefaults.textButtonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ) else ButtonDefaults.textButtonColors(),
+                ) {
+                    Text(stringResource(R.string.common_delete), color = if (porcelain) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
@@ -169,19 +268,29 @@ fun ProjectsScreen(
 @Composable
 private fun Notice(text: String, isError: Boolean) {
     val palette = MaterialTheme.colorScheme
+    val porcelain = LocalPorcelainStyle.current
+    val chatPalette = LocalChatPalette.current
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,
-        color = if (isError) palette.onErrorContainer else palette.onSurface,
+        color = if (isError) palette.onErrorContainer else if (porcelain) chatPalette.primaryText else palette.onSurface,
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (isError) palette.errorContainer else palette.surfaceVariant)
+            .then(
+                if (porcelain) Modifier
+                    .clip(RoundedCornerShape(PorcelainGeometryTokens.cardRadius.dp))
+                    .border(0.5.dp, chatPalette.inputBorder, RoundedCornerShape(PorcelainGeometryTokens.cardRadius.dp))
+                else Modifier,
+            )
+            .background(if (isError) palette.errorContainer else if (porcelain) chatPalette.secondaryBg else palette.surfaceVariant)
             .padding(horizontal = 16.dp, vertical = 10.dp),
     )
 }
 
 @Composable
 private fun EmptyState(error: String?, modifier: Modifier = Modifier) {
+    val porcelain = LocalPorcelainStyle.current
+    val palette = LocalChatPalette.current
     Column(
         modifier = modifier.padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -190,12 +299,12 @@ private fun EmptyState(error: String?, modifier: Modifier = Modifier) {
         Text(
             text = if (error != null) stringResource(R.string.projects_load_failed) else stringResource(R.string.projects_empty),
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = if (porcelain) palette.primaryText else MaterialTheme.colorScheme.onSurface,
         )
         Text(
             text = error ?: stringResource(R.string.projects_empty_hint),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (porcelain) palette.secondaryText else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -205,74 +314,111 @@ private fun ProjectRow(
     row: ProjectsViewModel.Row,
     providerConfig: ProviderConfig,
     onOpen: () -> Unit,
+    onEdit: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val palette = MaterialTheme.colorScheme
-    Row(
+    val porcelain = LocalPorcelainStyle.current
+    val chatPalette = LocalChatPalette.current
+    val cardShape = RoundedCornerShape(PorcelainGeometryTokens.cardRadius.dp)
+    SwipeRowActions(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .testTag("project-row-${row.project.id}")
+            .then(
+                if (porcelain) Modifier
+                    .clip(cardShape)
+                    .background(chatPalette.secondaryBg)
+                    .border(0.5.dp, chatPalette.inputBorder, cardShape)
+                else Modifier,
+            ),
+        rowColor = if (porcelain) chatPalette.secondaryBg else palette.background,
+        actions = listOf(
+            SwipeRowAction(
+                label = stringResource(R.string.common_edit),
+                icon = Icons.Default.Edit,
+                containerColor = palette.secondaryContainer,
+                contentColor = palette.onSecondaryContainer,
+                onClick = onEdit,
+            ),
+            SwipeRowAction(
+                label = stringResource(R.string.common_delete),
+                icon = Icons.Default.Delete,
+                containerColor = palette.errorContainer,
+                contentColor = palette.onErrorContainer,
+                onClick = onDelete,
+            ),
+        ),
     ) {
-        Box(
+        Row(
             modifier = Modifier
-                .size(34.dp)
-                .background(palette.surfaceVariant, RoundedCornerShape(8.dp)),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .then(if (porcelain) Modifier.heightIn(min = 72.dp) else Modifier)
+                .clickable(onClick = onOpen)
+                .testTag("project-open-${row.project.id}")
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                Icons.Outlined.Folder,
-                contentDescription = null,
-                tint = palette.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = row.project.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = palette.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stringResource(R.string.projects_session_count, row.sessionCount),
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.onSurfaceVariant,
-            )
-            projectDefaultsSummary(row.project, providerConfig)?.let { summary ->
+            Box(
+                modifier = Modifier
+                    .size(if (porcelain) 29.dp else 34.dp)
+                    .background(
+                        if (porcelain) chatPalette.userBubble else palette.surfaceVariant,
+                        RoundedCornerShape(if (porcelain) PorcelainGeometryTokens.iconRadius.dp else 8.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Outlined.Folder,
+                    contentDescription = null,
+                    tint = if (porcelain) chatPalette.link else palette.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = summary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.onSurfaceVariant.copy(alpha = 0.7f),
+                    text = row.project.name,
+                    style = if (porcelain) MaterialTheme.typography.bodyLarge.copy(
+                        // Derive from scaled typography; fixed sp would discard the in-app font preference.
+                        fontSize = MaterialTheme.typography.bodyLarge.fontSize * (13f / 16f),
+                        lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * (18f / 24f),
+                        fontWeight = FontWeight.Medium,
+                    ) else MaterialTheme.typography.bodyLarge,
+                    color = if (porcelain) chatPalette.primaryText else palette.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-            if (!row.project.memoryOn) {
                 Text(
-                    text = stringResource(R.string.projects_memory_off),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.onSurfaceVariant.copy(alpha = 0.7f),
+                    text = stringResource(R.string.projects_session_count, row.sessionCount),
+                    style = if (porcelain) MaterialTheme.typography.bodySmall.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize * (11f / 12f)) else MaterialTheme.typography.bodySmall,
+                    color = if (porcelain) chatPalette.secondaryText else palette.onSurfaceVariant,
+                )
+                projectDefaultsSummary(row.project, providerConfig)?.let { summary ->
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (porcelain) chatPalette.tertiaryText else palette.onSurfaceVariant.copy(alpha = 0.7f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (!row.project.memoryOn) {
+                    Text(
+                        text = stringResource(R.string.projects_memory_off),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (porcelain) chatPalette.tertiaryText else palette.onSurfaceVariant.copy(alpha = 0.7f),
+                    )
+                }
+            }
+            IconButton(onClick = onArchive) {
+                Icon(
+                    Icons.Default.Archive,
+                    contentDescription = stringResource(R.string.projects_archive),
+                    tint = if (porcelain) chatPalette.secondaryText else palette.onSurfaceVariant,
                 )
             }
-        }
-        IconButton(onClick = onArchive) {
-            Icon(
-                Icons.Default.Archive,
-                contentDescription = stringResource(R.string.projects_archive),
-                tint = palette.onSurfaceVariant,
-            )
-        }
-        IconButton(onClick = onDelete) {
-            Icon(
-                Icons.Default.Delete,
-                contentDescription = stringResource(R.string.projects_delete),
-                tint = palette.error,
-            )
         }
     }
 }
@@ -328,10 +474,19 @@ fun ProjectEditorDialog(
     val nameError = com.openminis.app.project.ProjectPolicy.normalizeName(name) == null
     val context = androidx.compose.ui.platform.LocalContext.current
     val modelLabel = projectModelLabel(parsedBinding, providerConfig)
+    val porcelain = LocalPorcelainStyle.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        shape = if (porcelain) RoundedCornerShape(PorcelainGeometryTokens.cardRadius.dp) else AlertDialogDefaults.shape,
+        containerColor = if (porcelain) LocalChatPalette.current.secondaryBg else AlertDialogDefaults.containerColor,
+        title = {
+            if (porcelain) {
+                Text(title, fontFamily = FontFamily.Serif, fontSize = MaterialTheme.typography.titleLarge.fontSize * (21f / 22f), lineHeight = MaterialTheme.typography.titleLarge.lineHeight * (26f / 28f), fontWeight = FontWeight.Bold)
+            } else {
+                Text(title)
+            }
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -356,6 +511,7 @@ fun ProjectEditorDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clickable { showModelPicker = true }
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,

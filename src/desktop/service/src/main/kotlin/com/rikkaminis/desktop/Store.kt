@@ -91,6 +91,15 @@ class Store(val directory: Path) {
         setArray(name, values); return value
     }
     @Synchronized fun delete(name: String, itemId: String) { find(name, itemId); setArray(name, array(name).filter { it.s("id") != itemId }); save() }
+    /** Remove only the project record: sessions and files outlive their grouping. */
+    @Synchronized fun deleteProject(projectId: String) {
+        find("projects", projectId)
+        setArray("projects", array("projects").filter { it.s("id") != projectId })
+        setArray("sessions", array("sessions").map { session ->
+            if (session.s("projectId") == projectId) session.patch(obj("projectId" to JsonNull)) else session
+        })
+        save()
+    }
     @Synchronized fun settings() = state["settings"]!!.jsonObject
     @Synchronized fun settings(patch: JsonObject): JsonObject {
         val allowed = setOf("theme", "thinkingLevel", "defaultModelId", "soul", "sendWithEnter", "language", "fontSize", "notifications")

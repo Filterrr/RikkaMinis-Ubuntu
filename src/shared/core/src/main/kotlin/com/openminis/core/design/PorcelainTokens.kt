@@ -56,6 +56,24 @@ object PorcelainTokens {
     const val tileSlateBgNight: Long = 0xFF1A2B2FL
     const val tilePlumBgNight: Long = 0xFF2B2027L
     const val tileSandBgNight: Long = 0xFF2C2619L
+
+    // Destructive actions use the same readable foreground/container pairs on both platforms.
+    const val error: Long = 0xFFB4463FL
+    const val errorContainer: Long = 0xFFF9E4E0L
+    const val onErrorContainer: Long = 0xFF7F2E2AL
+    const val nightError: Long = 0xFFE0676BL
+    const val nightErrorContainer: Long = 0xFF3A2224L
+    const val nightOnErrorContainer: Long = 0xFFFFDAD6L
+}
+
+/** Shared shape hierarchy. Density, page width and touch targets stay platform-specific. */
+object PorcelainGeometryTokens {
+    const val cardRadius = 16
+    const val stackRadius = 14
+    const val inputRadius = 20
+    const val userRadius = 16
+    const val userTailRadius = 4
+    const val iconRadius = 9
 }
 
 object DesktopPorcelainTokens {
@@ -76,6 +94,17 @@ object DesktopPorcelainTokens {
         const val goldBg: Long = 0xFFF2ECDFL
         const val success: Long = PorcelainTokens.success
         const val violet: Long = PorcelainTokens.tilePlumInk
+        const val secondaryText: Long = PorcelainTokens.slate
+        const val bubbleBorder: Long = PorcelainTokens.celadonLine
+        const val inputBorder: Long = PorcelainTokens.sand
+        const val actionFill: Long = PorcelainTokens.tealDeep
+        const val onAction: Long = PorcelainTokens.paper
+        const val tileTeal: Long = PorcelainTokens.tileTealBg
+        const val onTileTeal: Long = PorcelainTokens.tealText
+        const val error: Long = PorcelainTokens.error
+        const val errorContainer: Long = PorcelainTokens.errorContainer
+        const val onErrorContainer: Long = PorcelainTokens.onErrorContainer
+        const val userBubble: Long = PorcelainTokens.celadon
     }
     object Dark {
         const val bg: Long = PorcelainTokens.night
@@ -94,6 +123,17 @@ object DesktopPorcelainTokens {
         const val goldBg: Long = 0xFF2C291EL
         const val success: Long = 0xFF7BCCACL
         const val violet: Long = 0xFFC495B8L
+        const val secondaryText: Long = PorcelainTokens.moonSecondary
+        const val bubbleBorder: Long = PorcelainTokens.nightUserLine
+        const val inputBorder: Long = PorcelainTokens.nightLine
+        const val actionFill: Long = PorcelainTokens.tide
+        const val onAction: Long = PorcelainTokens.tideDeep
+        const val tileTeal: Long = PorcelainTokens.tileTealBgNight
+        const val onTileTeal: Long = PorcelainTokens.tide
+        const val error: Long = PorcelainTokens.nightError
+        const val errorContainer: Long = PorcelainTokens.nightErrorContainer
+        const val onErrorContainer: Long = PorcelainTokens.nightOnErrorContainer
+        const val userBubble: Long = PorcelainTokens.nightUser
     }
 }
 

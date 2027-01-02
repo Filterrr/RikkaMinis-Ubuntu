@@ -27,6 +27,44 @@ class ServiceTest {
         }
         fail("Stream did not finish")
     }
+    @Test fun deletingProjectUnbindsSessionsAndPreservesFilesAcrossRestart() {
+        val data = Files.createTempDirectory("rikka-delete-project-data")
+        val root = Files.createTempDirectory("rikka-delete-project-files")
+        var deleted = ""
+        var retained = ""
+        var conversation = ""
+        var otherSession = ""
+        var before = obj()
+        DesktopService(Store(data), token).use { service ->
+            service.start()
+            retained = call(service, "GET", "state").jsonObject.a("projects").first().jsonObject.s("id")
+            deleted = call(service, "POST", "projects", obj("name" to str("Remove grouping"), "directory" to str(root.toString()))).jsonObject.s("id")
+            call(service, "POST", "file", obj("projectId" to str(deleted), "path" to str("keep.txt"), "content" to str("keep my file")))
+            conversation = call(service, "POST", "sessions", obj("projectId" to str(deleted), "title" to str("Keep conversation"))).jsonObject.s("id")
+            otherSession = call(service, "POST", "sessions", obj("projectId" to str(retained))).jsonObject.s("id")
+            before = call(service, "GET", "sessions/$conversation").jsonObject
+            call(service, "DELETE", "projects/$deleted")
+            val after = call(service, "GET", "sessions/$conversation").jsonObject
+            assertEquals(before.patch(obj("projectId" to JsonNull)), after, "Only the project association changes")
+            assertEquals(retained, call(service, "GET", "sessions/$otherSession").jsonObject.s("projectId"))
+            assertEquals("keep my file", Files.readString(root.resolve("keep.txt")))
+            val state = call(service, "GET", "state")
+            assertFalse(state.jsonObject.a("projects").any { it.jsonObject.s("id") == deleted })
+            call(service, "DELETE", "projects/$deleted", expected = 404)
+            assertEquals(state, call(service, "GET", "state"), "Failed deletion is inert")
+        }
+        DesktopService(Store(data), token).use { service ->
+            service.start()
+            assertEquals(before.patch(obj("projectId" to JsonNull)), call(service, "GET", "sessions/$conversation"))
+            assertEquals("keep my file", Files.readString(root.resolve("keep.txt")))
+            call(service, "DELETE", "projects/$retained")
+            assertTrue(call(service, "GET", "state").jsonObject.a("projects").isEmpty())
+            assertEquals(JsonNull, call(service, "GET", "sessions/$otherSession").jsonObject["projectId"])
+            val unbound = call(service, "POST", "sessions", obj("title" to str("No project chat"))).jsonObject
+            assertEquals("", unbound.s("projectId"))
+            assertEquals(3, call(service, "GET", "state").jsonObject.a("sessions").size)
+        }
+    }
     @Test fun authenticatedCrudPersistenceAndFiles() {
         val data = Files.createTempDirectory("rikka-test-data")
         val root = Files.createTempDirectory("rikka-test-project")
