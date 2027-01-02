@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.ToolServiceTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2027-01-01T12:44:52" hostname="localhost" time="18.749">
+  <properties/>
+  <testcase name="deletedDirectoryFailsAdmissionBeforeMessageOrUpstreamRequest" classname="com.rikkaminis.desktop.ToolServiceTest" time="0.184"/>
+  <testcase name="textOnlyAndChildRunsCannotExecuteProviderRequestedTools" classname="com.rikkaminis.desktop.ToolServiceTest" time="0.398"/>
+  <testcase name="malformedObservedFirstToolCannotReplayToAnAlwaysFallbackProvider" classname="com.rikkaminis.desktop.ToolServiceTest" time="0.389"/>
+  <testcase name="orphanAnthropicInputDeltasCannotReplayToAnAlwaysFallbackProvider" classname="com.rikkaminis.desktop.ToolServiceTest" time="1.255"/>
+  <testcase name="fourToolRoundsAndEightCallsAreAllowedButNextBatchFailsBeforeApproval" classname="com.rikkaminis.desktop.ToolServiceTest" time="3.216"/>
+  <testcase name="generatedLongUnicodeAnswerAndLargeGeminiSignatureExportAfterApprovedRead" classname="com.rikkaminis.desktop.ToolServiceTest" time="1.211"/>
+  <testcase name="unexpectedAnthropicThinkingEventsFailClosedWithNoApprovalOrRetainedPrivateBlock" classname="com.rikkaminis.desktop.ToolServiceTest" time="0.785"/>
+  <testcase name="defaultModeRemainsTextOnlyAndInvalidOptInsRejectBeforeSaving" classname="com.rikkaminis.desktop.ToolServiceTest" time="0.594"/>
+  <testcase name="truncatedHalfArgumentsWrongFinishAndCandidateMismatchNeverCreateApproval" classname="com.rikkaminis.desktop.ToolServiceTest" time="1.315"/>
+  <testcase name="restartMarksDurablePendingInterruptedAndDoesNotRestoreAuthority" classname="com.rikkaminis.desktop.ToolServiceTest" time="0.501"/>
+  <testcase name="decisionsRejectExtraFieldsWrongIdentitiesDuplicatesAndExpiredApprovals" classname="com.rikkaminis.desktop.ToolServiceTest" time="0.711"/>
+  <testcase name="anthropicClassicAndAdaptiveToolsAndLaterHistoryNeverRequestPrivateThinking" classname="com.rikkaminis.desktop.ToolServiceTest" time="2.167"/>
+  <testcase name="completeToolResponseCannotFallbackWhenItsNextModelRoundFails" classname="com.rikkaminis.desktop.ToolServiceTest" time="0.446"/>
+  <testcase name="threeNativeProtocolsReadAndListOnlyAfterApprovalAndReplayPairedHistory" classname="com.rikkaminis.desktop.ToolServiceTest" time="3.175"/>
+  <testcase name="unsupportedToolsBadArgumentsAndMixedBatchesNeverReachApproval" classname="com.rikkaminis.desktop.ToolServiceTest" time="1.132"/>
+  <testcase name="denyReturnsExplicitErrorWithoutReadingOrLeakingFileContent" classname="com.rikkaminis.desktop.ToolServiceTest" time="0.419"/>
+  <testcase name="changedRootInvalidatesPendingApprovalInsteadOfReadingTheReplacement" classname="com.rikkaminis.desktop.ToolServiceTest" time="0.452"/>
+  <testcase name="stopCancelsPendingAndNoSubsequentUpstreamRoundOrApprovalCanStart" classname="com.rikkaminis.desktop.ToolServiceTest" time="0.396"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

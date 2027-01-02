@@ -43,6 +43,7 @@ class Store(val directory: Path) {
             ?: if (Files.exists(keysFile)) codec.parseToJsonElement(Files.readString(keysFile)).jsonObject else obj()
         credentials.forEach { (k, v) -> keys[k] = v.jsonPrimitive.content }
         journalPending = committed != null
+        setArray("automationRuns", state.a("automationRuns").map { element -> AutomationHistory.recovered(element.jsonObject, "Service restarted") })
         // A prior process may have exited while streaming. Never leave a phantom run.
         setArray("agentRuns", state.a("agentRuns").map { element ->
             val run = element.jsonObject
@@ -72,13 +73,14 @@ class Store(val directory: Path) {
         "sessions" to JsonArray(emptyList()), "providers" to JsonArray(emptyList()),
         "settings" to obj("theme" to str("system"), "thinkingLevel" to str("HIGH"), "defaultModelId" to str(""), "soul" to str(""), "sendWithEnter" to bool(true)),
         "collections" to JsonObject(collectionNames.associateWith { JsonArray(emptyList()) }),
-        "agentRuns" to JsonArray(emptyList()),
+        "agentRuns" to JsonArray(emptyList()), "automationRuns" to JsonArray(emptyList()),
         "usage" to JsonArray(emptyList()), "events" to JsonArray(emptyList()), "approvals" to JsonArray(emptyList())
     )
     @Synchronized fun snapshot(): JsonObject = state.patch(obj(
         "providers" to JsonArray(state.a("providers").map { sanitizeProvider(it.jsonObject) }),
         "collections" to JsonObject(collectionNames.associateWith { JsonArray(collection(it)) }),
         "agentRuns" to JsonArray(state.a("agentRuns").map { DesktopSubagents.public(it.jsonObject) }),
+        "automationRuns" to JsonArray(state.a("automationRuns").map { AutomationHistory.public(it.jsonObject) }),
     ))
     @Synchronized fun array(name: String) = state.a(name).map { it.jsonObject }
     @Synchronized fun find(name: String, itemId: String) = array(name).find { it.s("id") == itemId } ?: throw ApiError(404, "Record not found")
@@ -117,6 +119,7 @@ class Store(val directory: Path) {
         val value = when (name) {
             "groups" -> ModelGroups.normalize(item)
             "agents" -> AgentRoles.normalize(item)
+            "schedules", "workflows" -> AutomationDefinitions.normalize(name, item)
             else -> item
         }
         val items = collection(name).filter { it.s("id") != value.s("id") } + value

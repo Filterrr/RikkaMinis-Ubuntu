@@ -22,7 +22,7 @@ The divergence is intentionally small, so conflicts stay manageable:
 | Area | Change | Conflicts with upstream? |
 |---|---|---|
 | `src/android/app/build.gradle.kts` | CMake/`externalNativeBuild` disabled, packaging options, version fields | **Likely** — the one file to watch |
-| `.github/workflows/build-apk.yml` | Added by this fork | No — upstream has no such file |
+| `.github/workflows/build-apk.yml` | Canonical unified Android/Desktop build entry, including this fork's gates and desktop matrix | **Likely** — preserve the upstream filename and reconcile local routing, gates and release boundaries |
 | `src/android/app/src/main/jniLibs/arm64-v8a/*.so` | Vendored official binaries (pty_bridge, crash_handler, jieba, c++_shared, datastore, androidx.graphics.path) | No — upstream does not commit these |
 | `src/android/app/src/main/assets/ubuntu-base.tar.gz` | Vendored official asset | No — same reason |
 | `.gitignore` | Un-ignores the vendored binaries | Minor, easy to resolve |
@@ -33,7 +33,15 @@ The divergence is intentionally small, so conflicts stay manageable:
 `deps/build_proot.sh`) matches upstream and should be kept as-is. proot itself
 is **built from source** in CI, so it is not part of the sync procedure below.
 
-So in practice **only `build.gradle.kts` needs real attention** during a rebase.
+Review **both `build.gradle.kts` and the canonical workflow** during a sync.
+After any upstream workflow rename, update the workflow's own push filter,
+acceptance input manifest, contract fixtures, badges and active documentation
+links together; do not restore a parallel legacy build entry. Preserve the
+`all|mobile|desktop` routing, single-target artifact-only boundary, and isolated
+main + all release job: APK and all Desktop platforms must succeed before the
+joint android-latest release. Preserve release_bundle.py provenance/checksum and
+rollback guards. Run `python3 scripts/test_unified_build_workflow.py` and
+`python3 scripts/test_release_bundle.py` before starting a full build.
 
 ## Why the other binaries must be refreshed every time
 
@@ -89,7 +97,9 @@ the push if someone else changed the branch meanwhile, unlike a bare `--force`.
 
 Pushing to `main` triggers `.github/workflows/build-apk.yml`, which compiles
 proot from source (NDK r28 + `deps/build_proot.sh`), runs the backup tests,
-builds a release APK and publishes it to the `android-latest` release.
+builds a release APK plus the three native Desktop targets, and publishes them
+together to `android-latest` only after every gate succeeds. See
+[the unified build/release contract](desktop/BUILD-CI.md).
 
 ## After syncing: verify
 

@@ -2,10 +2,11 @@ package com.rikkaminis.desktop
 
 import com.openminis.app.data.model.ThinkingLevel
 import com.openminis.app.tools.SubagentRoleLimits
+import com.openminis.core.ExplicitSubagentToolPolicy
 import kotlinx.serialization.json.*
 import java.security.MessageDigest
 
-/** Explicit text-only delegation. No tool catalogue, inherited history, or automatic parent wake-up. */
+/** Explicit delegation: text-only by default; reviewed read-only scopes never inherit parent context. */
 class DesktopSubagents(private val store: Store, private val upstream: Upstream) {
     companion object {
         const val MAX_ACTIVE = 4
@@ -17,8 +18,15 @@ class DesktopSubagents(private val store: Store, private val upstream: Upstream)
     private fun live(record: JsonObject): JsonObject = public(record).patch(obj("remainingMillis" to num(
         if (record.s("status") == "running") upstream.remainingMillis(record.s("childSessionId")) else 0L)))
 
+    fun preview(parentId: String, body: JsonObject): JsonObject = synchronized(store) {
+        val parent = store.find("sessions", parentId)
+        requireApi(parent.s("kind") !in setOf("subagent", "automation"), "Generated transcripts cannot spawn subagents", 409)
+        upstream.previewSubagent(parent, ExplicitSubagentToolPolicy.normalize(body, requireRevision = false))
+    }
+
     fun start(parentId: String, body: JsonObject): JsonObject = synchronized(store) {
-        requireApi(body.keys.all { it in setOf("agentId", "task", "requestId", "modelId", "thinkingLevel", "timeoutSeconds") }, "Unsupported subagent option")
+        requireApi(body.keys.all { it in setOf("agentId", "task", "requestId", "modelId", "thinkingLevel", "timeoutSeconds") || it in ExplicitSubagentToolPolicy.FIELDS }, "Unsupported subagent option")
+        val options = ExplicitSubagentToolPolicy.normalize(JsonObject(body.filterKeys { it in ExplicitSubagentToolPolicy.FIELDS }))
         fun text(name: String): String {
             val v = body[name] ?: return ""
             requireApi(v is JsonPrimitive && v.isString, "$name must be a string")
@@ -36,11 +44,13 @@ class DesktopSubagents(private val store: Store, private val upstream: Upstream)
             requireApi(it is JsonPrimitive && !it.isString && it.intOrNull in 1..7200, "Budget must be an integer between 1 and 7200 seconds")
             it.jsonPrimitive.int
         } ?: 300
-        val fingerprint = MessageDigest.getInstance("SHA-256").digest(obj("agentId" to str(agentId), "task" to str(task),
-            "modelId" to str(requestedModel), "thinkingLevel" to str(requestedThinking), "timeoutSeconds" to num(requestedSeconds)).toString().toByteArray())
+        val fingerprintInput = obj("agentId" to str(agentId), "task" to str(task),
+            "modelId" to str(requestedModel), "thinkingLevel" to str(requestedThinking), "timeoutSeconds" to num(requestedSeconds))
+            .patch(if (options.isNotEmpty()) obj("toolOptions" to options) else obj())
+        val fingerprint = MessageDigest.getInstance("SHA-256").digest(fingerprintInput.toString().toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it.toInt() and 255) }
         val parent = store.find("sessions", parentId)
-        requireApi(parent.s("kind") != "subagent", "A text child cannot spawn another subagent", 409)
+        requireApi(parent.s("kind") !in setOf("subagent", "automation"), "Generated read-only transcripts cannot spawn subagents", 409)
         store.array("agentRuns").find { it.s("parentSessionId") == parentId && it.s("requestId") == requestId }?.let {
             requireApi(it.s("requestHash") == fingerprint, "requestId was already used with different options", 409)
             return live(it)
@@ -59,12 +69,12 @@ class DesktopSubagents(private val store: Store, private val upstream: Upstream)
             "agentId" to str(agentId), "agentName" to str(normalized.s("name")), "task" to str(task),
             "requestedModelId" to str(modelId), "systemPrompt" to str(normalized.s("systemPrompt")),
             "timeoutSeconds" to num(seconds), "createdAt" to num(timestamp), "status" to str("running"),
-            "requestId" to str(requestId), "requestHash" to str(fingerprint), "capability" to str("text-only"))
+            "requestId" to str(requestId), "requestHash" to str(fingerprint), "capability" to str(ExplicitSubagentToolPolicy.capability(options)))
         val child = obj("id" to str(childId), "title" to str("${normalized.s("name")} · ${task.take(32)}"),
             "kind" to str("subagent"), "agentRunId" to str(runId), "parentSessionId" to str(parentId), "agentId" to str(agentId),
             "projectId" to str(parent.s("projectId")), "modelId" to str(modelId), "running" to bool(false),
             "createdAt" to num(timestamp), "updatedAt" to num(timestamp), "messages" to JsonArray(emptyList()))
-        val request = obj("content" to str(task), "modelId" to str(modelId)).patch(if (thinking.isNotBlank()) obj("thinkingLevel" to str(thinking)) else obj())
+        val request = obj("content" to str(task), "modelId" to str(modelId)).patch(options).patch(if (thinking.isNotBlank()) obj("thinkingLevel" to str(thinking)) else obj())
         // Upstream validates the model/key/thinking before atomically committing child+run, then dispatches.
         upstream.startChild(child, request, run, normalized.s("systemPrompt"), seconds)
         live(store.find("agentRuns", runId))

@@ -1,9 +1,16 @@
-# Building
+# Building Mobile & Desktop
 
-This fork builds an **arm64-v8a Android APK** using Gradle plus source-built
-native components. A complete build needs the PRoot submodule, Android NDK,
-and Go/gomobile; a plain Gradle invocation on a fresh clone is not sufficient.
-The commands below follow [.github/workflows/build-apk.yml](.github/workflows/build-apk.yml).
+This repository builds an **arm64-v8a Android APK** and **Windows x64 / Linux x64 /
+macOS arm64 Desktop packages**. Both directly depend on `src/shared/core` and use
+one [.github/workflows/build-apk.yml](.github/workflows/build-apk.yml).
+
+- **Mobile:** the Android instructions below require Gradle plus source-built
+  native components, the PRoot submodule, NDK and Go/gomobile. A plain Gradle
+  invocation on a fresh clone is insufficient.
+- **Desktop:** use Node 22.12+, JDK 17 and the matching native host; no Android SDK.
+  See [Desktop development](src/desktop/README.md) and
+  [package/runtime requirements](src/desktop/resources/BUILD.md).
+- **Joint CI/release policy:** see [the unified guide](docs/desktop/BUILD-CI.md).
 
 ```sh
 git clone --recurse-submodules https://github.com/Filterrr/RikkaMinis-Ubuntu.git
@@ -15,7 +22,7 @@ For an existing checkout, initialize its pinned submodules with
 the repository root unless stated otherwise.
 
 If you only want to *install* the app, use the
-[latest APK](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest).
+[Mobile/Desktop release](https://github.com/Filterrr/RikkaMinis-Ubuntu/releases/tag/android-latest).
 See the signing and upgrade notes below before replacing an existing install.
 
 ---
@@ -287,26 +294,42 @@ customization values, keystores or credentials, or print them in build logs.
 ## Continuous integration
 
 `.github/workflows/build-apk.yml` runs on every push to `main` that touches
-`src/android/`, `src/shared/`, `deps/` or the workflow itself, and can be
-triggered manually from the Actions tab. It:
+`src/android/`, `src/desktop/`, `src/shared/`, `deps/`, release tooling or other
+listed input paths. README/image-only edits do not trigger builds. Manual runs
+choose `target=all|mobile|desktop` (default `all`). Routing selects the build scope,
+not a separate workflow.
 
-1. Checks out recursive submodules and runs `sh scripts/scan/scan.sh`.
-2. Sets up JDK 17, the Android SDK and NDK `28.0.12433566`, then runs
-   `./deps/build_proot.sh clean`.
-3. Sets up Go 1.26 and gomobile, builds rclone and copies its AAR to
-   `src/android/app/libs/rclone.aar`.
-4. Rebuilds the crash handler with `./deps/build_crash_handler.sh`.
-5. Creates the missing private debug-skill directory and a **unit-test-only**
-   OAuth identifier placeholder (not production OAuth configuration).
-6. Restores the fixed CI signing keystore, verifies native binaries, rootfs
-   and offline assets, and injects the CI version.
-7. Runs `testReleaseUnitTest` (full suite), surfaces the report-only perf
-   verdict, and runs `compileDebugAndroidTestKotlin` (compile-only gate).
-8. Runs Gradle `clean`, then `assembleRelease`.
-9. Verifies the APK signing certificate against the restored keystore and
-   checks that packaged PRoot matches the source-built binary.
-10. Uploads the APK artifact. Only a run on `main` publishes to the rolling
-    `android-latest` release; manual feature-branch runs do not replace it.
+1. `workflow-check` runs offline workflow/release contracts, shared-source and
+   token gates, plus the upstream learning/fullchat host guards.
+2. Mobile `prepare` checks out recursive submodules, scans the tree, sets up
+   JDK 17 / SDK / NDK `28.0.12433566`, and builds PRoot, rclone AAR (Go 1.26)
+   and the crash handler once. It shares only verified same-run native inputs.
+3. Mobile `checks` and `build` run in parallel. Checks execute `:shared-core:test`,
+   full `testReleaseUnitTest`, P1 regressions and compile-only instrumented tests.
+   Build restores the fixed signing key, injects the CI version, assembles release
+   with R8 (no redundant clean), and verifies its certificate and native contents.
+   It waits for same-SHA checks before staging a checksummed APK artifact.
+4. Desktop's native Windows/Linux/macOS matrix independently runs shared-core /
+   service tests, Android-consumer compatibility guards, locked npm tests, jlink,
+   electron-builder, and static unpacked package validation. CI injects a Desktop
+   `base-version-beta.<run-number>` without editing package/lockfiles. Each platform
+   uploads its exact package set, checksum manifest and provenance.
+5. Only **main + all**, after every dependency succeeds, enters the isolated
+   `release` job (the only `contents: write` job). It downloads four exact same-run
+   artifacts, verifies checksums, source/run/attempt and eight expected packages,
+   and publishes **one APK + seven Desktop packages**, `BUILD-INFO.json` and a
+   combined `SHA256SUMS` to the legacy `android-latest` URL. Single-target runs and
+   feature branches remain artifacts-only; no partial-platform release occurs.
+
+Publishing rejects older run numbers, preserves manually attached unknown assets,
+and cleans recognized stale Desktop versions only after verifying uploads. A
+failed job rerun may reuse successful artifact attempts from the same run/SHA,
+recorded per artifact. Rolling asset changes are separate API calls, not an atomic
+transaction. The existing tag is not force-moved: identify source using the SHA in
+`BUILD-INFO.json`, not the automatic tag archive. See the [release contract and
+recovery guide](docs/desktop/BUILD-CI.md), including manual intervention for corrupt
+uploaded provenance. Desktop packages are unsigned/not notarized previews;
+packaging checks are not native installer/GUI acceptance or platform parity.
 
 ### Signing in CI
 

@@ -274,9 +274,16 @@ class ToolServiceTest {
             send(service, sid, obj()); val finished = last(done(service, sid))
             assertEquals("error", finished.s("status")); assertTrue(finished.a("toolInvocations").isEmpty())
             val role = api(service, "POST", "collections/agents", obj("name" to str("Text child"))).jsonObject.s("id")
-            for (mode in listOf("off", "read_only")) api(service, "POST", "sessions/$sid/subagent-runs",
-                obj("agentId" to str(role), "task" to str("Text only"), "requestId" to str("child-$mode"), "toolMode" to str(mode)), 400)
-            assertFalse(Files.exists(root.resolve("note.txt"))); assertEquals(1, mock.requests.size)
+            api(service, "POST", "sessions/$sid/subagent-runs",
+                obj("agentId" to str(role), "task" to str("Text only"), "requestId" to str("child-read_only"), "toolMode" to str("read_only")), 400)
+            // Explicit off is the same default text-only request, not a read capability.
+            val childRun = api(service, "POST", "sessions/$sid/subagent-runs", obj("agentId" to str(role),
+                "task" to str("Text only"), "requestId" to str("child-off"), "toolMode" to str("off"))).jsonObject
+            assertEquals("text-only", childRun.s("capability"))
+            val childMessage = last(done(service, childRun.s("childSessionId")))
+            assertEquals("error", childMessage.s("status")); assertTrue(childMessage.a("toolInvocations").isEmpty())
+            assertFalse(Files.exists(root.resolve("note.txt"))); assertEquals(2, mock.requests.size)
+            assertTrue(mock.requests.all { "tools" !in it })
         }
     }
 

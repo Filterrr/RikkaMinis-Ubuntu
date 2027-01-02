@@ -1,0 +1,347 @@
+{
+  "passed": true,
+  "completed": 17,
+  "expected": 17,
+  "stage": "regression",
+  "steps": [
+    {
+      "name": "shared-core",
+      "command": [
+        "/usr/bin/python3",
+        "scripts/check_shared_core.py"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 6.05,
+      "log": "shared-core.log",
+      "logSHA256": "afc74b4be4d9db45cc0aee83fb5cdc6e66f9fb548df3ebc0735b59bb6be02356"
+    },
+    {
+      "name": "theme-tokens",
+      "command": [
+        "/usr/bin/python3",
+        "scripts/generate_desktop_tokens.py",
+        "--check"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 0.41,
+      "log": "theme-tokens.log",
+      "logSHA256": "b04137ae02802a0e7c66550765055d39deb8399185f6fb4dfabdd351d4be0d9c"
+    },
+    {
+      "name": "unified-workflow",
+      "command": [
+        "/usr/bin/python3",
+        "scripts/test_unified_build_workflow.py",
+        "-v"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 3.88,
+      "log": "unified-workflow.log",
+      "logSHA256": "bb89837b4e65d099c4abb1e4142febb6f91c4ff3ef2b0747b3019fdcca393054"
+    },
+    {
+      "name": "shared-inputs",
+      "command": [
+        "/usr/bin/python3",
+        "scripts/test_shared_regression_inputs.py",
+        "-v"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 8.73,
+      "log": "shared-inputs.log",
+      "logSHA256": "3c6b3f2ae457ee3fcb54dc54475d9e93206f0589a27a5c8e946445be80ec1ea0"
+    },
+    {
+      "name": "package-negative",
+      "command": [
+        "/usr/bin/python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "src/desktop/tests",
+        "-p",
+        "test_package_smoke.py",
+        "-v"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 3.0,
+      "log": "package-negative.log",
+      "logSHA256": "cf53352163414ddca440d259a5af8e57392617a93324d148e2f3cf1476f3f57c"
+    },
+    {
+      "name": "automation-fixture",
+      "command": [
+        "/usr/bin/python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "src/desktop/tests",
+        "-p",
+        "test_native_automation_fixture.py",
+        "-v"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 5.04,
+      "log": "automation-fixture.log",
+      "logSHA256": "e304a5e1c002d6ef528b732d1ae7f9647de02eba42fda5e83676829d9ce406fd"
+    },
+    {
+      "name": "delivery-negative",
+      "command": [
+        "/usr/bin/python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_desktop_delivery.py",
+        "-v"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 53.5,
+      "log": "delivery-negative.log",
+      "logSHA256": "fdb02f98a9e656b3e06ed803527e03b01b9e63e7343bf696844af3b856799121"
+    },
+    {
+      "name": "acceptance-process",
+      "command": [
+        "/usr/bin/python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_acceptance_process.py",
+        "-v"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 14.47,
+      "log": "acceptance-process.log",
+      "logSHA256": "56cad318c4655db2accaa4eab77ca49edd30d866cb3658eb268cd604d9dbc18c"
+    },
+    {
+      "name": "node-ui",
+      "command": [
+        "npm",
+        "test"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 3.19,
+      "log": "node-ui.log",
+      "logSHA256": "e5df6cd729e488eddcdf5c8333e15e62da73d0c669a8358e88e73ec471299265"
+    },
+    {
+      "name": "android-shared-execution",
+      "command": [
+        "/usr/bin/python3",
+        "scripts/test_shared_execution.py"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 5.74,
+      "log": "android-shared-execution.log",
+      "logSHA256": "12719ae3745ae539390400bf8d85aa7fe80d2a9f4666e301a7198c399251b0f3"
+    },
+    {
+      "name": "android-shared-routing",
+      "command": [
+        "/usr/bin/python3",
+        "scripts/test_shared_group_routing.py"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 6.61,
+      "log": "android-shared-routing.log",
+      "logSHA256": "49b5ff72feae2206d8a568719f14bbfa324e9b6bb2111665147412191ef42433"
+    },
+    {
+      "name": "android-shared-prompt",
+      "command": [
+        "/usr/bin/python3",
+        "scripts/test_shared_prompt_context.py"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 4.94,
+      "log": "android-shared-prompt.log",
+      "logSHA256": "d54552829e05c91124a2c3095d1117cdd5bbe8944c415ca5c1c7899136f73a01"
+    },
+    {
+      "name": "shared-tools-portability",
+      "command": [
+        "/usr/bin/python3",
+        "scripts/test_shared_tools.py"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 17.01,
+      "log": "shared-tools-portability.log",
+      "logSHA256": "64cd1b4e5b2c7cdfc72367f957960b3ee648a3d2739dc186b6fff51a71bbeda4"
+    },
+    {
+      "name": "shared-automation",
+      "command": [
+        "/usr/bin/python3",
+        "scripts/test_shared_automation.py"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 12.99,
+      "log": "shared-automation.log",
+      "logSHA256": "2b33bd01dd8fa2c84ef6027463461f05d063bc1d0ee6eb9201e127473546ff7a"
+    },
+    {
+      "name": "android-p1-inputs",
+      "command": [
+        "/usr/bin/python3",
+        "scripts/p1-regression/run.py",
+        "--check-sources"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 0.42,
+      "log": "android-p1-inputs.log",
+      "logSHA256": "7bd91da8aaadfd666c08297bc3288a4a5bdbc9b035e44e46186d06ae5ed7ec36"
+    },
+    {
+      "name": "android-p1",
+      "command": [
+        "/usr/bin/python3",
+        "scripts/p1-regression/run.py"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 17.85,
+      "log": "android-p1.log",
+      "logSHA256": "95a032de50ba1196c7d53c0e63e755ecb16ccacf98f643900edf43c3c6798242"
+    },
+    {
+      "name": "diff-whitespace",
+      "command": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 1.15,
+      "log": "diff-whitespace.log",
+      "logSHA256": "1497f00c2b5d528d20580cdb9d9b230bcada7f95bd443021c9cb21a1b0965d0e"
+    }
+  ]
+}

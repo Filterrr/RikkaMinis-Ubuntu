@@ -1,0 +1,36 @@
+{
+  "passed": true,
+  "completed": 1,
+  "expected": 1,
+  "stage": "native",
+  "steps": [
+    {
+      "name": "native-final",
+      "command": [
+        "/usr/bin/python3",
+        "tests/native_smoke.py",
+        "--groups",
+        "--subagents",
+        "--context",
+        "--tools",
+        "--mcp-resources",
+        "--host-tools",
+        "--automation",
+        "--no-sandbox",
+        "--output",
+        "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/docs/desktop/qa/automation/final-complete-20270102/native"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 160.2,
+      "log": "native-final.log",
+      "logSHA256": "a80e1d3209a6a0ed05e28fad1ea31f80d8318f3b0bdc35245d8d690fd059f683"
+    }
+  ]
+}

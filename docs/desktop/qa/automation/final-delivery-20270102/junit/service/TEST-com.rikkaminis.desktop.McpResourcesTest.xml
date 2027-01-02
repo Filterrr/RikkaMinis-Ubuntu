@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.McpResourcesTest" tests="22" skipped="0" failures="0" errors="0" timestamp="2027-01-01T22:33:42" hostname="localhost" time="19.843">
+  <properties/>
+  <testcase name="redirectsAreNeverFollowed" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.058"/>
+  <testcase name="exactConfigurationShapesAndOptInAreRequired" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.038"/>
+  <testcase name="readsCustomUriAsDataAndNeverFetchesIt" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.067"/>
+  <testcase name="strictJsonRpcRejectsErrorsWrongIdsBatchesAndDuplicateKeys" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.836"/>
+  <testcase name="malformedWireUtf8AndContentTypeAreRejected" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.083"/>
+  <testcase name="sseRejectsWrongIdServerRequestDuplicateFramesAndOversize" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.262"/>
+  <testcase name="boundedBodiesRejectOversizedKnownAndChunkedResponses" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.054"/>
+  <testcase name="sseMatchingFrameCompletesWithoutWaitingForPermanentStreamEof" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.066"/>
+  <testcase name="binaryControlCharactersAndEmptyReadAreRejectedButTextWhitespaceIsAllowed" classname="com.rikkaminis.desktop.McpResourcesTest" time="2.091"/>
+  <testcase name="totalDeadlineCoversInitializeAndLaterRequestsWithoutPerHopReset" classname="com.rikkaminis.desktop.McpResourcesTest" time="15.029"/>
+  <testcase name="listRejectsOverHundredAndNeverFollowsCursor" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.134"/>
+  <testcase name="initializeRequiresResourcesCapabilityAndStructuredServerInfo" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.066"/>
+  <testcase name="interruptionCancelsInFlightRequestAndPreservesInterrupt" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.016"/>
+  <testcase name="everyHttpSubmissionUsesDispatchAndRechecksRevision" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.016"/>
+  <testcase name="invalidInitializeAndNotificationStopBeforeResourceRequest" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.057"/>
+  <testcase name="stopAdmissionPreventsLaterHttpSubmissionsWithoutDeleteCleanup" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.019"/>
+  <testcase name="previewAndBindNeverConnectAndRevisionFailsClosed" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.02"/>
+  <testcase name="unknownMethodOrServerNeverSubmitsHttp" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.009"/>
+  <testcase name="dispatchWaitsOutsideStoreLockAndCancellationStopsActiveHttp" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.015"/>
+  <testcase name="readRejectsBinaryBlobInvalidTextAndUtf8Overflow" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.241"/>
+  <testcase name="listInitializesEachCallAndSendsOnlyThreeAllowlistedMethods" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.605"/>
+  <testcase name="endpointsRejectUnsafeSchemesNamesAndComponents" classname="com.rikkaminis.desktop.McpResourcesTest" time="0.059"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

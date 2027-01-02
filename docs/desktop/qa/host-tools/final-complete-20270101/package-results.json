@@ -1,0 +1,83 @@
+{
+  "passed": true,
+  "completed": 3,
+  "expected": 3,
+  "stage": "package",
+  "steps": [
+    {
+      "name": "package-build",
+      "command": [
+        "npm",
+        "run",
+        "pack",
+        "--",
+        "--linux",
+        "--arm64"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 14.64,
+      "log": "package-build.log",
+      "logSHA256": "98545d8a90485e4e1bf635167fa7d90f7a5a44fa5a5feb320a6f14e43a225fc2"
+    },
+    {
+      "name": "package-static",
+      "command": [
+        "/usr/bin/python3",
+        "-S",
+        "tests/package_smoke.py",
+        "--unpacked",
+        "dist/linux-arm64-unpacked",
+        "--static-only",
+        "--output",
+        "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/docs/desktop/qa/host-tools/final-complete-20270101/package"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 0.59,
+      "log": "package-static.log",
+      "logSHA256": "30f977b9e4742a2f64617e5ade4349f266bc49da93b09280a091518af0a2b2c7"
+    },
+    {
+      "name": "package-native",
+      "command": [
+        "/usr/bin/python3",
+        "tests/package_smoke.py",
+        "--unpacked",
+        "dist/linux-arm64-unpacked",
+        "--groups",
+        "--subagents",
+        "--context",
+        "--tools",
+        "--mcp-resources",
+        "--host-tools",
+        "--no-sandbox",
+        "--output",
+        "/var/minis/projects/39157ce2-0705-41ed-8428-2618e91a7f09/RikkaMinis-Ubuntu/docs/desktop/qa/host-tools/final-complete-20270101/package"
+      ],
+      "cwd": "src/desktop",
+      "exitCode": 0,
+      "timedOut": false,
+      "remainingPIDs": [],
+      "cleanupErrors": [],
+      "cleanupComplete": true,
+      "cleanupDeadlineExceeded": false,
+      "tracking": "linux-subreaper-proc",
+      "elapsedSeconds": 130.17,
+      "log": "package-native.log",
+      "logSHA256": "d622997a91260ebb2677428d095015d89249ba2762331fc7c65de9753be3411f"
+    }
+  ]
+}

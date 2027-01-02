@@ -1,6 +1,7 @@
 package com.rikkaminis.desktop
 
 import com.openminis.core.WorkspaceToolPolicy
+import com.openminis.core.HostToolPolicy
 import kotlinx.serialization.json.*
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
@@ -9,7 +10,7 @@ import java.nio.file.*
 import java.nio.file.attribute.BasicFileAttributeView
 import java.nio.file.attribute.BasicFileAttributes
 
-/** Descriptor-relative, read-only access. Not a sandbox against same-user processes or hardlinks. */
+/** Descriptor-relative reads and separately authorized writes. Not a same-user OS sandbox. */
 class ControlledWorkspace(private val store: Store) {
     data class Binding(val projectId: String, val directory: String, val identity: String)
 
@@ -40,6 +41,74 @@ class ControlledWorkspace(private val store: Store) {
             }
         }
     }
+
+    /** Writes are a separate entry point: execute() remains a read-only API. */
+    fun write(binding: Binding, arguments: JsonObject): JsonObject = sanitized {
+        val request = try { HostToolPolicy.writeArguments(arguments) }
+            catch (_: IllegalArgumentException) { throw ApiError(400, "Invalid workspace write arguments") }
+        synchronized(store) {
+            withBinding(binding) { root ->
+                val segments = request.path.split('/').filter { it.isNotEmpty() && it != "." }
+                requireApi(segments.isNotEmpty(), "A regular file is required")
+                descend(root, segments.dropLast(1)) { parent ->
+                    val target = Path.of(segments.last())
+                    val bytes = request.content.toByteArray(StandardCharsets.UTF_8)
+                    // Check before writing and again immediately before replacement. This is an
+                    // optimistic content precondition, NOT an OS compare-and-swap against peers.
+                    fun previous(): JsonObject? = try { read(parent, target.toString(), request.path) }
+                        catch (_: NoSuchFileException) { null }
+                    val old = previous()
+                    if (request.expectedSha256.isEmpty()) requireApi(old == null, "File already exists; read it and approve a matching hash", 409)
+                    else requireApi(old != null && old.s("sha256") == request.expectedSha256, "File changed or is missing; read it and approve again", 409)
+                    withBinding(binding) { Unit }
+                    if (old == null) {
+                        // CREATE_NEW never truncates a file created after the check. A failed
+                        // creation is removed only while its own observed identity still matches.
+                        var created: Any? = null
+                        try {
+                            parent.newByteChannel(target, setOf(StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW, LinkOption.NOFOLLOW_LINKS), *privateFileAttributes()).use { channel ->
+                                created = attributes(parent, target).fileKey()
+                                requireApi(created != null, "Secure workspace identity is unavailable", 503)
+                                writeFully(channel, bytes)
+                            }
+                        } catch (failure: Exception) {
+                            if (created != null) runCatching { if (attributes(parent, target).fileKey() == created) parent.deleteFile(target) }
+                            throw failure
+                        }
+                    } else {
+                        val temporary = Path.of(".rikka-write-" + id() + ".tmp")
+                        var staged = false
+                        try {
+                            parent.newByteChannel(temporary, setOf(StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW, LinkOption.NOFOLLOW_LINKS), *privateFileAttributes()).use { channel ->
+                                staged = true; writeFully(channel, bytes)
+                            }
+                            val current = previous()
+                            requireApi(current != null && current.s("sha256") == request.expectedSha256, "File changed; read it and approve again", 409)
+                            withBinding(binding) { Unit }
+                            // Descriptor-relative move replaces the directory entry, not the
+                            // bytes behind a potentially hardlinked original inode.
+                            parent.move(temporary, parent, target)
+                            staged = false
+                        } finally { if (staged) runCatching { parent.deleteFile(temporary) } }
+                    }
+                    obj("path" to str(request.path), "size" to num(bytes.size), "sha256" to str(sha256(bytes)),
+                        "created" to bool(old == null))
+                }
+            }
+        }
+    }
+
+    private fun privateFileAttributes(): Array<java.nio.file.attribute.FileAttribute<*>> =
+        arrayOf(java.nio.file.attribute.PosixFilePermissions.asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")))
+
+    private fun writeFully(channel: java.nio.channels.SeekableByteChannel, bytes: ByteArray) {
+        val buffer = ByteBuffer.wrap(bytes)
+        while (buffer.hasRemaining()) requireApi(channel.write(buffer) > 0, "Workspace file could not be written", 409)
+        (channel as? java.nio.channels.FileChannel)?.force(true)
+    }
+
+    private fun sha256(bytes: ByteArray): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
 
     private fun configured(projectId: String): Path {
         // Never read a snapshot, provider configuration, or credentials from the store.
@@ -154,7 +223,7 @@ class ControlledWorkspace(private val store: Store) {
         requireApi(text.none { (it.code < 32 && it != '\n' && it != '\r' && it != '\t') || it.code in 127..159 }, "Binary files cannot be read", 415)
         return buildJsonObject {
             put("name", filename); put("path", relative); put("content", text)
-            put("size", bytes.size); put("mime", "text/plain")
+            put("size", bytes.size); put("mime", "text/plain"); put("sha256", sha256(bytes))
         }
     }
 

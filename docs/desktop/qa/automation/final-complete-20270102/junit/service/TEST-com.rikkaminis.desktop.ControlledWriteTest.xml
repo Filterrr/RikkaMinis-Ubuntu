@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.ControlledWriteTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2027-01-01T22:12:36" hostname="localhost" time="0.141">
+  <properties/>
+  <testcase name="missingHashTargetAndParentFailWithoutCreatingDirectories" classname="com.rikkaminis.desktop.ControlledWriteTest" time="0.017"/>
+  <testcase name="createsOnlyMissingAndReplacesOnlyMatchingHash" classname="com.rikkaminis.desktop.ControlledWriteTest" time="0.036"/>
+  <testcase name="replacedRootsAndChangedProjectsNeverWrite" classname="com.rikkaminis.desktop.ControlledWriteTest" time="0.012"/>
+  <testcase name="rejectsTraversalBinaryDirectoryAndSymlinks" classname="com.rikkaminis.desktop.ControlledWriteTest" time="0.02"/>
+  <testcase name="boundedUnicodeAndEmptyFilesRoundTrip" classname="com.rikkaminis.desktop.ControlledWriteTest" time="0.025"/>
+  <testcase name="preservesOutsideHardlinkOriginalByReplacingDirectoryEntry" classname="com.rikkaminis.desktop.ControlledWriteTest" time="0.021"/>
+  <testcase name="writeDoesNotGrantTheOldReadOnlyEntryPointNewPermissions" classname="com.rikkaminis.desktop.ControlledWriteTest" time="0.009"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

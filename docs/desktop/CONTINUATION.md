@@ -1,6 +1,46 @@
-# Desktop 接续入口 · 双端联编与 MCP 资源
+# Desktop 接续入口 · 自动化执行与双端共库
 
-## 最新接续 · 同步上游和统一双端构建（2027-01-01）
+## 本轮接续 · 定时任务/串行工作流交付已闭环（2027-01-02）
+
+仍在 `feat/desktop-shared-build`、基准 `4c5462b` 的未提交工作区；未 push、未触发远端 Actions、未改 main/Release 或日用数据。此前宿主工具里程碑已闭环，不重复开发。
+
+- 新能力/边界：[AUTOMATION.md](AUTOMATION.md)；冻结验收契约：[AUTOMATION-ACCEPTANCE.md](qa/AUTOMATION-ACCEPTANCE.md)。显式文本串行工作流、应用打开期间 one-shot/五字段 Cron、预览后单独运行/布防、停止/错误阻断、只读步骤会话与重启不复权。共享 `AutomationPolicy`，Android 调度预算 DTO 实际消费；不声称 Android 执行器替换或全功能等价。
+- 上轮 ABA 修复经本轮重编回归：provider/group/defaultModel/thinking 修改在 Store 锁内同步撤销后续 arm，不靠 status 采样；活动任务继续 admission 时冻结计划。本轮另修归档器硬编码失败目录导致5个验收 Markdown 死链，新增4项链接正/负回归，缺失/越界/逃逸链接归档前拒绝；真实交付5个目标已逐项核对。
+- **唯一最终来源 `qa/automation/final-delivery-20270102/BUILD-PROVENANCE.json` 已 passed=true。** 编译前冻结 **66生产/1814验收输入**，强制重编；shared **129** + service **211** = **340**，**33XML**零失败/错误/跳过；四阶段和**17/17**监督回归通过。严格 live audit 和归档前独立再复查**17/17**通过；交付基线/负例**67**、监督/入口**21**、统一构建契约**21**、自动化夹具**10**项均过。
+- **不可变交付已生成并标准库核验：项目 `deliveries/automation-20270102/`**，**258**外层文件、**155**程序成员、**3557**源码成员逐字节/权限/链接匹配；包内28项输入/75运行时成员匹配本轮构建。程序归档 SHA `d24f611703009818d3ed4d1da690b073fc8610ceb8e6f87da2e98dc67905251b`，源码归档 SHA `ad2436b803be173fbf7fe8191269b8c34a8a2dbc19e7595586c4dcb63d732608`。SHA只证一致性不认证发布者。
+- **独立解包已 passed=true、11/11**：`continuation-evidence/automation-extracted-20270102/EXTRACTED-VERIFICATION.json`。解包源码无.git/node_modules/service/build；旁路独立目录离线npm ci、不借原构建；真实程序再2次七线冷启。最终**源码2 + 新包2 + 解包2 = 6次**，每模式自动化7合成请求/14检查点/6图（共21个自动化请求，非所有功能线总量）。所有监督清理完整，程序测试后字节/权限/链接未变；冻结输入与解包源码一致。
+- 最终闭环 `continuation-evidence/automation-close-20270102/CLOSED-VERIFICATION.json` **passed=true**；完整项目报告 `continuation-evidence/AUTOMATION-CLOSED-20270102.md`。归档内保留“独立解包尚待执行”的归档时态，不回写归档；此处是归档后最新结论。只读独立静态复核无新确定阻断项，不另计实跑数量。
+- `qa/automation/final-20270102/` 后台中断completed=0/passed=false；`final-complete-20270102/` 第一轮四阶段通过但随后验收输入变更；均保留、不作最终来源、不补写provenance。下一会话不用重做本线收尾。
+- 仅Linux ARM64/Ubuntu24.04 Android PRoot/Xvfb/显式no-sandbox、本机loopback合成文本、graceful close、响应门控仪器。不是crash/SIGKILL、跨平台GUI/安装器/OS唤醒/OS sandbox/完整APK/签名公证；无真实付费请求。旧交付保持不变。下一功能线为子任务工具循环、MCP认证/stdio/远端工具、自动记忆/项目隔离、技能自动执行，或明确授权后分支提交与统一CI。
+
+---
+
+## 本轮接续 · 宿主工具已冻结归档并独立解包闭环（2027-01-01）
+
+基准 `4c5462b`、分支 `feat/desktop-shared-build`。当前仍为未提交工作区，未 push/PR/远端 Actions/main 修改，保留下面构建入口改名修复；不重写旧交付。
+
+- 能力/风险契约：[HOST-TOOLS.md](HOST-TOOLS.md)；本轮验收：[HOST-TOOLS-ACCEPTANCE.md](qa/HOST-TOOLS-ACCEPTANCE.md)。两阶段host scope+逐调用审批、新建/匹配哈希替换文本、非交互宿主命令有界输出/超时/停止；cwd不是沙箱，不能回滚既有副作用。历史/导入不复权，平台适配复用唯一shared-core。
+- 本轮独立复核发现并修复OpenAI/Gemini工具首事件外层index畸形时可能透明always-fallback的缺口。在任何路由/错误校验前结构化观察工具信号，仍拒绝非法事件且忽略明确其他候选和Gemini思考块；新增共享2项+HTTP集成1项（双协议各8类索引）。旧代码反例红、修后绿，静态报告和真实回归保留于项目 `continuation-work/host-tools-close-20270101/` 与 `continuation-work/host-tools-20270101/routing-*/`。
+- **最终四阶段机器来源已通过**：`docs/desktop/qa/host-tools/final-complete-20270101/BUILD-PROVENANCE.json`。编译前冻结生产/验收输入、强制重编；JVM shared**104**+service**174**=**278**零失败/错误/跳过；15道监督回归全部通过。交付审计55项（宿主14方法为1基线+13负向）、监督器21项，数值以最终日志/XML为准。
+- 源码和本轮全新包各**2次真实六线同跑冷启动**（组路由/文本子任务/显式上下文/只读工具/MCP资源/宿主工具）；包内28项输入+runtime75成员匹配，使用内置Java。宿主每种模式20次loopback合成请求，MCP每模式10模型/7远端合成请求；全部监督exit=0、cleanupComplete=true、无残留PID/清理错误。仅本机PRoot显式no-sandbox，不冒充安装器/跨平台/OS隔离。
+- `final-20270101/` 后台JVM中断；`final-fixed-20270101/` JVM/回归完整但原生通道中断，两者均**不作交付来源**。已按身份经pidfd清理该轮3个孤立进程。最终四阶段在同一前台有界通道、Playwright指定已验证Node22完整重跑，不为旧包补来源。
+- 严格live audit和归档前独立复查**15/15**通过，项目 `continuation-evidence/host-tools-delivery-recheck-20270101/`。**不可变交付已创建并校验通过**：`deliveries/host-tools-20270101/`，237个外层校验文件、155个程序成员、3137个源码成员全部逐字节/模式/链接匹配，准确哈希见DELIVERY.json/SHA256SUMS。
+- **独立解包已通过9/9**：`continuation-evidence/host-tools-extracted-20270101/EXTRACTED-VERIFICATION.json` passed=true。解包程序另2次六线同跑冷启，所有命令exit=0、cleanupComplete=true；源码无.git/node_modules/service/build，单独目录从宿主npm缓存离线ci。原程序字节/权限/链接测试后未变，解包源码63项生产/104项验收输入与冻结来源相同。最终共**源码2+新包2+解包2=6次冷启动**，30份JUnit XML；项目 `continuation-evidence/host-tools-close-20270101/CLOSED-VERIFICATION.json` passed=true，并再次核对不可变交付未改写。
+- 归档内文档保留归档时“解包尚待执行”的历史条件，不回写；归档后闭环以本工作树入口及项目 `continuation-evidence/HOST-TOOLS-CLOSED-20270101.md` 为准。最终定点只读复核未发现新确定阻断项，支持F-01反例已关闭；它不是另一次JVM/GUI重跑，278项与6次冷启来自上述机器证据。
+- 下一功能线仍是定时/工作流实际执行、子任务工具循环、MCP认证/stdio/远端tools、自动记忆召回/项目隔离、技能自动执行等；尚未Mobile/Desktop全等价。
+
+---
+
+## 历史接续 · origin/main 快进与构建入口改名（2027-01-01）
+
+- 本轮从 `d56404f` 快进到 `origin/main` 的 `4c5462b`，包含 `40e3df4` 合并 PR #187；上游已包含本项目现有 Desktop / shared-core 改动，无需重放或覆盖。保持 `feat/desktop-shared-build` 分支，本地 `main` 未移动。
+- 上游将唯一构建入口改名为 `.github/workflows/build.yml`，显示名称为 **Build RikkaMinis**。同步修复触发路径、离线构建契约及 `desktop_acceptance.py` 来源清单，更新当前构建指引和链接；未恢复旧工作流，也未改变 target / 发布权限。
+- 新增唯一构建入口及验收清单绑定测试，避免只改名后因旧路径直接失败。修前失败、修后回归及工作区保全证据在项目 `continuation-evidence/origin-sync-20270101-174343/`；是否通过以最终机器报告为准，不拿旧 CI 或旧包替代。
+- 恢复点 `refs/backups/desktop-before-origin-sync-20270101-174343`。本轮不推送、不创建 PR、不触发远端 Actions 或 Release，也不重写任何历史交付与 provenance。
+
+---
+
+## 历史接续 · 同步上游和统一双端构建（2027-01-01）
 
 当前分支 `feat/desktop-shared-build`。已用独立 merge commit `118399b` 合入 `origin/main` 的 `82ce5bf`（6 个上游提交，含 Android learning 完整性/验证工具），未改本地或远端 `main`。同步前未提交 MCP 工作区已留补丁/未跟踪文件备份及 Git stash，合并后完整恢复。
 

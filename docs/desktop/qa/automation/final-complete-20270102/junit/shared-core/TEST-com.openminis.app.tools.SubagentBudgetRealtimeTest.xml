@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.openminis.app.tools.SubagentBudgetRealtimeTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2027-01-01T22:11:36" hostname="localhost" time="0.057">
+  <properties/>
+  <testcase name="extensionWhilePausedKeepsCapAndRemainingBudget" classname="com.openminis.app.tools.SubagentBudgetRealtimeTest" time="0.019"/>
+  <testcase name="productionReadUsesActualClockWithoutCheck" classname="com.openminis.app.tools.SubagentBudgetRealtimeTest" time="0.004"/>
+  <testcase name="nonPositiveStartHasNoBudgetAndSmallRoleBudgetWins" classname="com.openminis.app.tools.SubagentBudgetRealtimeTest" time="0.032"/>
+  <testcase name="totalExtensionCapCountsAllExtensionsAndRejectsNonPositive" classname="com.openminis.app.tools.SubagentBudgetRealtimeTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

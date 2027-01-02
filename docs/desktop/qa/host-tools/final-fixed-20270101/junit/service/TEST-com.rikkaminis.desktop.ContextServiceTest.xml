@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.ContextServiceTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2027-01-01T12:32:33" hostname="localhost" time="3.966">
+  <properties/>
+  <testcase name="allThreeProtocolsReceiveExactlyTheReviewedVisibleTextAndLaterHistory" classname="com.rikkaminis.desktop.ContextServiceTest" time="1.169"/>
+  <testcase name="visibleFrozenTextSurvivesRestartExportAndImportWithoutImplicitExecution" classname="com.rikkaminis.desktop.ContextServiceTest" time="0.62"/>
+  <testcase name="referencesMustBePreviewedValidEnabledAndUnchangedBeforeMessageCommit" classname="com.rikkaminis.desktop.ContextServiceTest" time="1.037"/>
+  <testcase name="fallbackReusesFrozenPreviewEvenWhenTheReferencedRecordChangesMidRun" classname="com.rikkaminis.desktop.ContextServiceTest" time="0.539"/>
+  <testcase name="childTasksCannotBeGivenWorkspaceReferencesAndNeverInheritParentNotes" classname="com.rikkaminis.desktop.ContextServiceTest" time="0.599"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

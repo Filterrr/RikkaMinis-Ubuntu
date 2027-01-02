@@ -23,7 +23,7 @@ class SharedRegressionInputs(unittest.TestCase):
             target = root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / relative, target)
-        for name in ('LLMModel.kt', 'ThinkingLevel.kt', 'PromptContext.kt', *guard.EXECUTION_HELPERS):
+        for name in ('LLMModel.kt', 'ThinkingLevel.kt', 'PromptContext.kt', guard.PERMISSION_HELPER, *guard.EXECUTION_HELPERS):
             relative = Path(guard.canonical_input(name))
             target = root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -83,6 +83,111 @@ class SharedRegressionInputs(unittest.TestCase):
                 (root / guard.canonical_input(name)).unlink()
                 with self.assertRaisesRegex(AssertionError, 'Missing shared input'):
                     guard.check_regression_inputs(root)
+
+    def child_tools_fixture(self, directory):
+        root = Path(directory)
+        for relative in (
+            guard.canonical_input(guard.PERMISSION_HELPER),
+            'src/shared/core/src/main/kotlin/com/openminis/core/ExplicitSubagentToolPolicy.kt',
+            'src/android/app/src/main/java/com/openminis/app/tools/SubagentRunner.kt',
+            'src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/DesktopSubagents.kt',
+            'src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/DesktopTools.kt',
+            'src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/Upstream.kt',
+            'scripts/test_shared_subagent_tools.py', 'scripts/run_subagent_tests.sh',
+        ):
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / relative, path)
+        return root
+
+    def test_subagent_permission_guard_accepts_live_dual_consumers(self):
+        guard.check_subagent_tools()
+
+    def test_subagent_permission_guard_rejects_disconnected_gates_and_sources(self):
+        mutations = [
+            (guard.canonical_input(guard.PERMISSION_HELPER), None),
+            ('src/shared/core/src/main/kotlin/com/openminis/core/ExplicitSubagentToolPolicy.kt', None),
+            ('src/android/app/src/main/java/com/openminis/app/tools/SubagentRunner.kt', 'if (!SubagentAllowedTools.isAllowed(name, allowedTools, disallowedTools))'),
+            ('src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/DesktopTools.kt', 'requireApi(SubagentAllowedTools.isAllowed(call.name, binding.allowedNames)'),
+            ('src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/DesktopTools.kt', 'SubagentAllowedTools.isAllowed(definition.'),
+            ('src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/DesktopSubagents.kt', 'ExplicitSubagentToolPolicy.normalize('),
+            ('src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/Upstream.kt', 'ExplicitSubagentToolPolicy.normalize('),
+            ('scripts/test_shared_subagent_tools.py', 'main/kotlin/com/openminis/app/tools/SubagentAllowedTools.kt'),
+            ('scripts/run_subagent_tests.sh', guard.canonical_input(guard.PERMISSION_HELPER)),
+        ]
+        for relative, marker in mutations:
+            with self.subTest(path=relative, marker=marker), tempfile.TemporaryDirectory() as directory:
+                root = self.child_tools_fixture(directory)
+                path = root / relative
+                if marker is None:
+                    path.unlink()
+                else:
+                    self.assertIn(marker, path.read_text())
+                    path.write_text(path.read_text().replace(marker, 'DISCONNECTED'))
+                with self.assertRaises(AssertionError):
+                    guard.check_subagent_tools(root)
+
+    def test_subagent_permission_guard_rejects_renamed_platform_copies(self):
+        for platform in ('android/app/src/main/java', 'desktop/service/src/main/kotlin'):
+            for name in ('SubagentAllowedTools', 'ExplicitSubagentToolPolicy'):
+                with self.subTest(platform=platform, name=name), tempfile.TemporaryDirectory() as directory:
+                    root = self.child_tools_fixture(directory)
+                    path = root / 'src' / platform / 'copies/Renamed.kt'
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text('object ' + name + ' {}')
+                    with self.assertRaisesRegex(AssertionError, 'Platform subagent policy copy'):
+                        guard.check_subagent_tools(root)
+
+    def automation_fixture(self, directory):
+        root = Path(directory)
+        for relative in (
+            'src/shared/core/src/main/kotlin/com/openminis/core/AutomationPolicy.kt',
+            'src/android/app/src/main/java/com/openminis/app/data/ScheduledTaskStore.kt',
+            'src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/DesktopAutomation.kt',
+            'src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/Upstream.kt',
+            'scripts/run_subagent_tests.sh',
+        ):
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / relative, path)
+        return root
+
+    def test_automation_guard_accepts_current_tree(self):
+        guard.check_automation()
+
+    def test_automation_guard_rejects_renamed_or_same_name_platform_copies(self):
+        for platform in ('android/app/src/main/java', 'desktop/service/src/main/kotlin'):
+            for filename in ('AutomationPolicy.kt', 'RenamedPolicy.kt'):
+                with self.subTest(platform=platform, filename=filename), tempfile.TemporaryDirectory() as directory:
+                    root = self.automation_fixture(directory)
+                    path = root / 'src' / platform / 'copies' / filename
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text('object AutomationPolicy {}')
+                    with self.assertRaisesRegex(AssertionError, 'Platform automation copy'):
+                        guard.check_automation(root)
+
+    def test_automation_guard_requires_canonical_source_and_each_platform_consumer(self):
+        mutations = [
+            ('src/shared/core/src/main/kotlin/com/openminis/core/AutomationPolicy.kt', None),
+            ('src/android/app/src/main/java/com/openminis/app/data/ScheduledTaskStore.kt', 'com.openminis.core.AutomationPolicy.clampMinutes(raw)'),
+            ('src/android/app/src/main/java/com/openminis/app/data/ScheduledTaskStore.kt', 'com.openminis.core.AutomationPolicy.MAX_MINUTES'),
+            ('src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/DesktopAutomation.kt', 'AutomationPolicy.nextCron('),
+            ('src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/DesktopAutomation.kt', 'AutomationPolicy.validatedSteps('),
+            ('src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/DesktopAutomation.kt', 'AutomationPolicy.stepPrompt('),
+            ('src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/DesktopAutomation.kt', 'AutomationPolicy.outputLimit('),
+            ('src/desktop/service/src/main/kotlin/com/rikkaminis/desktop/Upstream.kt', 'AutomationPolicy.validateOutputDelta('),
+            ('scripts/run_subagent_tests.sh', 'src/shared/core/src/main/kotlin/com/openminis/core/AutomationPolicy.kt'),
+        ]
+        for relative, text in mutations:
+            with self.subTest(relative=relative, text=text), tempfile.TemporaryDirectory() as directory:
+                root = self.automation_fixture(directory); path = root / relative
+                if text is None:
+                    path.unlink()
+                else:
+                    self.assertIn(text, path.read_text())
+                    path.write_text(path.read_text().replace(text, 'DISCONNECTED'))
+                with self.assertRaisesRegex(AssertionError, 'Missing canonical automation|must consume|missing canonical automation'):
+                    guard.check_automation(root)
 
     def prompt_fixture(self, directory):
         root = self.fixture(directory)

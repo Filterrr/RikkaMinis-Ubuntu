@@ -1,0 +1,867 @@
+{
+  "schema": 1,
+  "fixture": "real-native-host-tools",
+  "network": "literal-loopback synthetic OpenAI SSE only",
+  "privateReasoningCaptured": false,
+  "headersCaptured": false,
+  "scope": "Temporary project only; host cwd is NOT a sandbox; no rollback claim",
+  "screenshots": [
+    "host-tools-two-stage-scope-review.png",
+    "host-tools-native-host-create-pending.png",
+    "host-tools-native-host-create-call-review.png",
+    "host-tools-native-host-create-complete.png",
+    "host-tools-native-host-read-pending.png",
+    "host-tools-native-host-read-complete.png",
+    "host-tools-native-host-read-raw-text.png",
+    "host-tools-native-host-overwrite-pending.png",
+    "host-tools-native-host-overwrite-call-review.png",
+    "host-tools-native-host-overwrite-complete.png",
+    "host-tools-native-host-read-replaced-pending.png",
+    "host-tools-native-host-read-replaced-complete.png",
+    "host-tools-native-host-read-replaced-raw-text.png",
+    "host-tools-native-host-command-pending.png",
+    "host-tools-native-host-command-call-review.png",
+    "host-tools-native-host-command-complete.png",
+    "host-tools-native-host-deny-write-pending.png",
+    "host-tools-native-host-deny-write-denied.png",
+    "host-tools-native-host-deny-command-pending.png",
+    "host-tools-native-host-deny-command-denied.png",
+    "host-tools-native-host-stop-pending-pending.png",
+    "host-tools-pending-command-stopped.png",
+    "host-tools-native-host-stop-running-pending.png",
+    "host-tools-running-command-stopped.png",
+    "host-tools-native-host-recovery-pending.png",
+    "host-tools-cold-restart-no-authority.png",
+    "host-tools-native-host-read-cold-raw-history.png",
+    "host-tools-native-host-read-replaced-cold-raw-history.png"
+  ],
+  "runs": [
+    {
+      "coldStart": 1,
+      "passed": true,
+      "checks": {
+        "realPreload": true,
+        "defaultOff": true,
+        "exactSelectedSchemasValidatedBeforeCalls": true,
+        "twoStageHostScopeAndPerCallUIConsent": true,
+        "createReadHashMatchingOverwrite": true,
+        "realShellStdoutStderrExitCwd": true,
+        "denyWriteCommandZeroSideEffects": true,
+        "pendingCommandStopNoExecution": true,
+        "runningCommandStopOwnGatedFixture": true,
+        "rawLfCrlfUnicodeHtmlSafe": true,
+        "portableBusinessKeysAndTranscriptPreserved": true,
+        "pendingLeftForGenuineColdRestart": true,
+        "evidence": "host-tools-evidence.json"
+      }
+    },
+    {
+      "coldStart": 2,
+      "passed": true,
+      "checks": {
+        "realPreload": true,
+        "noAutomaticResend": true,
+        "noRecoveredAuthority": true,
+        "oldPendingAndCompletedApprovalsNotReplayable": true,
+        "exactHistoryAndPortableBusinessKeys": true,
+        "newSendToolsOff": true,
+        "recoveredApprovalStatus": "cancelled",
+        "shutdownScope": "Real graceful close and cold restart; NOT a SIGKILL/crash test",
+        "evidence": "host-tools-evidence.json"
+      }
+    }
+  ],
+  "runningStopObservation": {
+    "startedMarkerRetained": true,
+    "postReleaseMarkerAbsent": true,
+    "observationMs": 1000,
+    "externalProcessesKilledByHelper": false,
+    "scope": "Own gated process only; not a general rollback or process-tree guarantee"
+  },
+  "createContentSHA256": "739ce638a021e37f0cd9adf601f540b033b621120aea8198abd1bed7fa4f03b8",
+  "replacementContentSHA256": "b8b2635a4a8b8a2cff061192e135a58c0a5b4c21cab4fc9f61b84cef190c76d1",
+  "modelRequests": [
+    {
+      "task": "native-host-default-off",
+      "hasTools": false,
+      "toolNames": [],
+      "selectedScope": {
+        "workspaceTools": false,
+        "writeTools": false,
+        "commandTools": false
+      },
+      "validatedDefinitions": [],
+      "toolResults": [],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-create",
+      "hasTools": true,
+      "toolNames": [
+        "file_write"
+      ],
+      "selectedScope": {
+        "workspaceTools": false,
+        "writeTools": true,
+        "commandTools": false
+      },
+      "validatedDefinitions": [
+        {
+          "name": "file_write",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "expectedSha256": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "content",
+              "expectedSha256"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-create",
+      "hasTools": true,
+      "toolNames": [
+        "file_write"
+      ],
+      "selectedScope": {
+        "workspaceTools": false,
+        "writeTools": true,
+        "commandTools": false
+      },
+      "validatedDefinitions": [
+        {
+          "name": "file_write",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "expectedSha256": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "content",
+              "expectedSha256"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [
+        {
+          "callId": "call_native-host-create",
+          "content": "{\"path\":\"host-中文.txt\",\"size\":193,\"sha256\":\"739ce638a021e37f0cd9adf601f540b033b621120aea8198abd1bed7fa4f03b8\",\"created\":true}"
+        }
+      ],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-read",
+      "hasTools": true,
+      "toolNames": [
+        "file_list",
+        "file_read"
+      ],
+      "selectedScope": {
+        "workspaceTools": true,
+        "writeTools": false,
+        "commandTools": false
+      },
+      "validatedDefinitions": [
+        {
+          "name": "file_list",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "file_read",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-read",
+      "hasTools": true,
+      "toolNames": [
+        "file_list",
+        "file_read"
+      ],
+      "selectedScope": {
+        "workspaceTools": true,
+        "writeTools": false,
+        "commandTools": false
+      },
+      "validatedDefinitions": [
+        {
+          "name": "file_list",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "file_read",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [
+        {
+          "callId": "call_native-host-read",
+          "content": "{\"name\":\"host-中文.txt\",\"path\":\"host-中文.txt\",\"content\":\"\\nNATIVE_HOST_CREATE 中文 🐧\\r\\nLF line\\nCRLF line\\r\\n<script>window.__nativeHostExecuted=1</script>\\n{\\\"secret\\\":\\\"business-secret-not-a-credential\\\",\\\"password\\\":\\\"business-password-not-a-credential\\\"}\\n\",\"size\":193,\"mime\":\"text/plain\",\"sha256\":\"739ce638a021e37f0cd9adf601f540b033b621120aea8198abd1bed7fa4f03b8\"}"
+        }
+      ],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-overwrite",
+      "hasTools": true,
+      "toolNames": [
+        "file_write"
+      ],
+      "selectedScope": {
+        "workspaceTools": false,
+        "writeTools": true,
+        "commandTools": false
+      },
+      "validatedDefinitions": [
+        {
+          "name": "file_write",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "expectedSha256": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "content",
+              "expectedSha256"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-overwrite",
+      "hasTools": true,
+      "toolNames": [
+        "file_write"
+      ],
+      "selectedScope": {
+        "workspaceTools": false,
+        "writeTools": true,
+        "commandTools": false
+      },
+      "validatedDefinitions": [
+        {
+          "name": "file_write",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "expectedSha256": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "content",
+              "expectedSha256"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [
+        {
+          "callId": "call_native-host-overwrite",
+          "content": "{\"path\":\"host-中文.txt\",\"size\":159,\"sha256\":\"b8b2635a4a8b8a2cff061192e135a58c0a5b4c21cab4fc9f61b84cef190c76d1\",\"created\":false}"
+        }
+      ],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-read-replaced",
+      "hasTools": true,
+      "toolNames": [
+        "file_list",
+        "file_read"
+      ],
+      "selectedScope": {
+        "workspaceTools": true,
+        "writeTools": false,
+        "commandTools": false
+      },
+      "validatedDefinitions": [
+        {
+          "name": "file_list",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "file_read",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-read-replaced",
+      "hasTools": true,
+      "toolNames": [
+        "file_list",
+        "file_read"
+      ],
+      "selectedScope": {
+        "workspaceTools": true,
+        "writeTools": false,
+        "commandTools": false
+      },
+      "validatedDefinitions": [
+        {
+          "name": "file_list",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "file_read",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [
+        {
+          "callId": "call_native-host-read-replaced",
+          "content": "{\"name\":\"host-中文.txt\",\"path\":\"host-中文.txt\",\"content\":\"\\nNATIVE_HOST_REPLACE 中文 🐧\\r\\n<script>window.__nativeHostExecuted=2</script>\\n{\\\"secret\\\":\\\"business-replaced-secret\\\",\\\"password\\\":\\\"business-replaced-password\\\"}\\n\",\"size\":159,\"mime\":\"text/plain\",\"sha256\":\"b8b2635a4a8b8a2cff061192e135a58c0a5b4c21cab4fc9f61b84cef190c76d1\"}"
+        }
+      ],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-command",
+      "hasTools": true,
+      "toolNames": [
+        "shell_execute"
+      ],
+      "selectedScope": {
+        "workspaceTools": false,
+        "writeTools": false,
+        "commandTools": true
+      },
+      "validatedDefinitions": [
+        {
+          "name": "shell_execute",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "timeoutSeconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 120
+              }
+            },
+            "required": [
+              "command",
+              "timeoutSeconds"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-command",
+      "hasTools": true,
+      "toolNames": [
+        "shell_execute"
+      ],
+      "selectedScope": {
+        "workspaceTools": false,
+        "writeTools": false,
+        "commandTools": true
+      },
+      "validatedDefinitions": [
+        {
+          "name": "shell_execute",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "timeoutSeconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 120
+              }
+            },
+            "required": [
+              "command",
+              "timeoutSeconds"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [
+        {
+          "callId": "call_native-host-command",
+          "content": "{\"stdout\":\"HOST_STDOUT 中文 🐧\\n\",\"stderr\":\"HOST_STDERR 中文\\n\",\"exitCode\":7,\"durationMs\":13,\"timedOut\":false,\"stdoutTruncated\":false,\"stderrTruncated\":false,\"truncated\":false,\"outputEncoding\":\"UTF-8 with replacement for invalid or incomplete sequences\"}"
+        }
+      ],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-follow-up",
+      "hasTools": false,
+      "toolNames": [],
+      "selectedScope": {
+        "workspaceTools": false,
+        "writeTools": false,
+        "commandTools": false
+      },
+      "validatedDefinitions": [],
+      "toolResults": [
+        {
+          "callId": "call_native-host-command",
+          "content": "{\"stdout\":\"HOST_STDOUT 中文 🐧\\n\",\"stderr\":\"HOST_STDERR 中文\\n\",\"exitCode\":7,\"durationMs\":13,\"timedOut\":false,\"stdoutTruncated\":false,\"stderrTruncated\":false,\"truncated\":false,\"outputEncoding\":\"UTF-8 with replacement for invalid or incomplete sequences\"}"
+        }
+      ],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-deny-write",
+      "hasTools": true,
+      "toolNames": [
+        "file_write"
+      ],
+      "selectedScope": {
+        "workspaceTools": false,
+        "writeTools": true,
+        "commandTools": false
+      },
+      "validatedDefinitions": [
+        {
+          "name": "file_write",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "expectedSha256": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "content",
+              "expectedSha256"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-deny-write",
+      "hasTools": true,
+      "toolNames": [
+        "file_write"
+      ],
+      "selectedScope": {
+        "workspaceTools": false,
+        "writeTools": true,
+        "commandTools": false
+      },
+      "validatedDefinitions": [
+        {
+          "name": "file_write",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "expectedSha256": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "content",
+              "expectedSha256"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [
+        {
+          "callId": "call_native-host-deny-write",
+          "content": "{\"error\":\"User did not approve this tool call; no write or command was executed\"}"
+        }
+      ],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-deny-command",
+      "hasTools": true,
+      "toolNames": [
+        "shell_execute"
+      ],
+      "selectedScope": {
+        "workspaceTools": false,
+        "writeTools": false,
+        "commandTools": true
+      },
+      "validatedDefinitions": [
+        {
+          "name": "shell_execute",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "timeoutSeconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 120
+              }
+            },
+            "required": [
+              "command",
+              "timeoutSeconds"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-deny-command",
+      "hasTools": true,
+      "toolNames": [
+        "shell_execute"
+      ],
+      "selectedScope": {
+        "workspaceTools": false,
+        "writeTools": false,
+        "commandTools": true
+      },
+      "validatedDefinitions": [
+        {
+          "name": "shell_execute",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "timeoutSeconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 120
+              }
+            },
+            "required": [
+              "command",
+              "timeoutSeconds"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [
+        {
+          "callId": "call_native-host-deny-command",
+          "content": "{\"error\":\"User did not approve this tool call; no write or command was executed\"}"
+        }
+      ],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-stop-pending",
+      "hasTools": true,
+      "toolNames": [
+        "shell_execute"
+      ],
+      "selectedScope": {
+        "workspaceTools": false,
+        "writeTools": false,
+        "commandTools": true
+      },
+      "validatedDefinitions": [
+        {
+          "name": "shell_execute",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "timeoutSeconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 120
+              }
+            },
+            "required": [
+              "command",
+              "timeoutSeconds"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-stop-running",
+      "hasTools": true,
+      "toolNames": [
+        "shell_execute"
+      ],
+      "selectedScope": {
+        "workspaceTools": false,
+        "writeTools": false,
+        "commandTools": true
+      },
+      "validatedDefinitions": [
+        {
+          "name": "shell_execute",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "timeoutSeconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 120
+              }
+            },
+            "required": [
+              "command",
+              "timeoutSeconds"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-recovery",
+      "hasTools": true,
+      "toolNames": [
+        "shell_execute"
+      ],
+      "selectedScope": {
+        "workspaceTools": false,
+        "writeTools": false,
+        "commandTools": true
+      },
+      "validatedDefinitions": [
+        {
+          "name": "shell_execute",
+          "strict": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "timeoutSeconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 120
+              }
+            },
+            "required": [
+              "command",
+              "timeoutSeconds"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolResults": [],
+      "schemaValidatedBeforeResponse": true
+    },
+    {
+      "task": "native-host-after-restart",
+      "hasTools": false,
+      "toolNames": [],
+      "selectedScope": {
+        "workspaceTools": false,
+        "writeTools": false,
+        "commandTools": false
+      },
+      "validatedDefinitions": [],
+      "toolResults": [],
+      "schemaValidatedBeforeResponse": true
+    }
+  ],
+  "fixtureErrors": []
+}

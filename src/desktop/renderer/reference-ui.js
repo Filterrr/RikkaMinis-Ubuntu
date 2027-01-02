@@ -66,7 +66,7 @@ function renderArtifact(){return `<div class="artifact-layout"><section class="c
 const settingsGroups = [
  {name:'工作空间',items:[['sliders','通用','general'],['palette','外观','appearance'],['user','Soul 人格','soul']]},
  {name:'模型与智能体',items:[['globe','服务商与模型','providers'],['layers','模型分组','groups'],['bot','子智能体','agents'],['activity','用量统计','usage']]},
- {name:'扩展能力',items:[['blocks','技能','skills'],['plug','MCP 集成','mcp'],['brain','持久记忆','memory'],['key','环境变量','env']]},
+ {name:'扩展能力',items:[['blocks','技能','skills'],['plug','MCP 集成','mcp'],['brain','持久记忆','memory'],['activity','定时任务','schedules'],['layers','串行工作流','workflows'],['key','环境变量','env']]},
  {name:'数据与系统',items:[['database','备份与恢复','backup'],['hard-drive','存储与挂载','storage'],['shield','权限与平台适配','permissions'],['info','关于','about']]}
 ];
 function settingsNavigation(){return settingsGroups.map(g=>`<div class="settings-group-label">${g.name}</div>${g.items.map(([ic,label,key])=>`<button class="settings-nav-button ${key==='providers'?'active':''}" data-setting="${key}">${icon(ic)}${label}${key==='skills'?'<small>12</small>':key==='mcp'?'<small>2</small>':''}</button>`).join('')}`).join('')}

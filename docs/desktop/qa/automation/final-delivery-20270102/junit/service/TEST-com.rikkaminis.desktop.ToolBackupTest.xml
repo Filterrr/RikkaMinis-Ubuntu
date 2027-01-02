@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.rikkaminis.desktop.ToolBackupTest" tests="25" skipped="0" failures="0" errors="0" timestamp="2027-01-01T22:34:22" hostname="localhost" time="0.537">
+  <properties/>
+  <testcase name="generatedUnicodeTextAndLargeOpaqueSignaturesRemainPortable" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.258"/>
+  <testcase name="unsupportedToolsTraversalAndExtraArgumentsAreRejected" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.001"/>
+  <testcase name="unknownFieldsAndAuthorityCannotHideInCanonicalEnvelopes" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.001"/>
+  <testcase name="completeHistoryRoundTripsWithExactNativeResultTextAndOpaqueUserKeys" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.04"/>
+  <testcase name="lateSettingFailureRollsBackAlreadyValidatedToolHistory" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.008"/>
+  <testcase name="validTranscriptReturnsSameArrayNotAReconstruction" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.001"/>
+  <testcase name="unknownInvocationFieldsBadTypesAndInvalidStatusesAreRejected" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.018"/>
+  <testcase name="opaqueGeminiSignatureIsPreservedWithoutDecoding" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.0"/>
+  <testcase name="malformedAndOversizedArgumentsResultsTextAndMetadataAreRejected" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.02"/>
+  <testcase name="ninthCallAndFifthRoundAreRejected" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.001"/>
+  <testcase name="exportRejectsUnknownToolEnvelopeInsteadOfLeakingProviderData" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.006"/>
+  <testcase name="repeatedImportsAllocateFreshApprovalIdsEvenWithDestinationCollisions" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.022"/>
+  <testcase name="wrongRolesAndProviderPayloadsAreRejectedAtEveryLevel" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.001"/>
+  <testcase name="missingExtraReorderedResultsAndMissingFinalAssistantAreRejected" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.0"/>
+  <testcase name="invocationAndTranscriptMismatchFailsWithoutMutation" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.013"/>
+  <testcase name="toolHistoryOnUserOrSystemAndTopLevelToolMessagesAreRejected" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.008"/>
+  <testcase name="deniedAndFailedResultsRemainExplicitDataWithoutSuccessClaims" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.028"/>
+  <testcase name="duplicateApprovalIdsAcrossMessagesAreRejectedAtomically" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.006"/>
+  <testcase name="parallelBatchesAndFourRoundsEightCallsAreAcceptedInOrder" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.002"/>
+  <testcase name="pendingApprovedAndRunningBecomeInterruptedWithoutExecutionIdentity" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.034"/>
+  <testcase name="mismatchedDuplicateBlankAndWrongTypedIdentitiesAreRejected" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.0"/>
+  <testcase name="nestedAuthorityWordsRemainDataAndNeverBecomeTopLevelPermissions" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.021"/>
+  <testcase name="textUnitBoundaryExcludesOnlyPresentationSeparatorsAndRejectsExcess" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.014"/>
+  <testcase name="completedReadWithoutFinalTranscriptStillPreservesReadableResultOnly" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.016"/>
+  <testcase name="lateInvalidHistoryRollsBackProjectsProvidersCredentialsAndEarlierSessions" classname="com.rikkaminis.desktop.ToolBackupTest" time="0.016"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

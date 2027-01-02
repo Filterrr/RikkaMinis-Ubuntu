@@ -74,7 +74,9 @@ mkdir -p "$OUT"
 PROD="$REPO/src/shared/core/src/main/kotlin/com/openminis/app/data/model/ThinkingLevel.kt
 $REPO/src/shared/core/src/main/kotlin/com/openminis/app/tools/SubagentBudgetClock.kt
 $REPO/src/shared/core/src/main/kotlin/com/openminis/app/tools/SubagentRoleLimits.kt
-$REPO/src/shared/core/src/main/kotlin/com/openminis/core/PromptContext.kt"
+$REPO/src/shared/core/src/main/kotlin/com/openminis/app/tools/SubagentAllowedTools.kt
+$REPO/src/shared/core/src/main/kotlin/com/openminis/core/PromptContext.kt
+$REPO/src/shared/core/src/main/kotlin/com/openminis/core/AutomationPolicy.kt"
 for f in \
   sandbox/offload/AccessibilityQueries.kt \
   sandbox/BundledDownloadTools.kt \
@@ -104,7 +106,6 @@ for f in \
   agent/SystemPromptBuilder.kt \
   agent/SystemPromptAssembler.kt \
   agent/PlanModeGate.kt \
-  tools/SubagentAllowedTools.kt \
   tools/SubagentModelResolver.kt \
   tools/SubagentModelArg.kt \
   tools/SubagentGroupSpread.kt \

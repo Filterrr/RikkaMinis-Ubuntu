@@ -79,7 +79,8 @@ function register() {
     ipcMain.handle(`rikka:${name}`, async (event, ...args) => {
       if (!trusted(event, win, page.href) || (fixture && name !== 'window')) return { error: '操作不可用' };
       try { return { value: await action(...args) }; }
-      catch (err) { return { error: name === 'request' ? err.message : '系统操作失败' }; }
+      catch (err) { return { error: name === 'request' ? err.message : '系统操作失败',
+        ...(name==='request'&&Number.isInteger(err.httpStatus)&&err.httpStatus>=400&&err.httpStatus<=599?{httpStatus:err.httpStatus}:{}) }; }
     });
   }
 }

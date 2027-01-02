@@ -1,17 +1,17 @@
 package com.rikkaminis.desktop
 
+import com.openminis.core.HostToolPolicy
 import com.openminis.core.McpResourcePolicy
 import com.openminis.core.ToolProtocol
 import com.openminis.core.WorkspaceToolPolicy
 import kotlinx.serialization.json.*
 
-/** Canonical native read-only history only. No provider wire blocks, authority, or thought text.
+/** Canonical approved-tool history only. No provider wire blocks, authority, or thought text.
  * Validation returns the ORIGINAL array: in particular tool result strings are never normalized.
  * This proves structure, not provenance or trustworthiness of user-imported tool data.
  */
 object ToolHistory {
-    private const val MAX_ARGUMENT_BYTES = 65536
-    private fun invalid(): Nothing = throw ApiError(400, "Invalid read-only tool history")
+    private fun invalid(): Nothing = throw ApiError(400, "Invalid tool history")
     private fun check(value: Boolean) { if (!value) invalid() }
     private fun objectOf(value: JsonElement?): JsonObject = value as? JsonObject ?: invalid()
     private fun text(value: JsonElement?): String = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: invalid()
@@ -27,6 +27,7 @@ object ToolHistory {
     private fun arguments(name: String, value: JsonObject) {
         try {
             if (McpResourcePolicy.isTool(name)) McpResourcePolicy.arguments(name, value)
+            else if (HostToolPolicy.isTool(name)) HostToolPolicy.validate(name, value)
             else WorkspaceToolPolicy.path(name, value)
         } catch (_: Exception) { invalid() }
     }
@@ -64,6 +65,11 @@ object ToolHistory {
             val calls = assistant["tool_calls"] as? JsonArray ?: invalid()
             check(calls.isNotEmpty() && ++rounds <= WorkspaceToolPolicy.MAX_ROUNDS && ids.size + calls.size <= WorkspaceToolPolicy.MAX_CALLS)
             var argumentBytes = 0L
+            val hostBatch = calls.any { value ->
+                val function = objectOf(objectOf(value)["function"])
+                HostToolPolicy.isTool(text(function["name"]))
+            }
+            val argumentLimit = if (hostBatch) ToolProtocol.MAX_HOST_ARGUMENT_BYTES else ToolProtocol.MAX_ARGUMENT_BYTES
             val batch = calls.map { element ->
                 val call = objectOf(element)
                 fields(call, setOf("id", "type", "function"), setOf("provider_metadata"))
@@ -75,7 +81,7 @@ object ToolHistory {
                 val name = label(function["name"])
                 val raw = text(function["arguments"])
                 argumentBytes += bytes(raw)
-                check(argumentBytes <= MAX_ARGUMENT_BYTES)
+                check(argumentBytes <= argumentLimit)
                 val args = parsedObject(raw)
                 // Both allowlists accept only flat string scalars. One structural colon per
                 // distinct key rejects duplicate JSON keys without rewriting historical data.
@@ -129,7 +135,7 @@ object ToolHistory {
         val hasTranscript = "toolTranscript" in message
         if (!hasInvocations && !hasTranscript) return obj()
         check(text(message["role"]) == "assistant")
-        message["toolMode"]?.let { check(text(it) == "read_only") }
+        message["toolMode"]?.let { check(text(it) in setOf("read_only", "approved")) }
         val rawInvocations = if (hasInvocations) message["toolInvocations"] as? JsonArray ?: invalid() else JsonArray(emptyList())
         check(rawInvocations.size <= WorkspaceToolPolicy.MAX_CALLS)
         val callIds = mutableSetOf<String>()

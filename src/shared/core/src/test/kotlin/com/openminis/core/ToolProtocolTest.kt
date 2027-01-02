@@ -375,6 +375,52 @@ class ToolProtocolTest {
         assertFalse(g.containsKey("tools"))
     }
 
+    @Test fun malformedRoutingEnvelopesCannotHideAnObservedFirstTool() {
+        val badIndexes = listOf<JsonElement?>(JsonPrimitive("0"), JsonPrimitive("invalid"), JsonNull,
+            JsonPrimitive(true), JsonPrimitive(0.5), empty, JsonArray(emptyList()), null)
+        for (type in listOf("openai", "gemini")) {
+            val call = if (type == "openai") obj("""{"delta":{"tool_calls":[{"index":0,"id":"routing-call","function":{"name":"file_read","arguments":"{}"}}]}}""")
+                else obj("""{"content":{"parts":[{"functionCall":{"id":"routing-call","name":"file_read","args":{}}}]}}""")
+            val key = if (type == "openai") "choices" else "candidates"
+            fun checkEnvelope(candidates: JsonArray, error: Boolean = false) {
+                val collector = ToolProtocol.Collector(type)
+                val event = buildJsonObject {
+                    put(key, candidates)
+                    if (error) putJsonObject("error") { put("message", "synthetic protocol error") }
+                }
+                sanitized { collector.accept(event.toString()) }
+                assertTrue(collector.hasCalls(), "$type lost first tool observation before routing validation")
+                sanitized { collector.calls() }
+            }
+            for (index in badIndexes) {
+                val candidate = JsonObject(call + if (index == null) emptyMap() else mapOf("index" to index))
+                // Missing index only becomes ambiguous when multiple candidates are present.
+                val candidates = if (index == null) JsonArray(listOf(candidate, obj("""{"index":1}""")))
+                    else JsonArray(listOf(candidate))
+                checkEnvelope(candidates)
+            }
+            val selected = JsonObject(call + ("index" to JsonPrimitive(0)))
+            checkEnvelope(JsonArray(listOf(JsonPrimitive("invalid sibling"), selected)))
+            checkEnvelope(JsonArray(listOf(selected)), error = true)
+        }
+    }
+
+    @Test fun explicitOtherCandidatesAndThoughtPartsDoNotBecomeSelectedToolObservations() {
+        for (type in listOf("openai", "gemini")) for (index in listOf(1, 2)) {
+            val collector = ToolProtocol.Collector(type)
+            if (type == "openai") oai(collector, 0, "other", "file_read", "{}", choice = index)
+            else gemini(collector, JsonArray(listOf(function())), index = index)
+            assertFalse(collector.hasCalls())
+            assertTrue(collector.calls().isEmpty())
+        }
+        val thought = ToolProtocol.Collector("gemini")
+        gemini(thought, JsonArray(listOf(buildJsonObject {
+            put("thought", true); put("functionCall", function()["functionCall"]!!)
+        })))
+        assertFalse(thought.hasCalls())
+        assertTrue(thought.calls().isEmpty())
+    }
+
     @Test fun malformedFirstToolSignalsRemainObservedAndCannotEnableFallback() {
         val fragments = listOf(
             "openai" to """{"choices":[{"index":0,"delta":{"tool_calls":[{"index":"invalid"}]}}]}""",
